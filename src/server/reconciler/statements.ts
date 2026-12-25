@@ -4,7 +4,8 @@
 
 import { withoutCommenterNumbers } from '../commenterNumbers.js';
 import type { AnswerSection, Statement } from '../../shared/answers.js';
-import type { Sourced } from './sources.js';
+import type { CommentAuthor } from '../../shared/questions.js';
+import { commentersOf, type Sourced } from './sources.js';
 
 const DIGIT = /\p{Nd}/u;
 
@@ -50,16 +51,18 @@ export function countsIn(request: unknown, counts = new Set<number>()): Set<numb
   return counts;
 }
 
-/** How many say what these findings say; nothing where no commenter is among them. */
+/** How many say what these findings say; nothing where no comment is among them. Every comment counts, once. */
 function saidBy(findings: Sourced[]): Statement['said'] {
-  const ofCommenters = findings.filter((f) => f.comment && (f.comment.by ?? 'commenter') === 'commenter');
-  if (ofCommenters.length === 0) return undefined;
-  const posts = new Set(ofCommenters.map((f) => f.postId)).size;
-  const comments = new Set(ofCommenters.map((f) => `${f.postId}:${f.comment!.msgId}`)).size;
-  // Commenters are counted under one post only, as for a group.
-  const commenters = posts === 1 ? { commenters: new Set(ofCommenters.map((f) => f.comment!.commenter)).size } : {};
+  const cited = [...new Map(findings.flatMap((f) => (f.comment ? [[`${f.postId}:${f.comment.msgId}`, f] as const] : []))).values()];
+  if (cited.length === 0) return undefined;
+  const others: Partial<Record<Exclude<CommentAuthor, 'commenter'>, number>> = {};
+  for (const { comment } of cited) {
+    const by = comment!.by ?? 'commenter';
+    if (by !== 'commenter') others[by] = (others[by] ?? 0) + 1;
+  }
+  const posts = new Set(cited.map((f) => f.postId)).size;
   const ofPosts = new Set(findings.filter((f) => !f.comment).map((f) => f.postId)).size;
-  return { ...(ofPosts > 0 ? { posts: ofPosts } : {}), comments: { comments, posts, ...commenters } };
+  return { ...(ofPosts > 0 ? { posts: ofPosts } : {}), comments: { comments: cited.length, posts, ...commentersOf(cited), ...others } };
 }
 
 export function withFacts(sections: AnswerSection[], byNumber: ReadonlyMap<number, Sourced>, counts: ReadonlySet<number>): AnswerSection[] {

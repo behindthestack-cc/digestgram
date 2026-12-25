@@ -25,6 +25,7 @@ import {
   COUNTED_EXPLANATION,
   hasShares,
   ofOnePerson,
+  statementOfOnePerson,
   saidByWords,
   sidesSentence,
   warns,
@@ -105,6 +106,9 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
 
 const referencesOf = (numbers: number[]): Inline[] => numbers.flatMap((n) => [' ', { href: `#finding-${n}`, text: `[${n}]` }]);
 
+/** A line of the app behind a text that may run from the right: as a piece of its own, or its first number would stand at its end. */
+const isolated = (line: string): string => `\u2066${line}\u2069`;
+
 /** The written answer as the page shows it, and the findings it names, so that their numbers lead somewhere. */
 function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: string; error?: string | null } | null): Block[] {
   const blocks: Block[] = [{ h: 1, text: a.question }];
@@ -131,7 +135,7 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
       s.text,
       ...referencesOf(s.findings),
       ...(mark ? [' ', { italic: `(${mark})` }] : []),
-      ...(said ? [' — ', ...(ofOnePerson(s.said!.comments) ? [{ bold: said }] : [said])] : []),
+      ...(said ? [' — ', ...(statementOfOnePerson(s.said!.comments) ? [{ bold: isolated(said) }] : [isolated(said)])] : []),
     ];
   };
   const restsOn = restsOnSentence(answer);
@@ -152,7 +156,8 @@ function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: s
         g.findings.forEach((n) => named.add(n));
         // With its values, as on the page: a quote often doesn't say who speaks.
         const values = (g.values ?? []).map((v) => `${v.column}: ${v.values.join(', ')}`).join(' · ');
-        const many = ofOnePerson(g) ? { bold: channelsOf(g) } : channelsOf(g);
+        const words = g.comments === undefined ? channelsOf(g) : isolated(channelsOf(g));
+        const many = ofOnePerson(g) ? { bold: words } : words;
         return [g.text, ...(values ? [` (${values})`] : []), ' — ', many, `${g.forwards > 0 ? ` · ${countWords(g.forwards, 'forwarded post')}` : ''} ·`, ...referencesOf(g.findings)];
       }),
     });

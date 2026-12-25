@@ -1,6 +1,6 @@
 // The sentences about an analysis that its page and the method note of its export both say.
 
-import { ANSWER_FAILED, type FindingGroup, type Statement, type WrittenAnswer } from './answers.js';
+import { ANSWER_FAILED, type CommentsSaid, type FindingGroup, type Statement, type WrittenAnswer } from './answers.js';
 import type { AnalysisComments, AnalysisView, CommentAuthor, FindingView } from './questions.js';
 import type { CommentWay } from './comments.js';
 import { formatNumber, usdRange } from './format.js';
@@ -176,13 +176,17 @@ export const channelsOf = (g: FindingGroup): string => {
   return `${channels}, ${g.copying === g.channels ? 'all' : `${formatNumber(g.copying)} of them`} copying one another`;
 };
 
+/** Who wrote so many comments. Two admins or bots can't be told apart, so of several comments neither one nor two are claimed. */
+const countedBy = (by: Exclude<CommentAuthor, 'commenter'>, comments: number): string =>
+  by === 'channel' ? 'the channel itself' : comments === 1 ? AUTHOR_WORDS[by] : `${by}s`;
+
 /** How much a group of comments is: comments and posts, and the commenters only under one post. */
 function commentGroupWords({ comments, posts, commenters, by }: FindingGroup): string {
-  if (by && by !== 'commenter') return `${countWords(comments!, 'comment')} by ${AUTHOR_WORDS[by]} under ${countWords(posts!, 'post')}`;
+  if (by && by !== 'commenter') return `${countWords(comments!, 'comment')} by ${countedBy(by, comments!)} under ${countWords(posts!, 'post')}`;
   return commentersWords(comments!, posts!, commenters);
 }
 
-/** Under one post by how many commenters; over several posts never how many people. */
+/** Under one post by how many commenters, where that is known; over several posts never how many people. */
 const commentersWords = (comments: number, posts: number, commenters: number | undefined): string =>
   commenters === undefined
     ? `${countWords(comments, 'comment')} under ${countWords(posts, 'post')}`
@@ -192,13 +196,37 @@ const commentersWords = (comments: number, posts: number, commenters: number | u
         ? `${countWords(comments, 'comment')}, all by one commenter`
         : `${countWords(comments, 'comment')} by ${countWords(commenters, 'commenter')}`;
 
+/** How many of the comments of a statement are by commenters; the channel, an admin and a bot are none. */
+const byCommenters = ({ comments, channel = 0, admin = 0, bot = 0 }: CommentsSaid): number => comments - channel - admin - bot;
+
+/** Beside a statement every comment it cites is counted: those by the channel itself, admins and bots by name. */
+function statementWords(said: CommentsSaid): string {
+  const { comments, posts, commenters } = said;
+  const others = (['channel', 'admin', 'bot'] as const).flatMap((by) => (said[by] ? [{ n: said[by], who: countedBy(by, said[by]) }] : []));
+  const [first, ...rest] = others;
+  if (!first) return commentersWords(comments, posts, commenters);
+  const each = (of: typeof others) => of.map(({ n, who }) => `${formatNumber(n)} by ${who}`);
+  const own = byCommenters(said);
+  if (posts === 1 && own === 0) return [`${countWords(first.n, 'comment')} by ${first.who}`, ...each(rest)].join(', ');
+  // Beside commenters, the first number is of their comments alone and the others come on top of it.
+  if (commenters !== undefined) {
+    const who = commenters > 1 ? countWords(commenters, 'commenter') : own === 1 ? 'a commenter' : 'one commenter';
+    return [`${countWords(own, 'comment')} by ${who}`, ...each(others)].join(', ');
+  }
+  // Without them it is of all, and the others are among them.
+  const among = first.n === comments ? 'all' : `${formatNumber(first.n)} of them`;
+  return [`${countWords(comments, 'comment')} under ${countWords(posts, 'post')}`, `${among} by ${first.who}`, ...each(rest)].join(', ');
+}
+
 /** Several comments of one person can read as several voices: that is marked so that it is seen. */
 export const ofOnePerson = ({ comments, commenters }: { comments?: number; commenters?: number }): boolean => commenters === 1 && comments! > 1;
 
-/** Beside a statement about comments, how many say what it rests on; null where no commenter is among them. */
+export const statementOfOnePerson = (said: CommentsSaid): boolean => ofOnePerson({ comments: byCommenters(said), commenters: said.commenters });
+
+/** Beside a statement about comments, how many say what it rests on; null where no comment is among them. */
 export const saidByWords = ({ said }: Statement): string | null =>
   said
-    ? [said.posts ? countWords(said.posts, 'post') : null, commentersWords(said.comments.comments, said.comments.posts, said.comments.commenters)]
+    ? [said.posts ? countWords(said.posts, 'post') : null, statementWords(said.comments)]
         .filter(Boolean)
         .join(' · ')
     : null;

@@ -102,11 +102,47 @@ describe('the answer to a question that read comments', () => {
       { value: 'unclear', comments: 0, posts: 0 },
     ]);
     const entries = write.user.groups;
-    expect(entries.find((g: any) => g.findings[0] === 3)).toEqual({ text: expect.any(String), days: expect.any(String), values: { A: ['x'] }, in: 'comments', comments: 3, posts: 1, commenters: 2, findings: [3, 4, 5] });
-    expect(entries.find((g: any) => g.findings[0] === 9)).not.toHaveProperty('commenters');
+    expect(entries.find((g: any) => g.findings[0] === 3)).toEqual({ text: expect.any(String), days: expect.any(String), values: { A: ['x'] }, in: 'comments', comments: 3, posts: 1, findings: [3, 4, 5] });
+    // No number of people: the page says beneath a statement how many they are.
+    for (const g of entries) expect(g).not.toHaveProperty('commenters');
     expect(entries.find((g: any) => g.findings[0] === 6).in).toBe('comments by the channel itself');
     expect(JSON.stringify(write.user)).not.toMatch(/"commenter"\s*:/);
-    expect(write.system).toContain('never of how many people over several posts');
+    expect(write.system).toContain('Never say how many people wrote comments');
+    expect(write.system).toContain('“one comment …, another …”');
+    expect(write.system).not.toMatch(/"commenters"|several commenters|commenters under one post/);
+  });
+
+  it('tells the writer not to add counts up, and not to explain them', async () => {
+    const { write } = await written(findings);
+    expect(write.system).toContain('never add counts up');
+    expect(write.system).not.toContain('add up to more than the comments');
+  });
+
+  it('names a commenter’s number only where it stands in more than one group, under the same post', async () => {
+    const voiced = (number: number, postId: number, msgId: number, voice: number, side: string): Evidence => ({
+      ...finding(number, postId, [msgId, 'commenter', voice], side),
+      comment: { msgId, by: 'commenter', commenter: voice, voice },
+    });
+    // Voice 1 under post 1 says x and y; voice 2 there says x twice; voice 1 under post 2 is somebody else.
+    const given = [voiced(1, 1, 10, 1, 'x'), voiced(2, 1, 11, 2, 'x'), voiced(3, 1, 12, 2, 'x'), voiced(4, 1, 13, 1, 'y'), voiced(5, 2, 20, 3, 'y'), voiced(6, 2, 21, 1, 'x')];
+    const { write } = await written(given);
+    const saidBy = Object.fromEntries(write.user.groups.map((g: any) => [g.findings.join(), g.saidBy]));
+    expect(saidBy['1,2,3,6']).toEqual([{ underPost: 1, numbers: [1] }]);
+    expect(saidBy['4,5']).toEqual([{ underPost: 1, numbers: [1] }]);
+  });
+
+  it('says of a group whether all of it is by one commenter, under one post only', async () => {
+    const inOf = async (...of: [postId: number, msgId: number, commenter: number | null][]) => {
+      const { write } = await written(of.map(([postId, msgId, commenter], i) => finding(i + 1, postId, [msgId, 'commenter', commenter])));
+      expect(write.user.groups).toHaveLength(1);
+      return write.user.groups[0].in;
+    };
+    expect(await inOf([1, 10, 5], [1, 11, 5])).toBe('comments by the same commenter');
+    expect(await inOf([1, 10, 5], [1, 11, 8])).toBe('comments');
+    expect(await inOf([1, 10, 5], [2, 20, 5])).toBe('comments');
+    expect(await inOf([1, 10, 5])).toBe('comments');
+    // Two whose number is missing may be two people.
+    expect(await inOf([1, 10, null], [1, 11, null])).toBe('comments');
   });
 
   it('leaves the counts of posts out where only comments have findings, and says what that means', async () => {

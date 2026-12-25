@@ -63,11 +63,17 @@ export function sourcesOf(
   };
 }
 
+/** How many commenters these comments are by: under one post only, over several it would follow people from post to post. */
+export function commentersOf(findings: Sourced[]): { commenters?: number } {
+  const own = findings.filter((f) => (f.comment!.by ?? 'commenter') === 'commenter').map((f) => f.comment!.commenter);
+  // Of comments whose commenter isn't known nobody knows whether they are by one.
+  if (own.length === 0 || own.includes(null) || new Set(findings.map((f) => f.postId)).size > 1) return {};
+  return { commenters: new Set(own).size };
+}
+
 function commentSourcesOf(findings: Sourced[]) {
   const comments = new Set(findings.map((f) => `${f.postId}:${f.comment!.msgId}`)).size;
   const posts = new Set(findings.map((f) => f.postId)).size;
   const by = findings[0]!.comment!.by ?? 'commenter';
-  // Commenters are counted under one post only: over several it would follow people from post to post.
-  const commenters = posts === 1 && by === 'commenter' ? { commenters: new Set(findings.map((f) => f.comment!.commenter)).size } : {};
-  return { channels: 0, copying: 0, texts: 0, forwards: 0, by, comments, posts, ...commenters };
+  return { channels: 0, copying: 0, texts: 0, forwards: 0, by, comments, posts, ...commentersOf(findings) };
 }
