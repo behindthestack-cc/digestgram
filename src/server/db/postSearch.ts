@@ -6,6 +6,7 @@
 // some 13 MB for 8,000 posts of 800 characters. They are dropped when another collection is opened
 // or searched, or after ten minutes unused. A collection that a walk is still writing isn't kept.
 
+import { setImmediate } from 'node:timers/promises';
 import { normalise } from '../../shared/normalise.js';
 import { matches, type SearchQuery } from '../../shared/searchQuery.js';
 import type { Id } from '../../shared/types.js';
@@ -52,7 +53,7 @@ function normalisedTexts(collectionId: Id): Texts {
  */
 export function prepareSearch(collectionId: Id): void {
   if (kept?.collectionId === collectionId) return;
-  setImmediate(() => {
+  globalThis.setImmediate(() => {
     try {
       if (collectionStatus(collectionId) !== 'being_made') normalisedTexts(collectionId);
     } catch {
@@ -71,4 +72,16 @@ export function foundPosts(collectionId: Id, query: SearchQuery): number[] {
 export function foundByEach(collectionId: Id, terms: string[]): number[][] {
   const { ids, texts } = normalisedTexts(collectionId);
   return terms.map((term) => ids.filter((_, i) => matches(texts[i]!, { terms: [term] })));
+}
+
+/** The same in slices, so that other requests get their turn: for a job that nobody waits for. */
+export async function foundByEachInTurns(collectionId: Id, terms: string[]): Promise<number[][]> {
+  await setImmediate();
+  const { ids, texts } = normalisedTexts(collectionId);
+  const found: number[][] = [];
+  for (const term of terms) {
+    await setImmediate();
+    found.push(ids.filter((_, i) => matches(texts[i]!, { terms: [term] })));
+  }
+  return found;
 }

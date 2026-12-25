@@ -3,7 +3,7 @@
 // estimate; they only raise the lower end of what was left out.
 
 import { askedPosts, REFUSED, saveSearch, type CheckRecord, type GroupablePost, type PostRow } from '../db/scopeChecks.js';
-import { foundByEach } from '../db/postSearch.js';
+import { foundByEach, foundByEachInTurns } from '../db/postSearch.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import type { Price } from '../selections/estimate.js';
 import { isMatch, MATCHES_FROM } from '../../shared/scopeCheck.js';
@@ -58,7 +58,13 @@ export interface SearchPlan {
   places: number;
 }
 
-const allPosts = (groups: Groups): GroupablePost[] => [...groups.selected, ...groups.leftOut, ...groups.dropped];
+const all = new WeakMap<Groups, GroupablePost[]>();
+/** One list for each groups, so that its draws are kept with it. */
+export const allPosts = (groups: Groups): GroupablePost[] => {
+  let posts = all.get(groups);
+  if (!posts) all.set(groups, (posts = [...groups.selected, ...groups.leftOut, ...groups.dropped]));
+  return posts;
+};
 
 /** `always`: the project's own words, which count beside whatever else the check searches. */
 export function planSearch(earlier: CheckRecord[], request: CheckRequest, postQuestion: string, groups: Groups, seed: number, chatPrice: Price | null, always: string[] = []): SearchPlan {
@@ -83,8 +89,7 @@ export function planSearch(earlier: CheckRecord[], request: CheckRequest, postQu
 }
 
 /** How often each word is found in each group, and the left-out posts of those that are asked about. */
-function searched(collectionId: Id, groups: Groups, words: string[], suggestions: string[], commonToo: string[]) {
-  const found = foundByEach(collectionId, words.map(searchTerm));
+function searched(collectionId: Id, groups: Groups, words: string[], suggestions: string[], commonToo: string[], found = foundByEach(collectionId, words.map(searchTerm))) {
   const inGroup = (posts: GroupablePost[]) => new Set(posts.map((p) => p.postId));
   const [selected, leftOut, dropped] = [inGroup(groups.selected), inGroup(groups.leftOut), inGroup(groups.dropped)];
   const all = selected.size + leftOut.size + dropped.size;
@@ -194,7 +199,8 @@ export async function runSearch(ledger: RunLedger, checkId: Id, collectionId: Id
     stored.note = `There are no search words, ${GOES_WITHOUT}.`;
   }
   stored.words = uniqueWords([...plan.always, ...stored.words], MAX_OWN_WORDS);
-  const { counts, lists } = searched(collectionId, groups, stored.words, stored.suggestions, stored.commonToo);
+  const found = await foundByEachInTurns(collectionId, stored.words.map(searchTerm));
+  const { counts, lists } = searched(collectionId, groups, stored.words, stored.suggestions, stored.commonToo, found);
   stored.counts = counts;
   stored.found = [...new Set(lists.flat())];
   if (stored.note === null && counts.every((c) => c.selected + c.leftOut + c.dropped === 0)) {

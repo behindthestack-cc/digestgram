@@ -3,11 +3,12 @@
 // analysis, changes nothing and holds nothing up.
 
 import { createHash, randomInt } from 'node:crypto';
+import { setImmediate as turn } from 'node:timers/promises';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
-import { addMatchPosts, answersOfPair, checkPosts, checkRecord, checksOf, createCheckRun, postsOfSelection, REFUSED, saveAnswers, saveResult, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
+import { addMatchPosts, answersOfPair, checkPosts, checkRecord, checksOf, createCheckRun, REFUSED, saveAnswers, saveResult, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
 import { decide } from '../llm.js';
-import { buildBatches, failureWords, jevSettings, sentText, type JevInput, type JevSettings } from '../pipeline/jev.js';
+import { buildBatches, failureWords, jevSettings, type JevInput, type JevSettings } from '../pipeline/jev.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { openRouterKey } from '../secrets.js';
@@ -23,7 +24,9 @@ import type { ProjectScopeSettings } from '../../shared/scopeSettings.js';
 import type { Id } from '../../shared/types.js';
 import { drawOrder, drawKey, type SampledGroup } from './draw.js';
 import { newMatches, planSearch, runSearch, sameWords, searchCosts, storedSearch, type SearchPlan } from './search.js';
-import { groupsOf, type Groups } from './groups.js';
+import { type Groups } from './groups.js';
+import { factsOf } from './facts.js';
+import { postCost } from './postCost.js';
 import { buildCheckRequest, makePostQuestion, parseCheckAnswers, SCOPE_WORDING } from './question.js';
 import type { CheckRequest } from './request.js';
 import { JEV_LIMIT_USD, sampleSizes } from './sizes.js';
@@ -66,9 +69,9 @@ function costFunction(collectionId: Id, ordered: Record<SampledGroup, GroupableP
     const asked = [0];
     for (const p of posts) {
       const ask = !settled.has(p.postId);
-      const one = buildCheckRequest([input(p)], postQuestion, cfg);
-      tokens.push(tokens.at(-1)! + (ask ? roughTokens(JSON.stringify(one.state.posts) + JSON.stringify(one.questions)) : 0));
-      chars.push(chars.at(-1)! + (ask ? sentText(p.text, cfg.maxCharsPerPost).length : 0));
+      const one = ask ? postCost(p, cfg) : null;
+      tokens.push(tokens.at(-1)! + (one?.tokens ?? 0));
+      chars.push(chars.at(-1)! + (one?.chars ?? 0));
       asked.push(asked.at(-1)! + (ask ? 1 : 0));
     }
     return { tokens, chars, asked };
@@ -126,20 +129,21 @@ const limitsOf = ({ fitsShare, mayMissShare, tooLittle }: ProjectScopeSettings):
 const NOT_ASKED = 'not_asked';
 
 /** Everything a start and an estimate share. `seed` is that of the request or of the last check of the pair. */
-function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatPrice: Price | null): Planned {
+function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatPrice: Price | null, estimate = false): Planned {
   const selection = db.selectionRecord(selectionId)!;
   const cfg = jevSettings(getConfig());
   const madeQuestion = makePostQuestion(request.question, request.columns);
   const postQuestion = request.postQuestion ?? madeQuestion;
   const key = pairKey(postQuestion, cfg.model);
-  const groups = groupsOf(postsOfSelection(selectionId));
+  const facts = factsOf(selectionId);
+  const { groups } = facts;
   const own = db.getProject(selection.projectId)?.settings.scopeCheck ?? {};
   const earlier = checksOf(selectionId, key);
   const limited = request.selected === undefined && request.leftOut === undefined;
   // Other words for a measured check: its sample stays as it is, so that only new matches are asked.
   const otherWords = limited && (request.words !== undefined || request.commonToo !== undefined);
   const base = earlier.find((c) => otherWords && c.status === 'done' && measurementOf(c).state === 'measured' && (request.seed ?? c.seed) === c.seed);
-  const seed = request.seed ?? (base ?? earlier[0])?.seed ?? randomInt(1, MAX_DRAW);
+  const seed = request.seed ?? (base ?? earlier[0])?.seed ?? (estimate ? facts.seed : randomInt(1, MAX_DRAW));
   const ordered = { selected: drawOrder(groups.selected, seed, 'selected'), left_out: drawOrder(groups.leftOut, seed, 'left_out') };
   const known = answersOfPair(selectionId, key);
   const lost = new Map(
@@ -258,7 +262,7 @@ export function startScopeCheck(selectionId: Id, request: CheckRequest, price: P
 export function estimateScopeCheck(selectionId: Id, request: CheckRequest, price: Price | null, chatPrice: Price | null): { ok: true; estimate: ScopeEstimate } | Refusal {
   const bad = unfit(selectionId);
   if (bad) return bad;
-  const p = plan(selectionId, request, price, chatPrice);
+  const p = plan(selectionId, request, price, chatPrice, true);
   const asked = p.requests.requests(p.sizes.selected, p.sizes.leftOut);
   const sampleUsd = asked.count === 0 ? 0 : p.requests.cost(p.sizes.selected, p.sizes.leftOut);
   return {
@@ -303,6 +307,7 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): P
   ledger.phase('jev');
   // The words first: what they cost counts towards the limit, and their matches are asked with the sample.
   const search = await runSearch(ledger, checkId, p.collectionId, p.search, p.groups, p.seed);
+  await turn();
   if (ledger.cancelRequested()) return ledger.cancelled();
   const sampled = new Set(checkPosts(checkId).map((r) => r.postId));
   const matches = newMatches(search.found, p.seed, p.groups, new Set([...sampled, ...p.known.keys(), ...p.lost.keys()]), p.search.places);
@@ -312,7 +317,9 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): P
     ...earlier.map(({ postId }) => ({ postId, probability: p.known.get(postId) ?? null, failure: p.lost.get(postId) ?? null })),
     ...matches.map((postId) => ({ postId, probability: null, failure: null })),
   ]);
+  await turn();
   const byPost = new Map([...p.groups.selected, ...p.groups.leftOut].map((post) => [post.postId, post]));
+  await turn();
   // In the order of the draw, so that a request that fails takes away a random part.
   const open = checkPosts(checkId)
     .filter((row) => row.probability === null && row.failure === null)
@@ -320,6 +327,7 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): P
     .sort((a, b) => (a.key < b.key ? -1 : 1));
   // The matches in requests of their own, after the sample: at the limit they give way first.
   const batches = [false, true].flatMap((match) => buildBatches(open.filter((o) => o.match === match).map((o) => input(o.post)), p.cfg));
+  await turn();
   ledger.event('log', 'info', `Asking Jev about ${countWords(open.length, 'post')} in ${countWords(batches.length, 'request')}.`);
   let calls = 0;
   let failures = 0;
@@ -377,6 +385,8 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): P
   }
   const check = checkRecord(checkId);
   if (!check) return ledger.fail('The selection was deleted while it was checked.');
+  await turn();
   saveResult(checkId, measurementOf({ ...check, result: null }, countsOf(check)));
+  await turn();
   ledger.done(null);
 }

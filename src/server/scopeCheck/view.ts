@@ -40,8 +40,23 @@ export function measurementOf(check: CheckRecord, counts?: CheckCounts): ScopeMe
   };
 }
 
+/** A finished check never changes, and the form asks for it at each pause: its view is kept. */
+const finished = new Map<Id, Omit<ScopeCheckView, 'larger'>>();
+const VIEWS = 8;
+
 export function scopeView(id: Id): Omit<ScopeCheckView, 'larger'> | null {
   const check = checkRecord(id);
+  const has = check && finished.get(id);
+  if (has && check.status === 'done') return has;
+  const view = buildView(id, check);
+  if (view?.status === 'done') {
+    finished.set(id, view);
+    if (finished.size > VIEWS) finished.delete(finished.keys().next().value!);
+  }
+  return view;
+}
+
+function buildView(id: Id, check: CheckRecord | null): Omit<ScopeCheckView, 'larger'> | null {
   const run = check && db.getRun(check.runId);
   if (!check || !run) return null;
   const rows = checkPosts(id);

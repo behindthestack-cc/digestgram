@@ -31,7 +31,8 @@ const SYSTEM = [
 ].join('\n');
 
 export function suggestRequest(postQuestion: string, posts: GroupablePost[], seed: number): { system: string; user: string } {
-  const pieces = drawOrder(posts.filter((p) => p.text.trim() !== ''), seed, 'piece')
+  const pieces = drawOrder(posts, seed, 'piece')
+    .filter((p) => p.text.trim() !== '')
     .slice(0, PIECES)
     .map((p) => p.text.slice(0, PIECE_CHARS).replace(/[\ud800-\udbff]$/, ''));
   return { system: SYSTEM, user: JSON.stringify({ question: postQuestion, posts: pieces }) };

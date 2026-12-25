@@ -9,6 +9,7 @@ import { errorMessage } from '../util.js';
 import type { Column } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
 import { pairOf, startScopeCheck } from './job.js';
+import { warm } from './facts.js';
 import { noteOf } from './linked.js';
 import { scopePrices } from './prices.js';
 import { switchedOff } from './switches.js';
@@ -48,8 +49,8 @@ function link(runId: Id, selectionId: Id, { question, columns, cited, off }: Ask
   const check = has.find((c) => c.status === 'done' || c.status === 'running') ?? has[0];
   if (check) return use(runId, check.id);
   insertRunCheck(runId, {});
-  void scopePrices()
-    .then((prices) => {
+  void Promise.all([scopePrices(), warm(selectionId)])
+    .then(([prices]) => {
       // The run can be gone by now, with its selection or its project.
       if (!db.getRun(runId)) return;
       const started = startScopeCheck(selectionId, request, ...prices, true);

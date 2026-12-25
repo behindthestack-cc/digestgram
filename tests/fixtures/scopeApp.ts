@@ -67,6 +67,7 @@ function world(mix: Mix): World {
 
 export async function scopeApp(): Promise<ScopeApp> {
   const { db, llm, startRun } = await loadPipeline();
+  const { getDb } = await import('../../src/server/sqlite.js');
   const app: FastifyInstance = (await import('../../src/server/api.js')).buildApp();
   const secrets = await import('../../src/server/secrets.js');
   secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
@@ -98,6 +99,7 @@ export async function scopeApp(): Promise<ScopeApp> {
     if (!Object.keys(opts.questions).some((k) => k.startsWith('help_'))) return walking(opts);
     gate.asks.push({ kind: 'jev', question: opts.state.post_question, posts: opts.state.posts.map((p: any) => p.text) });
     await held;
+    await new Promise((r) => setImmediate(r));
     if (gate.fails && opts.state.post_question.includes(gate.fails)) throw new Error('refused on purpose');
     const answers = Object.fromEntries(opts.state.posts.map((p: any) => [`help_${p.id}`, { type: 'noul', noul: p.text.includes('[match]') ? 0.9 : 0.1 }]));
     return { answers, model: 'typesafe/jev-1.14', usage: { inputTokens: 400, outputTokens: 10, costUsd: 0.0001 } };
@@ -139,7 +141,9 @@ export async function scopeApp(): Promise<ScopeApp> {
     },
     async settled() {
       for (let i = 0; i < 600; i++) {
-        if (!db.listRuns().some((r) => r.status === 'running')) return;
+        // A run's check may not have started yet.
+        const waiting = getDb().prepare('SELECT 1 FROM run_checks WHERE check_id IS NULL AND why IS NULL').get();
+        if (!waiting && !db.listRuns().some((r) => r.status === 'running')) return;
         await new Promise((r) => setTimeout(r, 10));
       }
       throw new Error('runs did not end');

@@ -9,6 +9,7 @@ import { checkOfAnalysis, checkOfDigest } from '../scopeCheck/linked.js';
 import { scopePrices as prices } from '../scopeCheck/prices.js';
 import { startByItself } from '../scopeCheck/auto.js';
 import { appScopeSettings, saveAppScopeSettings, switchedOff } from '../scopeCheck/switches.js';
+import { warm } from '../scopeCheck/facts.js';
 import { costOfLarger, estimateScopeCheck, findCheck, startScopeCheck, unfit, type Refusal } from '../scopeCheck/job.js';
 import { countsOf, scopeView } from '../scopeCheck/view.js';
 import { largerSample } from '../scopeCheck/estimate.js';
@@ -50,6 +51,7 @@ export function registerScopeChecks(app: FastifyInstance): void {
   app.post('/api/selections/:id/scope-checks', async (req, reply) => {
     const parsed = parseCheck(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
+    await warm((req.params as { id: Id }).id);
     const started = startScopeCheck((req.params as { id: Id }).id, parsed.request, ...(await prices()));
     if (!started.ok) return refused(reply, started);
     return reply.code(started.existing ? 200 : 202).send({ runId: started.runId, checkId: started.checkId });
@@ -58,6 +60,7 @@ export function registerScopeChecks(app: FastifyInstance): void {
   app.post('/api/selections/:id/scope-checks/auto', async (req, reply) => {
     const parsed = parseCheck(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
+    await warm((req.params as { id: Id }).id);
     const made = startByItself((req.params as { id: Id }).id, parsed.request, await prices());
     return made.ok ? reply.send(made.auto) : refused(reply, made);
   });
@@ -65,6 +68,7 @@ export function registerScopeChecks(app: FastifyInstance): void {
   app.post('/api/selections/:id/scope-checks/estimate', async (req, reply) => {
     const parsed = parseCheck(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
+    await warm((req.params as { id: Id }).id);
     const made = estimateScopeCheck((req.params as { id: Id }).id, parsed.request, ...(await prices()));
     if (!made.ok) return refused(reply, made);
     return reply.send({ estimate: made.estimate });
