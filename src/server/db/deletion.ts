@@ -11,9 +11,9 @@ import { madeFromCollection } from './merged.js';
 import { forgetChecksOfRuns, namedJob } from './runChecks.js';
 import { forgetSelectionCounts } from './postPages.js';
 import { forgetSearchTexts } from './postSearch.js';
-import { chosenFromSelections, madeFromResult } from './madeFrom.js';
+import { chosenFromSelections, combinedFromSelections, madeFromResult } from './madeFrom.js';
 import { selectionSnapshot } from './selections.js';
-import { fromFindingsOf, type MadeFromIt } from '../../shared/madeFrom.js';
+import { combinationOf, fromFindingsOf, hasNoCriteria, type MadeFromIt } from '../../shared/madeFrom.js';
 
 const forgetters: ((collectionId: Id) => void)[] = [];
 
@@ -53,12 +53,18 @@ const SELECTIONS: Record<Exclude<DeletableKind, 'analysis'>, string> = {
 
 const builtOn = (later: MadeFromIt[]) => (later.length > 0 ? { builtOn: later } : {});
 
-/** Whether the selection, or all that stay without it, were chosen from findings. */
-function chosenOnes(id: Id, others: Id[]): Pick<DeletionList, 'chosenFromFindings' | 'onlyChosenStay'> {
-  const isChosen = (selectionId: Id) => fromFindingsOf(selectionSnapshot(selectionId)) !== null;
-  if (isChosen(id)) return { chosenFromFindings: true };
-  return others.length > 0 && others.every(isChosen) ? { onlyChosenStay: true } : {};
+/** Whether the selection, or all that stay without it, have no criteria: chosen from findings (#113) or combined (#160). */
+function chosenOnes(id: Id, others: Id[]): Pick<DeletionList, 'chosenFromFindings' | 'combinedSelection' | 'onlyChosenStay' | 'someCombinedStay'> {
+  const own = selectionSnapshot(id);
+  if (fromFindingsOf(own)) return { chosenFromFindings: true };
+  if (combinationOf(own)) return { combinedSelection: true };
+  const rest = others.map(selectionSnapshot);
+  if (rest.length === 0 || !rest.every(hasNoCriteria)) return {};
+  return { onlyChosenStay: true, ...(rest.some((s) => combinationOf(s)) ? { someCombinedStay: true } : {}) };
 }
+
+/** The later selections that stay and were made from these: chosen from their findings, or combined from them. */
+const madeFromSelections = (ids: Id[]): MadeFromIt[] => [...chosenFromSelections(ids), ...combinedFromSelections(ids)];
 
 /** The trials that read a comment set, and so hold quotes of its comments. */
 const trialsOfSet = (setId: Id): { id: string; run_id: string }[] =>
@@ -181,7 +187,8 @@ function goesWith(kind: DeletableKind, id: Id): DeletionList | null {
     kind,
     id,
     // In a collection or a project the chosen selections go along.
-    ...(kind === 'selection' ? { ...builtOn(chosenFromSelections(ids)), ...chosenOnes(id, others.map((s) => s.id as string)) } : {}),
+    ...(kind === 'selection' ? { ...builtOn(madeFromSelections(ids)), ...chosenOnes(id, others.map((s) => s.id as string)) } : {}),
+    ...(kind === 'collection' ? builtOn(combinedFromSelections(ids)) : {}),
     name: (own.name as string | null) ?? null,
     ...(mergedInto.length > 0 ? { mergedInto } : {}),
     ...(kind === 'project' ? { collections: count('SELECT count(*) AS n FROM collections WHERE project_id = ?', id) } : {}),
@@ -236,6 +243,16 @@ function jobUsing(list: DeletionList): UsingJob | null {
     if (merging) return { runId: merging.id as string, kind: 'merge' };
   }
   const ids = list.selections.map((s) => s.id);
+  // A combination reads its two selections and their collections for as long as it runs (#160).
+  const combining = getDb()
+    .prepare(
+      `SELECT id, kind FROM runs WHERE status = 'running' AND kind = 'combine' AND (
+         EXISTS (SELECT 1 FROM json_each(stats_json, '$.combine.sides') WHERE value IN (${marks(ids)}))
+         OR EXISTS (SELECT 1 FROM json_each(stats_json, '$.combine.collections') WHERE value = ?))
+       ORDER BY created_at, id LIMIT 1`,
+    )
+    .get(...ids, list.kind === 'collection' ? list.id : '') as Row | undefined;
+  if (combining) return { runId: combining.id as string, kind: 'combine' };
   const collection = list.kind === 'collection' ? 'collection_id = ? OR ' : '';
   const row = getDb()
     .prepare(

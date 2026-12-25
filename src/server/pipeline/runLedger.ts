@@ -56,6 +56,7 @@ const PHASE_LABEL: Record<RunPhase, string> = {
   judge: 'Judging comments with Jev',
   reconcile: 'Writing the answer',
   merge: 'Merging the collections',
+  combine: 'Combining the selections',
   done: 'Done',
   failed: 'Failed',
   cancelled: 'Cancelled',
@@ -79,6 +80,8 @@ const END_EVENT: Record<
     message: (stats, _error, kind) =>
       kind === 'selection' || (kind === 'walk' && stats.thenRun)
         ? `Selection ready: ${stats.funnel.postsAfterJev} of ${stats.funnel.postsFetched} posts kept`
+        : kind === 'combine'
+        ? `Selection ready: ${countWords(stats.combine!.posts ?? 0, 'post')} in the combination`
         : kind === 'merge'
         ? `Collections merged: ${countWords(stats.merge!.posts ?? 0, 'post')} from ${countWords(stats.merge!.channels ?? 0, 'channel')}`
         : kind === 'question' && !stats.reading
@@ -199,6 +202,8 @@ export interface RunLedger {
 
   /** What a merge made. Sets `stats.merge`. */
   merged(posts: number, channels: number): void;
+  /** What a combination of two selections made (#160). */
+  combined(made: { posts?: number; kept?: number; merged?: boolean }): void;
 
   /** The counts of a job that made a selection: the posts it read, those past the prefilter, and those it kept. */
   selectionMade(counts: { read: number; afterPrefilter: number; kept: number }): void;
@@ -321,7 +326,13 @@ export function openRunLedger(runId: Id): RunLedger {
     },
 
     merged(posts, channels) {
-      stats.merge = { ...stats.merge!, posts, channels };
+      if (stats.merge) stats.merge = { ...stats.merge, posts, channels };
+    },
+    combined({ posts, kept, merged }) {
+      if (merged !== undefined) stats.combine = { ...stats.combine!, merged };
+      if (posts === undefined || kept === undefined) return;
+      stats.combine = { ...stats.combine!, posts: kept };
+      Object.assign(stats.funnel, { postsFetched: posts, postsAfterPrefilter: posts, postsAfterJev: kept });
     },
 
     levelStarted(depth) {

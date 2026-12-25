@@ -2,6 +2,7 @@
 
 import type { CommentCount, Reactions } from './postCounts.js';
 import type { Id, JevVerdict } from './types.js';
+import type { SideVerdict } from './combine.js';
 
 /** Where a selection left a post. Each post of the collection is in exactly one of these. */
 export const POST_STAGES = ['dropped_prefilter', 'no_answer', 'dropped_jev', 'kept'] as const;
@@ -123,6 +124,10 @@ export interface PagePost {
   url: string;
   /** Of a post of a merged collection: the parts that had it (#159). */
   origins?: string[];
+  /** Of a post of a combined selection (#160): what each of the two said of it. `origins` are then those that kept it. */
+  sides?: SideVerdict[];
+  /** Of such a post in a merged collection: the parts that had it. */
+  parts?: string[];
   /** Of such a post: the texts that were read of it differ. */
   edited?: true;
   /** Null in a collection's list, and where two selections are compared. */

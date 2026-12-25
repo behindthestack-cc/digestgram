@@ -235,6 +235,8 @@ const RUNS = `SELECT r.*, p.name AS project_name, EXISTS (SELECT 1 FROM digests 
 function deletedOf(row: Row, { walkTopic }: RunStats): RunResult[] {
   // A merge makes no selection, and names its collection only once it has made it.
   if (row.kind === 'merge') return row.status === 'done' && !row.collection_id ? ['collection'] : [];
+  // A combination has a selection only once it is done, and its collection once that is known.
+  if (row.kind === 'combine') return row.status !== 'done' ? [] : [...(row.collection_id ? [] : (['collection'] as const)), ...(row.selection_id ? [] : (['selection'] as const))];
   return [
     ...(row.collection_id ? [] : (['collection'] as const)),
     ...(row.selection_id ? [] : (['selection'] as const)),

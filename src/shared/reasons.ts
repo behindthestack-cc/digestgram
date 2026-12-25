@@ -22,6 +22,9 @@ export const REASON_WORDS: Record<string, string> = {
   // a selection chosen from findings
   from_findings: 'Chosen from findings',
   not_in_findings: 'Not among the chosen findings',
+  // a combined selection
+  combined: 'In the combination',
+  not_combined: 'Not in the combination',
 };
 
 /** The verdicts of a selection that was chosen from findings: no model judged anything. */

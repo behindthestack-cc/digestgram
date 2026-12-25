@@ -8,7 +8,8 @@ import type { Conversion } from './conversions.js';
  * **Open until the release that has it is out, frozen afterwards.** Until then a later ticket of the
  * spec adds to this file and makes no conversion of its own.
  *
- * It adds what a merged collection was made from (#159) and lets a run be a merge. No old row changes.
+ * It adds what a merged collection was made from (#159), what each side of a combined selection said
+ * of its posts (#160), and lets a run be a merge or a combination. No old row changes.
  */
 
 const NEW_TABLES = `
@@ -76,14 +77,37 @@ const NEW_TABLES = `
   CREATE INDEX post_origins_part_idx ON post_origins(part_id);
 `;
 
+/**
+ * What each side of a combined selection said of a post (#160), a copy, so that it stays when the
+ * side is deleted. `path` is the side's place in the tree: '0' or '1', and '0.1' for the second side
+ * of a first side that was itself combined. A post the side's collection never had has no row.
+ * `other_text`: the side judged another text of the post.
+ */
+function addCombinedSides(d: DatabaseSync): void {
+  d.exec(`
+    CREATE TABLE combined_sides (
+      selection_id TEXT NOT NULL REFERENCES selections(id) ON DELETE CASCADE,
+      post_id INTEGER NOT NULL REFERENCES collection_posts(id) ON DELETE CASCADE,
+      path TEXT NOT NULL,
+      state TEXT NOT NULL CHECK (state IN ('kept', 'left_out', 'unanswered')),
+      prefilter TEXT,
+      prefilter_reason TEXT,
+      jev_json TEXT,
+      other_text INTEGER NOT NULL CHECK (other_text IN (0, 1)),
+      PRIMARY KEY (selection_id, post_id, path)
+    ) WITHOUT ROWID;
+    CREATE INDEX combined_sides_post_idx ON combined_sides(post_id);
+  `);
+}
+
 /** `runs` again with the same rows and a CHECK that also lets a run be a merge. SQLite can't change a CHECK. */
 function remakeRuns(d: DatabaseSync): void {
   const of = (type: string) =>
     d.prepare("SELECT sql FROM sqlite_schema WHERE tbl_name = 'runs' AND type = ? AND sql IS NOT NULL").all(type).map((r) => r.sql as string);
   const [table] = of('table');
   const indexes = of('index');
-  const made = table!.replace(/^CREATE TABLE "?runs"?/, 'CREATE TABLE runs_remade').replace(/kind IN \(([^)]*)\)/, "kind IN ($1, 'merge')");
-  if (!made.includes("'merge')") || !made.startsWith('CREATE TABLE runs_remade')) throw new Error('the table of the runs is not as expected');
+  const made = table!.replace(/^CREATE TABLE "?runs"?/, 'CREATE TABLE runs_remade').replace(/kind IN \(([^)]*)\)/, "kind IN ($1, 'merge', 'combine')");
+  if (!made.includes("'merge', 'combine')") || !made.startsWith('CREATE TABLE runs_remade')) throw new Error('the table of the runs is not as expected');
   d.exec(made);
   const columns = d.prepare("SELECT name FROM pragma_table_info('runs')").all().map((c) => c.name as string).join(', ');
   d.exec(`INSERT INTO runs_remade (rowid, ${columns}) SELECT rowid, ${columns} FROM runs`);
@@ -99,5 +123,6 @@ export const conversionCombine: Conversion = {
   apply(d) {
     remakeRuns(d);
     d.exec(NEW_TABLES);
+    addCombinedSides(d);
   },
 };

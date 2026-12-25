@@ -308,6 +308,7 @@ export type RunPhase =
   | 'read'
   | 'reconcile'
   | 'merge'
+  | 'combine'
   | 'done'
   | 'failed'
   | 'cancelled';
@@ -391,6 +392,11 @@ export interface RunStats {
   walkTopic?: WalkTopicStats;
   /** Only of a merge (#159): the collections it puts together, their short names, and what it made. */
   merge?: { sources: Id[]; names: string[]; posts?: number; channels?: number };
+  /**
+   * Only of a combination of two selections (#160): the two and their collections, the operation,
+   * their short names, those of the collections where a merge is needed, and what it made.
+   */
+  combine?: { sides: Id[]; collections: Id[]; operation: string; names: string[]; collectionNames?: string[]; name?: string; posts?: number; merged?: boolean };
 }
 
 export type RunResult = 'collection' | 'selection' | 'walk_selection' | 'digest' | 'analysis' | 'comment_set';
@@ -406,7 +412,7 @@ export interface RunSummary {
   digestId: Id | null;
   createdAt: string;
   /** What the run did: walked and wrote a digest, made a selection, wrote a digest, asked a question, tried one or fetched comments. */
-  kind: 'walk' | 'selection' | 'digest' | 'question' | 'trial' | 'comments' | 'scope_check' | 'merge';
+  kind: 'walk' | 'selection' | 'digest' | 'question' | 'trial' | 'comments' | 'scope_check' | 'merge' | 'combine';
   /** What the run made. */
   collectionId: Id | null;
   selectionId: Id | null;
