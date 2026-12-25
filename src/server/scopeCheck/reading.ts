@@ -52,10 +52,21 @@ const usdOf = (inputTokens: number, posts: number, price: Price, effort: ReaderS
   return (BILLED_OVER_LISTED * (inputTokens * price.prompt + posts * output * price.completion)) / 1_000_000;
 };
 
+/** A post in a request, which holds no words of the question. Kept, for the form asks at each pause (#148). */
+const counted = new WeakMap<object, number>();
+function postTokens(post: Pick<GroupablePost, 'channel' | 'text'>): number {
+  let n = counted.get(post);
+  if (n === undefined) {
+    n = roughTokens(readerPrompt([{ key: '', channel: post.channel, text: post.text }], readerQuestion('')).user);
+    counted.set(post, n);
+  }
+  return n;
+}
+
 /** What reading these posts is expected to cost. */
 export function readingUsd(posts: Pick<GroupablePost, 'channel' | 'text'>[], postQuestion: string, price: Price, postsPerRequest: number, effort: ReaderSettings['effort']): number {
   const overhead = roughTokens(readerPrompt([], readerQuestion(postQuestion)).system);
-  const tokens = posts.reduce((n, p) => n + roughTokens(readerPrompt([{ key: '', ...p }], readerQuestion(postQuestion)).user), 0);
+  const tokens = posts.reduce((n, p) => n + postTokens(p), 0);
   const input = tokens + overhead * Math.ceil(posts.length / postsPerRequest);
   return usdOf(input, posts.length, price, effort);
 }
