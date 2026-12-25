@@ -356,10 +356,10 @@ function Table({
   useEffect(() => setGroup(''), [focus]);
   // The filter is made anew at every render; what it says is what has to be computed again.
   const asked = JSON.stringify([filter, sort]);
+  const among = useMemo(() => (news && group ? findings.filter((f) => news.marks[f.number]?.group === group) : findings), [findings, news, group]);
   const { shown, facets } = useMemo(() => {
-    const among = news && group ? findings.filter((f) => news.marks[f.number]?.group === group) : findings;
     return { shown: sortFindings(filterFindings(among, filter, a.columns, names), sort), facets: facetsOf(among, filter, a.columns, names) };
-  }, [findings, asked, a.columns, names, news, group]);
+  }, [among, asked, a.columns, names]);
   const [columnView, setColumnView] = useState(() => readColumnView(a.id));
   const [open, setOpen] = useState<number | null>(null);
   /** The findings excluded together a moment ago, to take back. */
@@ -432,6 +432,7 @@ function Table({
           filter={filter}
           columns={a.columns}
           names={names}
+          among={among === findings ? undefined : among}
           busy={choosing}
           onChoose={onChoose}
           onClear={() => setMarked(new Set())}

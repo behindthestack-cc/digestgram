@@ -4,7 +4,8 @@
 
 import React from 'react';
 import { PenLine } from 'lucide-react';
-import { Button, Callout, Card, CardHeader, formatDateTime, formatNumber, formatUsd, Select } from '../ui';
+import { Button, Callout, Card, CardHeader, formatDateTime, formatNumber, Select } from '../ui';
+import { expectedUsd } from '../questions/EstimateStart';
 import { Findings } from '../questions/Findings';
 import type { News } from './useNews';
 import {
@@ -115,14 +116,14 @@ function Comparison({ view, onSince }: { view: NewsView; onSince: (id: string) =
 function Ask({ price, writing, onWrite }: Pick<News, 'price' | 'writing' | 'onWrite'>) {
   if (price === undefined) return null;
   if (typeof price === 'string') return <p className="border-t border-rule pt-3 text-muted">{price}</p>;
-  const cost = price.costUsd === null || price.costHighUsd === null ? 'its price is unknown' : `${formatUsd(price.costUsd)} to ${formatUsd(price.costHighUsd)}`;
+  const cost = price.costUsd === null || price.costHighUsd === null ? 'Its price isn’t known.' : `It costs ${expectedUsd(price.costUsd, price.costHighUsd)}.`;
   return (
     <div className="space-y-2 border-t border-rule pt-3">
       <Button variant="primary" size="sm" onClick={onWrite} loading={writing} icon={<PenLine className="h-3.5 w-3.5" />}>
         {writing ? 'Writing' : 'Write what changed'}
       </Button>
       <p className="text-[12.5px] text-muted">
-        About {cost}. {NO_POST_READ}
+        {cost} {NO_POST_READ}
       </p>
       {price.left ? <p className="text-[12.5px] text-muted">{leftOutWords(price.left)}</p> : null}
     </div>
