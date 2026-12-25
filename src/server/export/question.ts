@@ -47,6 +47,7 @@ import type { Statement } from '../../shared/answers.js';
 import { SHARE_IS_A_HINT } from '../../shared/commentReliability.js';
 import type { AnalysisState, AnalysisView, FindingView, UnverifiedReason } from '../../shared/questions.js';
 import { csv, CSV_RULE } from './csv.js';
+import { commentSettingsBlocks, COMMENT_STATEMENT_LINES, SIDE_OF_THE_WHOLE } from './analysisComments.js';
 import { toMarkdown, htmlPage, type Block, type Inline, type Text } from './doc.js';
 import { at, originBlocks } from './note.js';
 
@@ -287,8 +288,10 @@ export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] 
     ...from,
     ...(a.comments ? [{ p: `${commentsSentence(a.comments)}${a.comments.deleted ? ` ${COMMENTS_DELETED}` : ''}` } satisfies Block] : []),
     ...(a.comments?.sides
-      ? [{ p: `${sidesSentence(a.comments.sides, a.comments.read)}${hasShares(a.comments.sides) ? ` ${SHARE_IS_A_HINT}` : ''}` } satisfies Block]
+      ? [{ p: `${sidesSentence(a.comments.sides, a.comments.read)}${hasShares(a.comments.sides) ? ` ${SHARE_IS_A_HINT}` : ''} ${SIDE_OF_THE_WHOLE}` } satisfies Block]
       : []),
+    ...(a.comments ? commentSettingsBlocks(a.comments) : []),
+    ...(a.comments && a.answer?.model ? [{ p: COMMENT_STATEMENT_LINES } satisfies Block] : []),
     {
       facts: [
         ['State', STATE_WORDS[a.status]],
