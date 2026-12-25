@@ -39,7 +39,7 @@ describe('what is new, on the page', () => {
 
   it('says near the top what is new, with a way to the section, or why nothing is compared', () => {
     expect(line(view({ counts }))).toContain('Since the earlier analysis: 2 new findings.');
-    expect(line(view({ counts }))).toMatch(/<button[^>]*>See what is new<\/button>/);
+    expect(line(view({ counts }))).toMatch(/<button[^>]*>Go to “What is new”<\/button>/);
     expect(line(view())).toContain('Nothing is new or gone in what could be compared.');
     expect(line(view({ notCompared: 'Nothing is compared: the two didn’t ask the same.', counts: [] }))).toContain('didn’t ask the same');
     expect(line(null)).toBe('');
@@ -65,8 +65,8 @@ describe('what is new, on the page', () => {
   it('names the days of reading above the written answer, each once', () => {
     const at = (readOn: string) => ({ ...since, readOn });
     const words = (a: string, b: string) => readDaysWords({ since: at(a), now: at(b) });
-    expect(words('2026-03-01', '2026-03-08')).toBe('Posts read from Telegram on 2026-03-01 and 2026-03-08.');
-    expect(words('2026-03-08', '2026-03-08')).toBe('The posts of both were read from Telegram on 2026-03-08, each in a reading of its own.');
+    expect(words('2026-03-01', '2026-03-08')).toBe('Reading their posts from Telegram ended on 2026-03-01 and 2026-03-08.');
+    expect(words('2026-03-08', '2026-03-08')).toBe('Reading their posts from Telegram ended on 2026-03-08 for both, each in a reading of its own.');
   });
 
   it('offers to write it again once there is an answer about the chosen earlier one', () => {

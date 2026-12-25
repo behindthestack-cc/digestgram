@@ -162,7 +162,7 @@ export interface NewsAnalysis {
   createdAt: string;
   /** The name of its collection. */
   collection: string;
-  /** The day on which the posts of that collection were read from Telegram. */
+  /** The day on which reading the posts of that collection from Telegram ended. */
   readOn?: string;
 }
 
@@ -192,7 +192,7 @@ export const numbersLine = (n: SideNumbers, withComments: boolean): string =>
   `${n.origin === 'before' ? 'Before' : 'Now'}: ${countWords(n.postsRead, 'post')} read, ${countWords(n.channels, 'channel')}, ${countWords(n.postsWithFindings, 'post')} with a finding (${n.share})${
     withComments ? `, ${countWords(n.commentFindings ?? 0, 'finding')} of comments` : ''
   }.`;
-export const NUMBERS_NOTE = 'These count verified findings that aren’t excluded; the groups count all of them. A share can move by the model’s reading alone.';
+export const NUMBERS_NOTE = 'These count verified findings that aren’t excluded; the groups count all findings. A share can move by the model’s reading alone.';
 
 export interface NewsMark {
   group: NewsGroup;
@@ -330,10 +330,10 @@ export const readDaysWords = ({ since, now, oneReading }: Pick<ChangeAnswer, 'si
   !since.readOn || !now.readOn
     ? ''
     : oneReading
-      ? `Both are of posts read from Telegram once, on ${now.readOn}.`
+      ? `Their posts were read from Telegram once; that ended on ${now.readOn}.`
       : since.readOn === now.readOn
-        ? `The posts of both were read from Telegram on ${now.readOn}, each in a reading of its own.`
-        : `Posts read from Telegram on ${since.readOn} and ${now.readOn}.`;
+        ? `Reading their posts from Telegram ended on ${now.readOn} for both, each in a reading of its own.`
+        : `Reading their posts from Telegram ended on ${since.readOn} and ${now.readOn}.`;
 
 export const NO_FINDING_NAMED = 'It names no finding. Don’t rely on it.';
 export const takenOutWords = (n: number): string => `${countWords(n, 'number that it wasn’t given was', 'numbers that it wasn’t given were')} taken out.`;
@@ -368,9 +368,9 @@ export const countedWords = ({ before, now }: ChangeStatement['counts']): string
     findings === 0 && !comments
       ? 'none'
       : [
-      ...(findings > 0 ? [`${countWords(findings, 'finding')}, ${countWords(posts, 'post')}, ${countWords(channels, 'channel')}`] : []),
-      ...(comments ? [`${countWords(comments.comments, 'comment')} under ${countWords(comments.underPosts, 'post')}`] : []),
-    ].join(' and ');
+          ...(findings > 0 ? [`${countWords(findings, 'finding')}, ${countWords(posts, 'post')}, ${countWords(channels, 'channel')}`] : []),
+          ...(comments ? [`${countWords(comments.comments, 'comment')} under ${countWords(comments.underPosts, 'post')}`] : []),
+        ].join(' and ');
   return `before: ${of(before)} · now: ${of(now)}`;
 };
 

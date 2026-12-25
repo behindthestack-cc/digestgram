@@ -63,24 +63,24 @@ export function NewsSection({
 }) {
   return (
     <>
-      <div id={sectionId(idPrefix)} tabIndex={-1}>
-      <Card>
-        <CardHeader title="What is new" subtitle="Compared with an earlier analysis of the same question." />
-        <div className="space-y-3 p-5 text-[13.5px] text-ink">
-          {news ? <Comparison view={news} onSince={onSince} /> : <p className="text-muted">The earlier analyses it could be compared with were deleted.</p>}
-          {news && !news.notCompared ? <Ask counts={news.counts} again={answers.some((a) => a.since.id === news.since.id)} price={price} writing={writing} onWrite={onWrite} /> : null}
-          {error ? <Callout tone="warn">{error}</Callout> : null}
-          {runs ? (
-            <p className="text-[12.5px] text-muted">
-              {runs.costUsd > 0 ? `Writing what changed has cost ${formatUsd(runs.costUsd)} so far, apart from the cost of the analysis. ` : ''}
-              <a className="text-accent underline" href={`#/run/${runs.id}`}>
-                {writing ? 'Follow or cancel it' : 'Its run log'}
-              </a>
-            </p>
-          ) : null}
-        </div>
-      </Card>
-      </div>
+      <section id={sectionId(idPrefix)} tabIndex={-1} aria-label="What is new" className="scroll-mt-16">
+        <Card>
+          <CardHeader title="What is new" subtitle="Compared with an earlier analysis of the same question." />
+          <div className="space-y-3 p-5 text-[13.5px] text-ink">
+            {news ? <Comparison view={news} onSince={onSince} /> : <p className="text-muted">The earlier analyses it could be compared with were deleted.</p>}
+            {news && !news.notCompared ? <Ask counts={news.counts} again={answers.some((a) => a.since.id === news.since.id)} price={price} writing={writing} onWrite={onWrite} /> : null}
+            {error ? <Callout tone="warn">{error}</Callout> : null}
+            {runs ? (
+              <p className="text-[12.5px] text-muted">
+                {runs.costUsd > 0 ? `Writing what changed has cost ${formatUsd(runs.costUsd)} so far, apart from the cost of the analysis. ` : ''}
+                <a className="text-accent underline" href={`#/run/${runs.id}`}>
+                  {writing ? 'Follow or cancel it' : 'Its run log'}
+                </a>
+              </p>
+            ) : null}
+          </div>
+        </Card>
+      </section>
       {answers.map((a) => (
         <Written key={a.since.id} analysisId={analysisId} language={language} answer={a} />
       ))}

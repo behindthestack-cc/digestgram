@@ -16,7 +16,7 @@ export function NewsLine({ view, sectionId }: { view: NewsView | null; sectionId
     <p className="text-[14px] break-words text-ink">
       {view.notCompared ?? `Since the earlier analysis: ${newsHeadline(view.counts)}`}{' '}
       <button type="button" className="cursor-pointer text-accent underline" onClick={go}>
-        See what is new
+        Go to “What is new”
       </button>
     </p>
   );

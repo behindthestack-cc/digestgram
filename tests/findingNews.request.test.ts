@@ -119,12 +119,38 @@ describe('the request of the written answer', () => {
     expect(request.system).toContain('Channels that post the same text are one source.');
   });
 
+  it('says that another channel is a further source only where code knows nothing against it', () => {
+    const claim = 'the northern gate stays open through the winter';
+    const known = sent(1, 'now', 'known', claim, { channelId: 'other' });
+    const again = sent(9, 'now', 'new_post', 'northern gate will stay open all winter', { channelId: 'own' });
+    const repeats = (...more: Sent[]) => {
+      const findings = [known, ...more, again].map((f, i) => ({ ...f, number: i + 1 }));
+      expect(candidates(input(findings), new Set([findings.length])).map((g) => g.findings)).toEqual([[1, findings.length]]);
+      const { request } = writeRequest(input(findings), new Map([[findings.length, 1]]));
+      return (parsed(request).groups.new.flatMap((g) => g.findings) as { finding: number }[]).find((f) => f.finding === findings.length);
+    };
+    const own = (when: 'before' | 'now', group: NewsGroup, text = claim) => sent(5, when, group, text, { channelId: 'own' });
+    expect(repeats()).toMatchObject({ sameAs: 1, sameChannel: false });
+    expect(repeats(own('now', 'known', 'ferry tickets cost more'))).toMatchObject({ sameChannel: false });
+    // The channel said it before itself, also where that post is gone, was read differently or kept only now.
+    for (const before of [own('now', 'known'), own('before', 'gone_window'), own('now', 'differently'), own('now', 'new_kept')]) {
+      const entry = repeats(before);
+      expect(entry).toMatchObject({ sameAs: 1 });
+      expect(entry).not.toHaveProperty('sameChannel');
+    }
+    // Another new one of the channel doesn't make it an older source.
+    expect(repeats(own('now', 'new_post', 'northern gate open'))).toMatchObject({ sameChannel: false });
+    // The same text in two channels is one source.
+    again.text = known.text;
+    expect(repeats()).not.toHaveProperty('sameChannel');
+  });
+
   it('gives the days on which the posts were read, and says where both are of one reading', () => {
     const findings = [sent(1, 'now', 'new_post')];
     expect(JSON.parse(writeRequest(input(findings)).request.user).times).toEqual({ before: '2026-01-01', now: '2026-02-01' });
     const once = writeRequest({ ...input(findings), oneReading: true }).request;
     expect(JSON.parse(once.user).times).toMatchObject({ oneReading: true });
-    expect(once.system).toContain('read from Telegram, not the days on which they were analysed');
+    expect(once.system).toContain('from Telegram ended, not the days on which they were analysed');
     expect(once.system).toContain('"oneReading"');
   });
 

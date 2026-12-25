@@ -209,7 +209,7 @@ describe('the days of the written answer', () => {
     expect(answer).toMatchObject({ since: { readOn: '2026-01-05' }, now: { readOn: '2026-02-07' } });
     expect(answer!.oneReading).toBeUndefined();
     const files = unzip((await app.inject({ method: 'GET', url: `/api/analyses/${second}/export` })).rawPayload);
-    expect(files['answer.md']).toContain('Posts read from Telegram on 2026-01-05 and 2026-02-07.');
+    expect(files['answer.md']).toContain('Reading their posts from Telegram ended on 2026-01-05 and 2026-02-07.');
   });
 
   it('are of a merged collection its own, as what changed in the posts shows them', async () => {
@@ -247,13 +247,16 @@ describe('the days of the written answer', () => {
     const [answer] = await answers(newer);
     expect(answer).toMatchObject({ oneReading: true });
     const files = unzip((await app.inject({ method: 'GET', url: `/api/analyses/${newer}/export` })).rawPayload);
-    expect(files['answer.md']).toContain('Both are of posts read from Telegram once, on 2026-01-05.');
+    expect(files['answer.md']).toContain('Their posts were read from Telegram once; that ended on 2026-01-05.');
   });
 });
 
 describe('the numbers of the two that the app writes itself', () => {
   it('are those of the request, on the page and in the method note, without any written answer', async () => {
     const { second } = await chain(changes);
+    // An excluded and an unverified finding stand in the groups, and in neither of the two numbers.
+    await call('POST', `/api/analyses/${second}/findings/exclude`, { numbers: [1] });
+    getDb().prepare('UPDATE findings SET verified = 0 WHERE analysis_id = ? AND number = 2').run(second);
     const view = (await call<{ news: NewsView }>('GET', `/api/analyses/${second}/news`)).body.news;
     expect(sent).toEqual([]);
     const note = unzip((await app.inject({ method: 'GET', url: `/api/analyses/${second}/export` })).rawPayload)['method.md'];
@@ -263,6 +266,8 @@ describe('the numbers of the two that the app writes itself', () => {
     const request = JSON.parse(sent.find((s) => s.system.includes('Two readings'))!.user) as { origins: object[] };
     expect(view.numbers).toEqual(request.origins);
     expect(view.numbers![0]).toMatchObject({ origin: 'before', postsRead: 8, channels: 2, postsWithFindings: 8, share: 'too few to compare' });
+    expect(view.numbers![1]).toMatchObject({ origin: 'now', postsRead: 8, postsWithFindings: 6, findings: 6 });
+    expect(view.counts.reduce((n, c) => n + c.now, 0)).toBe(8);
   });
 });
 

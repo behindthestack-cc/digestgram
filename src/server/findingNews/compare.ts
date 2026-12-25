@@ -10,7 +10,7 @@ import { keyOf } from '../db/combined.js';
 import { stageOf } from '../db/postPages.js';
 import { lineBefore } from '../db/refreshLine.js';
 import { analysisView, evidenceOf, findingsOf, isAtRest } from '../db/questions.js';
-import { originNumbers } from './request.js';
+import { sideNumbers } from './request.js';
 import { NAMES } from '../refresh/takeover.js';
 import type { ReaderPost } from '../readers/split.js';
 import { postsRead } from '../questions/origins.js';
@@ -145,7 +145,7 @@ export interface News {
 
 export type NewsResult = { ok: true; news: News | null } | { ok: false; error: string; status: number };
 
-/** The day on which its posts were read from Telegram, as what changed in the posts shows it. */
+/** The day on which reading its posts from Telegram ended, of a merged one the last of its parts: as what changed in the posts shows it. */
 export const readOn = (collectionId: Id): string => readAtOf(collectionRow(collectionId)!).readAt.slice(0, 10);
 
 /** Null where the analysis has no line, or is still being read. */
@@ -192,7 +192,7 @@ export async function newsOf(analysisId: Id, since?: Id): Promise<NewsResult> {
   // Of the findings that the written answer is made of: the verified ones that aren't excluded.
   const numbers = (['before', 'now'] as const).map((when) => {
     const of = when === 'now' ? now : before;
-    return originNumbers(when, amountsOf(of), evidenceOf(of.view.id));
+    return sideNumbers(when, amountsOf(of), evidenceOf(of.view.id));
   });
   const counts = NEWS_GROUPS.map((group): NewsCounts => {
     const of = (items: NewsFinding[], side: Map<number, { group: NewsGroup }>) => items.filter((f) => side.get(f.number)!.group === group);
