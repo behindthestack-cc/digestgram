@@ -11,8 +11,8 @@ export function noteOf(checkId: Id): CheckNote | null {
   const view = scopeView(checkId);
   if (!view) return null;
   const { id, runId, status, about, error, postQuestion, ownQuestion, model, limits, costUsd, createdAt, measurement, reading, smaller, toJudge = [] } = view;
-  // The posts the list on the page holds (#167), without those a person has said don't matter.
-  const toRead = status === 'done' && postsToRead(measurement, toJudge.filter((p) => p.matters !== false).map(() => ({ second: true })));
+  // The posts of the list on the page that nobody has answered for (#167): the others were read.
+  const toRead = status === 'done' && postsToRead(measurement, toJudge.filter((p) => p.matters === null).map(() => ({ second: true })));
   return { id, runId, status, about, error, postQuestion, ownQuestion, model, limits, costUsd, createdAt, measurement, reading, smaller, ...(toRead ? { toRead } : {}) };
 }
 

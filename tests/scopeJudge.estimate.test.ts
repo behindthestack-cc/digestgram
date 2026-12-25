@@ -49,6 +49,39 @@ describe('a person’s answers on left-out posts', () => {
     expect(judged.share!.low).toBeGreaterThan(none.share!.low);
   });
 
+  it('that say “doesn’t matter” of one band’s “yes” don’t lower the share', () => {
+    // A small selection, and many left-out posts that Jev all but denied, one of them with a “yes”.
+    const few = group(60, [30, 10, 6, 4, 3, 3, 4], [10, 10, 6, 4, 3, 3, 4], [0, 1, 2, 2, 2, 2, 3]);
+    const left = (judged: (Judged | undefined)[] = []) => group(3000, [950, 150, 60, 20, 10, 6, 4], [10, 30, 60, 20, 10, 6, 4], [0, 1, 8, 6, 5, 4, 3], judged);
+    const share = (l: StageGroup, shareFrom?: number) => estimateStages(few, l, DEFAULT_LIMITS, 2000, undefined, { shareFrom }).share!;
+    const before = share(left());
+    // The lower end is held where it stands without the post, as view.ts does.
+    const after = share(left([undefined, { of: 1, change: -1 }]), before.low);
+    expect(after.high).toBeGreaterThanOrEqual(before.high);
+    expect(after.low).toBeGreaterThanOrEqual(before.low);
+  });
+
+  it('don’t make it fit alone where the selected “yes” may be the model’s mistakes: those nobody judged', () => {
+    // As many “yes” as mistakes alone could give, among the selected and the left-out posts.
+    const doubtful = group(2000, [120, 75, 50, 30, 15, 6, 4], [10, 30, 50, 30, 15, 6, 4], [0, 2, 5, 6, 4, 3, 3]);
+    const yes = [0, 1, 4, 5, 5, 3, 2];
+    const left = group(3500, [480, 300, 200, 120, 60, 24, 16], [10, 30, 60, 60, 40, 24, 16], yes, yes.map((of) => (of ? { of, change: -of } : undefined)));
+    expect(estimateStages(doubtful, left, DEFAULT_LIMITS, 2000).results).toContain('may_miss');
+  });
+
+  it('that say “matters” of posts the search found leave the share no higher than they give room for', () => {
+    const known = (matching: number, byHand?: number) => ({ matching, surely: byHand ?? 0, ...(byHand === undefined ? {} : { byHand }), found: 60, foundMatching: matching, foundOpen: 0, rest: { answered: 1140, matching: 12, refused: 0 } });
+    const few = group(60, [30, 10, 6, 4, 3, 3, 4], [10, 10, 6, 4, 3, 3, 4], [0, 1, 2, 2, 2, 2, 3]);
+    const of = (k: ReturnType<typeof known>) => estimateStages(few, LEFT(), DEFAULT_LIMITS, 2000, k);
+    const models = of(known(40));
+    const person = of(known(40, 40));
+    // The models can be wrong about each of the 40, a person’s word is certain.
+    expect(models.results).toContain('fits');
+    expect(person.results).not.toContain('fits');
+    expect(person.results).not.toContain('too_little');
+    expect(person.share!.high).toBeLessThanOrEqual(person.selected.high / (person.selected.high + 40));
+  });
+
   it('don’t touch the selected posts', () => {
     expect(run(LEFT(all(() => 0))).selected).toEqual(run(LEFT()).selected);
   });

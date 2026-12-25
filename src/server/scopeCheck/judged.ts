@@ -20,15 +20,21 @@ interface Read {
 /** The band with the person's answers in place of the model's. */
 export const asJudged = <T extends Read>(band: T): T => (band.judged ? { ...band, confirmed: band.confirmed + band.judged.change } : band);
 
+/** The part of a group's “yes” that nobody judged, of the model's own “yes”; 1 where there are none. */
+export function openIn({ bands }: { bands: Read[] }): number {
+  const yes = bands.reduce((n, b) => n + b.confirmed, 0);
+  return yes > 0 ? (yes - bands.reduce((n, b) => n + (b.judged?.of ?? 0), 0)) / yes : 1;
+}
+
 /**
- * The part of a band's “yes” that nobody judged, of the model's own “yes”. A band without any goes by
- * the whole group's, so that a group judged throughout holds no allowance at all.
+ * The part of a band's “yes” that nobody judged, of the model's own “yes”. A band without any, or in
+ * which a person left none, goes by the whole group's: the allowance is taken out of the whole group, and
+ * it goes from there as the group is judged, not with the one band (else a “doesn't matter” could lower
+ * the share). A group judged throughout holds none at all.
  */
 export function openShare(group: { bands: Read[] }): (band: Read) => number {
-  const of = (bands: Read[]) => bands.reduce((n, b) => n + (b.judged?.of ?? 0), 0);
-  const yes = group.bands.reduce((n, b) => n + b.confirmed, 0);
-  const all = yes > 0 ? (yes - of(group.bands)) / yes : 1;
-  return (band) => (band.confirmed > 0 ? (band.confirmed - (band.judged?.of ?? 0)) / band.confirmed : all);
+  const all = openIn(group);
+  return (band) => (band.confirmed > 0 && asJudged(band).confirmed > 0 ? (band.confirmed - (band.judged?.of ?? 0)) / band.confirmed : all);
 }
 
 /** `allowed`: the count with the wrong “yes” taken out; `counted`: as it stands. Only the open part is taken out. */

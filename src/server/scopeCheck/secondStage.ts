@@ -10,7 +10,7 @@
 
 import { MATCHES_FROM, type ScopeLimits, type ScopeResult } from '../../shared/scopeCheck.js';
 import { withKnown, type GroupEstimate, type KnownPosts, type Range } from './estimate.js';
-import { asJudged, onlyOpen, openShare, unjudged, type Judged } from './judged.js';
+import { asJudged, onlyOpen, openIn, openShare, unjudged, type Judged } from './judged.js';
 
 /** Where the bands of Jev's probability begin. */
 export const BANDS = [0, 0.05, 0.15, 0.3, 0.5, 0.65, 0.8] as const;
@@ -397,8 +397,9 @@ const at = (values: Float64Array, p: number): number => values[Math.min(values.l
  * `again`: an earlier check of the same question drew other or fewer posts, so this one is another look
  * (see AGAIN_TAIL). A complete first stage, or any other first look, leaves it out.
  * `byJev`: Jev's own answers made the groups (see READER_FINDS).
+ * `shareFrom`: the lower end of the share without the posts a person dismissed, under which it doesn't go (#167).
  */
-export function estimateStages(selected: StageGroup, leftOut: StageGroup, limits: ScopeLimits, draws = DRAWS, known?: KnownPosts, { again = false, byJev = false } = {}): StageEstimate {
+export function estimateStages(selected: StageGroup, leftOut: StageGroup, limits: ScopeLimits, draws = DRAWS, known?: KnownPosts, { again = false, byJev = false, shareFrom = 0 } = {}): StageEstimate {
   const groups = [selected, leftOut];
   const measured = groups.every((g) => g.posts === 0 || g.bands.reduce((n, b) => n + b.answered, 0) * 2 >= g.asked);
   const nothingRead = groups.every((g) => g.bands.every((b) => b.read === 0));
@@ -417,12 +418,19 @@ export function estimateStages(selected: StageGroup, leftOut: StageGroup, limits
     b = { ...b, ...withKnown(leftOut.posts, b, known) };
     if (b.missed && shown) shown = { low: Math.min(shown.low, a!.low / (a!.low + b.high || 1)), high: shown.high };
   }
+  if (shown && shareFrom > shown.low) shown = { low: Math.min(shareFrom, shown.high), high: shown.high };
+  // What a person says matters is certain, also of the search’s posts: the share is no higher than it leaves room for (#167).
+  const byHand = known?.byHand ?? 0;
+  if (byHand > 0 && shown) {
+    const most = a!.high / (a!.high + byHand);
+    shown = { low: Math.min(shown.low, most), high: Math.min(shown.high, most) };
+  }
   return {
     state: measured ? 'measured' : 'not_measured',
     selected: a!,
     leftOut: b,
     share: measured ? shown : null,
-    results: measured ? resultsOf(shown, { low: total.low, high: b.missed ? Math.max(total.high, a!.high + b.high) : total.high }, limits) : [],
+    results: measured ? resultsOf(shown, { low: Math.max(total.low, byHand), high: b.missed ? Math.max(total.high, a!.high + b.high) : total.high }, limits) : [],
   };
 }
 
@@ -442,6 +450,7 @@ function simulated(selected: StageGroup, leftOut: StageGroup, nothingRead: boole
   const tells = looks.read < LOOKS_THAT_TELL || looks.confirmed * 2 <= looks.read;
   const sure = ofBand(6);
   const denies = sure.read >= LOOKS_THAT_TELL && sure.confirmed === 0;
+  const open = openIn(leftOut);
   for (let d = 0; d < draws; d++) {
     const off = READER_OFF[0] + random.uniform() * (READER_OFF[1] - READER_OFF[0]);
     const falsely = falselyBy(random);
@@ -468,7 +477,10 @@ function simulated(selected: StageGroup, leftOut: StageGroup, nothingRead: boole
       // The lower end is the smaller of nothing taken out and the wrong “yes” taken out; the upper end
       // takes them out of the left-out posts.
       const low = share(a.least, b.count + b.refused, 1);
-      shares.low.push(Math.min(low, share(a.fewer, b.more + b.refused, low)));
+      // As far as a person judged the left-out posts no wrong “yes” is left among them, but it still is among
+      // the selected ones: then what may match unread counts in full against these (#167).
+      const others = onlyOpen(Math.max(b.count, b.more), b.more, open);
+      shares.low.push(Math.min(low, share(a.fewer, others + b.refused, low)));
       shares.high.push(share(a.count + a.refused, b.fewer, 0));
     }
   }

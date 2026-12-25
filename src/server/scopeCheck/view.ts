@@ -33,6 +33,9 @@ export function measurementOf(check: CheckRecord, draws?: number): ScopeMeasurem
   return measure(check, rows, judgedCount(rows), draws);
 }
 
+/** Whether a finished check has a result. A person's answers don't change that, so nothing is worked out for it: the form asks at each pause. */
+export const isMeasured = (check: CheckRecord): boolean => (check.result ? (JSON.parse(check.result) as ScopeMeasurement) : measurementOf(check)).state === 'measured';
+
 /** The result to store when a check ends: without the answers it may hold from an earlier check (#167). */
 export const unjudgedMeasurement = (check: CheckRecord): ScopeMeasurement =>
   measure({ ...check, result: null }, checkPosts(check.id).map((r) => ({ ...r, judged: null })), 0);
@@ -44,9 +47,12 @@ function measure(check: CheckRecord, rows: PostRow[], judged: number, draws?: nu
   // With every left-out post in the sample nothing is known that it didn’t hold: the estimate has it all (#151).
   // What a person says matters is known all the same, and the range doesn’t end below it (#167).
   const matters = rows.filter((r) => r.stratum === 'left_out' && r.judged === true).length;
-  const theirs = matters > 0 ? { matching: matters, surely: matters, found: 0, foundMatching: 0, foundOpen: 0, rest: sampleOf(rows, 'left_out') } : undefined;
+  const theirs = matters > 0 ? { matching: matters, surely: matters, byHand: matters, found: 0, foundMatching: 0, foundOpen: 0, rest: sampleOf(rows, 'left_out') } : undefined;
   const beside = c.leftOut.asked < c.leftOut.posts ? c.known : theirs;
-  const m = estimateStages(c.selected, c.leftOut, check.limits, draws, beside, { again: c.again, byJev: check.about === 'criteria' });
+  // “Doesn’t matter” takes posts away from the left-out ones alone, so it never makes the share lower than the other answers do.
+  const kept = rows.map((r) => (r.judged === false ? { ...r, judged: null } : r));
+  const shareFrom = rows.some((r) => r.stratum === 'left_out' && r.judged === false) ? measure(check, kept, judgedCount(kept), draws).share?.low : undefined;
+  const m = estimateStages(c.selected, c.leftOut, check.limits, draws, beside, { again: c.again, byJev: check.about === 'criteria', shareFrom });
   const a = m.selected.point;
   const b = m.leftOut.point;
   const point = a !== null && b !== null && a + b > 0 ? a / (a + b) : null;

@@ -69,6 +69,7 @@ describe('a person’s answers on the left-out posts of a check', () => {
     expect(none.measurement.judged).toBe(6);
     expect(none.measurement.leftOut.matching).toBe(0);
     expect(none.measurement.leftOut.high).toBeLessThan(before.measurement.leftOut.high);
+    expect(none.measurement.share!.low).toBeGreaterThanOrEqual(before.measurement.share!.low);
 
     for (const id of ids) await answer(checkId, id, null);
     const back = await view(checkId);
@@ -87,6 +88,17 @@ describe('a person’s answers on the left-out posts of a check', () => {
     expect((await answer('chk_none', before.toJudge![0]!.postId, true)).status).toBe(404);
     expect((await t.call('POST', `/api/scope-checks/${checkId}/posts/${before.toJudge![0]!.postId}/answer`, {})).status).toBe(400);
     expect((await view(checkId)).measurement).toEqual(before.measurement);
+  });
+
+  it('are refused while a check runs', async () => {
+    const { selectionId, before } = await fresh();
+    const release = t.gate.hold();
+    const { checkId } = (await t.call('POST', `/api/selections/${selectionId}/scope-checks`, { ...QUESTION, question: 'Who speaks about the pier?' })).body;
+    const early = await answer(checkId, before.toJudge![0]!.postId, true);
+    release();
+    await t.settled();
+    expect(early.status).toBe(400);
+    expect((await view(checkId)).measurement.judged).toBeUndefined();
   });
 
   it('are kept over a restart and go to a later check of the question, but not to one of another question', async () => {
@@ -173,6 +185,9 @@ describe('the answers beside what else a check knows', () => {
     const check = await linked();
     const listed = (await view(check.id)).toJudge!;
     expect(check.toRead).toBe(listed.length);
+    // One that has an answer was read, whatever the answer is.
+    await answer(check.id, listed[0]!.postId, true);
+    expect((await linked()).toRead).toBe(listed.length - 1);
     for (const post of listed) await answer(check.id, post.postId, false);
     expect((await linked()).toRead).toBeUndefined();
   });

@@ -242,6 +242,7 @@ export function knownPosts(rows: PostRow[], found: number[]): KnownPosts {
   return {
     matching: known.length,
     surely: surelyMatching(said, matters),
+    ...(matters > 0 ? { byHand: matters } : {}),
     found: inSearch.size,
     foundMatching: known.filter((r) => inSearch.has(r.postId)).length,
     foundOpen: inSearch.size - leftOut.filter((r) => inSearch.has(r.postId) && r.probability !== null).length,

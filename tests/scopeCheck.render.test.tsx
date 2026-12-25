@@ -39,8 +39,8 @@ describe('the card on the form', () => {
   });
 
   it('leads with the range when it does not know', () => {
-    const html = card(view(['may_miss', 'other']));
-    expect(html).toContain('Between 44% and 59% of the posts that matter are in the selection. So either');
+    expect(card(view(['fits', 'may_miss']))).toContain('Between 44% and 59% of the posts that matter are in the selection. So either');
+    expect(card(view(['may_miss', 'other']))).toContain('This selection misses posts that matter. Between 44% and 59% of them are in it.');
   });
 
   it('says one line while it runs, a note when it failed, and when the question changed', () => {

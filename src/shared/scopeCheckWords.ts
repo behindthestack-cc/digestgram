@@ -36,6 +36,12 @@ const CRITERIA_POSSIBLE: Record<ScopeResult, string> = {
   too_little: 'the collection has too few of them',
 };
 
+/** Where only “may miss some” and “made for something else” are left, the whole range is under “fits”: that much is known (#167). */
+const MISSES: Record<CheckAbout, string> = {
+  question: 'This selection misses posts that matter.',
+  criteria: 'The filter left out posts that its criteria ask for.',
+};
+
 const CANT_TELL: Record<CheckAbout, string> = {
   question: 'This check can’t tell whether the selection fits your question.',
   criteria: 'This check can’t tell whether the filter kept the posts that matter.',
@@ -87,7 +93,8 @@ export function resultSentence(m: ScopeMeasurement, about: CheckAbout = 'questio
   const from = percentFrom(m.share.low);
   const to = percentTo(m.share.high);
   const part = from < to ? `Between ${from}% and ${to}%` : from === 100 ? 'All' : from === 0 ? 'None' : `${from}%`;
-  return `${part} of the posts that matter are in the selection. ${options}`;
+  const misses = m.results.every((r) => r === 'may_miss' || r === 'other');
+  return misses ? `${MISSES[about]} ${part} of them are in ${about === 'criteria' ? 'the selection' : 'it'}.` : `${part} of the posts that matter are in the selection. ${options}`;
 }
 
 /** What a check that can’t tell still gives (#151): of its examples only the posts the second model calls matching, where there are any. */

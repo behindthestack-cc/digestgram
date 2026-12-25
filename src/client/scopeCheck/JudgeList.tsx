@@ -1,12 +1,14 @@
 // The left-out posts a person can say of whether they matter (#167). Nothing here says how sure a
 // model is of any of them. After an answer the result above is new at once; the page is scrolled by as
-// much as that moved the list, so that it stays where it was.
+// much as that moved the list, so that it stays where it was. On a phone the result is out of sight then:
+// one line at the lower edge of the list says it again.
 
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { Button, formatDay } from '../ui';
 import type { ScopeCheckView } from '../../shared/scopeCheck';
 import type { JudgedPost } from '../../shared/scopeJudge';
+import { answeredWords } from '../../shared/scopeJudgeWords';
 import { scopeApi } from './api';
 import { PostText } from './PostText';
 
@@ -15,9 +17,13 @@ const ANSWERS = [
   { matters: false, words: 'Doesn’t matter' },
 ] as const;
 
+const LINE = 'rounded-lg border border-rule bg-card px-3 py-2 text-[12.5px] break-words shadow-sm';
+
 export function JudgeList({ check, onJudged, boxed }: { check: ScopeCheckView; onJudged: (check: ScopeCheckView) => void; /** In a form: the list scrolls in itself, so that it doesn't make the form longer. */ boxed?: boolean }) {
-  const [said, setSaid] = useState('');
+  const [answered, setAnswered] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  // What was pressed and isn't back from the server yet, by post: working the result out can take some seconds.
+  const [waiting, setWaiting] = useState<ReadonlyMap<number, boolean | null>>(new Map());
   // Where the pressed button stood, to keep it there.
   const held = useRef<{ button: Element; top: number } | null>(null);
   // One answer after the other: the last answer of the server is of all of them.
@@ -30,17 +36,26 @@ export function JudgeList({ check, onJudged, boxed }: { check: ScopeCheckView; o
     held.current = null;
   }, [check]);
   if (posts.length === 0) return null;
+  const answerOf = ({ postId, matters }: JudgedPost) => (waiting.has(postId) ? waiting.get(postId)! : matters);
   const answer = (post: JudgedPost, matters: boolean, button: Element) => {
-    const to = post.matters === matters ? null : matters;
+    const { postId } = post;
+    const to = answerOf(post) === matters ? null : matters;
+    setWaiting((w) => new Map(w).set(postId, to));
+    // A later press on the same post still waits.
+    const back = () => setWaiting((w) => (w.get(postId) === to ? new Map([...w].filter(([id]) => id !== postId)) : w));
     sent.current = sent.current.then(() =>
-      scopeApi.answer(check.id, post.postId, to).then(
+      scopeApi.answer(check.id, postId, to).then(
         (r) => {
           held.current = { button, top: button.getBoundingClientRect().top };
           setFailed(null);
-          setSaid(to === null ? 'The answer was taken back.' : `Saved: the post of ${post.channel} ${to ? 'matters' : 'doesn’t matter'}.`);
+          setAnswered(true);
+          back();
           onJudged(r.check);
         },
-        (err: Error) => setFailed(err.message),
+        (err: Error) => {
+          setFailed(err.message);
+          back();
+        },
       ),
     );
   };
@@ -67,9 +82,10 @@ export function JudgeList({ check, onJudged, boxed }: { check: ScopeCheckView; o
                   key={words}
                   type="button"
                   size="sm"
-                  variant={post.matters === matters ? 'primary' : 'secondary'}
-                  aria-pressed={post.matters === matters}
-                  icon={post.matters === matters ? <Check className="h-3.5 w-3.5" aria-hidden /> : undefined}
+                  className="scroll-mb-32"
+                  variant={answerOf(post) === matters ? 'primary' : 'secondary'}
+                  aria-pressed={answerOf(post) === matters}
+                  icon={answerOf(post) === matters ? <Check className="h-3.5 w-3.5" aria-hidden /> : undefined}
                   onClick={(e) => answer(post, matters, e.currentTarget)}
                 >
                   {words}
@@ -80,10 +96,14 @@ export function JudgeList({ check, onJudged, boxed }: { check: ScopeCheckView; o
         ))}
       </ul>
       <p className="text-[12px] text-muted">Press the chosen answer again to take it back.</p>
-      <p role="status" className="sr-only">
-        {said}
-      </p>
-      {failed ? <p className="text-[12.5px] break-words text-bad">The answer wasn’t saved: {failed}</p> : null}
+      {/* The buttons' scroll margin keeps one that gets the focus above this. */}
+      <div role="status" className="sticky bottom-0">
+        {failed ? (
+          <p className={`${LINE} text-bad`}>The answer wasn’t saved: {failed}</p>
+        ) : answered ? (
+          <p className={`${LINE} text-ink`}>{answeredWords(check)}</p>
+        ) : null}
+      </div>
     </div>
   );
 }

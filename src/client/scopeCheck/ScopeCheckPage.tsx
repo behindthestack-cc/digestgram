@@ -99,7 +99,7 @@ function AskedPosts({ check }: { check: ScopeCheckView }) {
   const pages = found ? Math.max(1, Math.ceil(found.total / SCOPE_PAGE_SIZE)) : 1;
   return (
     <Card>
-      <CardHeader title="The posts that were asked" subtitle={`The most probable first. A post counts as matching ${read ? 'when the second model says so, and where it didn’t read it ' : ''}from ${MATCHES_FROM * 100}% yes${read ? ' by Jev' : ''}.`} />
+      <CardHeader title="The posts that were asked" subtitle={`The most probable first. A post counts as matching ${read ? 'when the second model says so, and where it didn’t read it ' : ''}from ${MATCHES_FROM * 100}% yes${read ? ' by Jev' : ''}.${check.measurement.judged ? ' Where you answered, your answer counts.' : ''}`} />
       <div className="space-y-3 p-4">
         <div className="flex flex-col gap-2 sm:flex-row">
           <Select aria-label="Which posts" value={group} onChange={(e) => (setGroup(e.target.value as ScopeGroup | ''), setPage(1))}>

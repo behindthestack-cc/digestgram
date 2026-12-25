@@ -39,6 +39,8 @@ export interface KnownPosts {
   matching: number;
   /** How many of them surely match, where the models that say so can be wrong (#147); all when it isn't given. */
   surely?: number;
+  /** How many of them a person says matter (#167): no model's mistake is in these. Left out where there are none. */
+  byHand?: number;
   /** The posts the search found, those of them that match and those without an answer. */
   found: number;
   foundMatching: number;
