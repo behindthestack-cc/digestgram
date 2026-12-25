@@ -147,10 +147,10 @@ describe('what a check says of its second model', () => {
     const of = (...second: boolean[]) => exampleHeading(second.map((s) => ({ second: s })));
     expect(of(true, true).title).toBe('Left out, and a second model says these match');
     expect(of(true, false).title).toBe('Left out, and they seem to match');
-    expect(of(false).title).toBe('Left out, and they answer the question');
+    expect(of(false).title).toBe('Left out, and Jev says these match');
     expect(of(true).note).toContain('often wrong about a single post');
     expect(of(true, false).note).toContain('look for yourself');
-    expect(of(false).note).toBeNull();
+    expect(of(false).note).toContain('wrong about a single post');
     for (const words of [of(true), of(true, false)]) expect(`${words.title} ${words.note}`).not.toMatch(/confirm/i);
   });
 });

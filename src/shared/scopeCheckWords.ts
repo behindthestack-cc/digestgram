@@ -152,7 +152,7 @@ export function readingSentence(reading: ScopeReading | null): string | null {
 /** What stands above the left-out posts that are shown: whose word it is that they match. */
 export function exampleHeading(examples: Pick<ScopeExample, 'second'>[]): { title: string; note: string | null } {
   const second = examples.filter((e) => e.second).length;
-  if (second === 0) return { title: 'Left out, and they answer the question', note: null };
+  if (second === 0) return { title: 'Left out, and Jev says these match', note: 'It can be wrong about a single post, so look for yourself.' };
   if (second === examples.length) {
     return { title: 'Left out, and a second model says these match', note: 'It is often wrong about a single post, so look for yourself.' };
   }

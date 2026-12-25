@@ -15,7 +15,7 @@ import { SearchWords } from './SearchWords';
 const POLL_MS = 1000;
 const FOLDED = 280;
 
-function Group({ name, group, seen }: { name: string; group: GroupView; seen: boolean }) {
+function Group({ name, group, seen, read }: { name: string; group: GroupView; seen: boolean; read: boolean }) {
   const about =
     group.low === group.high ? formatNumber(group.low) : knownLeads(group) ? `at least ${formatNumber(group.known!)}` : group.point === null ? '—' : formatNumber(Math.round(group.point));
   return (
@@ -28,7 +28,7 @@ function Group({ name, group, seen }: { name: string; group: GroupView; seen: bo
       </p>
       {seen && group.posts > 0 ? (
         <p className="mt-1 text-[13.5px] text-ink">
-          {formatNumber(group.matching)} of them matched. Posts that matter: {about}
+          {read ? 'The models say' : 'Jev says'} {formatNumber(group.matching)} of them match. Posts that matter: {about}
           {group.low === group.high ? '' : ` (between ${formatNumber(group.low)} and ${formatNumber(group.high)})`}.
         </p>
       ) : null}
@@ -266,8 +266,8 @@ export function ScopeCheckDetails({
         <CardHeader title="What was asked" />
         <div className="space-y-4 p-5">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Group name="Selected posts" group={m.selected} seen={done && m.state === 'measured'} />
-            <Group name="Left-out posts" group={m.leftOut} seen={done && m.state === 'measured'} />
+            <Group name="Selected posts" group={m.selected} seen={done && m.state === 'measured'} read={(m.read ?? 0) > 0} />
+            <Group name="Left-out posts" group={m.leftOut} seen={done && m.state === 'measured'} read={(m.read ?? 0) > 0} />
           </div>
           <p className="text-[12.5px] text-muted">{notSampledWords(check)}</p>
           {check.smaller ? <p className="text-[12.5px] text-muted">{SMALLER_WORDS}</p> : null}

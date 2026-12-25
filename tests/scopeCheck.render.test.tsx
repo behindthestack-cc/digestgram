@@ -124,7 +124,7 @@ describe('the search on the pages (#146)', () => {
   it('says “at least” in the group where the search knows of more than the sample gives', () => {
     const leftOut = { ...group(5500, 1200, 0, 6, 12), known: 6, missed: false };
     const html = details(view(['other'], { search, examples: [] }, { leftOut })).replace(/<!-- -->/g, '');
-    expect(html).toContain('0 of them matched. Posts that matter: at least 6 (between 6 and 12).');
+    expect(html).toContain('Jev says 0 of them match. Posts that matter: at least 6 (between 6 and 12).');
   });
 
   it('says in one sentence why there was no search', () => {
