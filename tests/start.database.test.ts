@@ -21,6 +21,7 @@ import { makeV0Database, SCHEMA_0_3_1 } from './helpers/v0Database.js';
  * What a single conversion does with old rows is not tested here. A new one brings a test of its own.
  */
 
+/** What the real list makes. A test with made-up conversions goes from 6 to 7, however many real ones there are. */
 const NEWEST = currentVersion();
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-start-'));
 const children: ChildProcess[] = [];
@@ -75,13 +76,6 @@ function v6Database({ inWal = false } = {}): string {
   return file;
 }
 
-/** A database of version 6 that a made-up conversion of this test has brought to the next one. */
-function converted(): string {
-  const file = v6Database();
-  openUpToDate(file).close();
-  return file;
-}
-
 const namesBeside = (file: string) => fs.readdirSync(path.dirname(file)).filter((name) => name.includes('.backup'));
 const backupsOf = (file: string) => namesBeside(file).map((name) => path.join(path.dirname(file), name));
 
@@ -107,21 +101,21 @@ function read<T>(file: string, query: (d: DatabaseSync) => T): T {
 const version = (file: string) => read(file, (d) => d.prepare('PRAGMA user_version').get()!.user_version);
 const shapeOf = (file: string) => read(file, (d) => d.prepare('SELECT type, name, sql FROM sqlite_schema ORDER BY type, name').all());
 
-/** Every row of every table, stored columns only (the one of the guard fails when computed), with its row id. */
-function contents(file: string) {
-  return read(file, (d) =>
-    d
+/** Every row of every table, by its name: stored columns only (the one of the guard fails when computed), with the row id. */
+function contents(file: string): Record<string, Record<string, unknown>[]> {
+  return read(file, (d) => {
+    const tables = d
       .prepare("SELECT name, sql FROM sqlite_schema WHERE type = 'table' ORDER BY name")
       .all()
       .map(({ name, sql }) => {
         const columns = d.prepare('SELECT name FROM pragma_table_info(?)').all(name as string).map((c) => c.name as string);
         if (!/WITHOUT ROWID\s*$/.test(sql as string)) columns.unshift('rowid');
         const inOrder = columns.map((_, i) => i + 1).join(', ');
-        return { name, rows: d.prepare(`SELECT ${columns.join(', ')} FROM ${name} ORDER BY ${inOrder}`).all().map((row) => ({ ...row })) };
-      }),
-  );
+        return [name, d.prepare(`SELECT ${columns.join(', ')} FROM ${name} ORDER BY ${inOrder}`).all().map((row) => ({ ...row }))];
+      });
+    return Object.fromEntries(tables);
+  });
 }
-const rowsOf = (tables: ReturnType<typeof contents>, name: string) => tables.find((t) => t.name === name)!.rows;
 
 /** What the console got since the test began. */
 let printed: string;
@@ -138,7 +132,7 @@ afterEach(() => {
 /** Adds a table, so that there is something to convert to. */
 const ADDS: Conversion = { apply: (d) => d.exec('CREATE TABLE added (x)') };
 
-/** Put these in the place of the real conversions, until the test ends. */
+/** Put these in the place of the real conversions, until the test ends: then version 6 plus their number is the newest. */
 const instead = (...others: Conversion[]) => void conversions.splice(0, conversions.length, ...others);
 
 /** The words of the refusal, which is one line and all that the user sees. */
@@ -235,11 +229,13 @@ describe('a database of version 6', () => {
     openUpToDate(fresh).close();
     expect(read(file, databaseShape)).toEqual(read(fresh, databaseShape));
     expect(version(file)).toBe(version(fresh));
-    expect(contents(file)).toEqual(before);
+    // Every row is there as it was. A conversion may add tables and columns.
+    expect(contents(file)).toMatchObject(before);
     expectSound(file);
   });
 
   it('a database of version 6 is left as it is, byte for byte, when it is opened', () => {
+    instead();
     const file = frozen(FROZEN_SQL);
     const before = checksum(file);
 
@@ -257,7 +253,7 @@ describe('a conversion', () => {
     const file = v6Database({ inWal: true });
     fs.chmodSync(file, 0o660);
     const original = contents(file);
-    expect(rowsOf(original, 'collection_posts').map((p) => [p.id, p.msg_id])).toEqual([[2, 2], [3, 3]]);
+    expect(original.collection_posts!.map((p) => [p.id, p.msg_id])).toEqual([[2, 2], [3, 3]]);
 
     const d = openUpToDate(file);
     // The database is given back: another program can write while the app runs.
@@ -270,20 +266,21 @@ describe('a conversion', () => {
     const [saved, ...more] = backupsOf(file);
     expect(more).toEqual([]);
     expect(path.basename(saved!)).toMatch(/^digestgram\.v6-\d{8}T\d{6}Z\.backup\.sqlite$/);
-    expect(printed).toContain(`Converting the database at ${file} from version ${NEWEST} to ${NEWEST + 1}.`);
+    expect(printed).toContain(`Converting the database at ${file} from version 6 to 7.`);
     expect(printed).toContain(saved);
     expect(printed).toContain(`together with ${file}-wal and ${file}-shm if they are there, copy the backup to ${file}`);
     expect(contents(saved!)).toEqual(original);
-    expect(version(saved!)).toBe(NEWEST);
+    expect(version(saved!)).toBe(6);
     expect(fs.statSync(saved!).mode & 0o777).toBe(0o660);
-    expect(version(file)).toBe(NEWEST + 1);
-    expect(contents(file).filter((t) => t.name !== 'added')).toEqual(original);
+    expect(version(file)).toBe(7);
+    expect(contents(file)).toEqual({ ...original, added: [] });
   });
 
   it('happens once: the next start converts nothing and makes no second backup', () => {
-    const file = converted();
+    const file = v6Database();
+    openUpToDate(file).close();
     const before = { rows: contents(file), shape: shapeOf(file) };
-    expect(version(file)).toBe(NEWEST + 1);
+    expect(version(file)).toBe(7);
     printed = '';
     openUpToDate(file).close();
     expect(printed).toBe('');
@@ -302,7 +299,7 @@ describe('a conversion', () => {
       exec.call(this, text);
     });
     openUpToDate(file).close();
-    expect(version(file)).toBe(NEWEST + 1);
+    expect(version(file)).toBe(7);
     expect(namesBeside(file)).toHaveLength(1);
     expect(printed.match(/Converting/g)).toHaveLength(1);
   });
@@ -344,7 +341,7 @@ describe('a conversion', () => {
       return openSync(what, ...rest);
     });
     openUpToDate(file).close();
-    expect(version(file)).toBe(NEWEST + 1);
+    expect(version(file)).toBe(7);
     expect(namesBeside(file)).toHaveLength(1);
   });
 });
@@ -423,14 +420,14 @@ describe('a conversion that fails', () => {
     });
     await stopProcess(child);
 
-    expect(version(file)).toBe(NEWEST);
+    expect(version(file)).toBe(6);
     expect({ rows: contents(file), shape: shapeOf(file) }).toEqual(before);
     expect(contents(backupsOf(file)[0]!)).toEqual(before.rows);
 
     instead(ADDS);
     openUpToDate(file).close();
-    expect(version(file)).toBe(NEWEST + 1);
-    expect(contents(file).filter((t) => t.name !== 'added')).toEqual(before.rows);
+    expect(version(file)).toBe(7);
+    expect(contents(file)).toEqual({ ...before.rows, added: [] });
   });
 });
 
@@ -504,9 +501,9 @@ describe('a database that cannot be converted or opened', () => {
     fs.writeFileSync(empty, '');
     const behind = v6Database();
     instead(ADDS);
-    for (const [file, stored] of [[empty, 0], [behind, NEWEST]] as const) {
+    for (const [file, stored] of [[empty, 0], [behind, 6]] as const) {
       expect(refusal(() => openCurrentReadOnly(file))).toBe(
-        `The database at ${file} has not been converted yet (version ${stored}, this Digestgram needs ${NEWEST + 1}). ` +
+        `The database at ${file} has not been converted yet (version ${stored}, this Digestgram needs 7). ` +
           'Start Digestgram once to convert it, then run this again.',
       );
     }
@@ -689,7 +686,7 @@ describe('versions up to 0.3.x', () => {
     // Changed after the conversion, and only in the -wal file, which has to move with the database both times.
     leavePostInWal(file);
     const after = contents(file);
-    expect(rowsOf(after, 'collection_posts')).toHaveLength(2);
+    expect(after.collection_posts).toHaveLength(2);
     const [saved] = backupsOf(file);
     const moveDatabase = (from: string, to: string) => {
       fs.mkdirSync(to, { recursive: true });
@@ -705,7 +702,7 @@ describe('versions up to 0.3.x', () => {
     printed = '';
     openUpToDate(file).close();
     expect(printed).toBe('');
-    expect(version(file)).toBe(NEWEST);
+    expect(version(file)).toBe(6);
     expect(contents(file)).toEqual(original);
 
     // And forward again, with the converted one back.
