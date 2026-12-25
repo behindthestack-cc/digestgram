@@ -180,10 +180,13 @@ export function measured(
   again: boolean,
   draws = DRAWS,
 ) {
+  const known = knownPosts(rows, found);
+  const leftOut = stageGroup(rows, 'left_out', groups.leftOut, size.leftOutSize);
   const counts = {
     selected: stageGroup(rows, 'selected', groups.selected, size.selectedSize),
-    leftOut: stageGroup(rows, 'left_out', groups.leftOut, size.leftOutSize),
-    known: knownPosts(rows, found),
+    leftOut,
+    // With every left-out post in the sample nothing is known that it didn’t hold, as in `scopeCheck/view.ts` (#151).
+    known: leftOut.asked < leftOut.posts ? known : undefined,
     again,
   };
   const m = estimateStages(counts.selected, counts.leftOut, limits, draws, counts.known, { again });
@@ -195,7 +198,7 @@ export function measured(
   const measurement = withPoint({
     state: m.state,
     selected: { posts: counts.selected.posts, asked: counts.selected.asked, ...sampleOf('selected'), ...m.selected },
-    leftOut: { posts: counts.leftOut.posts, asked: counts.leftOut.asked, ...sampleOf('left_out'), ...m.leftOut, known: counts.known.matching },
+    leftOut: { posts: counts.leftOut.posts, asked: counts.leftOut.asked, ...sampleOf('left_out'), ...m.leftOut, known: known.matching },
     share: m.share && { ...m.share, point: null },
     results: m.results,
   });
