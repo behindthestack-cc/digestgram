@@ -3,6 +3,7 @@
 import { getDb, json, type Row } from '../sqlite.js';
 import type { Column } from '../../shared/questions.js';
 import type { ByRole } from '../../shared/questionForm.js';
+import type { CheckAbout } from '../../shared/wayOut.js';
 import type { Id } from '../../shared/types.js';
 
 export interface MadeForRecord {
@@ -12,12 +13,13 @@ export interface MadeForRecord {
   postQuestion: string | null;
   language: string | null;
   models: Partial<ByRole> | null;
+  about: CheckAbout;
 }
 
 export function insertMadeFor(selectionId: Id, r: MadeForRecord): void {
   getDb()
-    .prepare('INSERT INTO selection_made_for (selection_id, source_selection_id, question, columns_json, post_question, language, models_json) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(selectionId, r.sourceSelectionId, r.question, JSON.stringify(r.columns), r.postQuestion, r.language, r.models ? JSON.stringify(r.models) : null);
+    .prepare('INSERT INTO selection_made_for (selection_id, source_selection_id, question, columns_json, post_question, language, models_json, about) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(selectionId, r.sourceSelectionId, r.question, JSON.stringify(r.columns), r.postQuestion, r.language, r.models ? JSON.stringify(r.models) : null, r.about);
 }
 
 export function madeForRecord(selectionId: Id): MadeForRecord | null {
@@ -30,5 +32,6 @@ export function madeForRecord(selectionId: Id): MadeForRecord | null {
     postQuestion: (r.post_question as string | null) ?? null,
     language: (r.language as string | null) ?? null,
     models: json<Partial<ByRole> | null>(r.models_json, null),
+    about: r.about as CheckAbout,
   };
 }

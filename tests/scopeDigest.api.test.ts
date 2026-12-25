@@ -122,3 +122,20 @@ describe('a digest', { timeout: 30_000 }, () => {
     expect(found).toEqual({ check: null, matches: false });
   });
 });
+
+describe('the way out of a bad check of criteria', () => {
+  it('makes a selection that says so, and never offers the criteria as a question', async () => {
+    const { selectionId } = await t.walked({ kept: 30, matching: 2, dropped: 200, missed: 120 });
+    const { check } = await linked(await digest(selectionId));
+    expect(check.measurement.results).toEqual(['other']);
+    const { prefill } = (await t.call('GET', `/api/scope-checks/${check.id}/prefill`)).body;
+    expect(prefill.way).toBe('thresholds');
+    const made = await t.call('POST', `/api/selections/${selectionId}/selections`, { ...prefill.settings, madeFor: { checkId: check.id } });
+    expect(made.status, made.body.error).toBe(202);
+    await t.settled();
+    const { madeFor } = (await t.call('GET', `/api/selections/${made.body.selectionId}/made-for`)).body;
+    expect(madeFor.about).toBe('criteria');
+    const { form } = (await t.call('GET', `/api/selections/${made.body.selectionId}/question-form?made=1`)).body;
+    expect(form.from).toBeFalsy();
+  });
+});

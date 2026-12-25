@@ -183,6 +183,7 @@ export function ScopeCheckDetails({
   const reading = done ? readingSentence(check.reading) : null;
   const heading = exampleHeading(check.examples);
   const larger = check.larger;
+  const ofCriteria = check.about === 'criteria';
   // This check's own words: another tab may have searched others since.
   const { words = [], commonToo } = check.search ?? {};
   const sameWords = words.length > 0 ? { words: words.map((w) => w.word), commonToo } : {};
@@ -195,15 +196,21 @@ export function ScopeCheckDetails({
           </a>{' '}
           · scope check
         </p>
-        <h1 className="text-[22px] font-semibold tracking-tight break-words text-ink">Does this question fit the selection?</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight break-words text-ink">
+          {ofCriteria ? 'Did the filter keep what its criteria ask for?' : 'Does this question fit the selection?'}
+        </h1>
         <p dir="auto" className="text-[13.5px] break-words text-ink">
-          {check.question}
+          {ofCriteria ? check.postQuestion : check.question}
         </p>
-        <p className="text-[13px]">
-          <a className="text-accent underline" href={`#/selection/${check.selectionId}/ask`}>
-            Back to the question
-          </a>
-        </p>
+        {ofCriteria ? (
+          <p className="text-[12.5px] text-muted">The check of a digest: the criteria this selection was made by.</p>
+        ) : (
+          <p className="text-[13px]">
+            <a className="text-accent underline" href={`#/selection/${check.selectionId}/ask`}>
+              Back to the question
+            </a>
+          </p>
+        )}
       </header>
 
       <Card>
@@ -218,7 +225,7 @@ export function ScopeCheckDetails({
               </Button>
             </div>
           ) : done ? (
-            <p className="text-[16px] font-semibold text-ink">{resultSentence(m)}</p>
+            <p className="text-[16px] font-semibold text-ink">{resultSentence(m, check.about)}</p>
           ) : (
             <Callout tone="bad">{check.status === 'cancelled' ? 'The check was cancelled.' : (check.error ?? 'The check failed.')}</Callout>
           )}
@@ -243,7 +250,7 @@ export function ScopeCheckDetails({
                 Ask {formatNumber(larger.selected)} selected and {formatNumber(larger.leftOut)} left-out posts · {costWords(larger)}
               </Button>
             </div>
-          ) : !running && (!done || m.state === 'not_measured') ? (
+          ) : !ofCriteria && !running && (!done || m.state === 'not_measured') ? (
             <Button variant="primary" loading={busy} onClick={() => onStart({ postQuestion: check.postQuestion, ...sameWords })}>
               Check again
             </Button>
@@ -255,17 +262,19 @@ export function ScopeCheckDetails({
 
       {check.examples.length > 0 ? (
         <Card>
-          <CardHeader title={heading.title} subtitle={`The best of the sample and of the search.${heading.note ? ` ${heading.note}` : ''}`} />
+          <CardHeader title={heading.title} subtitle={`${ofCriteria ? 'The best of them.' : 'The best of the sample and of the search.'}${heading.note ? ` ${heading.note}` : ''}`} />
           <div className="p-5">
             <Examples examples={check.examples} />
           </div>
         </Card>
       ) : null}
 
-      <SearchWords key={`${check.id}:${check.search ? 'searched' : ''}`} check={check} busy={busy} onStart={(body) => onStart({ postQuestion: check.postQuestion, ...body })} />
+      {ofCriteria ? null : (
+        <SearchWords key={`${check.id}:${check.search ? 'searched' : ''}`} check={check} busy={busy} onStart={(body) => onStart({ postQuestion: check.postQuestion, ...body })} />
+      )}
 
       <Card>
-        <CardHeader title="What was asked" />
+        <CardHeader title={ofCriteria ? 'What was judged' : 'What was asked'} />
         <div className="space-y-4 p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <Group name="Selected posts" group={m.selected} seen={done && m.state === 'measured'} read={(m.read ?? 0) > 0} />
@@ -273,6 +282,9 @@ export function ScopeCheckDetails({
           </div>
           <p className="text-[12.5px] text-muted">{notSampledWords(check)}</p>
           {check.smaller ? <p className="text-[12.5px] text-muted">{SMALLER_WORDS}</p> : null}
+          {ofCriteria ? (
+            <p className="text-[12.5px] break-words text-muted">Jev judged each post by the criteria above when the selection was made. It wasn’t asked again.</p>
+          ) : (
           <form
             className="space-y-2"
             onSubmit={(e) => {
@@ -294,6 +306,7 @@ export function ScopeCheckDetails({
               </Button>
             ) : null}
           </form>
+          )}
           <p className="text-[12.5px] break-words text-muted">
             Seed {check.seed} · {check.model} · {formatUsd(check.costUsd)} · {formatDateTime(check.createdAt)} ·{' '}
             <a className="text-accent underline" href={`#/run/${check.runId}`}>

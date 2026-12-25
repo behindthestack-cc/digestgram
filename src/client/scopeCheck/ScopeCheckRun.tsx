@@ -13,8 +13,12 @@ export function ScopeCheckRun(props: JobProps) {
     <JobPage
       {...props}
       title={{ running: 'Checking a question', done: 'Question checked' }}
-      about="It asks Jev about a sample of the posts of a selection, lets a second model read the unclear ones, and changes nothing."
-      step="Jev reads the sample."
+      about={
+        run.stats.scopeCheckAbout === 'criteria'
+          ? 'It takes Jev’s stored answers on the posts of a selection, lets a second model read some of them, and changes nothing.'
+          : 'It asks Jev about a sample of the posts of a selection, lets a second model read the unclear ones, and changes nothing.'
+      }
+      step={run.stats.scopeCheckAbout === 'criteria' ? 'A second model reads.' : 'Jev reads the sample.'}
       result={
         checkId && run.selectionId ? (
           <Button variant="primary" onClick={() => (window.location.hash = `#/scope-check/${checkId}`)} icon={<ArrowRight className="h-4 w-4" />}>

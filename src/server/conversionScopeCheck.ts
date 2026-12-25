@@ -92,7 +92,9 @@ const NEW_TABLES = `
     columns_json TEXT NOT NULL,
     post_question TEXT,
     language TEXT,
-    models_json TEXT
+    models_json TEXT,
+    -- 'criteria' where a digest's check of the criteria found it (#148): then the question column is no question.
+    about TEXT NOT NULL DEFAULT 'question' CHECK (about IN ('question', 'criteria'))
   ) WITHOUT ROWID;
 `;
 

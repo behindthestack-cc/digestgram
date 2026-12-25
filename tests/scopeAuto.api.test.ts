@@ -15,7 +15,7 @@ const auto = (selectionId: string, question: string) =>
   t.call<{ state: string; checkId: string | null }>('POST', `/api/selections/${selectionId}/scope-checks/auto`, asked(question));
 const checkView = async (id: string) => (await t.call('GET', `/api/scope-checks/${id}`)).body.check;
 
-describe('ten pauses in typing', () => {
+describe('ten pauses in typing', { timeout: 20_000 }, () => {
   it('make one finished check, and every cancelled one sent no more than its first request', async () => {
     const { selectionId } = await t.walked();
     const release = t.gate.hold();

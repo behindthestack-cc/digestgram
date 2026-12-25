@@ -133,3 +133,21 @@ describe('the search on the pages (#146)', () => {
     expect(details(none)).toContain('went without the search');
   });
 });
+
+describe('the page of a check of a selection’s criteria', () => {
+  const criteria = { about: 'criteria' as const, question: 'harbour life', postQuestion: 'harbour life Covered: walls.' };
+
+  it('speaks of the criteria and offers nothing that would ask them as a question', () => {
+    const html = details(view(['may_miss'], criteria));
+    expect(html).toContain('Did the filter keep what its criteria ask for?');
+    expect(html).toContain('The filter may have left out some posts that its criteria ask for.');
+    expect(html).toContain('harbour life Covered: walls.');
+    expect(html).not.toContain('Back to the question');
+    expect(html).not.toContain('The question each post was asked');
+    expect(html).not.toContain('Does this question fit');
+  });
+
+  it('offers no other check where it failed', () => {
+    expect(details(view([], { ...criteria, status: 'failed', error: 'no key' }))).not.toContain('Check again');
+  });
+});
