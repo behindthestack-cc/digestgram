@@ -298,10 +298,17 @@ largest and in none of the smaller ones.
 | May miss some | It holds 50% to 80% of them. |
 | Made for something else | It holds less than half. |
 | Too little in the collection | There are fewer than 20 posts that matter in everything that was walked. A filter won't help; another walk might. |
-| Not sure | The range covers two of these, and it says which. Where three or more are left it says that it can't tell, gives no share and shows the left-out posts the second model calls matching, for you to read. It offers a larger sample where one could settle it. |
+| Not sure | The range covers two of these, and it says which. Where three or more are left it says that it can't tell, gives no share and shows the left-out posts the second model calls matching, for you to judge. It offers a larger sample where one could settle it. |
 
 Beside a bad result stands one way out: lower thresholds, a wider or narrower selection, or a new
 collection. It opens a filled-in form; opening it asks and costs nothing. Nothing is changed for you.
+
+**You can settle what it couldn't.** Beside each left-out post that the second model calls matching
+stand **Matters** and **Doesn't matter**. Judging asks no model and costs nothing: the result is worked
+out again at once from your answers, some or all of them, and the method note says how many posts were
+judged by hand. The answers are kept with the check and used by a later check of the same question;
+press an answer again to take it back. The result allows for about one wrong answer in twenty, which is
+an assumption; leave a post open when you are unsure.
 
 **What a result can't tell you.** The numbers are estimates, so look at the range and not only at the
 number in front of it. A large selection with only a few posts that matter is the hardest case. If posts

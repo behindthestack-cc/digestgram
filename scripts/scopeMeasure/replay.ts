@@ -13,10 +13,11 @@ import { drawOrder } from '../../src/server/scopeCheck/draw.js';
 import { groupsOf } from '../../src/server/scopeCheck/groups.js';
 import { costFunction } from '../../src/server/scopeCheck/job.js';
 import { largerSample } from '../../src/server/scopeCheck/larger.js';
+import { estimateOfRows, sampleOf } from '../../src/server/scopeCheck/ofRows.js';
 import { makePostQuestion } from '../../src/server/scopeCheck/question.js';
-import { choosePosts, readerSettings, readingBudget, readingPosts, stageGroup } from '../../src/server/scopeCheck/reading.js';
-import { knownPosts, newMatches, planSearch, searchCosts, searched } from '../../src/server/scopeCheck/search.js';
-import { DRAWS, estimateStages, type StageEstimate } from '../../src/server/scopeCheck/secondStage.js';
+import { choosePosts, readerSettings, readingBudget, readingPosts } from '../../src/server/scopeCheck/reading.js';
+import { newMatches, planSearch, searchCosts, searched } from '../../src/server/scopeCheck/search.js';
+import { DRAWS, type StageEstimate } from '../../src/server/scopeCheck/secondStage.js';
 import { JEV_LIMIT_USD, sampleSizes } from '../../src/server/scopeCheck/sizes.js';
 import type { Price } from '../../src/server/selections/estimate.js';
 import { chunk } from '../../src/server/util.js';
@@ -80,8 +81,6 @@ export function startedWithin(costs: number[], budgetUsd: number, atOnce: number
   }
   return costs.length;
 }
-
-const matching = (r: PostRow): boolean => r.reader ?? (r.probability !== null && r.probability >= 0.5);
 
 /** One check of a selection. `before`: the check this one follows, when the user takes the larger sample. */
 export async function replayCheck(input: ReplayInput, seed: number, size?: { selected: number; leftOut: number }, before?: Step, options: { draws?: number; offer?: boolean } = {}): Promise<Step> {
@@ -180,25 +179,14 @@ export function measured(
   again: boolean,
   draws = DRAWS,
 ) {
-  const known = knownPosts(rows, found);
-  const leftOut = stageGroup(rows, 'left_out', groups.leftOut, size.leftOutSize);
-  const counts = {
-    selected: stageGroup(rows, 'selected', groups.selected, size.selectedSize),
-    leftOut,
-    // With every left-out post in the sample nothing is known that it didn’t hold, as in `scopeCheck/view.ts` (#151).
-    known: leftOut.asked < leftOut.posts ? known : undefined,
-    again,
-  };
-  const m = estimateStages(counts.selected, counts.leftOut, limits, draws, counts.known, { again });
-  const sampleOf = (group: 'selected' | 'left_out') => {
-    const list = rows.filter((r) => r.stratum === group && r.place !== null);
-    const answered = list.filter((r) => r.probability !== null);
-    return { answered: answered.length, matching: answered.filter(matching).length, refused: list.filter((r) => r.failure === REFUSED).length };
-  };
+  const of = { groups, ...size, found, again };
+  const { selected, leftOut, known, estimate: m } = estimateOfRows(rows, of, limits, draws);
+  // What a larger sample and the stored line take: with every left-out post in the sample nothing is beside it (#151).
+  const counts = { selected, leftOut, known: leftOut.asked < leftOut.posts ? known : undefined, again };
   const measurement = withPoint({
     state: m.state,
-    selected: { posts: counts.selected.posts, asked: counts.selected.asked, ...sampleOf('selected'), ...m.selected },
-    leftOut: { posts: counts.leftOut.posts, asked: counts.leftOut.asked, ...sampleOf('left_out'), ...m.leftOut, known: known.matching },
+    selected: { posts: counts.selected.posts, asked: counts.selected.asked, ...sampleOf(rows, 'selected'), ...m.selected },
+    leftOut: { posts: counts.leftOut.posts, asked: counts.leftOut.asked, ...sampleOf(rows, 'left_out'), ...m.leftOut, known: known.matching },
     share: m.share && { ...m.share, point: null },
     results: m.results,
   });

@@ -20,8 +20,9 @@ describe('the words of a check', () => {
   it('leads with the range when the check is not sure, and names what is left', () => {
     const m = measurement([360, 300, 180], [5000, 1200, 50]);
     expect(m.results.length).toBeGreaterThan(1);
-    expect(resultSentence(m)).toMatch(/^Between \d+% and \d+% of the posts that matter are in the selection\. So either /);
-    expect(resultSentence(m)).not.toMatch(/not sure/i);
+    const sentence = resultSentence({ ...m, results: ['fits', 'may_miss'] });
+    expect(sentence).toMatch(/^Between \d+% and \d+% of the posts that matter are in the selection\. So either /);
+    expect(sentence).not.toMatch(/not sure/i);
   });
 
   it('says only that it can’t tell where fits, may miss and other are all possible, with no share and no list', () => {
@@ -36,11 +37,20 @@ describe('the words of a check', () => {
     );
     // Nor does a sentence about the range stand without one.
     expect(wideSentence({ ...open, selected: { ...open.selected, low: 10, high: 40 } })).toBeNull();
-    expect(resultSentence({ ...open, results: ['may_miss', 'other'] })).toContain('So either the selection may miss some posts that matter or it was made for something else.');
     // Three without “fits”: it is known that posts are missing, or that there are few of them.
     const poor: ScopeMeasurement = { ...open, results: ['may_miss', 'other', 'too_little'] };
     expect(resultSentence(poor)).toBe('This check can’t tell which it is: the selection misses posts that matter, or the collection has too little on this.');
     expect(resultSentence(poor, 'criteria')).toBe('This check can’t tell which it is: the filter left out posts that matter, or the collection has too few of them.');
+  });
+
+  it('says first that posts are missing where only “may miss” and “made for something else” are left', () => {
+    const m = measurement([360, 300, 180], [5000, 1200, 50]);
+    const missing: ScopeMeasurement = { ...m, share: { low: 0.31, high: 0.76, point: null }, results: ['may_miss', 'other'] };
+    expect(resultSentence(missing)).toBe('This selection misses posts that matter. Between 31% and 76% of them are in it.');
+    expect(resultSentence(missing, 'criteria')).toBe('The filter left out posts that its criteria ask for. Between 31% and 76% of them are in the selection.');
+    // With “fits” or “too little” among them it isn’t certain.
+    expect(resultSentence({ ...missing, results: ['other', 'too_little'] })).toContain('So either it was made for something else or the collection has too little on this.');
+    expect(resultSentence({ ...missing, results: ['fits', 'may_miss'] })).toContain('So either the question fits or the selection may miss some posts that matter.');
   });
 
   it('shows only the left-out posts the second model calls matching where it can’t tell, under one sentence that leads to them', () => {
@@ -213,6 +223,17 @@ describe('what a check says of its second model', () => {
     expect(resultSentence(m)).not.toContain('Jev');
     const some = { ...measurement([360, 300, 180], [5000, 1200, 0]), read: 50 };
     expect(numbersSentence(some)).toMatch(/^None of the 1,200 left-out posts asked was found to match\./);
+  });
+
+  it('says of posts that a person rejected that they don’t matter, not that none was found (#167)', () => {
+    const few: [number, number, number] = [360, 300, 180];
+    const judged = (m: ScopeMeasurement): ScopeMeasurement => ({ ...m, read: 50, judged: 9 });
+    expect(numbersSentence(judged(measurement(few, [5000, 61, 0])))).toMatch(/^By the models and the answers given by hand, none of the 61 left-out posts asked matters\. There can still be up to [\d,]+; the selection has /);
+    expect(numbersSentence(judged(measurement([20, 20, 18], [40, 40, 0])))).toBe('By the models and the answers given by hand, no left-out post matters; the selection has 18 posts that matter.');
+    expect(numbersSentence(judged(measurement([20, 20, 0], [40, 40, 0])))).toBe('By the models and the answers given by hand, no post matters.');
+    expect(resultSentence(judged(measurement([74, 74, 0], [5500, 300, 0])))).toContain('By the models and the answers given by hand, no post asked matters: 0 among 74 selected posts and 0 among 300 left-out posts. There can still be up to 53 among the left-out posts.');
+    const m = measurement([74, 74, 2], [5500, 1200, 0]);
+    expect(rareSentence(judged({ ...m, leftOut: { ...m.leftOut, known: 6 } }))).toMatch(/^This subject is rare: by the models and the answers given by hand, the random sample of the left-out posts held none of it, and only the search found these 6\./);
   });
 
   it('heads the missed posts with whose word it is, and never as confirmed', () => {

@@ -25,6 +25,7 @@ Spec: [#68](https://github.com/behindthestack-cc/digestgram/issues/68), the scop
 - A **second model** reads the posts that Jev is unsure about, within the same limit of cost ([#147](https://github.com/behindthestack-cc/digestgram/issues/147)).
 - Next to a bad result stands **one way out** that opens the right form, filled in: lower thresholds, a wider or narrower selection, or a new collection ([#149](https://github.com/behindthestack-cc/digestgram/issues/149)).
 - The check of a digest's selection, against its own criteria, started by a button on the digest's page. Its result stands above the digest and the answer, and in the method note of an export ([#148](https://github.com/behindthestack-cc/digestgram/issues/148)).
+- On the result of a check you can say of each left-out post that the second model calls matching whether it matters. The result is worked out again at once, without asking a model, and the method note says how many posts were judged by hand ([#167](https://github.com/behindthestack-cc/digestgram/issues/167)).
 - A project can set the borders of the results, the sizes of the samples, its limit of cost, the second model and words that are always searched ([#148](https://github.com/behindthestack-cc/digestgram/issues/148)).
 - A day in a finding that doesn't fit its post, or for a finding from a comment the comment, is marked, also in analyses made before, with a filter and a CSV column ([#150](https://github.com/behindthestack-cc/digestgram/issues/150)).
 

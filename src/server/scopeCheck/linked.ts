@@ -10,8 +10,9 @@ import { scopeView } from './view.js';
 export function noteOf(checkId: Id): CheckNote | null {
   const view = scopeView(checkId);
   if (!view) return null;
-  const { id, runId, status, about, error, postQuestion, ownQuestion, model, limits, costUsd, createdAt, measurement, reading, smaller, examples } = view;
-  const toRead = status === 'done' && postsToRead(measurement, examples);
+  const { id, runId, status, about, error, postQuestion, ownQuestion, model, limits, costUsd, createdAt, measurement, reading, smaller, toJudge = [] } = view;
+  // The posts of the list on the page that nobody has answered for (#167): the others were read.
+  const toRead = status === 'done' && postsToRead(measurement, toJudge.filter((p) => p.matters === null).map(() => ({ second: true })));
   return { id, runId, status, about, error, postQuestion, ownQuestion, model, limits, costUsd, createdAt, measurement, reading, smaller, ...(toRead ? { toRead } : {}) };
 }
 

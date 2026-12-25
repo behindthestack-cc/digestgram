@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { Button, Card, CardHeader, formatNumber, GrowingTextarea } from '../ui';
 import { countWords } from '../../shared/words';
 import type { ScopeCheckView } from '../../shared/scopeCheck';
+import { BY_HAND_TOO } from '../../shared/scopeCheckWords';
 import { MAX_MATCHES } from '../../shared/scopeSearch';
 import { scopeApi } from './api';
 import { costWords } from './words';
@@ -69,7 +70,7 @@ export function SearchWords({ check, busy, onStart }: { check: ScopeCheckView; b
             </ul>
             <p className="text-[12.5px] text-muted">
               {search.found > 0 && check.status === 'done'
-                ? `${countWords(search.found, 'left-out post holds', 'left-out posts hold')} a word; Jev read ${formatNumber(search.answered)} of them. In all, the models say that ${countWords(known, 'left-out post matches', 'left-out posts match')}. `
+                ? `${countWords(search.found, 'left-out post holds', 'left-out posts hold')} a word; Jev read ${formatNumber(search.answered)} of them. In all, ${check.measurement.judged ? BY_HAND_TOO : 'the models say that'} ${countWords(known, 'left-out post matches', 'left-out posts match')}. `
                 : ''}
               “Dropped” posts were removed before Jev, by the rules for short posts, advertising and the like; they are counted and not asked.
             </p>

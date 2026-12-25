@@ -22,6 +22,7 @@ import { parseCheck } from '../scopeCheck/request.js';
 import { isMatch, MATCHES_FROM, SCOPE_PAGE_SIZE, type ScopeCheckView, type ScopeGroup } from '../../shared/scopeCheck.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
+import { registerScopeJudged } from './scopeJudged.js';
 
 const refused = (reply: FastifyReply, r: Refusal) => fail(reply, r.error, r.status);
 
@@ -47,6 +48,11 @@ function openFor(check: CheckRecord): boolean {
   return open.get(key)!;
 }
 
+/** Both rest on the counts of the check, which a person's answer changes (#167). */
+const forgetOffers = (checkId: Id): void => {
+  for (const kept of [offers, open]) for (const key of kept.keys()) if (key.startsWith(`${checkId}:`)) kept.delete(key);
+};
+
 /** With the larger sample that would probably decide it, when it is done and undecided, or that the second model's mistakes keep it open. */
 async function withLarger(view: Omit<ScopeCheckView, 'larger'>): Promise<ScopeCheckView> {
   const { results, read = 0 } = view.measurement;
@@ -65,6 +71,7 @@ async function withLarger(view: Omit<ScopeCheckView, 'larger'>): Promise<ScopeCh
 }
 
 export function registerScopeChecks(app: FastifyInstance): void {
+  registerScopeJudged(app, { forget: forgetOffers, withLarger });
   app.get('/api/scope-check/settings', async (_req, reply) => reply.send(appScopeSettings()));
 
   app.post('/api/scope-check/settings', async (req, reply) => {
@@ -147,7 +154,7 @@ export function registerScopeChecks(app: FastifyInstance): void {
     const found = askedPosts(id, { group, match }, MATCHES_FROM, SCOPE_PAGE_SIZE, (page - 1) * SCOPE_PAGE_SIZE);
     return reply.send({
       total: found.total,
-      posts: found.posts.map(({ stratum, failure: _, ...p }) => ({ ...p, group: stratum, matches: p.reader ?? (p.probability === null ? null : isMatch(p.probability)) })),
+      posts: found.posts.map(({ stratum, failure: _, ...p }) => ({ ...p, group: stratum, matches: p.judged ?? p.reader ?? (p.probability === null ? null : isMatch(p.probability)) })),
     });
   });
 }

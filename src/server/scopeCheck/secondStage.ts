@@ -10,6 +10,7 @@
 
 import { MATCHES_FROM, type ScopeLimits, type ScopeResult } from '../../shared/scopeCheck.js';
 import { withKnown, type GroupEstimate, type KnownPosts, type Range } from './estimate.js';
+import { asJudged, onlyOpen, openIn, openShare, slipsOf, unjudged, type Answer, type Judged, type Slips } from './judged.js';
 
 /** Where the bands of Jev's probability begin. */
 export const BANDS = [0, 0.05, 0.15, 0.3, 0.5, 0.65, 0.8] as const;
@@ -116,6 +117,8 @@ export interface StageBand {
   answered: number;
   read: number;
   confirmed: number;
+  /** What a person said of posts read here (#167): see judged.ts. */
+  judged?: Judged;
 }
 
 export interface StageGroup {
@@ -234,20 +237,25 @@ export interface SaidBand {
   read: number;
   confirmed: number;
   jevYes: number;
+  /** Of those the reader confirmed, how many a person has answered for: they are not counted here (#167). */
+  judged?: number;
 }
 
 /**
  * How many of the posts that a model says match surely do (19 times in 20), at the measured rates of a
  * wrong “yes”: a search asks about many posts, and a few wrong answers among them are no find.
  */
-export function surelyMatching(bands: SaidBand[]): number {
+export function surelyMatching(bands: SaidBand[], matters = 0): number {
   const { level, spread } = READER_FACTOR.falseYes;
   let expected = 0;
   let variance = 0;
   let wrongYes = 0;
   // Of n posts a share measured on `of` posts: chance, and how little `of` posts say about it.
   const add = (n: number, share: number, of: number) => (variance += n * share * (1 - share) * (1 + n / (of + 2)));
-  bands.forEach(({ read, confirmed, jevYes }, h) => {
+  let said = 0;
+  bands.forEach((counted, h) => {
+    const { read, confirmed, jevYes } = unjudged(counted);
+    said += confirmed + jevYes;
     const [wrong, of] = READER_FALSE_YES[h]!;
     const falsely = Math.min(0.95, (level * (wrong + 0.5)) / (of + 1));
     wrongYes += read * falsely;
@@ -257,8 +265,8 @@ export function surelyMatching(bands: SaidBand[]): number {
   });
   // How far this question's rates may lie from the measured ones, which all its posts share.
   variance += wrongYes ** 2 * (Math.exp(spread ** 2) - 1);
-  const said = bands.reduce((n, b) => n + b.confirmed + b.jevYes, 0);
-  return Math.min(said, Math.max(0, Math.floor(expected - 1.645 * Math.sqrt(variance))));
+  // What a person says matters surely does; the rates of a wrong “yes” are for the others.
+  return matters + Math.min(said, Math.max(0, Math.floor(expected - 1.645 * Math.sqrt(variance))));
 }
 
 /** How the unsampled posts of a group could stand in the bands; the last number is of those Jev would refuse. */
@@ -289,7 +297,7 @@ function simulateUnread(group: StageGroup, selected: boolean, random: Random): S
   });
   const certain = selected ? yes * (JEV_YES_RIGHT + random.uniform() * (1 - JEV_YES_RIGHT)) + rare : Math.max(0, yes - JEV_FALSE * (group.posts - yes));
   const count = yes * (1 + random.uniform() * JEV_YES_MISSED) + rare;
-  return { count, least: certain, fewer: certain, more: certain, refused: group.refused + rest.at(-1)! };
+  return { count, asAnswered: count, least: certain, fewer: certain, more: certain, refused: group.refused + rest.at(-1)! };
 }
 
 interface Simulated {
@@ -303,6 +311,8 @@ interface Simulated {
    */
   fewer: number;
   more: number;
+  /** `count` without the slips of the person that could add to it (see SLIP). */
+  asAnswered: number;
   /** How many more there are when the refused ones all match. */
   refused: number;
 }
@@ -344,37 +354,54 @@ function missedBy(random: Random): number[] {
 }
 
 /** One collection that could have given what was seen. */
-function simulate(group: StageGroup, { off, falsely, missed, tells, denies }: ReaderError, random: Random): Simulated {
+function simulate(group: StageGroup, { off, falsely, missed, tells, denies }: ReaderError, random: Random, slips?: Slips): Simulated {
   const rest = spread(group, random);
   let count = 0;
   let least = 0;
   let fewer = 0;
   let more = 0;
-  group.bands.forEach((band, h) => {
-    // Under 0.05 nothing was ever relevant: a draw there is a look, and counts only when it found one.
-    if (h === 0 && band.confirmed === 0) return;
+  // What slips of the person add to `count` and to `more`. A post in no band stands for itself alone.
+  let addedCount = slips?.more.at(-1) ?? 0;
+  let addedMore = addedCount;
+  const open = openShare(group);
+  group.bands.forEach((read, h) => {
+    const band = asJudged(read);
     const all = band.answered + rest[h]!;
     // A band that nobody read may be anything; under 0.15 the measurement says that it holds little.
     const [a, b] = h < 2 || (h === 6 && band.read > 0) ? [PRIOR_POSTS[h]! * PRIOR[h]!, PRIOR_POSTS[h]! * (1 - PRIOR[h]!)] : band.read > 0 ? [0.5, 0.5] : [1, 1];
+    // A post read in the sample stands for so many of its band, and so does a slip about it.
+    const stands = (all + a + b) / (band.read + a + b);
+    const gained = (slips?.more[h] ?? 0) * stands;
+    addedCount += off * missed[h]! * gained;
+    addedMore += off * gained;
+    // Under 0.05 nothing was ever relevant: a draw there is a look, and counts only when it found one.
+    if (h === 0 && band.confirmed === 0) return;
     const matching = band.confirmed + random.binomial(all - band.read, random.beta(band.confirmed + a, band.read - band.confirmed + b));
     count += denies && h === 6 ? all : off * missed[h]! * matching;
+    // With the slips taken out, for the ends that say fewer.
+    const lost = slips?.fewer[h] ?? 0;
+    const confirmed = band.confirmed - lost;
+    const kept = lost === 0 ? matching : Math.max(confirmed, matching - lost * stands);
     // Where nothing was confirmed there may be nothing.
-    const found = band.confirmed > 0 ? matching : 0;
+    const found = confirmed > 0 ? kept : 0;
     // One or two “yes” under 0.05, of which more are wrong than right, would stand for a hundred posts
     // of a band of thousands: there only the posts that were found are certain (#151).
-    least += off * (h === 0 ? band.confirmed : found);
+    least += off * (h === 0 ? confirmed : found);
     // A band nobody read holds no mistake of the reader.
     if (band.read === 0) return;
-    const without = (confirmed: number, posts: number) => (off * (confirmed - falsely[h]! * posts)) / (1 - falsely[h]!);
-    const asFound = without(found, all);
-    const asSeen = h === 0 ? without(band.confirmed, band.read) : asFound;
-    fewer += Math.min(asFound, asSeen);
-    more += Math.max(asFound, asSeen);
+    const without = (yes: number, posts: number) =>
+      onlyOpen(off * yes, (off * (yes - falsely[h]! * posts)) / (1 - falsely[h]!), open(read));
+    // Under 0.05 the two ways to count them: in the whole band, and among the posts read alone.
+    const bothWays = (inBand: number, amongRead: number) => (h === 0 ? [without(inBand, all), without(amongRead, band.read)] : [without(inBand, all)]);
+    fewer += Math.min(...bothWays(found, confirmed));
+    // The end that says more keeps the “Matters” as they are: slips among them are taken out of the other alone.
+    more += Math.max(...bothWays(band.confirmed > 0 ? matching : 0, band.confirmed));
   });
   const chance = random.normal() * Math.sqrt(READER_CHANCE * count);
-  const certain = tells && group.bands.some((b) => b.confirmed > 0);
+  const certain = tells && group.bands.some((b) => asJudged(b).confirmed > 0);
   const end = (posts: number) => (certain ? Math.max(0, posts + chance) : 0);
-  return { count: Math.max(0, count + chance), least: end(least), fewer: end(fewer), more: end(more), refused: group.refused + rest.at(-1)! };
+  const asAnswered = Math.max(0, count + chance);
+  return { count: asAnswered + addedCount, asAnswered, least: end(least), fewer: end(fewer), more: end(more) + addedMore, refused: group.refused + rest.at(-1)! };
 }
 
 /**
@@ -385,7 +412,7 @@ function pointOf(group: StageGroup, nothingRead: boolean): number | null {
   const answered = group.bands.reduce((n, b) => n + b.answered, 0);
   if (group.posts === 0) return 0;
   if (answered === 0) return null;
-  const inSample = group.bands.reduce((n, b, h) => n + (b.read > 0 ? (b.confirmed / b.read) * b.answered : nothingRead ? PRIOR[h]! * b.answered : BANDS[h]! >= MATCHES_FROM ? b.answered : 0), 0);
+  const inSample = group.bands.map(asJudged).reduce((n, b, h) => n + (b.read > 0 ? (b.confirmed / b.read) * b.answered : nothingRead ? PRIOR[h]! * b.answered : BANDS[h]! >= MATCHES_FROM ? b.answered : 0), 0);
   return (inSample * group.posts) / answered;
 }
 
@@ -396,12 +423,20 @@ const at = (values: Float64Array, p: number): number => values[Math.min(values.l
  * `again`: an earlier check of the same question drew other or fewer posts, so this one is another look
  * (see AGAIN_TAIL). A complete first stage, or any other first look, leaves it out.
  * `byJev`: Jev's own answers made the groups (see `missedBy`).
+ * `shareFrom`: the lower end of the share without the posts a person dismissed, under which it doesn't go (#167).
+ * `answers`: what a person said of left-out posts, of which a slip or two is allowed for (see SLIP).
  */
-export function estimateStages(selected: StageGroup, leftOut: StageGroup, limits: ScopeLimits, draws = DRAWS, known?: KnownPosts, { again = false, byJev = false } = {}): StageEstimate {
+export function estimateStages(selected: StageGroup, leftOut: StageGroup, limits: ScopeLimits, draws = DRAWS, known?: KnownPosts, { again = false, byJev = false, shareFrom = 0, answers = [] as Answer[] } = {}): StageEstimate {
   const groups = [selected, leftOut];
   const measured = groups.every((g) => g.posts === 0 || g.bands.reduce((n, b) => n + b.answered, 0) * 2 >= g.asked);
   const nothingRead = groups.every((g) => g.bands.every((b) => b.read === 0));
-  const { ranges, share, total } = simulated(selected, leftOut, nothingRead, draws, again ? AGAIN_TAIL : TAIL, byJev);
+  const tail = again ? AGAIN_TAIL : TAIL;
+  // A stream of their own: the other draws are the same with answers and without.
+  const chances = randoms(SEED + 1);
+  const slips = answers.length > 0 ? Array.from({ length: draws }, () => slipsOf(answers, BANDS.length, chances.uniform)) : undefined;
+  const { ranges, share, total, asAnswered } = simulated(selected, leftOut, nothingRead, draws, tail, byJev, slips);
+  // Of the posts a person says matter, so many stay certain.
+  const slipped = slips ? answers.filter((a) => a.matters).length - at(sorted(slips.map((s) => s.left)), tail) : 0;
   const [a, sampled] = groups.map((g, i): GroupEstimate => {
     const point = pointOf(g, nothingRead);
     // By the measured shares it can lie a little outside what Jev's own answers allow.
@@ -413,15 +448,26 @@ export function estimateStages(selected: StageGroup, leftOut: StageGroup, limits
     // What is known to match raises the lower end of the left-out posts (#146). The share only moves
     // where the sample was shown to be wrong: else a “yes” of the reader that the range allows to be
     // wrong would be taken for certain again.
-    b = { ...b, ...withKnown(leftOut.posts, b, known) };
+    // Whether the sample was shown to be wrong is asked as if no answer were a slip, and the higher upper
+    // end counts: else the allowance could hide that it was, and make the range narrower.
+    const { high, missed } = withKnown(leftOut.posts, { low: b.low, high: asAnswered }, known);
+    b = { ...b, low: Math.max(b.low, (known.surely ?? known.matching) - slipped), high: Math.max(b.high, high), missed };
     if (b.missed && shown) shown = { low: Math.min(shown.low, a!.low / (a!.low + b.high || 1)), high: shown.high };
+  }
+  if (shown && shareFrom > shown.low) shown = { low: Math.min(shareFrom, shown.high), high: shown.high };
+  // What a person says matters is certain, also of the search’s posts: the share is no higher than it leaves room for (#167).
+  const byHand = Math.max(0, (known?.byHand ?? 0) - slipped);
+  if ((known?.byHand ?? 0) > 0 && shown) {
+    const most = (matter: number) => a!.high / (a!.high + matter);
+    // The bound holds the lower end down too: a slip allowed for mustn't raise that.
+    shown = { low: Math.min(shown.low, most(known!.byHand!)), high: Math.min(shown.high, byHand > 0 ? most(byHand) : 1) };
   }
   return {
     state: measured ? 'measured' : 'not_measured',
     selected: a!,
     leftOut: b,
     share: measured ? shown : null,
-    results: measured ? resultsOf(shown, { low: total.low, high: b.missed ? Math.max(total.high, a!.high + b.high) : total.high }, limits) : [],
+    results: measured ? resultsOf(shown, { low: Math.max(total.low, byHand), high: b.missed ? Math.max(total.high, a!.high + b.high) : total.high }, limits) : [],
   };
 }
 
@@ -429,25 +475,29 @@ interface Ranges {
   ranges: [Range, Range];
   share: Range | null;
   total: Range;
+  /** The upper end of the left-out posts as if no answer were a slip. */
+  asAnswered: number;
 }
 
-function simulated(selected: StageGroup, leftOut: StageGroup, nothingRead: boolean, draws: number, tail: number, byJev: boolean): Ranges {
+function simulated(selected: StageGroup, leftOut: StageGroup, nothingRead: boolean, draws: number, tail: number, byJev: boolean, slips?: Slips[]): Ranges {
   const random = randoms(SEED);
   const counts: { low: number[]; high: number[] }[] = [{ low: [], high: [] }, { low: [], high: [] }];
   const shares = { low: [] as number[], high: [] as number[] };
   const totals = { low: [] as number[], high: [] as number[] };
+  const asAnswered: number[] = [];
   const ofBand = (h: number) => ({ read: selected.bands[h]!.read + leftOut.bands[h]!.read, confirmed: selected.bands[h]!.confirmed + leftOut.bands[h]!.confirmed });
   const looks = ofBand(0);
   const tells = looks.read < LOOKS_THAT_TELL || looks.confirmed * 2 <= looks.read;
   const sure = ofBand(6);
   const denies = sure.read >= LOOKS_THAT_TELL && sure.confirmed === 0;
+  const open = openIn(leftOut);
   for (let d = 0; d < draws; d++) {
     const off = READER_OFF[0] + random.uniform() * (READER_OFF[1] - READER_OFF[0]);
     const falsely = falselyBy(random);
     const missed = byJev ? missedBy(random) : NONE_MISSED;
     const drawn = [selected, leftOut].map((group, i) => {
       // A group that was read not at all has no mistake of the reader in it.
-      const one = nothingRead ? simulateUnread(group, i === 0, random) : simulate(group, { off: group.bands.some((b) => b.read > 0) ? off : 1, falsely, missed, tells, denies }, random);
+      const one = nothingRead ? simulateUnread(group, i === 0, random) : simulate(group, { off: group.bands.some((b) => b.read > 0) ? off : 1, falsely, missed, tells, denies }, random, i === 1 ? slips?.[d] : undefined);
       const counted = Math.round(Math.min(group.posts, one.least));
       const range = { low: Math.round(Math.min(group.posts, one.fewer)), high: Math.round(Math.min(group.posts, one.count + one.refused)) };
       counts[i]!.low.push(range.low);
@@ -459,15 +509,20 @@ function simulated(selected: StageGroup, leftOut: StageGroup, nothingRead: boole
     // allowed for is for the share, and mustn't turn a selection that fits into a doubt about both.
     totals.low.push(a.counted + b.counted);
     totals.high.push(a.range.high + b.range.high);
+    asAnswered.push(Math.round(Math.min(leftOut.posts, b.asAnswered + b.refused)));
     // The share from the counts before they are cut to the group's size, so that a mistake of the
-    // reader, which is the same for both groups, cancels in it.
-    if (a.count + a.refused + b.count + b.refused >= 0.5) {
+    // reader, which is the same for both groups, cancels in it. A collection that holds a post only by a
+    // slip says nothing of the share: counted, it could push the ends together.
+    if (a.count + a.refused + b.asAnswered + b.refused >= 0.5) {
       const share = (kept: number, left: number, otherwise: number) => (kept + left > 0 ? kept / (kept + left) : otherwise);
       // The wrong “yes” of the reader may lie among the selected posts as well as among the left-out ones.
       // The lower end is the smaller of nothing taken out and the wrong “yes” taken out; the upper end
       // takes them out of the left-out posts.
       const low = share(a.least, b.count + b.refused, 1);
-      shares.low.push(Math.min(low, share(a.fewer, b.more + b.refused, low)));
+      // As far as a person judged the left-out posts no wrong “yes” is left among them, but it still is among
+      // the selected ones: then what may match unread counts in full against these (#167).
+      const others = onlyOpen(Math.max(b.count, b.more), b.more, open);
+      shares.low.push(Math.min(low, share(a.fewer, others + b.refused, low)));
       shares.high.push(share(a.count + a.refused, b.fewer, 0));
     }
   }
@@ -476,6 +531,7 @@ function simulated(selected: StageGroup, leftOut: StageGroup, nothingRead: boole
     ranges: [range(counts[0]!), range(counts[1]!)],
     share: shares.low.length > 0 ? { low: at(sorted(shares.low), tail), high: at(sorted(shares.high), 1 - tail) } : null,
     total: range(totals),
+    asAnswered: at(sorted(asAnswered), 1 - tail),
   };
 }
 

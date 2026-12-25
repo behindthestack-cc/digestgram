@@ -88,6 +88,8 @@ export interface ScopeMeasurement {
   share: { low: number; high: number; point: number | null } | null;
   /** One result is said; more mean that the check doesn't know. */
   results: ScopeResult[];
+  /** The left-out posts a person judged (#167); absent where there are none. */
+  judged?: number;
 }
 
 export interface LargerSample {
@@ -134,6 +136,8 @@ export interface ScopeCheckView {
   reading: ScopeReading | null;
   /** Left-out posts that match, the best first; empty until the check is done. */
   examples: ScopeExample[];
+  /** The left-out posts a person can judge (#167), once the check is done. */
+  toJudge?: import('./scopeJudge.js').JudgedPost[];
 }
 
 export interface ScopeEstimate {
@@ -160,6 +164,8 @@ export interface ScopeAskedPost {
   matches: boolean | null;
   /** What the second model says of it; null when it didn't read it. */
   reader: boolean | null;
+  /** What a person says of it (#167). */
+  judged: boolean | null;
   channel: string;
   /** Unix seconds. */
   date: number;

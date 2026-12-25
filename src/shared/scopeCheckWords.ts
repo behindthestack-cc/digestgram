@@ -36,6 +36,12 @@ const CRITERIA_POSSIBLE: Record<ScopeResult, string> = {
   too_little: 'the collection has too few of them',
 };
 
+/** Where only “may miss some” and “made for something else” are left, the whole range is under “fits”: that much is known (#167). */
+const MISSES: Record<CheckAbout, string> = {
+  question: 'This selection misses posts that matter.',
+  criteria: 'The filter left out posts that its criteria ask for.',
+};
+
 const CANT_TELL: Record<CheckAbout, string> = {
   question: 'This check can’t tell whether the selection fits your question.',
   criteria: 'This check can’t tell whether the filter kept the posts that matter.',
@@ -58,6 +64,10 @@ const percentTo = (share: number) => Math.ceil(share * 100 - 1e-9);
 
 const found = (g: GroupView, what: string): string => `${formatNumber(g.matching)} among ${formatNumber(g.answered)} ${what} ${g.answered === 1 ? 'post' : 'posts'}`;
 
+/** Whose word it is where a person answered too (#167): the models may have found posts that the person rejected. */
+export const BY_HAND_TOO = 'by the models and the answers given by hand,';
+const BY_HAND = `B${BY_HAND_TOO.slice(1)}`;
+
 /** The result in one plain sentence; when the check isn't sure, the range first and then what is left. */
 export function resultSentence(m: ScopeMeasurement, about: CheckAbout = 'question'): string {
   const headlines = about === 'criteria' ? CRITERIA_HEADLINES : HEADLINES;
@@ -79,7 +89,8 @@ export function resultSentence(m: ScopeMeasurement, about: CheckAbout = 'questio
     ].filter(({ group }) => group.posts > 0);
     const keptNone = !m.results.includes('fits') && !m.results.includes('may_miss');
     const still = groups.filter(({ group }) => group.high > 0).map(({ group, what }) => `up to ${formatNumber(group.high)} among the ${what} posts`);
-    const seen = `${m.read ? 'No post that matters was found' : 'Jev found no post that matters'}: ${groups.map(({ group, what }) => found(group, what)).join(' and ')}. There can still be ${still.join(' and ')}.`;
+    const none = m.judged ? `${BY_HAND} no post asked matters` : m.read ? 'No post that matters was found' : 'Jev found no post that matters';
+    const seen = `${none}: ${groups.map(({ group, what }) => found(group, what)).join(' and ')}. There can still be ${still.join(' and ')}.`;
     if (keptNone) return `${seen} So either the collection has too little on this, or the selection misses them.`;
     return open ? `${options} ${seen}` : `${seen} ${options}`;
   }
@@ -87,7 +98,8 @@ export function resultSentence(m: ScopeMeasurement, about: CheckAbout = 'questio
   const from = percentFrom(m.share.low);
   const to = percentTo(m.share.high);
   const part = from < to ? `Between ${from}% and ${to}%` : from === 100 ? 'All' : from === 0 ? 'None' : `${from}%`;
-  return `${part} of the posts that matter are in the selection. ${options}`;
+  const misses = m.results.every((r) => r === 'may_miss' || r === 'other');
+  return misses ? `${MISSES[about]} ${part} of them are in ${about === 'criteria' ? 'the selection' : 'it'}.` : `${part} of the posts that matter are in the selection. ${options}`;
 }
 
 /** What a check that can’t tell still gives (#151): of its examples only the posts the second model calls matching, where there are any. */
@@ -109,7 +121,7 @@ export function rareSentence(m: ScopeMeasurement): string | null {
   const { known = 0, answered, matching, missed } = m.leftOut;
   if (m.state === 'not_measured' || known === 0 || answered === 0) return null;
   if (matching === 0) {
-    return `This subject is rare: the random sample of the left-out posts held none of it, and only the search found ${known === 1 ? 'this one' : `these ${formatNumber(known)}`}. The estimate can’t say exactly how many there are.`;
+    return `This subject is rare: ${m.judged ? `${BY_HAND_TOO} ` : ''}the random sample of the left-out posts held none of it, and only the search found ${known === 1 ? 'this one' : `these ${formatNumber(known)}`}. The estimate can’t say exactly how many there are.`;
   }
   // “Only” so many where more are known: with every post asked the two can be the same number.
   return missed && known > matching ? `The random sample of the left-out posts held only ${formatNumber(matching)} of them, so the estimate is too low: the search found more than it allows for.` : null;
@@ -130,19 +142,21 @@ export function numbersSentence(m: ScopeMeasurement): string | null {
   // The range follows what it is a range of.
   const whole = `the selection has ${selected.matching === 0 && !exact(selected) ? `at most ${formatNumber(selected.high)} ${those}` : `${about(selected)} ${those}${between(selected)}`}`;
   if (leftOut.posts === 0) return `No post was left out by Jev; ${whole}.`;
-  if (selected.high === 0 && leftOut.high === 0) return 'No post that matters was found.';
+  if (selected.high === 0 && leftOut.high === 0) return m.judged ? `${BY_HAND} no post matters.` : 'No post that matters was found.';
   // “Of them” where the sentence has said before what is counted.
   const kept = `the selection has ${amount(selected)} of them`;
   if (knownLeads(leftOut)) {
     // What a model says of single posts is no lower end: some of them may not match.
     const range = exact(leftOut) ? '' : ` (between ${formatNumber(leftOut.low)} and ${formatNumber(leftOut.high)} may matter)`;
-    return `${m.read ? 'The models say' : 'Jev says'} that ${countWords(leftOut.known!, 'left-out post matches', 'left-out posts match')}${range}; ${whole}.`;
+    const who = m.judged ? BY_HAND : m.read ? 'The models say that' : 'Jev says that';
+    return `${who} ${countWords(leftOut.known!, 'left-out post matches', 'left-out posts match')}${range}; ${whole}.`;
   }
   if (leftOut.matching === 0 && leftOut.high > 0) {
-    const none = m.read ? `None of the ${formatNumber(leftOut.answered)} left-out posts asked was found to match` : `Jev found none among ${countWords(leftOut.answered, 'left-out post')}`;
+    const asked = `of the ${formatNumber(leftOut.answered)} left-out posts asked`;
+    const none = m.judged ? `${BY_HAND} none ${asked} matters` : m.read ? `None ${asked} was found to match` : `Jev found none among ${countWords(leftOut.answered, 'left-out post')}`;
     return `${none}. There can still be up to ${formatNumber(leftOut.high)}; ${kept}.`;
   }
-  if (leftOut.high === 0) return `No left-out post was found to matter; ${whole}.`;
+  if (leftOut.high === 0) return `${m.judged ? `${BY_HAND} no left-out post matters` : 'No left-out post was found to matter'}; ${whole}.`;
   const one = about(leftOut) === 'about 1' || about(leftOut) === '1';
   const words = `${about(leftOut)} ${one ? 'post that matters was' : 'posts that matter were'} left out${between(leftOut)}; ${kept}.`;
   return words[0]!.toUpperCase() + words.slice(1);

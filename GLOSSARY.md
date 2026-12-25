@@ -100,6 +100,10 @@ _Avoid_: rejected, dropped (that is the prefilter's)
 Said of a post that helps to answer the question of a scope check: the second model says so, or, where it didn't read the post, Jev's probability is at least one half.
 _Avoid_: relevant (that is said of a post and the selection criteria)
 
+**Judged by hand**:
+Said of a left-out post of a scope check that a person has called **matters** or **doesn't matter**. The answer takes the place of the second model's, for this check and later ones of the same question; the result is worked out again and no model is asked.
+_Avoid_: confirmed (nothing a model said is)
+
 **Result** (of a scope check):
 One of **fits**, **may miss some**, **made for something else** and **too little**, decided by code from the ranges. **Not sure** is said where the range covers more than one; with three or more left the check says that it **can't tell**, and gives no share; **not measured** where too few posts got an answer.
 _Avoid_: verdict (that is Jev's or a digest's filter's), score

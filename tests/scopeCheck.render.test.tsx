@@ -39,8 +39,8 @@ describe('the card on the form', () => {
   });
 
   it('leads with the range when it does not know', () => {
-    const html = card(view(['may_miss', 'other']));
-    expect(html).toContain('Between 44% and 59% of the posts that matter are in the selection. So either');
+    expect(card(view(['fits', 'may_miss']))).toContain('Between 44% and 59% of the posts that matter are in the selection. So either');
+    expect(card(view(['may_miss', 'other']))).toContain('This selection misses posts that matter. Between 44% and 59% of them are in it.');
   });
 
   it('says one line while it runs, a note when it failed, and when the question changed', () => {
@@ -170,6 +170,13 @@ describe('the search on the pages (#146)', () => {
     expect(html).toContain('href="https://t.me/c/1"');
     expect(html).not.toContain('Channel 4');
     expect(card(found, false)).not.toContain('<mark');
+  });
+
+  it('says of the matching posts whose word it is, also where a person answered (#167)', () => {
+    expect(details(found)).toContain('In all, the models say that ');
+    const judged = details({ ...found, measurement: { ...found.measurement, judged: 2 } });
+    expect(judged).toContain('In all, by the models and the answers given by hand, ');
+    expect(judged).not.toContain('the models say that');
   });
 
   it('shows all examples on the details page and each word with its counts, whose it is and whether it is too common', () => {

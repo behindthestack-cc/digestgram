@@ -30,7 +30,7 @@ import { postCost } from './postCost.js';
 import { buildCheckRequest, makePostQuestion, parseCheckAnswers, SCOPE_WORDING } from './question.js';
 import type { CheckRequest } from './request.js';
 import { jevLimit, sampleSizes } from './sizes.js';
-import { measurementOf } from './view.js';
+import { isMeasured, unjudgedMeasurement } from './view.js';
 import { readingBudget, readingUsd, readUnclear, UNPRICED_POSTS, type StoredReading } from './reading.js';
 import type { ReaderSettings } from '../pipeline/secondReader.js';
 import { scopeValues } from './values.js';
@@ -141,7 +141,7 @@ function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatP
   const limited = request.selected === undefined && request.leftOut === undefined;
   // Other words for a measured check: its sample stays as it is, so that only new matches are asked.
   const otherWords = limited && (request.words !== undefined || request.commonToo !== undefined);
-  const base = earlier.find((c) => otherWords && c.status === 'done' && measurementOf(c).state === 'measured' && (request.seed ?? c.seed) === c.seed);
+  const base = earlier.find((c) => otherWords && c.status === 'done' && isMeasured(c) && (request.seed ?? c.seed) === c.seed);
   const seed = request.seed ?? (base ?? earlier[0])?.seed ?? (estimate ? facts.seed : randomInt(1, MAX_DRAW));
   const ordered = { selected: drawOrder(groups.selected, seed, 'selected'), left_out: drawOrder(groups.leftOut, seed, 'left_out') };
   const known = answersOfPair(selectionId, key);
@@ -202,7 +202,7 @@ function there(selectionId: Id, key: string, request: CheckRequest): CheckRecord
         // One whose stronger model couldn't be asked is made again; Jev's answers are there already.
         !(c.reading && (JSON.parse(c.reading) as StoredReading).note === 'failed' && reader()) &&
         c.status === 'done' &&
-        measurementOf(c).state === 'measured' &&
+        isMeasured(c) &&
         (request.seed === undefined || request.seed === c.seed) &&
         (request.selected === undefined || Math.min(request.selected, c.groups.selected) <= c.selectedSize) &&
         (request.leftOut === undefined || Math.min(request.leftOut, c.groups.leftOut) <= c.leftOutSize),
@@ -326,7 +326,7 @@ export function costOfLarger(check: CheckRecord, size: { selected: number; leftO
 
 /** The check to show of these, the newest first: the running one, else the newest with a result, else the newest. */
 const toShow = (checks: CheckRecord[]): CheckRecord | null =>
-  checks.find((c) => c.status === 'running') ?? checks.find((c) => c.status === 'done' && measurementOf(c).state === 'measured') ?? checks[0] ?? null;
+  checks.find((c) => c.status === 'running') ?? checks.find((c) => c.status === 'done' && isMeasured(c)) ?? checks[0] ?? null;
 
 // A check of the selection's criteria is of a digest, never of a question however close.
 const ofQuestions = (selectionId: Id): CheckRecord[] => checksOf(selectionId).filter((c) => c.about === 'question' && stands(c));
@@ -435,7 +435,7 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): P
   const check = checkRecord(checkId);
   if (!check) return ledger.fail('The selection was deleted while it was checked.');
   await turn();
-  saveResult(checkId, measurementOf({ ...check, result: null }));
+  saveResult(checkId, unjudgedMeasurement(check));
   await turn();
   ledger.done(null);
 }
