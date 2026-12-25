@@ -11,7 +11,7 @@ import { startupLine } from './version.js';
 
 async function main(): Promise<void> {
   const cfg = loadConfig();
-  getDb(); // converts an older database, or refuses to start
+  getDb(); // converts a database that is behind this code, or refuses to start
   failInterruptedRuns(); // only here: once this server takes requests, a running run can be its own
 
   const app = buildApp();

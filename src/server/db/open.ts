@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { currentVersion } from './conversions.js';
+import { currentVersion, OLDEST_VERSION } from './conversions.js';
 import { convert } from './convert.js';
 import { DatabaseRefusal, moveAside } from './refusal.js';
 import { SCHEMA } from './schema.js';
@@ -25,7 +25,8 @@ export function openUpToDate(configuredFile: string): DatabaseSync {
     const version = versionOf(d);
     refuseNewer(file, version);
     if (isEmpty(d)) create(d);
-    else if (version < currentVersion()) convertWithSoleUse(d, file);
+    // Read again once tables were seen: another start makes them and the number in one transaction.
+    else if (refuseOld(file, d) < currentVersion()) convertWithSoleUse(d, file);
     d.exec('PRAGMA busy_timeout = 5000');
     d.exec('PRAGMA journal_mode = WAL');
     d.exec('PRAGMA foreign_keys = ON');
@@ -44,10 +45,11 @@ export function openCurrentReadOnly(file: string): DatabaseSync {
   try {
     d = new DatabaseSync(file, { readOnly: true });
     d.exec('PRAGMA busy_timeout = 5000');
-    const version = versionOf(d);
+    let version = versionOf(d);
     refuseNewer(file, version);
+    // As above, and a file without tables has not been converted either.
+    if (version < currentVersion() && !isEmpty(d)) version = refuseOld(file, d);
     if (version < currentVersion()) {
-      refuseLostVersion(file, d);
       throw new DatabaseRefusal(
         `The database at ${file} has not been converted yet (version ${version}, this Digestgram needs ${currentVersion()}). ` +
           'Start Digestgram once to convert it, then run this again.',
@@ -74,30 +76,46 @@ function refuseNewer(file: string, version: number): void {
 }
 
 /**
- * A converted database without its version must not be converted again. The `.dump` command of
- * sqlite3 leaves the version out, and restoring its output gives such a database. Asked in one
- * statement, so that a conversion by another start cannot come in between.
+ * Refuse a database with tables that is older than this code converts, and say its version otherwise.
+ * The number and the tables are asked in one statement, so that a change by another start cannot come
+ * in between.
  */
-function refuseLostVersion(file: string, d: DatabaseSync): void {
-  const lost = d
-    .prepare(`SELECT 1 FROM sqlite_schema WHERE name = 'collections' AND (SELECT user_version FROM pragma_user_version) = 0`)
-    .get();
-  if (!lost) return;
+function refuseOld(file: string, d: DatabaseSync): number {
+  const has = (name: string) => `EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = '${name}')`;
+  const found = d
+    .prepare(
+      `SELECT (SELECT user_version FROM pragma_user_version) AS version, ${has('projects')} AS projects, ${has('runs')} AS runs,
+         ${has('collections')} AS collections, ${has('collection_parts')} AS parts`,
+    )
+    .get() as { version: number; projects: number; runs: number; collections: number; parts: number };
+  const { version } = found;
+  refuseNewer(file, version);
+  // The `.dump` command of sqlite3 leaves the version out, and restoring its output gives such a database.
+  if (version === 0 && found.parts) {
+    throw new DatabaseRefusal(
+      `The database at ${file} has the tables of Digestgram 0.4.0 or newer but no version number, as after restoring it from ` +
+        'the output of .dump in sqlite3. Copy the original with .backup instead. If the original is gone, open this one in an ' +
+        `SQLite tool and run "PRAGMA user_version = ${OLDEST_VERSION}". The database was not changed.`,
+    );
+  }
+  if (version >= OLDEST_VERSION) return version;
+  if (!found.projects || !found.runs) {
+    throw new DatabaseRefusal(
+      `The database at ${file} is not one of Digestgram. Check storage.dbPath in the config file. The database was not changed.`,
+    );
+  }
+  if (version === 0 && found.collections) {
+    throw new DatabaseRefusal(
+      `The database at ${file} has the tables of Digestgram 0.4.0 to 0.8.x but no version number, as after restoring it from ` +
+        'the output of .dump in sqlite3. Copy the original with .backup instead. If the original is gone, start Digestgram 0.9.0 ' +
+        'with this one: it says which number to set. The database was not changed.',
+    );
+  }
   throw new DatabaseRefusal(
-    `The database at ${file} has the tables of Digestgram 0.4.0 or newer but no version number, as after restoring it from ` +
-      'the output of .dump in sqlite3. Copy the original with .backup instead. If the original is gone, open this one in an ' +
-      `SQLite tool and run "PRAGMA user_version = ${versionOfShape(d)}". The database was not changed.`,
+    `The database at ${file} has version ${version}. This Digestgram can only open databases from version ${OLDEST_VERSION} on. ` +
+      'The database was not changed. Start Digestgram 0.9.0 once with it: that version saves a backup and converts the database to ' +
+      'version 6. Then start this version again. The steps are in the README under "Coming from a version before 0.9.0".',
   );
-}
-
-/** The version that the tables of a database have, for one that lost its number. */
-function versionOfShape(d: DatabaseSync): number {
-  if (d.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'collection_parts'").get()) return 6;
-  if (d.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'scope_checks'").get()) return 5;
-  // The comments came with their sets, version 3 added the findings, version 2 the number of comments of a post.
-  if (d.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'comment_sets'").get()) return 4;
-  if (d.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'findings'").get()) return 3;
-  return d.prepare("SELECT 1 FROM pragma_table_info('collection_posts') WHERE name = 'comments'").get() ? 2 : 1;
 }
 
 function refusalFor(file: string, err: unknown): DatabaseRefusal {
@@ -119,10 +137,8 @@ function refusalFor(file: string, err: unknown): DatabaseRefusal {
 function convertWithSoleUse(d: DatabaseSync, file: string): void {
   takeSoleUse(d);
 
-  const from = versionOf(d);
-  refuseNewer(file, from);
+  const from = refuseOld(file, d);
   if (from === currentVersion()) return release(d);
-  refuseLostVersion(file, d);
   convert(d, file, from);
 }
 

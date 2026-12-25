@@ -244,7 +244,7 @@ async function judge(args: Args, say: (line: string) => void): Promise<void> {
   if (!args.estimate && inRepository(args.out)) throw new Refused('--out is inside a git repository, and the check file holds texts. Take a folder outside of it.');
   if (!fs.existsSync(args.in)) throw new Refused(`No file at ${args.in}.`);
   const sample = parseSample(fs.readFileSync(args.in, 'utf8'));
-  // The key may be in the app's database. Read-only, or looking for it would convert the database.
+  // The key may be in the app's database. Read-only, or looking for it could convert the database.
   const database = absolutePath(getConfig().storage.dbPath);
   if (fs.existsSync(database)) openReadOnlyDb(database);
   if (!openRouterKey()) throw new Refused('No OpenRouter key is set: put OPENROUTER_API_KEY into the environment or .env.');

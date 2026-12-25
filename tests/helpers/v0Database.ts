@@ -1,5 +1,4 @@
 import { DatabaseSync } from 'node:sqlite';
-import { spawnSync } from 'node:child_process';
 
 /** The tables as release 0.3.1 created them, copied from it so the tests do not read them from the code. */
 export const SCHEMA_0_3_1 = `
@@ -113,18 +112,4 @@ export function makeV0Database(file: string): void {
     DELETE FROM run_posts WHERE msg_id = 1;
   `);
   d.close();
-}
-
-/**
- * Add one post in a process that is killed afterwards, so the change is committed but still only in
- * the write-ahead log.
- */
-export function leaveChangeInWal(file: string): void {
-  const code = `
-    const { DatabaseSync } = require('node:sqlite');
-    const d = new DatabaseSync(${JSON.stringify(file)});
-    d.exec("INSERT INTO run_posts (run_id, channel_tg_id, msg_id, date, text) VALUES ('run_a', '-1001', 3, 300, 'still in the log')");
-    process.kill(process.pid, 'SIGKILL');
-  `;
-  spawnSync(process.execPath, ['-e', code]);
 }

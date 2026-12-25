@@ -3,9 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { conversions } from '../src/server/db/conversions.js';
 import { appVersion } from '../src/server/version.js';
-import { buildFrozenDb, FROZEN_VERSION_0_SQL } from './helpers/frozenDb.js';
+import { buildFrozenDb } from './helpers/frozenDb.js';
 import { freePort } from './helpers/serverProcess.js';
 
 /**
@@ -68,23 +67,11 @@ describe('the start of the server', () => {
     expect(await start(data)).toBe(recorded('new.txt'));
   });
 
-  it('adds only the conversion lines on an existing data directory, and only at its first start', { timeout: 60_000 }, async () => {
-    const frozen = buildFrozenDb(data, FROZEN_VERSION_0_SQL);
+  it('prints what it printed on an existing database of version 6', { timeout: 30_000 }, async () => {
+    const frozen = buildFrozenDb(data);
     frozen.close(); // closing writes the -wal file into the database, as a stopped server leaves it
     fs.mkdirSync(path.join(data, 'data'));
     fs.renameSync(frozen.file, path.join(data, 'data', 'digestgram.sqlite'));
-    const dir = '<data>/data';
-    const db = `${dir}/digestgram.sqlite`;
-    // Also over several versions it is one conversion, with one backup.
-    const conversion = [
-      `Converting the database at ${db} from version 0 to ${conversions.length}.`,
-      `  backup     : ${dir}/digestgram.v0-<time>.backup.sqlite`,
-      `  to go back : stop the app, move ${db} into another folder, together with ${db}-wal and ${db}-shm if they are there, copy the backup to ${db}, then start the older version.`,
-      `Converted the database to version ${conversions.length}.`,
-    ];
-
-    const first = (await start(data)).replace(/\.v0-\d{8}T\d{6}Z\.backup\./, '.v0-<time>.backup.');
-    expect(first).toBe(recorded('existing.txt').replace('--- stdout\n', `--- stdout\n${conversion.join('\n')}\n`));
 
     expect(await start(data)).toBe(recorded('existing.txt'));
   });

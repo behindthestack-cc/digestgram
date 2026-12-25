@@ -15,7 +15,7 @@
  * With --without-added-fields, the fields listed in tests/helpers/addedFields.ts are left out, as
  * the tests need it to compare with tests/recorded/, which was made before they were added.
  *
- * It runs on databases that a later version converts when it opens them, so it knows no table
+ * It runs with the code of older and newer versions, whose tables differ, so it knows no table
  * and no SQL: only CONFIG_PATH and the config file, `buildApp`, `getDb` and the replay.
  */
 import fs from 'node:fs';
