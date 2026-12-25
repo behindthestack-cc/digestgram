@@ -49,7 +49,7 @@ export function noteParagraph({ known, check, why, ownWriter }: LinkedCheck, onl
     ...foundSentences(check),
     ...(onlyCommented ? [ABOUT_ALL_POSTS] : []),
     judgedSentence(check),
-    ...[readingSentence(check.reading)].filter((s) => s !== null),
+    ...[readingSentence(check.reading, check.measurement.state)].filter((s) => s !== null),
     ...(check.measurement.state === 'measured' ? [bordersSentence(check.limits)] : []),
     check.about === 'criteria' ? `Each post was judged by these criteria: ${check.postQuestion}` : `Each post was asked: ${check.postQuestion}`,
     ...(ownWriter ? [OWN_WRITER] : []),

@@ -37,7 +37,7 @@ describe('above a result', () => {
 
   it('shows a bad result as a warning', () => {
     const out = html({ check: check(['other']) });
-    expect(out).toContain('doesn’t fit the selection well');
+    expect(out).toContain('The scope check found a problem');
     expect(out).toContain('made for something else');
     expect(out).toContain('href="#/scope-check/chk_1"');
   });

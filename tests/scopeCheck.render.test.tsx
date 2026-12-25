@@ -57,9 +57,27 @@ describe('the card on the form', () => {
     expect(card(view(['fits']))).not.toContain('a sentence you wrote');
   });
 
+  it('stays short when all is well, and says of a model’s counts only what isn’t in the range', () => {
+    const examples = [{ postId: 'p1', channel: 'Alpha', date: 1_700_000_000, url: null, parts: [{ text: 'An example.', mark: false }], cutBefore: false, cutAfter: false, second: true }] as never;
+    const reading = { model: 'm', read: 40, planned: 40, note: null, limited: false, costKnown: true, underPosts: 0, underRead: 0 };
+    expect(card(view(['fits'], { examples, reading }))).not.toContain('An example.');
+    expect(card(view(['may_miss'], { examples, reading }))).toContain('An example.');
+    expect(card(view(['may_miss'], { reading }))).not.toContain('a third too high');
+  });
+
   it('promises a larger sample only where one is offered', () => {
     expect(card(view(['fits', 'may_miss'], { larger: { selected: 360, leftOut: 3000, all: false, costUsd: 0.06 } }))).toContain('and a larger sample');
     expect(card(view([], {}, { state: 'not_measured', share: null }))).not.toContain('larger sample');
+  });
+});
+
+describe('the page of a check', () => {
+  it('says each group’s number once, and shows no counts of a search that didn’t finish', () => {
+    const all = { selected: group(360, 360, 180, 160, 200), leftOut: group(100, 100, 5, 4, 8) };
+    const html = details(view(['fits'], {}, all));
+    expect(html).not.toContain('of them match');
+    const search = { words: [], commonToo: [], found: 32, answered: 0, note: null } as never;
+    expect(details(view([], { status: 'failed', search }, { state: 'not_measured' }))).not.toContain('hold a word');
   });
 });
 
