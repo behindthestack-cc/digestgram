@@ -3,7 +3,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { tmp } from './fixtures/bubble.js';
-import { FROZEN_040_SQL, FROZEN_050_SQL, FROZEN_060_SQL, FROZEN_070_SQL, FROZEN_SQL } from './helpers/frozenDb.js';
+import { FROZEN_040_SQL, FROZEN_050_SQL, FROZEN_060_SQL, FROZEN_070_SQL, FROZEN_080_SQL, FROZEN_SQL } from './helpers/frozenDb.js';
 import { madeOf, refresh } from './helpers/refreshApp.js';
 import { ask, rows, walk } from './helpers/refreshWorld.js';
 import { openUpToDate } from '../src/server/upgrade.js';
@@ -42,6 +42,7 @@ describe('what a question’s snapshot has recorded', () => {
     ['0.5.0', FROZEN_050_SQL, 0],
     ['0.6.0', FROZEN_060_SQL, 1],
     ['0.7.0', FROZEN_070_SQL, 1],
+    ['0.8.0', FROZEN_080_SQL, 1],
   ])('is everything that is compared, in a database of %s', (name, sql, least) => {
     const file = path.join(tmp, `recorded-${name.slice(0, 5)}.sqlite`);
     const old = new DatabaseSync(file);

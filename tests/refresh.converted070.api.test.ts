@@ -3,7 +3,7 @@ import { converted, refreshEveryCollection } from './helpers/refreshConverted.js
 import { FROZEN_070_SQL } from './helpers/frozenDb.js';
 import './helpers/refreshApp.js';
 
-/** A collection converted from the last release, with its questions and comments, can be refreshed (#161). */
+/** A collection converted from release 0.7.0, with its questions and comments, can be refreshed (#161). */
 
 converted(FROZEN_070_SQL);
 

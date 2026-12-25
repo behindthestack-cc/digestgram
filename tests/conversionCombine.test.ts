@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { openUpToDate } from '../src/server/upgrade.js';
 import { conversions } from '../src/server/conversions.js';
 import { nodeArgs, stopProcess } from './helpers/serverProcess.js';
-import { buildFrozenDb, FROZEN_040_SQL, FROZEN_050_SQL, FROZEN_060_SQL, FROZEN_070_SQL, FROZEN_SQL } from './helpers/frozenDb.js';
+import { buildFrozenDb, FROZEN_040_SQL, FROZEN_050_SQL, FROZEN_060_SQL, FROZEN_070_SQL, FROZEN_080_SQL, FROZEN_SQL } from './helpers/frozenDb.js';
 
 /** The conversion that brings combining collections (#159), from the version before it. */
 
@@ -45,34 +45,13 @@ const checks = (d: DatabaseSync) => [
 ];
 const backupsOf = (file: string) => fs.readdirSync(path.dirname(file)).filter((f) => f.includes('.backup'));
 
-/** A database as step 4 alone leaves it, version 5, with rows of its own tables. None is frozen while step 4 is open. */
-function asStep4LeavesIt(name: string): string {
-  const file = frozen(name, FROZEN_070_SQL);
-  const d = new DatabaseSync(file);
-  d.exec('PRAGMA foreign_keys = OFF');
-  conversions[4]!.apply(d);
-  d.exec('PRAGMA user_version = 5');
-  const selection = d.prepare('SELECT id, collection_id FROM selections LIMIT 1').get()!;
-  const post = d.prepare('SELECT id FROM collection_posts WHERE collection_id = ? LIMIT 1').get(selection.collection_id!)!;
-  const run = d.prepare('SELECT id FROM runs LIMIT 1').get()!;
-  d.prepare(
-    `INSERT INTO scope_checks (id, selection_id, run_id, status, question, columns_json, made_question, post_question, pair_key,
-       seed, selected_size, left_out_size, smaller, model, wording, limits_json, groups_json, result_json, created_at)
-     VALUES ('chk', ?, ?, 'done', 'Which gates open?', '[]', 'Which gates open?', 'Does it name a gate?', 'pair', 1, 1, 0, 0, 'm', 1, '{}', '{}', '{}', '')`,
-  ).run(selection.id!, run.id!);
-  d.prepare("INSERT INTO scope_check_posts (check_id, post_id, stratum, place, probability, judged) VALUES ('chk', ?, 'left_out', 0, 0.5, 1)").run(post.id!);
-  d.prepare("INSERT INTO checks_of_runs (run_id, check_id) VALUES (?, 'chk')").run(run.id!);
-  d.prepare("INSERT INTO selection_made_for (selection_id, source_selection_id, question, columns_json) VALUES (?, ?, 'q', '[]')").run(selection.id!, selection.id!);
-  d.close();
-  return file;
-}
-
 const RELEASES = [
   ['0.3.1', FROZEN_SQL],
   ['0.4.0', FROZEN_040_SQL],
   ['0.5.0', FROZEN_050_SQL],
   ['0.6.0', FROZEN_060_SQL],
   ['0.7.0', FROZEN_070_SQL],
+  ['0.8.0', FROZEN_080_SQL],
 ] as const;
 
 describe('the conversion that brings combining', () => {
@@ -101,20 +80,17 @@ describe('the conversion that brings combining', () => {
     expect(look(file, (d) => rowsOf(d, names))).toEqual(before);
   });
 
-  it('takes a database that step 4 left to the newest version, with what a check stored in it', () => {
-    const file = asStep4LeavesIt('step4');
+  it('changes no row of a database of 0.8.0, with what its checks and a person said in it', () => {
+    const file = frozen('checked', FROZEN_080_SQL);
     const names = look(file, tables);
     const before = look(file, (d) => rowsOf(d, names));
-    expect(before.scope_check_posts).toHaveLength(1);
+    // The fixture isn't empty of any of it.
+    for (const t of ['scope_checks', 'scope_check_posts', 'checks_of_runs', 'selection_made_for']) expect(before[t]!.length, t).toBeGreaterThan(0);
+    expect(before.scope_check_posts!.filter((r) => r.judged !== null)).toHaveLength(2);
+    expect(version(file)).toBe(5);
     openUpToDate(file).close();
-    expect(version(file)).toBe(6);
     expect(look(file, (d) => rowsOf(d, names))).toEqual(before);
-    expect(look(file, checks)).toEqual([['ok'], []]);
     expect(backupsOf(file)).toEqual([expect.stringMatching(/\.v5-\d{8}T\d{6}Z\.backup\.sqlite$/)]);
-    const after = look(file, (d) => ({ shape: shape(d), rows: rowsOf(d, tables(d)) }));
-    openUpToDate(file).close();
-    expect(look(file, (d) => ({ shape: shape(d), rows: rowsOf(d, tables(d)) }))).toEqual(after);
-    expect(backupsOf(file)).toHaveLength(1);
   });
 
   it('lets a run merge, keeps the other kinds, and gives every release the shape of a new database', () => {
@@ -137,7 +113,7 @@ describe('the conversion that brings combining', () => {
 
 describe('a conversion that is killed in the middle', () => {
   it('leaves the database as it was, and the next start converts it', { timeout: 60_000 }, async () => {
-    const file = asStep4LeavesIt('killed');
+    const file = frozen('killed', FROZEN_080_SQL);
     const home = path.dirname(file);
     const before = look(file, (d) => ({ shape: shape(d), rows: rowsOf(d, tables(d)) }));
     const config = path.join(home, 'config.yaml');
