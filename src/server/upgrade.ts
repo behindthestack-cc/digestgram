@@ -4,6 +4,7 @@ import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { conversionComments } from './conversionComments.js';
 import { conversionScopeCheck } from './conversionScopeCheck.js';
+import { conversionCombine } from './conversionCombine.js';
 import { conversions, VERSION_0_SCHEMA } from './conversions.js';
 
 /**
@@ -116,6 +117,7 @@ function refuseLostVersion(file: string, d: DatabaseSync): void {
 
 /** The version that the tables of a database have, for one that lost its number. */
 function versionOfShape(d: DatabaseSync): number {
+  if (d.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'collection_parts'").get()) return conversions.indexOf(conversionCombine) + 1;
   if (d.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'scope_checks'").get()) return conversions.indexOf(conversionScopeCheck) + 1;
   // The comments came with their sets, version 3 added the findings, version 2 the number of comments of a post.
   if (d.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'comment_sets'").get()) return conversions.indexOf(conversionComments) + 1;

@@ -3,6 +3,7 @@ import { conversionTo2 } from './conversionTo2.js';
 import { conversionTo3 } from './conversionTo3.js';
 import { conversionComments } from './conversionComments.js';
 import { conversionScopeCheck } from './conversionScopeCheck.js';
+import { conversionCombine } from './conversionCombine.js';
 import { snapshots } from './convertedSnapshots.js';
 
 /**
@@ -571,6 +572,8 @@ export const conversions: Conversion[] = [
   conversionComments,
   // What spec #68 adds: the scope check.
   conversionScopeCheck,
+  // Version 6: what spec #70 adds, combining and refreshing. Open until its release.
+  conversionCombine,
 ];
 
 /** The tables of version 0. Frozen: later shapes are made by conversions. */
