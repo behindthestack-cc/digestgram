@@ -70,7 +70,8 @@ describe('a digest', { timeout: 30_000 }, () => {
     const res = await t.call<{ runId: string }>('POST', `/api/selections/${selectionId}/digests`, {});
     await vi.waitFor(() => expect(t.db.getRun(res.body.runId)!.status).toBe('done'), { timeout: 10_000 });
     const first = t.db.getRun(res.body.runId)!.digestId!;
-    expect((await linked(first)).check).toMatchObject({ status: 'running' });
+    // The digest doesn't wait for its check, so it can be there before the check has started.
+    await vi.waitFor(async () => expect((await linked(first)).check).toMatchObject({ status: 'running' }));
     release();
     await t.settled();
     const again = await digest(selectionId);
