@@ -352,6 +352,7 @@ export function QuestionForm({
           all={selected !== undefined && selected <= TRIAL_POSTS}
           draw={state.draw}
           stale={state.trial !== null && state.trial.asked !== asking}
+          language={state.language || data.defaults.projectLanguage}
           start={tryIt}
           onEnded={setTriedId}
           onGone={() => change({ trial: null })}

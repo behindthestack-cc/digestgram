@@ -283,7 +283,7 @@ export function AnalysisBody({
 
       <OriginTable analysis={a} findings={findings} />
 
-      <Counts columns={a.columns} findings={findings} names={a.answer?.names} withComments={!!a.comments} comments={a.comments} />
+      <Counts language={a.language} columns={a.columns} findings={findings} names={a.answer?.names} withComments={!!a.comments} comments={a.comments} />
 
       {findings.length > 0 ? (
         <Table
@@ -369,6 +369,7 @@ function Table({
     <div className="space-y-3">
       <FindingFilters
         columns={a.columns}
+        language={a.language}
         origins={a.origins?.names}
         days={holdsDays(findings)}
         facets={facets}
@@ -428,6 +429,7 @@ function Table({
           // A new filter or order starts at the top again.
           key={asked}
           columns={a.columns}
+          language={a.language}
           origins={a.origins?.names}
           withComments={!!a.comments}
           shownColumns={columnsShown(a.columns.length, columnView)}

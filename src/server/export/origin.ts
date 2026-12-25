@@ -1,12 +1,12 @@
 // The origin of a post in an export (#162): its column in the tables, the numbers beside the answer as
 // the analysis's page has them, and what the method note says of both.
 
-import { NO_ORIGIN, originColumnName, type OriginsView } from '../../shared/origin.js';
+import { NO_ORIGIN, originColumnName, ownNumbers, type OriginsView } from '../../shared/origin.js';
 import { noneWords, NOT_TOLD_WORDS, originRowWords, placesAsked, QUIETER_WORDS, repeatLines, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS, statementWords } from '../../shared/originWords.js';
 import type { AnalysisView, FindingView } from '../../shared/questions.js';
 import { SHARED_TIME_UNKNOWN } from '../../shared/merge.js';
 import { neutralised } from './csv.js';
-import type { Block, Text } from './doc.js';
+import { referencesOf, type Block, type Text } from './doc.js';
 import { isolated } from './note.js';
 
 /**
@@ -18,13 +18,24 @@ export const originCell = (names: string[]): string =>
 
 export const CELL_RULE = 'A cell of several origins has one origin per line, so that a spreadsheet can split it at the line break.';
 
+/** Lines of the app's own words that begin with a name, which may be Persian. */
+const inEnglish = (lines: unknown[]) => lines.map(() => 'ltr' as const);
+
 /** Under a statement: a line for each origin; nothing for one of counts alone. */
 export function statementOrigins(a: AnalysisView, findings: FindingView[], cited: number[]): Block[] {
   if (!a.origins || cited.length === 0 || placesAsked(a.origins).length === 0) return [];
   const numbers = new Set(cited);
   const of = findings.filter((f) => numbers.has(f.number));
   const origins = a.origins;
-  return [{ list: placesAsked(origins).map((place): Text => [isolated(origins.names[place]!), `: ${statementWords(origins, of, place)}`]) }];
+  return [
+    {
+      list: placesAsked(origins).map((place): Text => {
+        const own = ownNumbers(of, place);
+        return [isolated(origins.names[place]!), `: ${statementWords(origins, of, place)}${own.length > 0 ? ' ·' : ''}`, ...referencesOf(own)];
+      }),
+      dirs: inEnglish(placesAsked(origins)),
+    },
+  ];
 }
 
 const unevenWords = ({ sharedTime }: OriginsView): string =>
@@ -32,7 +43,7 @@ const unevenWords = ({ sharedTime }: OriginsView): string =>
 
 const repeatBlocks = ({ names, repeats }: OriginsView): Block[] => {
   const lines = repeats ? repeatLines(names, repeats) : [];
-  return lines.length ? [{ list: lines.map(({ name, words }): Text => (name === null ? words : [isolated(name), `: ${words}`])) }] : [];
+  return lines.length ? [{ list: lines.map(({ name, words }): Text => (name === null ? words : [isolated(name), `: ${words}`])), dirs: inEnglish(lines) }] : [];
 };
 
 /** The table beside the answer. */

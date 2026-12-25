@@ -257,11 +257,11 @@ describe('the written answer on the page', () => {
     expect(page).toContain('id="finding-2"');
   });
 
-  it('shows the model’s text as text, in its own direction', () => {
+  it('shows the model’s text as text, in the direction of its letters where the answer isn’t in its language', () => {
     expect(page).toContain('&lt;img src=x onerror=alert(1)&gt; [here](https://evil.example) **now**');
     expect(page).not.toContain('<img');
     expect(page).not.toContain('href="https://evil.example');
-    expect(page).toMatch(/<div dir="auto"[^>]*>(<[^>]+>)?دیوار لازم است/);
+    expect(page).toMatch(/<div dir="rtl"[^>]*>(<[^>]+>)?دیوار لازم است/);
   });
 
   it('marks what has no finding or had one taken out, and explains the marks once', () => {
@@ -302,7 +302,7 @@ describe('the written answer on the page', () => {
 
   it('shows a unified name beside the original, which stays', () => {
     expect(page).toContain('the council');
-    expect(page).toContain('same as <bdi>Harbour Council</bdi>');
+    expect(page).toContain('same as <bdi dir="ltr">Harbour Council</bdi>');
   });
 
   it('counts the values of the fixed columns from the verified findings that aren’t excluded', () => {
@@ -316,7 +316,7 @@ describe('the written answer on the page', () => {
 
   it('counts the names as the answer puts their spellings together', () => {
     expect(page).toContain('Who, spellings put together by the model');
-    expect(page).toContain('<bdi>Harbour Council</bdi></dt><dd>3 findings</dd>');
+    expect(page).toContain('<bdi dir="ltr">Harbour Council</bdi></dt><dd>3 findings</dd>');
   });
 
   it('says that the answer is missing and offers to write it, apart from parts that weren’t read', () => {

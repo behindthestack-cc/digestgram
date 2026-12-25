@@ -8,6 +8,7 @@ import { PostRow } from '../posts/PostRow';
 import { CountsNote, countsMissing } from '../PostCounts';
 import { reasonWords } from '../../shared/reasons';
 import type { PostRecord } from '../../shared/types';
+import { modelTextDirection } from '../../shared/textDirection';
 
 export type PostsStage = 'all' | 'prefilter' | 'jev' | 'llm';
 
@@ -94,8 +95,8 @@ export function RunPosts({
               }
             >
               {p.llm?.gist ? (
-                <p className="mt-1.5 text-[13px] text-accent" dir="auto">
-                  gist: {p.llm.gist}
+                <p className="mt-1.5 text-[13px] text-accent">
+                  gist: <bdi dir={modelTextDirection(p.llm.gist)}>{p.llm.gist}</bdi>
                 </p>
               ) : null}
             </PostRow>

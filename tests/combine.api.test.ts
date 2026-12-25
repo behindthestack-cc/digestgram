@@ -196,6 +196,15 @@ describe('what goes on working with a combined selection', () => {
     expect((await w.call('GET', `/api/collections/${collection}`)).status).toBe(200);
   });
 
+  it('says in its method note that the combining is finished and a side wasn’t complete (#162)', async () => {
+    const project = w.project();
+    const collection = w.collection(project, { posts: [{ channel: '1', msgId: 1, text: 'One.' }, { channel: '1', msgId: 2, text: 'Two.' }] });
+    const first = w.select(collection, 'fuel', { kept: ['1:1'], unjudged: ['1:2'] });
+    const { id } = await w.combine(first, w.select(collection, 'ships', { kept: ['1:2'] }), 'either');
+    const { originBlocks } = await import('../src/server/export/note.js');
+    expect(JSON.stringify(originBlocks(id))).toContain('The combining is finished, but a selection it was made of was incomplete, so posts may be missing.');
+  });
+
   it('can’t be deleted from under a running combination', async () => {
     const t = three();
     const other = w.collection(t.project, { posts: posts('9', 1) });

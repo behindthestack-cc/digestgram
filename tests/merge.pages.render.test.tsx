@@ -77,7 +77,7 @@ describe('a merged collection’s page', () => {
     } as CollectionDetail;
     const page = text(renderToStaticMarkup(<CollectionView collection={collection} />));
     expect(page).toContain('Merged: east + west');
-    expect(page).toContain('The part “west” was incomplete when merged');
+    expect(page).toContain('The merging is finished, but the part “west” was incomplete when merged');
     expect(page).toContain('In several parts 10');
     expect(page.match(/more than one part/g)).toHaveLength(1);
     expect(page).toContain('Make a selection');

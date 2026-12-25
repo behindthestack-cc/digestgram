@@ -6,6 +6,7 @@ import { Button, Card, CardHeader, Pill, formatDateTime, formatDuration, formatN
 import { RunStatus } from '../pages/Project';
 import { deletedLabel } from '../runs/RunResults';
 import { PART_STATE_WORDS, collectionName } from '../names';
+import { MERGED_OF_INCOMPLETE } from '../../shared/warnings';
 import { DigestRow, SelectionRow } from './SelectionRow';
 import type { ProjectCollections } from '../../shared/collections';
 import { byLine } from '../refresh/lines';
@@ -88,6 +89,7 @@ export function ProjectCollectionsView({
                   </span>
                   <ArrowRight className="h-4 w-4 shrink-0 text-muted" />
                 </a>
+                {c.mergedOf && c.status === 'incomplete' ? <p className="px-5 pt-2 text-[12.5px] text-warn">{MERGED_OF_INCOMPLETE}</p> : null}
                 {c.refreshOf ? (
                   <p className="px-5 pt-2 text-[12.5px]">
                     <a className="text-accent underline" href={`#/changes/${c.refreshOf}/${c.id}`}>

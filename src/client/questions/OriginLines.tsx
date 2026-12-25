@@ -3,21 +3,34 @@
 
 import React from 'react';
 import { placesAsked, statementWords } from '../../shared/originWords';
-import type { OriginsView } from '../../shared/origin';
+import { ownNumbers, type OriginsView } from '../../shared/origin';
 import type { FindingView } from '../../shared/questions';
+import { References } from './References';
 
-export function OriginLines({ origins, findings, cited }: { origins: OriginsView; findings: FindingView[]; cited: number[] }) {
+export function OriginLines({ analysisId, origins, findings, cited }: { analysisId: string; origins: OriginsView; findings: FindingView[]; cited: number[] }) {
   // A statement of counts alone names no finding.
   if (cited.length === 0 || placesAsked(origins).length === 0) return null;
   const numbers = new Set(cited);
   const of = findings.filter((f) => numbers.has(f.number));
   return (
-    <ul dir="ltr" className="text-[12.5px] text-muted">
-      {placesAsked(origins).map((place) => (
-        <li key={place}>
-          <bdi>{origins.names[place]}</bdi>: {statementWords(origins, of, place)}
-        </li>
-      ))}
+    // In English also beneath a statement from the right, and on its side.
+    <ul className="text-[12.5px] text-muted">
+      {placesAsked(origins).map((place) => {
+        const own = ownNumbers(of, place);
+        return (
+          <li key={place}>
+            <bdi dir="ltr">
+              <bdi>{origins.names[place]}</bdi>: {statementWords(origins, of, place)}
+              {own.length > 0 ? (
+                <>
+                  {' · '}
+                  <References analysisId={analysisId} findings={own} />
+                </>
+              ) : null}
+            </bdi>
+          </li>
+        );
+      })}
     </ul>
   );
 }
