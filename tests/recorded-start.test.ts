@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { conversions } from '../src/server/conversions.js';
+import { conversions } from '../src/server/db/conversions.js';
 import { appVersion } from '../src/server/version.js';
 import { buildFrozenDb, FROZEN_VERSION_0_SQL } from './helpers/frozenDb.js';
 import { freePort } from './helpers/serverProcess.js';

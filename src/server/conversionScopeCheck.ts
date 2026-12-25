@@ -1,9 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { Conversion } from './conversions.js';
+import type { Conversion } from './db/conversions.js';
 
 /**
  * The conversion of spec #68, the scope check. Its number is its place in the list of
- * `conversions.ts`.
+ * `db/conversions.ts`.
  *
  * **Open until the release that has it is out, frozen afterwards.** Until then a later ticket of the
  * spec changes this file and makes no conversion of its own.

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { Conversion } from './conversions.js';
+import type { Conversion } from './db/conversions.js';
 import { convertedResults } from './convertedResults.js';
 
 /**

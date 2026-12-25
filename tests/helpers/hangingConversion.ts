@@ -3,8 +3,8 @@
  * last conversion before anything is committed, so that a test can kill it there. It says HANGS then.
  */
 import fs from 'node:fs';
-import { conversions } from '../../src/server/conversions.js';
-import { openUpToDate } from '../../src/server/upgrade.js';
+import { conversions } from '../../src/server/db/conversions.js';
+import { openUpToDate } from '../../src/server/db/open.js';
 
 const last = conversions.length - 1;
 const conversion = conversions[last]!;

@@ -1,9 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { Conversion } from './conversions.js';
+import type { Conversion } from './db/conversions.js';
 
 /**
  * The conversion of spec #70, combining collections and selections and refreshing them. Its number is
- * its place in the list of `conversions.ts`.
+ * its place in the list of `db/conversions.ts`.
  *
  * **Open until the release that has it is out, frozen afterwards.** Until then a later ticket of the
  * spec adds to this file and makes no conversion of its own.

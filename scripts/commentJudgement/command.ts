@@ -12,7 +12,7 @@ import { openReadOnlyDb } from '../../src/server/db.js';
 import { chat, decide, listModels, LlmError } from '../../src/server/llm.js';
 import { openRouterKey } from '../../src/server/secrets.js';
 import { roughTokens } from '../../src/server/selections/estimate.js';
-import { DatabaseRefusal } from '../../src/server/upgrade.js';
+import { DatabaseRefusal } from '../../src/server/db.js';
 import { paidUsage, type Usage } from '../../src/server/usage.js';
 import { DEFAULT_JUDGE } from '../jevLanguages/measure.js';
 import { JUDGE_MAX_TOKENS, JUDGE_PER_REQUEST, judgePrompt, openQuestions, readJev, readJudge, requestsFor, type Request } from './ask.js';

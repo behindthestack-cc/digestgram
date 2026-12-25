@@ -4,7 +4,7 @@ import { getDb, newId, nowIso } from './sqlite.js';
 
 export { getDb, newId, nowIso };
 export { openDbForScript, openReadOnlyDb } from './sqlite.js';
-export { DatabaseRefusal } from './upgrade.js';
+export { DatabaseRefusal } from './db/refusal.js';
 export { createProject, getProject, listProjects } from './projects.js';
 export { planParts, savePartState } from './db/analysisParts.js';
 export { analysisOfRun, analysisSnapshot, createAnalysis, createRunAnalysis, madeFromOfDigest, type AnalysisKind, type AnalysisStatus } from './db/analyses.js';
