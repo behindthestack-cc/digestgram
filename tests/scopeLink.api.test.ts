@@ -3,7 +3,7 @@
 
 import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
 import { unzip } from './helpers/unzip.js';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let t: ScopeApp;
 beforeAll(async () => {
@@ -22,8 +22,7 @@ describe('a question that starts', () => {
     const release = t.gate.hold();
     const res = await ask(selectionId, { question: 'Who speaks of the wall?' });
     expect(res.status).toBe(202);
-    await new Promise((r) => setTimeout(r, 100));
-    expect((await linked(res.body.analysisId)).check).toMatchObject({ status: 'running' });
+    await vi.waitFor(async () => expect((await linked(res.body.analysisId)).check).toMatchObject({ status: 'running' }));
     release();
     await t.settled();
     const after = await linked(res.body.analysisId);
@@ -104,12 +103,71 @@ describe('a question that starts', () => {
     const { selectionId } = await t.walked();
     const release = t.gate.hold();
     const res = await ask(selectionId, { question: 'Who speaks of the net?' });
-    await new Promise((r) => setTimeout(r, 100));
+    await vi.waitFor(async () => expect((await linked(res.body.analysisId)).check).toMatchObject({ status: 'running' }));
     const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
     failInterruptedRuns();
     expect((await linked(res.body.analysisId)).check).toMatchObject({ status: 'failed', error: expect.stringMatching(/server stopped/) });
     release();
     await new Promise((r) => setTimeout(r, 200));
+  });
+});
+
+describe('a question that starts without the form', () => {
+  const QUAY = { question: 'Who speaks of the quay?', columns: [] };
+  const savedPrompt = async (name: string) => (await t.call('POST', '/api/prompts', { name, values: QUAY })).body.prompt.id as string;
+
+  it('has its check when “Run now” asks a saved prompt, and the run never waits for it', async () => {
+    const id = await savedPrompt('Quay');
+    const { projectId, selectionId } = await t.walked();
+    const release = t.gate.hold();
+    const { startRun } = await import('../src/server/pipeline/run.js');
+    const walk = await startRun(projectId, { thenRun: id });
+    const questionRun = () => t.db.listRuns().find((r) => r.kind === 'question' && r.projectId === projectId);
+    await vi.waitFor(() => expect(questionRun()?.status, t.db.getRun(walk.runId)!.error ?? '').toBe('done'), { timeout: 30_000 });
+    const asked = questionRun()!;
+    release();
+    await t.settled();
+    expect(asked.selectionId).not.toBe(selectionId);
+    expect((await linked(asked.analysisId!)).check).toMatchObject({ status: 'done' });
+  });
+
+  /** A first answer whose readers cite the first post of each request. */
+  async function answered(selectionId: string, question: string) {
+    const llm = await import('../src/server/llm.js');
+    const chat = vi.mocked(llm.chat).getMockImplementation()!;
+    vi.mocked(llm.chat).mockImplementation(async (opts) => {
+      const given = String(opts.system).includes('search words') ? undefined : (JSON.parse(opts.user) as { posts?: { post: number; text: string }[] }).posts;
+      if (!given) return chat(opts);
+      const [p] = given;
+      const text = JSON.stringify({ findings: [{ post: p!.post, quote: p!.text.slice(0, p!.text.indexOf(':')), translation: 't', values: {} }] });
+      return { text, usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.0001 }, model: 'test/reader' };
+    });
+    const first = await ask(selectionId, { question, scopeCheck: false });
+    await t.settled();
+    vi.mocked(llm.chat).mockImplementation(chat);
+    t.gate.reset();
+    return first.body.analysisId;
+  }
+
+  it('has none for a question of cited posts, and says that it reads those', async () => {
+    const { selectionId } = await t.walked();
+    const only = { kind: 'analysis', id: await answered(selectionId, 'Who speaks of the boat?') };
+    const res = await ask(selectionId, { question: 'Who speaks of the ferry?', only });
+    expect(res.status, res.body.error).toBe(202);
+    await t.settled();
+    expect((await linked(res.body.analysisId)).why).toMatch(/only the posts a result cites/);
+    expect(t.gate.asks).toEqual([]);
+  });
+
+  it('has none on a selection chosen by hand from findings, and says why', async () => {
+    const { selectionId } = await t.walked();
+    const from = await answered(selectionId, 'Who speaks of the market?');
+    const chosen = await t.call('POST', `/api/analyses/${from}/selection`, { filter: '' });
+    expect(chosen.status, chosen.body.error).toBe(201);
+    const res = await ask(chosen.body.selectionId, { question: 'Who speaks of the quay?' });
+    await t.settled();
+    expect((await linked(res.body.analysisId)).why).toMatch(/chosen from findings/);
+    expect(t.gate.asks).toEqual([]);
   });
 });
 
