@@ -1,0 +1,94 @@
+import { describe, expect, it, vi } from 'vitest';
+import { call, llm, madeOf, refresh } from './helpers/refreshApp.js';
+import { ask, forget, message, readers, report, telegram, walk } from './helpers/refreshWorld.js';
+import type { NewsView } from '../src/shared/findingNews.js';
+
+/** What is new in the findings of a repeated analysis (#164), over the HTTP API. */
+
+const news = async (id: string, query = '') => (await call<{ news: NewsView | null }>('GET', `/api/analyses/${id}/news${query}`)).body.news;
+const groupsOf = (view: NewsView) => Object.values(view.marks).map((m) => m.group).sort();
+const sql = async () => (await import('../src/server/sqlite.js')).getDb();
+
+async function chain(change: () => void = () => {}, exclude: number[] = []) {
+  const first = await walk();
+  const analysisId = await ask(first.selectionId);
+  if (exclude.length) await call('POST', `/api/analyses/${analysisId}/findings/exclude`, { numbers: exclude, reason: 'no' });
+  change();
+  forget();
+  const view = await refresh(first.collectionId);
+  expect(view.state, JSON.stringify(view.steps)).toBe('done');
+  return { first: analysisId, second: madeOf(view, 'analysis'), collectionId: madeOf(view, 'collection') };
+}
+
+const all = (n: number) => ({ now: n, before: n, excludedNow: 0, excludedBefore: 0 });
+
+describe('what is new in the findings', () => {
+  it('says nothing of an analysis without a line', async () => {
+    const first = await walk();
+    expect(await news(await ask(first.selectionId))).toBeNull();
+  });
+
+  it('finds nothing new with the same posts and the same answers', async () => {
+    const { first, second } = await chain();
+    const view = (await news(second))!;
+    expect(view.since.id).toBe(first);
+    expect(view.differs).toEqual([]);
+    expect(groupsOf(view)).toEqual(Array(8).fill('known'));
+    expect(view.only).toEqual([]);
+    expect(view.counts).toEqual([{ group: 'known', ...all(8) }]);
+  });
+
+  it('says what a new post, an edited post and a post no longer returned gave', async () => {
+    const { second } = await chain(() => {
+      const [alpha, beta] = telegram.channels as [(typeof telegram.channels)[0], (typeof telegram.channels)[0]];
+      alpha.posts[0] = message(1, `Now otherwise: ${report(13)}`, 1);
+      alpha.posts.splice(2, 1);
+      beta.posts.push(message(9, report(9), 0));
+    });
+    const view = (await news(second))!;
+    expect(groupsOf(view)).toEqual([...Array(6).fill('known'), 'new_edited', 'new_post']);
+    expect(view.only.map((o) => o.group).sort()).toEqual(['gone_edited', 'gone_not_returned']);
+    expect(view.counts.reduce((n, c) => n + c.now, 0)).toBe(8);
+    expect(view.counts.reduce((n, c) => n + c.before, 0)).toBe(8);
+  });
+
+  it('keeps what is excluded excluded, and counts it', async () => {
+    const { second } = await chain(undefined, [1]);
+    const view = (await news(second))!;
+    expect(view.counts).toEqual([{ group: 'known', now: 8, before: 8, excludedNow: 1, excludedBefore: 1 }]);
+    expect(Object.values(view.marks).some((m) => m.excludedBefore)).toBe(false);
+  });
+
+  it('compares nothing where the question differs, and names what does', async () => {
+    const { second } = await chain();
+    (await sql()).prepare("UPDATE analyses SET snapshot = json_set(snapshot, '$.question.recorded', 'What else?') WHERE id = ?").run(second);
+    const view = (await news(second))!;
+    expect(view.differs).toEqual(['the question']);
+    expect(view.marks).toEqual({});
+    expect(view.counts).toEqual([]);
+  });
+
+  it('says when only the model differs that every post was read again', async () => {
+    const { second } = await chain();
+    const db = await sql();
+    db.prepare("UPDATE analyses SET snapshot = json_set(snapshot, '$.models.reader.recorded', 'other/reader') WHERE id = ?").run(second);
+    db.prepare('DELETE FROM taken_over_posts WHERE analysis_id = ?').run(second);
+    const view = (await news(second))!;
+    expect(view.differs).toEqual([]);
+    expect(view.readAgain).toEqual(['the reader model']);
+  });
+
+  it('asks no model and no reader, and can compare with an earlier one of the line', async () => {
+    const { first, second, collectionId } = await chain();
+    const again = await refresh(collectionId);
+    const third = madeOf(again, 'analysis');
+    vi.mocked(llm.chat).mockClear();
+    readers.texts = [];
+    const view = (await news(third, `?since=${first}`))!;
+    expect(view.choices.map((c) => c.id)).toEqual([second, first]);
+    expect(view.since.id).toBe(first);
+    expect(view.counts).toEqual([{ group: 'known', ...all(8) }]);
+    expect(llm.chat).not.toHaveBeenCalled();
+    expect(readers.texts).toEqual([]);
+  });
+});

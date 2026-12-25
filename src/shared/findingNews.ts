@@ -1,0 +1,178 @@
+// What is new in the findings (#164): the groups that code puts every finding of two analyses into,
+// which two findings are the same, and the words for both.
+
+import { normalise } from './normalise.js';
+import type { Column, FindingView } from './questions.js';
+
+export const NEWS_GROUPS = [
+  'known',
+  'new_post',
+  'new_edited',
+  'new_kept',
+  'gone_window',
+  'gone_not_kept',
+  'gone_not_returned',
+  'gone_edited',
+  'differently',
+  'cant_unread',
+  'cant_post',
+  'cant_comment',
+] as const;
+export type NewsGroup = (typeof NEWS_GROUPS)[number];
+
+/** As the column of the table and the filter say it. */
+export const NEWS_WORDS: Record<NewsGroup, string> = {
+  known: 'known',
+  new_post: 'new, from a new post',
+  new_edited: 'new, from an edited post',
+  new_kept: 'new, because its post is among the kept ones only now',
+  gone_window: 'gone, because its post is outside the new window',
+  gone_not_kept: 'gone, because its post isn’t kept any more',
+  gone_not_returned: 'gone, because its post is no longer returned by Telegram',
+  gone_edited: 'gone, because its post was edited and no longer says it',
+  differently: 'the model read this post differently',
+  cant_unread: 'can’t be known: the post wasn’t read on the other side',
+  cant_post: 'can’t be compared: its post wasn’t comparable',
+  cant_comment: 'can’t be compared: the comment wasn’t in the other set',
+};
+
+export const isNew = (g: NewsGroup): boolean => g.startsWith('new_');
+export const isGone = (g: NewsGroup): boolean => g.startsWith('gone_');
+
+export const DIFFERENTLY_SENTENCE =
+  'A model reads a post otherwise each time, so a finding on one side only, of a text that didn’t change and was read twice, is no news: it is neither new nor gone.';
+export const COMMENTS_SENTENCE = 'The two comment sets are mostly of other comments, so many findings of comments can’t be compared: a comment that is missing may only not have been chosen.';
+
+// ---------------------------------------------------------------- the same finding
+
+/** How many of the longer quote's words the two must share, where neither holds the other. */
+export const SHARED_WORDS = 0.6;
+
+export interface Matchable {
+  number: number;
+  /** The post, and where it is one the comment, as channel and number; null for a finding that names none. */
+  place: string | null;
+  /** Its values in the columns with a fixed list. Free text doesn't count. */
+  fixed: string;
+  quote: string;
+  excluded: boolean;
+}
+
+const wordsOf = (quote: string): string[] => normalise(quote).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+
+interface Read {
+  text: string;
+  words: string[];
+}
+
+const read = (quote: string): Read => {
+  const words = wordsOf(quote);
+  return { words, text: words.length ? ` ${words.join(' ')} ` : ` ${normalise(quote).trim()} ` };
+};
+
+function shared(a: string[], b: string[]): number {
+  const left = new Map<string, number>();
+  for (const w of a) left.set(w, (left.get(w) ?? 0) + 1);
+  let n = 0;
+  for (const w of b) {
+    const has = left.get(w) ?? 0;
+    if (has > 0) {
+      n++;
+      left.set(w, has - 1);
+    }
+  }
+  return n;
+}
+
+/** 0 where they aren't the same; the closer, the higher. */
+function closeness(a: Read, b: Read): number {
+  if (a.text === b.text) return 3;
+  const [short, long] = a.text.length <= b.text.length ? [a, b] : [b, a];
+  if (long.text.includes(short.text)) return 1 + short.text.length / long.text.length;
+  const most = Math.max(a.words.length, b.words.length);
+  const part = most ? shared(a.words, b.words) / most : 0;
+  return part >= SHARED_WORDS ? part : 0;
+}
+
+/**
+ * The pairs that are the same finding: of one post or comment, with the same fixed values, and quotes
+ * that overlap. Excluded ones among themselves first, then the closest, each finding once.
+ */
+export function matchFindings<T extends Matchable>(before: T[], now: T[]): [T, T][] {
+  const keyOf = (f: T) => `${f.place}\n${f.fixed}`;
+  const earlier = new Map<string, { f: T; read: Read }[]>();
+  for (const f of before) {
+    const key = keyOf(f);
+    if (!earlier.has(key)) earlier.set(key, []);
+    earlier.get(key)!.push({ f, read: read(f.quote) });
+  }
+  const candidates: { a: T; b: T; sameState: boolean; score: number }[] = [];
+  for (const b of now) {
+    const own = earlier.get(keyOf(b));
+    if (!own) continue;
+    const quote = read(b.quote);
+    for (const { f: a, read: was } of own) {
+      const score = closeness(was, quote);
+      if (score > 0) candidates.push({ a, b, sameState: a.excluded === b.excluded, score });
+    }
+  }
+  candidates.sort((x, y) => Number(y.sameState) - Number(x.sameState) || y.score - x.score || x.a.number - y.a.number || x.b.number - y.b.number);
+  const taken = new Set<T>();
+  return candidates.flatMap(({ a, b }): [T, T][] => {
+    if (taken.has(a) || taken.has(b)) return [];
+    taken.add(a);
+    taken.add(b);
+    return [[a, b]];
+  });
+}
+
+// ---------------------------------------------------------------- what the page of an analysis is told
+
+export interface NewsAnalysis {
+  id: string;
+  createdAt: string;
+  /** The name of its collection. */
+  collection: string;
+}
+
+export interface NewsCounts {
+  group: NewsGroup;
+  now: number;
+  before: number;
+  excludedNow: number;
+  excludedBefore: number;
+}
+
+export interface NewsMark {
+  group: NewsGroup;
+  /** The number of the same finding in the earlier analysis. */
+  same?: number;
+  /** It was excluded there and a reader found it again. */
+  excludedBefore?: true;
+}
+
+export interface NewsView {
+  /** The earlier analyses of its line, the nearest first. */
+  choices: NewsAnalysis[];
+  since: NewsAnalysis;
+  /** What differs so that nothing is compared. */
+  differs: string[];
+  /** What differs so that every post was read again, although the two can be compared. */
+  readAgain: string[];
+  counts: NewsCounts[];
+  /** By the number of the finding of this analysis. */
+  marks: Record<number, NewsMark>;
+  /** The findings of the earlier analysis that this one has no counterpart of. */
+  only: { finding: FindingView; group: NewsGroup }[];
+  /** The earlier analysis' columns, and its origins where it has them. */
+  columns: Column[];
+  origins?: string[];
+  comments: boolean;
+}
+
+export const excludedWords = (c: NewsCounts): string =>
+  [c.excludedNow ? `${c.excludedNow} of the new analysis excluded` : '', c.excludedBefore ? `${c.excludedBefore} of the earlier one excluded` : ''].filter(Boolean).join(', ');
+
+export const NOT_COMPARED = 'Nothing is compared: the two analyses didn’t ask the same.';
+export const readAgainWords = (differs: string[]): string =>
+  `Every post was read again, because ${differs.join(', ')} ${differs.length === 1 ? 'differs' : 'differ'}. Most of the differences below are likely the model’s own.`;
