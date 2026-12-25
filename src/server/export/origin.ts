@@ -68,7 +68,7 @@ export function originNote(a: AnalysisView): Block[] {
   const { origins } = a;
   if (!origins) return [];
   const column = originColumnName(a.columns);
-  const what = origins.of === 'sides' ? 'the selections that were combined that kept it' : 'the merged collections that had it';
+  const what = origins.of === 'sides' ? 'the sides of the combination that kept it' : 'the parts of the merged collection that had it';
   return [
     { h: 3, text: 'The origin of each post' },
     {

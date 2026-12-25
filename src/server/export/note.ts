@@ -4,6 +4,7 @@
 import { deletedWords, fromChangesWords, GONE_WORDS } from '../../shared/changes.js';
 import { CHANGES_STAGE_WORDS } from '../../shared/postPages.js';
 import { collectionDetail, selectionDetail } from '../db/overview.js';
+import { refreshOfCollection } from '../db/refreshLine.js';
 import type { CollectionDetail, SelectionDetail } from '../../shared/collections.js';
 import type { Id } from '../../shared/types.js';
 import {
@@ -200,15 +201,20 @@ function mergedBlocks(c: CollectionDetail, merged: NonNullable<CollectionDetail[
   ];
 }
 
+const SAME_CHANNELS_WORDS =
+  'No walk: it read the same channels as the collection it is a refresh of. Their depth and how they were found are those of that collection’s walk.';
+
 function collectionBlocks(c: CollectionDetail): Block[] {
   if (c.merged) return mergedBlocks(c, c.merged);
+  const of = refreshOfCollection(c.id);
   const blocks: Block[] = [
     { h: 3, text: 'The collection and its walk' },
-    { p: WALK_WORDS },
+    { p: of?.sameChannels ? SAME_CHANNELS_WORDS : WALK_WORDS },
     {
       facts: [
         ['State', PART_STATE_WORDS[c.status]],
         ['Read', at(c.createdAt)],
+        ...(of ? [['Refresh of', `the collection of ${at(of.createdAt)}`] as [string, string]] : []),
         ['Without text', formatNumber(c.counts.withoutText)],
         ['Channels reached', countWords(c.channelCount, 'channel')],
       ],
