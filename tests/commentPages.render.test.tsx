@@ -114,6 +114,13 @@ describe('which comments were read, on the page of a question', () => {
     expect(page({ posts: 'most' })).toContain('only from the posts with the most comments, spread');
   });
 
+  it('says that none was read without counting nothing', () => {
+    const text = page({ read: 0, postsWithComments: 0 });
+    expect(text).toContain('Comments read too: none, of 310 that these posts have:');
+    expect(text).toContain('240 were chosen and not read.');
+    expect(text).not.toContain('0 under 0');
+  });
+
   it('says that all were read where none was left out', () => {
     expect(page({ exist: 240, withoutWords: 0 })).toContain('Comments read too: 240 under 18 posts, all that these posts have.');
     expect(page({ exist: 243 })).toContain('240 under 18 posts, all that these posts have but for 3 without words.');
@@ -128,6 +135,39 @@ describe('which comments were read, on the page of a question', () => {
 
   it('says that the comments were deleted', () => {
     expect(page({ deleted: true })).toContain('The comments were deleted. The quotes stay; what stood around them is gone.');
+  });
+});
+
+describe('the page of a question whose comment set was deleted', () => {
+  const gone = { ...comments, deleted: true };
+  const drawn = (patch: Partial<AnalysisView>) => words(renderToStaticMarkup(<AnalysisBody analysis={analysis({ comments: gone, ...patch })} findings={mixed} />));
+  const missing: Partial<AnalysisView> = {
+    status: 'incomplete',
+    postsRead: 10,
+    parts: [
+      { number: 1, posts: 10, state: 'read', error: null },
+      { number: 2, posts: 10, state: 'failed', error: 'No answer came.' },
+    ],
+  };
+
+  it('says why the missing parts can’t be read, and doesn’t offer it', () => {
+    const text = drawn(missing);
+    expect(text).toContain('10 of 20 posts weren’t read');
+    expect(text).not.toContain('Read the missing parts');
+    expect(text).toContain('its missing parts can’t be read. Ask the question again.');
+  });
+
+  it('says why the answer can’t be written, and doesn’t offer it', () => {
+    const text = drawn({ answer: null, status: 'incomplete' });
+    expect(text).not.toContain('Write the answer');
+    expect(text).toContain('those who wrote them can’t be counted and the answer can’t be written anew.');
+    const again = drawn({ excludedSince: 1, answer: { sections: [], groups: [], names: [], model: 'test/reconciler' } as unknown as AnalysisView['answer'] });
+    expect(again).not.toContain('Write the answer');
+  });
+
+  it('keeps the offer for findings that are of posts alone, which need no comment to be counted', () => {
+    const text = words(renderToStaticMarkup(<AnalysisBody analysis={analysis({ comments: gone, answer: null, status: 'incomplete' })} findings={[finding(1)]} />));
+    expect(text).toContain('Write the answer');
   });
 });
 
@@ -213,6 +253,10 @@ describe('how the comments stand to their posts', () => {
       'How the 304 comments that were read stand to their posts, as Jev had judged when the question was asked: 1 for (under 1%), 0 against, 299 no side (100%), 0 unsure and 4 not judged. Percentages are of the 300 judged.',
     );
     expect(sidesSentence({ ...none, oppose: 1 }, 1)).toContain('How the 1 comment that was read stands to its post');
+  });
+
+  it('says that none was read where none was', () => {
+    expect(sidesSentence(none, 0)).toBe('No comment was read, so nothing says how many are for or against their posts.');
   });
 });
 
@@ -303,6 +347,8 @@ describe('the dialog of a finding of a comment', () => {
     expect(words(dialog({ ...shown, answers: 'no_words' }))).toContain('It answers a comment without words.');
     const gone = words(dialog({ deleted: true }));
     expect(gone).toContain('The comments were deleted.');
+    // The table has the side, so the dialog says it too.
+    expect(words(dialog({ deleted: true }, { commentSide: 'oppose' }))).toContain('The comment: against the post.');
     expect(gone).toMatch(/The quote: “ ?too high ?”/);
     expect(gone).not.toContain('isn’t in this text');
   });

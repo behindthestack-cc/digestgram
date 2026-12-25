@@ -40,6 +40,11 @@ export function buildApp(): FastifyInstance {
     for (const method of [route.method].flat()) routes.push({ method, url: route.url });
   });
 
+  // Answers hold people's comments, and a copy on the browser's disk would outlast their deletion.
+  app.addHook('onRequest', async (req, reply) => {
+    if (req.url.startsWith('/api/')) reply.header('cache-control', 'no-store');
+  });
+
   // A bodyless POST is legitimate here ("start run", "cancel", "verify", "logout"). Fastify's
   // default JSON parser rejects an empty body with a 400, so treat it as an empty object.
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {

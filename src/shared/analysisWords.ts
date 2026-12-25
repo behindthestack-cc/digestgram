@@ -8,6 +8,17 @@ import { countWords } from './words.js';
 import { sideParts, type Side, type SideCounts } from './commentSide.js';
 import type { ResultKind } from './madeFrom.js';
 
+/**
+ * With comments a post read in part isn't counted as read and can still have given findings, so those
+ * that gave some are told of all the posts that were asked about.
+ */
+function cutGaveWords({ posts, postsRead, postsWithFindings, findings }: AnalysisView): string {
+  const one = posts === 1;
+  const gave = one ? 'The 1 post' : `${formatNumber(postsWithFindings)} of the ${countWords(posts, 'post')}`;
+  const full = one ? 'it wasn’t read in full' : postsRead === 0 ? 'none was read in full' : `${formatNumber(postsRead)} ${postsRead === 1 ? 'was' : 'were'} read in full`;
+  return `${gave} gave findings, in ${one ? 'its' : 'their'} own text or in a comment (${countWords(findings, 'finding')}); ${full}.`;
+}
+
 /** How many posts were read and how many gave findings. */
 export function countSentence(a: AnalysisView): string {
   const read = a.postsRead === a.posts;
@@ -42,7 +53,9 @@ export function countSentence(a: AnalysisView): string {
               : ''
         : a.postsWithFindings === 0
           ? `${countWords(a.findings, 'finding')}, but none from a post the reader was given.`
-          : `${gave} gave findings${comments ? ', in their own text or in a comment' : ''} (${countWords(a.findings, 'finding')}).`;
+          : comments && !read
+            ? cutGaveWords(a)
+            : `${gave} gave findings${comments ? ', in their own text or in a comment' : ''} (${countWords(a.findings, 'finding')}).`;
   if (read) return `${all} ${found}`.trim();
   // What was read is only a part of those asked about. Of cited posts, the line about them says it.
   return of === undefined || a.only ? found : `${found} Asked of only the ${posts} with fetched comments, of ${formatNumber(of)} the selection kept.`.trim();
@@ -81,15 +94,20 @@ export function commentsSentence(c: AnalysisComments): string {
   if (allThereAre(c)) {
     return `Comments read too: ${formatNumber(c.read)} under ${countWords(c.postsWithComments, 'post')}, all that these posts have${c.withoutWords > 0 ? ` but for ${formatNumber(c.withoutWords)} without words` : ''}.`;
   }
+  const read = c.read === 0 ? 'none,' : `${formatNumber(c.read)} under ${countWords(c.postsWithComments, 'post')},`;
   return [
-    `Comments read too: ${formatNumber(c.read)} under ${countWords(c.postsWithComments, 'post')}, of ${c.existOpen ? 'at least ' : ''}${formatNumber(c.exist)} that these posts have:`,
+    `Comments read too: ${read} of ${c.existOpen ? 'at least ' : ''}${formatNumber(c.exist)} that these posts have:`,
     `${howChosen(c)}.`,
-    missing > 0 ? `${formatNumber(missing)} more ${missing === 1 ? 'was' : 'were'} chosen and not read.` : '',
+    missing > 0 ? `${formatNumber(missing)}${c.read > 0 ? ' more' : ''} ${missing === 1 ? 'was' : 'were'} chosen and not read.` : '',
     c.withoutWords > 0 ? `${formatNumber(c.withoutWords)} more ${c.withoutWords === 1 ? 'has' : 'have'} no words and ${c.withoutWords === 1 ? 'wasn’t' : 'weren’t'} asked about.` : '',
   ]
     .filter(Boolean)
     .join(' ');
 }
+
+/** Why two things can't be done once the comments are gone (#125): the server refuses with these words, and the page says them beforehand. */
+export const MISSING_PARTS_GONE = 'The comments of this analysis were deleted, so its missing parts can’t be read. Ask the question again.';
+export const NOT_COUNTABLE = 'The comments were deleted, so those who wrote them can’t be counted and the answer can’t be written anew.';
 
 export const COMMENTS_DELETED = 'The comments were deleted. The quotes stay; what stood around them is gone.';
 
@@ -245,6 +263,7 @@ export const saidByWords = ({ said }: Statement): string | null =>
  */
 export function sidesSentence(counts: SideCounts, read: number): string {
   const { support, oppose, mixed, unrelated, unsure, none } = counts;
+  if (read === 0) return 'No comment was read, so nothing says how many are for or against their posts.';
   if (none === read) return `Jev hadn’t judged ${read === 1 ? 'the 1 comment that was read' : `any of the ${formatNumber(read)} comments that were read`} when the question was asked, so nothing says how many are for or against their posts.`;
   const percent = new Map(sideParts(counts).map((p) => [p.key, p.percent]));
   // A few of many are “under 1%”, as on the page of the set.

@@ -470,7 +470,7 @@ describe('the export of a question that read comments', () => {
     models.instead = () => 'broken';
     const { id } = await ask(made.selectionId, { comments: { set: made.setId } });
     const note = (await exportOf(id))['method.md']!.replaceAll('\\', '');
-    expect(note).toContain('Comments read too: 0 under 0 posts');
+    expect(note).toContain('Comments read too: none, of ');
     expect(note).not.toMatch(/Behind a statement|stand to their posts|gave each side/);
   });
 

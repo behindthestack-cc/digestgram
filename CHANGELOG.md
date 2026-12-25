@@ -8,6 +8,24 @@ manual steps.
 
 ## [Unreleased]
 
+Spec: [#69](https://github.com/behindthestack-cc/digestgram/issues/69), the comments under the posts.
+
+**What an existing install sees:**
+
+- **The first start converts your database** to version 4, once, and saves a backup next to it first. You don't run a command and no old row changes. Older versions can't open the database afterwards. "Going back to the version before" in the README has the steps, also the ones back to 0.6.0, which delete nothing.
+- **New settings**, none of which you have to set: `comments.perPost` (100), `comments.total` (5,000) and `comments.hostileFrom` (0.5).
+- **Nothing has to be edited.** Your `config.yaml`, `.env`, Telegram session and stored digests work as they are.
+- **What costs money:** nothing until you fetch comments or ask about them. Jev judges the comments of a fetch and the questions you add to a set; asking a question that reads comments costs the readers and the answer as any question does, and more the more comments there are. The cost is shown first. A fetch without an OpenRouter key is free.
+
+### Added
+
+- **Fetch the comments** under the kept posts of a selection, spread over each thread, the newest or those with the most reactions, with limits per post and in all. A commenter is a number within one collection; no name is stored. See "Comments" in the README, which also says what that does and doesn't protect.
+- Jev says of each comment whether it is for or against its post and whether it is hostile. Each post shows the shares, with the comments behind each number.
+- **Your own questions** about every comment, yes/no or a choice from a list, when you fetch or later.
+- Filters and an order over the posts of a comment set, examples beside the numbers, and all posts and each channel put together.
+- A question can **read the comments** of a selection, also only the posts that have them; a supplied prompt, "Reaction in the comments". Its answer counts comments, and the side of a comment towards its post comes from Jev.
+- **Export** of a comment set as one ZIP: the posts with their counts and shares, the comments with their texts, and a method note.
+
 ### Fixed
 
 - When a column of a question held short sentences, such as arguments, an answer could show different ones as the same single word, as if they were spellings of one name. Now only columns that hold names are put together like that.

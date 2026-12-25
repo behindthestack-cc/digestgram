@@ -57,12 +57,16 @@ export const loadFailure = (err: unknown): string =>
   err instanceof ApiError && err.status === 404 ? `${err.message} It may have been deleted.` : (err as Error).message;
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
+  return answerOf<T>(path, await fetch(path, {
     ...init,
     // Only declare JSON when there is a body: Fastify rejects an empty body that claims
     // to be JSON, which would break bodyless POSTs such as "start run" and "cancel".
     headers: init?.body === undefined ? undefined : { 'Content-Type': 'application/json' },
-  });
+  }));
+}
+
+/** What an answer holds; a refusal is thrown. */
+export async function answerOf<T>(path: string, res: Response): Promise<T> {
   const text = await res.text();
   let data: unknown = {};
   if (text) {

@@ -95,6 +95,7 @@ export function CommentFetchForm({
 
   const beingMade = selection?.status === 'being_made';
   const missing = selection?.withoutAnswer ?? 0;
+  const formShown = !beingMade && posts.length > 0;
   const head = (
     <header>
       <p className="text-[11.5px] font-semibold tracking-wider text-muted uppercase">
@@ -107,11 +108,11 @@ export function CommentFetchForm({
       <p className="mt-1 text-[13px] leading-relaxed text-muted">
         Your Telegram account reads comments under posts of this selection. It joins nothing and sends nothing. Names and account numbers are
         not stored: a writer is shown as a number, such as “Commenter 17”. Then Jev judges each comment with its post: does it support or oppose it, is it
-        hostile or hateful, and what else you ask below.
+        hostile or hateful{formShown ? ', and what else you ask below' : ''}.
       </p>
     </header>
   );
-  if (beingMade || posts.length === 0) {
+  if (!formShown) {
     return (
       <div className="space-y-5">
         {head}

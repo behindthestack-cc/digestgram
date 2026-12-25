@@ -18,8 +18,7 @@ import type { Evidence } from '../reconciler/reconcile.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { PartView, ReadingState } from '../../shared/reading.js';
 import type { Id, RunStats } from '../../shared/types.js';
-
-export const NOT_COUNTABLE = 'The comments were deleted, so those who wrote them can’t be counted and the answer can’t be written anew.';
+import { NOT_COUNTABLE } from '../../shared/analysisWords.js';
 
 /** A new run that asks a question of a selection, with its analysis and every part not yet reached. */
 export function createQuestionRun(job: {

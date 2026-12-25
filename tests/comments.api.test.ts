@@ -37,6 +37,39 @@ async function allComments(setId: string, postId: number) {
   return out;
 }
 
+describe('the view of a set, which its page asks for every two seconds while a run goes', () => {
+  it('is not sent again while nothing changed, and is sent when something did', async () => {
+    const { selectionId } = await selection([{ msgId: 3, comments: 30, thread: { size: 30 } }]);
+    const { setId } = await t.fetchComments(selectionId);
+    const url = `/api/comments/${setId}`;
+    const first = await t.app.inject({ url });
+    const tag = first.headers.etag as string;
+    expect(tag).toMatch(/^W\/"[\w-]+"$/);
+    const again = await t.app.inject({ url, headers: { 'if-none-match': tag } });
+    expect(again.statusCode).toBe(304);
+    expect(again.body).toBe('');
+    const db = await import('../src/server/db.js');
+    db.getDb().prepare("UPDATE comment_sets SET status = 'incomplete' WHERE id = ?").run(setId);
+    const changed = await t.app.inject({ url, headers: { 'if-none-match': tag } });
+    expect(changed.statusCode).toBe(200);
+    expect(changed.json().set.status).toBe('incomplete');
+  });
+});
+
+describe('what an answer of the API tells the browser about storing', () => {
+  it('is never to keep it on the disk, where comments would outlast their deletion', async () => {
+    const { selectionId, postId } = await selection([{ msgId: 3, comments: 4, thread: { size: 4 } }]);
+    const { setId } = await t.fetchComments(selectionId);
+    const post = postId(`harbour${next}/3`);
+    for (const url of ['', `/posts/${post}`, '/examples', '/export'].map((path) => `/api/comments/${setId}${path}`)) {
+      const { statusCode, headers } = await t.app.inject({ url });
+      expect({ url, statusCode, store: headers['cache-control'] }).toEqual({ url, statusCode: 200, store: 'no-store' });
+    }
+    const { headers } = await t.app.inject({ url: '/api/comments/cms_none' });
+    expect(headers['cache-control']).toBe('no-store');
+  });
+});
+
 describe('a fetch of the newest comments', () => {
   it.each([0, 1, 19, 20, 99, 100, 101, 1000])('stores a thread of %i comments whole and once', async (size) => {
     const { selectionId, postId } = await selection([{ msgId: 3, comments: size, thread: { size } }]);

@@ -122,9 +122,14 @@ function timeWords(seconds: number): string {
 }
 
 export function estimateWords(e: CommentEstimate): string {
+  const noName = e.unnamed
+    ? `${e.unnamed === 1 ? 'The channel' : 'The channels'} of ${countWords(e.unnamed, 'post')} ${e.unnamed === 1 ? 'has' : 'have'} no public name, so ${e.unnamed === 1 ? 'its' : 'their'} comments can’t be read.`
+    : '';
+  // Where nothing would be read, a time and a number of requests say nothing; why does.
+  if (e.comments === 0 && !e.atMost) return `There is nothing to read: ${noName ? noName[0]!.toLowerCase() + noName.slice(1) : 'none of these posts has a comment.'}`;
   const time = timeWords(e.seconds);
   const sentence = `${e.atMost && e.seconds >= 60 ? `At most ${time}` : time[0]!.toUpperCase() + time.slice(1)} for ${countWords(e.posts, 'post')}: ${e.atMost ? 'up to ' : ''}${countWords(e.comments, 'comment')}, ${countWords(e.requests, 'request')} to Telegram.`;
-  return e.atMost ? `${sentence} Posts without a stored number of comments are asked for it first.` : sentence;
+  return [sentence, e.atMost ? 'Posts without a stored number of comments are asked for it first.' : '', noName].filter(Boolean).join(' ');
 }
 
 // The export of a set says these too.

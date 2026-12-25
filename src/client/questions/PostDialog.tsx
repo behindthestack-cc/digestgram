@@ -2,7 +2,7 @@
 // answer names the finding. Text of a post and of a model is shown as text.
 
 import React, { useEffect, useRef, useState } from 'react';
-import { SIDE_HINT, sideWords } from '../../shared/commentSide';
+import { SIDE_HINT, sideWords, type Side } from '../../shared/commentSide';
 import { api } from '../api';
 import { Button, Callout, Pill, Spinner, formatDateTime, formatDay, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
@@ -12,7 +12,18 @@ import { COMMENTS_DELETED } from '../../shared/analysisWords';
 const TEXT = 'rounded-md border border-rule bg-[#faf8f4] p-3 text-[14px] break-words whitespace-pre-wrap text-ink [overflow-wrap:anywhere]';
 
 /** The comment a finding is from, after the comment it answers. Only here is a commenter given a number. */
-function CommentUnderPost({ comment: c, quote, marking }: { comment: NonNullable<FindingPost['comment']>; quote: string; marking: (text: string) => React.ReactNode }) {
+function CommentUnderPost({
+  comment: c,
+  quote,
+  side,
+  marking,
+}: {
+  comment: NonNullable<FindingPost['comment']>;
+  quote: string;
+  /** As the finding keeps it: what stays of a deleted comment besides the quote. */
+  side?: Side;
+  marking: (text: string) => React.ReactNode;
+}) {
   if ('deleted' in c) {
     return (
       <div className="space-y-1 break-words [overflow-wrap:anywhere]">
@@ -20,6 +31,7 @@ function CommentUnderPost({ comment: c, quote, marking }: { comment: NonNullable
         <p>
           The quote: “<bdi>{quote}</bdi>”
         </p>
+        {side ? <p className="text-muted">{sideLine(side)}</p> : null}
       </div>
     );
   }
@@ -44,9 +56,7 @@ function CommentUnderPost({ comment: c, quote, marking }: { comment: NonNullable
         <p dir="auto" className={TEXT}>
           {marking(c.text)}
         </p>
-        <p className="text-muted">
-          The comment: {sideWords(c.side)}. {c.side && c.side !== 'none' ? SIDE_HINT : null}
-        </p>
+        <p className="text-muted">{sideLine(c.side)}</p>
         <a className="text-accent underline" href={c.url} target="_blank" rel="noreferrer">
           Open the comment in Telegram
         </a>
@@ -54,6 +64,8 @@ function CommentUnderPost({ comment: c, quote, marking }: { comment: NonNullable
     </div>
   );
 }
+
+const sideLine = (side: Side | undefined) => `The comment: ${sideWords(side)}.${side && side !== 'none' ? ` ${SIDE_HINT}` : ''}`;
 
 const whoWords = ({ by, commenter }: CommentWriter): string =>
   by === 'commenter' ? `Commenter ${commenter}` : { channel: 'The channel', admin: 'An admin', bot: 'A bot' }[by];
@@ -109,7 +121,7 @@ export function PostBody({
         {comment ? post.text : marking(post.text)}
       </p>
       <p className="text-muted">This text stays here also if the post is deleted on Telegram.</p>
-      {comment ? <CommentUnderPost comment={comment} quote={f.quote} marking={marking} /> : null}
+      {comment ? <CommentUnderPost comment={comment} quote={f.quote} side={f.commentSide} marking={marking} /> : null}
       {marked || (comment && 'deleted' in comment) ? null : (
         <p className="break-words [overflow-wrap:anywhere]">
           {f.reason === 'no_such_comment' ? 'The reader said this is from a comment, but not from one it was given' : `The quote isn’t in this ${comment ? 'comment' : 'text'}`}: “<bdi>{f.quote}</bdi>”
