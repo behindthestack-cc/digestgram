@@ -10,6 +10,7 @@
 
 import { MATCHES_FROM, type ScopeLimits, type ScopeResult } from '../../shared/scopeCheck.js';
 import { withKnown, type GroupEstimate, type KnownPosts, type Range } from './estimate.js';
+import { asJudged, onlyOpen, openShare, unjudged, type Judged } from './judged.js';
 
 /** Where the bands of Jev's probability begin. */
 export const BANDS = [0, 0.05, 0.15, 0.3, 0.5, 0.65, 0.8] as const;
@@ -106,6 +107,8 @@ export interface StageBand {
   answered: number;
   read: number;
   confirmed: number;
+  /** What a person said of posts read here (#167): see judged.ts. */
+  judged?: Judged;
 }
 
 export interface StageGroup {
@@ -224,20 +227,25 @@ export interface SaidBand {
   read: number;
   confirmed: number;
   jevYes: number;
+  /** Of those the reader confirmed, how many a person has answered for: they are not counted here (#167). */
+  judged?: number;
 }
 
 /**
  * How many of the posts that a model says match surely do (19 times in 20), at the measured rates of a
  * wrong “yes”: a search asks about many posts, and a few wrong answers among them are no find.
  */
-export function surelyMatching(bands: SaidBand[]): number {
+export function surelyMatching(bands: SaidBand[], matters = 0): number {
   const { level, spread } = READER_FACTOR.falseYes;
   let expected = 0;
   let variance = 0;
   let wrongYes = 0;
   // Of n posts a share measured on `of` posts: chance, and how little `of` posts say about it.
   const add = (n: number, share: number, of: number) => (variance += n * share * (1 - share) * (1 + n / (of + 2)));
-  bands.forEach(({ read, confirmed, jevYes }, h) => {
+  let said = 0;
+  bands.forEach((counted, h) => {
+    const { read, confirmed, jevYes } = unjudged(counted);
+    said += confirmed + jevYes;
     const [wrong, of] = READER_FALSE_YES[h]!;
     const falsely = Math.min(0.95, (level * (wrong + 0.5)) / (of + 1));
     wrongYes += read * falsely;
@@ -247,8 +255,8 @@ export function surelyMatching(bands: SaidBand[]): number {
   });
   // How far this question's rates may lie from the measured ones, which all its posts share.
   variance += wrongYes ** 2 * (Math.exp(spread ** 2) - 1);
-  const said = bands.reduce((n, b) => n + b.confirmed + b.jevYes, 0);
-  return Math.min(said, Math.max(0, Math.floor(expected - 1.645 * Math.sqrt(variance))));
+  // What a person says matters surely does; the rates of a wrong “yes” are for the others.
+  return matters + Math.min(said, Math.max(0, Math.floor(expected - 1.645 * Math.sqrt(variance))));
 }
 
 /** How the unsampled posts of a group could stand in the bands; the last number is of those Jev would refuse. */
@@ -340,7 +348,9 @@ function simulate(group: StageGroup, { off, falsely, missed, tells, denies }: Re
   let least = 0;
   let fewer = 0;
   let more = 0;
-  group.bands.forEach((band, h) => {
+  const open = openShare(group);
+  group.bands.forEach((read, h) => {
+    const band = asJudged(read);
     // Under 0.05 nothing was ever relevant: a draw there is a look, and counts only when it found one.
     if (h === 0 && band.confirmed === 0) return;
     const all = band.answered + rest[h]!;
@@ -355,14 +365,15 @@ function simulate(group: StageGroup, { off, falsely, missed, tells, denies }: Re
     least += off * (h === 0 ? band.confirmed : found);
     // A band nobody read holds no mistake of the reader.
     if (band.read === 0) return;
-    const without = (confirmed: number, posts: number) => (off * (confirmed - falsely[h]! * posts)) / (1 - falsely[h]!);
+    const without = (confirmed: number, posts: number) =>
+      onlyOpen(off * confirmed, (off * (confirmed - falsely[h]! * posts)) / (1 - falsely[h]!), open(read));
     const asFound = without(found, all);
     const asSeen = h === 0 ? without(band.confirmed, band.read) : asFound;
     fewer += Math.min(asFound, asSeen);
     more += Math.max(asFound, asSeen);
   });
   const chance = random.normal() * Math.sqrt(READER_CHANCE * count);
-  const certain = tells && group.bands.some((b) => b.confirmed > 0);
+  const certain = tells && group.bands.some((b) => asJudged(b).confirmed > 0);
   const end = (posts: number) => (certain ? Math.max(0, posts + chance) : 0);
   return { count: Math.max(0, count + chance), least: end(least), fewer: end(fewer), more: end(more), refused: group.refused + rest.at(-1)! };
 }
@@ -375,7 +386,7 @@ function pointOf(group: StageGroup, nothingRead: boolean): number | null {
   const answered = group.bands.reduce((n, b) => n + b.answered, 0);
   if (group.posts === 0) return 0;
   if (answered === 0) return null;
-  const inSample = group.bands.reduce((n, b, h) => n + (b.read > 0 ? (b.confirmed / b.read) * b.answered : nothingRead ? PRIOR[h]! * b.answered : BANDS[h]! >= MATCHES_FROM ? b.answered : 0), 0);
+  const inSample = group.bands.map(asJudged).reduce((n, b, h) => n + (b.read > 0 ? (b.confirmed / b.read) * b.answered : nothingRead ? PRIOR[h]! * b.answered : BANDS[h]! >= MATCHES_FROM ? b.answered : 0), 0);
   return (inSample * group.posts) / answered;
 }
 
