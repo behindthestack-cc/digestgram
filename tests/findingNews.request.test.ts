@@ -10,7 +10,7 @@ const input = (findings: Sent[], inputChars = 100_000): Input => ({
   instructions: 'Answer.', inputChars, nearDistance: 3, question: 'What?', language: 'English', columns: [],
   before: { date: '2026-01-01', postsRead: 40, channels: 3 }, now: { date: '2026-02-01', postsRead: 50, channels: 3 }, findings,
 });
-type Groups = { new: { count: number; findings: unknown[] }[]; gone: { count: number; findings: unknown[] }[]; known: { count: number; examples: unknown[] }; readDifferently: { when: string; count: number; examples: unknown[] }[] };
+type Groups = { known: { postEditedSince?: { count: number; quotedOtherwise: number; otherQuote: { quote: string; quoteBefore: string }[] } } } & { new: { count: number; findings: unknown[] }[]; gone: { count: number; findings: unknown[] }[]; known: { count: number; examples: unknown[] }; readDifferently: { when: string; count: number; examples: unknown[] }[] };
 const parsed = (request: { user: string }) => JSON.parse(request.user) as { groups: Groups; leftOut?: unknown };
 const many = (from: number, n: number, when: 'before' | 'now', group: NewsGroup) => Array.from({ length: n }, (_, i) => sent(from + i, when, group));
 
@@ -67,6 +67,18 @@ describe('the request of the written answer', () => {
   it('counts a known finding once, also where its pair is excluded on one side', () => {
     const { groups } = parsed(writeRequest(input([sent(1, 'before', 'known', 'a', { same: 9 }), sent(2, 'before', 'known', 'b', { same: 3 }), sent(3, 'now', 'known', 'b', { same: 2 }), sent(4, 'now', 'new_post')])).request);
     expect(groups.known.count).toBe(2);
+  });
+
+  it('gives the writer both quotes of a known finding whose post was edited, where they differ, and says how many there are', () => {
+    const edited = (number: number, more: Partial<Sent> = {}) => [sent(number, 'before', 'known_edited', 'b', { same: number + 100 }), sent(number + 100, 'now', 'known_edited', 'the quay will not close', { same: number, ...more })];
+    const findings = [...edited(1, { quoteBefore: 'the quay will close' }), ...edited(2), sent(3, 'before', 'known_edited', 'still said'), sent(4, 'now', 'new_post')];
+    const { request, named } = writeRequest(input(findings));
+    const { known } = parsed(request).groups;
+    expect(known.count).toBe(3);
+    expect(known.postEditedSince).toMatchObject({ count: 3, quotedOtherwise: 1, otherQuote: [{ quote: 'the quay will not close', quoteBefore: 'the quay will close' }] });
+    expect(named.has(101)).toBe(true);
+    expect(request.system).toContain('"quoteBefore"');
+    expect(parsed(writeRequest(input([sent(1, 'now', 'known'), sent(4, 'now', 'new_post')])).request).groups.known).not.toHaveProperty('postEditedSince');
   });
 
   it('keeps the user’s labels apart from the time of a reading', () => {

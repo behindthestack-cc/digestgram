@@ -286,7 +286,7 @@ export function AnalysisBody({
 
       {daysMarked > 0 ? <Callout tone="warn">{dayMarkSentence(findings, a.answer?.daysChecked === true)}</Callout> : null}
 
-      {news ? <NewsSection analysisId={a.id} idPrefix={idPrefix} stacked={stacked} news={news} /> : null}
+      {news ? <NewsSection analysisId={a.id} language={a.language} idPrefix={idPrefix} stacked={stacked} news={news} /> : null}
 
       <OriginTable analysis={a} findings={findings} />
 
@@ -297,7 +297,7 @@ export function AnalysisBody({
           analysis={a}
           findings={findings}
           focus={focus}
-          news={news?.news && !news.news.differs.length ? news.news : undefined}
+          news={news?.news && !news.news.notCompared ? news.news : undefined}
           view={view}
           onExclude={onExclude}
           onInclude={onInclude}
@@ -449,7 +449,7 @@ function Table({
           shownColumns={columnsShown(a.columns.length, columnView)}
           findings={shown}
           names={names}
-          marks={news ? newsColumn(news) : undefined}
+          marks={news ? newsColumn(a.id, news) : undefined}
           focus={focus}
           stacked={stacked}
           idPrefix={idPrefix}

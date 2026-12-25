@@ -23,8 +23,9 @@ import { toWriteWith } from '../questions/job.js';
 import { reconcilerSettings } from '../questions/task.js';
 import { namesTold } from '../snapshotOrigins.js';
 import { valueOf } from '../../shared/snapshotValue.js';
+import { normalise } from '../../shared/normalise.js';
 import { countWords } from '../../shared/words.js';
-import { isGone, isNew, NOT_COMPARED, type ChangeAnswer, type ChangeAnswerView, type Counted, type LeftOut, type NewsUsed } from '../../shared/findingNews.js';
+import { isGone, isNew, type ChangeAnswer, type ChangeAnswerView, type Counted, type LeftOut, type NewsUsed } from '../../shared/findingNews.js';
 import type { Id } from '../../shared/types.js';
 import { newsOf, type Loaded, type News } from './compare.js';
 import { candidates, checksOf, writeRequest, type Input, type Sent, type Written } from './request.js';
@@ -51,10 +52,14 @@ export function inputOf(news: News): Input {
     return evidenceOf(of.view.id).map(({ number, ...f }) => ({ ...f, when, own: number, group: group(number), same: same(number), labels: own.get(number) }));
   };
   const pairs = new Map(Object.entries(view.marks).flatMap(([n, m]) => (m.same === undefined ? [] : [[m.same, Number(n)] as const])));
-  const findings = [
-    ...sent(before, 'before', (n) => news.earlierMarks.get(n)!.group, (n) => pairs.get(n)),
-    ...sent(now, 'now', (n) => view.marks[n]!.group, (n) => view.marks[n]!.same),
-  ].map((f, i): Sent => ({ ...f, number: i + 1 }));
+  const earlier = sent(before, 'before', (n) => news.earlierMarks.get(n)!.group, (n) => pairs.get(n));
+  // Only of a finding that may be sent itself: an excluded one's quote stays out.
+  const quoted = new Map(earlier.map((f) => [f.own, f.quote]));
+  const later = sent(now, 'now', (n) => view.marks[n]!.group, (n) => view.marks[n]!.same).map((f) => {
+    const was = f.group === 'known_edited' && f.same !== undefined ? quoted.get(f.same) : undefined;
+    return was !== undefined && normalise(was) !== normalise(f.quote) ? { ...f, quoteBefore: was } : f;
+  });
+  const findings = [...earlier, ...later].map((f, i): Sent => ({ ...f, number: i + 1 }));
   return {
     ...(comments ? { comments } : {}),
     instructions: settings.instructions,
@@ -89,7 +94,7 @@ async function loaded(analysisId: Id, since: Id | undefined): Promise<{ ok: true
   if (!result.ok) return result;
   const news = result.news;
   if (!news) return { ok: false, error: 'There is no earlier analysis of its line to compare it with.', status: 400 };
-  if (news.view.differs.length) return { ok: false, error: `${NOT_COMPARED} What differs: ${news.view.differs.join(', ')}.`, status: 400 };
+  if (news.view.notCompared) return { ok: false, error: news.view.notCompared, status: 400 };
   const input = inputOf(news);
   const used = usedOf(input);
   return used.new + used.gone === 0 ? { ok: false, error: NOTHING_TO_WRITE, status: 400 } : { ok: true, news, input, at };
@@ -227,6 +232,8 @@ async function write(ledger: RunLedger, analysisId: Id, { news, input, at }: { n
     throw err;
   });
   charge(res.usage);
+  // What it cost is counted, but nobody wants it any more.
+  if (ledger.cancelRequested()) return ledger.cancelled();
   if (!res.ok) return ledger.fail('What changed couldn’t be written: the model’s answer couldn’t be read, also after asking again.');
   const sections = checkSections(res.data.sections, asked.named).map((section) => ({
     title: section.title,

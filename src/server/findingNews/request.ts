@@ -6,7 +6,7 @@ import { saidIn } from '../reconciler/prompt.js';
 import { beforeLastLine } from '../readers/beforeLastLine.js';
 import { dayOf } from '../../shared/findingCounts.js';
 import { shareWords } from '../../shared/origin.js';
-import { isGone, isNew, NEWS_WORDS, type LeftOut, type NewsGroup } from '../../shared/findingNews.js';
+import { isGone, isKnown, isNew, NEWS_WORDS, type LeftOut, type NewsGroup } from '../../shared/findingNews.js';
 import { normalise } from '../../shared/normalise.js';
 import type { Grouped } from '../reconciler/check.js';
 import type { Column } from '../../shared/questions.js';
@@ -21,6 +21,7 @@ export const CHANGE_RULES = [
   '- "new" holds findings that only "now" has, "gone" those that only "before" has, each with the reason in "why" and with how many there are of it ("count"). A difference that isn’t named there is not to be written.',
   '- Where "leftOut" is given, not every new and gone finding fitted in: it says how many of how many are missing. Then don’t say that the listed ones are all.',
   '- "known" is in both. "readDifferently" and "cannotBeCompared" are no change: never report them as new, gone, dropped or changed. Of these three you get the "count" and a few "examples".',
+  '- "postEditedSince" in "known", where given, counts the known findings whose post was edited between the two analyses. "quotedOtherwise" says how many of them have another quote now, and "otherQuote" lists these or the latest of them, with the earlier quote in "quoteBefore". Code can’t tell what such an edit means: compare the two quotes. Only where they say different things is it a change, and then say what was said before and what is said now.',
   '- A finding that is gone because its post is outside the new time window is no retreat: nobody took anything back.',
   '- Where "why" is that a post is among the kept ones only now, or isn’t kept any more, its words were there both times, and only the app’s filter decided otherwise. Nobody said anything new or took anything back. If you write of it, say this.',
   '- Where Telegram didn’t return a post, say that it is “no longer returned”, never that it was “deleted”.',
@@ -41,6 +42,8 @@ export const CHANGE_COMMENTS_RULE =
 /** Of the groups that aren't news, so many are shown as examples. */
 export const KNOWN_EXAMPLES = 5;
 export const OTHER_EXAMPLES = 3;
+/** Of the known findings whose post was edited since and that are quoted otherwise, so many are shown. */
+export const EDITED_EXAMPLES = 20;
 /** As the reconciler's last request: this many times `inputChars`. */
 const WIDE = 4;
 
@@ -52,6 +55,8 @@ export interface Sent extends Evidence {
   group: NewsGroup;
   /** The number there of its pair in the other analysis. */
   same?: number;
+  /** What the earlier analysis quoted for the same finding, where its post was edited since and the two quotes differ. */
+  quoteBefore?: string;
   labels?: string[];
 }
 
@@ -82,6 +87,7 @@ const entry = (f: Sent, columns: Column[], sameAs: ReadonlyMap<number, number>) 
   ...(f.comment ? { commentBy: f.comment.by ?? 'unknown', underPostOf: f.channel } : { channel: f.channel }),
   text: saidIn(f),
   quote: f.quote,
+  ...(f.quoteBefore === undefined ? {} : { quoteBefore: f.quoteBefore }),
   values: Object.fromEntries(columns.flatMap((c, i) => (f.values[i]?.value ? [[c.name, f.values[i]!.value]] : []))),
   ...(f.labels?.length ? { labels: f.labels } : {}),
   ...(sameAs.has(f.number) ? { sameAs: sameAs.get(f.number)! } : {}),
@@ -129,9 +135,11 @@ function written(input: Input, findings: Sent[], sameAs: ReadonlyMap<number, num
       return entry(f, columns, sameAs);
     });
   const measures = new Set(sameAs.values());
-  const known = findings.filter((f) => f.group === 'known' && f.when === 'now');
+  const known = findings.filter((f) => isKnown(f.group) && f.when === 'now');
   const pairs = new Set(known.map((f) => f.same));
-  const knownBefore = findings.filter((f) => f.group === 'known' && f.when === 'before' && !pairs.has(f.own));
+  const knownBefore = findings.filter((f) => isKnown(f.group) && f.when === 'before' && !pairs.has(f.own));
+  const edited = [...known, ...knownBefore].filter((f) => f.group === 'known_edited');
+  const requoted = known.filter((f) => f.quoteBefore !== undefined);
   const sampled = (of: Sent[], most: number) => ({ count: of.length, examples: give(of.slice(0, most)) });
   const listed = (of: Sent[]) => {
     const why = [...new Set(of.map((f) => f.group))];
@@ -145,6 +153,7 @@ function written(input: Input, findings: Sent[], sameAs: ReadonlyMap<number, num
     gone: listed(findings.filter((f) => f.when === 'before' && isGone(f.group))),
     known: {
       count: known.length + knownBefore.length,
+      ...(edited.length ? { postEditedSince: { count: edited.length, quotedOtherwise: requoted.length, otherQuote: give([...requoted].sort((a, b) => b.date - a.date || a.number - b.number).slice(0, EDITED_EXAMPLES)) } } : {}),
       examples: give([...known.filter((f) => measures.has(f.number)), ...known.filter((f) => !measures.has(f.number)).slice(0, KNOWN_EXAMPLES), ...knownBefore.slice(0, KNOWN_EXAMPLES)]),
     },
     readDifferently: other((g) => g === 'differently'),
@@ -191,7 +200,7 @@ const wordsOf = (f: Sent) => new Set(normalise(saidIn(f)).match(/[\p{L}\p{N}]{3,
  * the sets that the check of groups is asked about, the known one as the measure.
  */
 export function candidates(input: Input, among: ReadonlySet<number>): Grouped[] {
-  const known = input.findings.filter((f) => f.group === 'known' && f.when === 'now');
+  const known = input.findings.filter((f) => isKnown(f.group) && f.when === 'now');
   const holding = new Map<string, Sent[]>();
   for (const f of known) {
     for (const word of wordsOf(f)) {

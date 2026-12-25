@@ -6,6 +6,7 @@ import { nearestBefore } from '../db/refreshLine.js';
 import { getDb, type Row } from '../sqlite.js';
 import { changeCost, startChangeAnswer, storedChangeAnswers } from '../findingNews/answer.js';
 import { newsOf } from '../findingNews/compare.js';
+import { versionsOf } from '../findingNews/versions.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
@@ -16,6 +17,13 @@ export function registerFindingNews(app: FastifyInstance): void {
     const result = await newsOf(id, since);
     if (!result.ok) return fail(reply, result.error, result.status);
     return reply.send({ news: result.news?.view ?? null, answers: storedChangeAnswers(id), runs: changeRuns(id) });
+  });
+
+  /** Both versions of the text that a finding of either of the two analyses is from. */
+  app.get('/api/analyses/:id/news/versions', async (req, reply) => {
+    const { since = '', of, finding } = req.query as { since?: string; of?: string; finding?: string };
+    const found = versionsOf((req.params as { id: Id }).id, since, of === 'before' ? 'before' : 'now', Number(finding));
+    return found ? reply.send(found) : fail(reply, 'The two versions aren’t there.', 404);
   });
 
   app.get('/api/analyses/:id/news/answer', async (req, reply) => {

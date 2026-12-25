@@ -149,7 +149,7 @@ A post that only one of two readings has, where the other couldn't have seen it 
 _Avoid_: missing, unknown post
 
 **What is new**:
-Said of a repeated analysis: every finding of it and of an earlier one of its line in one group, decided by code. **Known** (the same finding: same post or comment, same fixed values, overlapping quotes), **new** (from a new or edited post, or one kept only now), **gone** (its post outside the window, not kept, no longer returned, or edited), **read differently**, or **can't be compared**. Two analyses with another question, other columns or another language aren't compared.
+Said of a repeated analysis: every finding of it and of an earlier one of its line in one group, decided by code. **Known** (the same finding: same post or comment, same fixed values, overlapping quotes), **known, its post edited since**, **new** (from a new or edited post, or one kept only now), **gone** (its post outside the window, not kept, no longer returned, or edited), **read differently**, or **can't be compared**. In an edited post two findings aren't the same where a number in one quote stands nowhere in the other version of the text: the old one is gone and the new one new. Two analyses with another question, other columns or another language aren't compared.
 _Avoid_: deleted finding, changed finding
 
 **Read differently**:

@@ -58,7 +58,7 @@ export function Findings({
   /** The number of the finding to show. */
   focus?: number;
   /** What each finding is since an earlier analysis (#164), by number: a column of the app's own. */
-  marks?: Record<number, { words: string; href?: string }>;
+  marks?: Record<number, { words: string; href?: string; more?: React.ReactNode }>;
   /** Cards also on a wide screen. */
   stacked?: boolean;
   idPrefix?: string;
@@ -215,6 +215,7 @@ export function Findings({
                         In the earlier analysis
                       </a>
                     ) : null}
+                    {marks[f.number]?.more}
                   </td>
                 ) : null}
                 <td className={cx('block align-top text-[12.5px] text-muted', wide('lg:table-cell lg:px-3 lg:py-3'))}>

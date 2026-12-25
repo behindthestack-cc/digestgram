@@ -75,7 +75,7 @@ const takenCells = (t: { fromName: string; readAt: string } | undefined) => (t ?
 /** The columns of the page in their order, then everything a finding says beside them. */
 export function findingsCsv(a: AnalysisView, findings: FindingView[], news: News | null = null): string {
   // Only for a repeated analysis, so that the files of the others stay as they were.
-  const compared = news && !news.view.differs.length ? news : null;
+  const compared = news && !news.view.notCompared ? news : null;
   // Only a question that read comments says it: the files of the others stay as they were.
   const saidIn = <T>(cells: T[]): T[] => (a.comments ? cells : []);
   const origin = a.origins?.names;
@@ -340,12 +340,12 @@ export function questionFiles(
   run: { status: string; error?: string | null } | null,
   { news = null, changes = [] }: { news?: News | null; changes?: ChangeAnswerView[] } = {},
 ) {
-  const answer = [...answerBlocks(a, findings, run), ...changeAnswerBlocks(changes)];
+  const answer = [...answerBlocks(a, findings, run), ...changeAnswerBlocks(changes, a.language)];
   const note = questionNote(a, findings, news);
   const whole = [...answer, ...note];
   return {
     'findings.csv': findingsCsv(a, findings, news),
-    ...(news && !news.view.differs.length ? { 'only-before.csv': onlyEarlierCsv(news) } : {}),
+    ...(news && !news.view.notCompared ? { 'only-before.csv': onlyEarlierCsv(news) } : {}),
     'answer.md': toMarkdown(whole),
     'answer.html': htmlPage(a.question, whole),
     // The answer's own HTML carries the note at its end: a second HTML file would repeat it.

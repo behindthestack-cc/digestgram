@@ -1,10 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { NewsSection } from '../src/client/findingNews/NewsSection.js';
+import { NewsSection, Written } from '../src/client/findingNews/NewsSection.js';
 import type { News } from '../src/client/findingNews/useNews.js';
-import { countedWords, newsHeadline, type NewsGroup, type NewsView } from '../src/shared/findingNews.js';
+import { countedWords, markWords, newsHeadline, notAskedAlike, notWritten, type NewsGroup, type NewsView } from '../src/shared/findingNews.js';
 import { addressWith, addressWithNews } from '../src/client/questions/useFindingView.js';
 import { NO_FILTER, NO_SORT } from '../src/shared/findingFilter.js';
+import { changeAnswerBlocks } from '../src/server/export/findingNews.js';
+import { toHtml } from '../src/server/export/doc.js';
 import type { FindingView } from '../src/shared/questions.js';
 
 /** What the page of a repeated analysis says of what is new (#164). */
@@ -15,7 +17,7 @@ const finding = (number: number, quote: string): FindingView => ({
   quoteStart: null, quoteEnd: null, translation: quote, verified: true, reason: null, values: [],
 });
 const view = (more: Partial<NewsView> = {}): NewsView => ({
-  choices: [since], since, differs: [], readAgain: [], comments: false, columns: [], marks: {},
+  choices: [since], since, notCompared: null, readAgain: [], comments: false, columns: [], marks: {},
   counts: [
     { group: 'known', now: 3, before: 3, excludedNow: 1, excludedBefore: 1 },
     { group: 'differently', now: 1, before: 1, excludedNow: 0, excludedBefore: 0 },
@@ -27,7 +29,7 @@ const view = (more: Partial<NewsView> = {}): NewsView => ({
   ...more,
 });
 const page = (news: Partial<News>) =>
-  renderToStaticMarkup(<NewsSection analysisId="a" news={{ news: view(), answers: [], runs: null, price: { costUsd: 0.01, costHighUsd: 0.03, used: { new: 0, gone: 1 } }, writing: false, error: null, onSince() {}, onWrite() {}, ...news }} />);
+  renderToStaticMarkup(<NewsSection analysisId="a" language="English" news={{ news: view(), answers: [], runs: null, price: { costUsd: 0.01, costHighUsd: 0.03, used: { new: 0, gone: 1 } }, writing: false, error: null, onSince() {}, onWrite() {}, ...news }} />);
 
 describe('what is new, on the page', () => {
   it('shows the numbers, the gone ones apart with why, and the price of writing it', () => {
@@ -55,6 +57,12 @@ describe('what is new, on the page', () => {
     expect(page({ news: view({ counts: mixed }), price: { costUsd: 0.01, costHighUsd: 0.03, used: { new: 7, gone: 10 } } })).not.toContain('The table counts all');
   });
 
+  it('says of a failure what failed, once', () => {
+    expect(notWritten('The key is refused.')).toBe('What changed couldn’t be written: The key is refused.');
+    expect(notWritten(null)).toBe('What changed couldn’t be written.');
+    expect(notWritten(notWritten('No.'))).toBe('What changed couldn’t be written: No.');
+  });
+
   it('counts comments apart from posts', () => {
     const none = { findings: 0, posts: 0, channels: 0 };
     expect(countedWords({ before: { findings: 1, posts: 1, channels: 1 }, now: { ...none, comments: { comments: 3, underPosts: 2 } } })).toBe('before: 1 finding, 1 post, 1 channel · now: 3 comments under 2 posts');
@@ -67,8 +75,33 @@ describe('what is new, on the page', () => {
     expect(addressWithNews(address, '', 'a.')).toBe('#/analyses/x/y?a.q=quay&b.news=known');
   });
 
+  it('says that a known finding’s post was edited, with the way to both versions', () => {
+    const edited = { group: 'known_edited' as const, now: 2, before: 3, excludedNow: 0, excludedBefore: 0 };
+    const html = page({ news: view({ counts: [edited], only: [{ finding: finding(4, 'the quay closes'), group: 'known_edited' }] }) });
+    expect(html).toContain('known; its post was edited since');
+    expect(html).toContain('such as an added “not”');
+    expect(html).toContain('Both versions');
+    expect(page({})).not.toContain('Both versions');
+    expect(newsHeadline([edited])).toBe('Nothing is new or gone.');
+    expect(markWords({ group: 'known_edited', same: 1, comment: true })).toBe('known; the comment was edited since');
+  });
+
+  it('gives what a model wrote the direction of its language, also where it begins with a foreign word', () => {
+    const none = { findings: 0, posts: 0, channels: 0 };
+    const answer = {
+      since, now: { ...since, id: 'a' }, writtenAt: '2026-04-01T10:00:00.000Z', findingsAt: '2026-04-01T09:59:00.000Z', model: 'm', costUsd: 0, counts: [], sinceDeleted: false, excludedSince: 0,
+      sections: [{ title: 'Quay بسته شد', statements: [{ text: 'Harbour News می‌گوید اسکله بسته است.', now: [], before: [], takenOut: 0, counts: { now: none, before: none } }] }],
+    };
+    const html = renderToStaticMarkup(<Written analysisId="a" language="Persian" answer={answer} />);
+    expect(html).toMatch(/<h3 dir="rtl"[^>]*>Quay/);
+    expect(html).toContain('<p dir="rtl">Harbour News');
+    const exported = toHtml(changeAnswerBlocks([answer], 'Persian'));
+    expect(exported).toContain('<h3 dir="rtl">Quay');
+    expect(exported).toContain('<p dir="rtl">Harbour News');
+  });
+
   it('compares nothing where the question differs, and offers nothing to write', () => {
-    const html = page({ news: view({ differs: ['the question'], counts: [], only: [] }), price: undefined });
+    const html = page({ news: view({ notCompared: notAskedAlike(['the question']), counts: [], only: [] }), price: undefined });
     expect(html).toContain('What differs: the question');
     expect(html).not.toContain('Write what changed');
   });

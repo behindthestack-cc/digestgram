@@ -475,6 +475,12 @@ function commentsView(analysisId: Id, { comments }: QuestionSnapshot): Pick<Anal
   };
 }
 
+/** Whether a question's analysis is there and no job of its own works on it: what its view would say, without making one. */
+export const isAtRest = (analysisId: Id): boolean =>
+  getDb()
+    .prepare(`SELECT 1 FROM analyses a WHERE id = ? AND kind = 'question' AND (status = 'done' OR NOT EXISTS (SELECT 1 FROM runs r WHERE r.analysis_id = a.id AND r.status = 'running' AND ${OF_ITS_OWN('r')}))`)
+    .get(analysisId) !== undefined;
+
 /** The findings of an analysis, in their order: by part, and in it by post and place in the answer. */
 export function findingsOf(analysisId: Id): FindingView[] {
   const rows = getDb()

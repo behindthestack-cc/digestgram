@@ -3,28 +3,28 @@
 
 import { getDb, type Row } from '../sqlite.js';
 import { compareCollections } from '../changes/compare.js';
-import { loadSide } from '../changes/load.js';
+import { loadSide, type LoadedSide } from '../changes/load.js';
 import { collectionCalled } from '../combined/sides.js';
-import { keyOf, sidePosts, type SidePost } from '../db/combined.js';
+import { keyOf } from '../db/combined.js';
+import { stageOf } from '../db/postPages.js';
 import { lineBefore } from '../db/refreshLine.js';
-import { analysisView, findingsOf } from '../db/questions.js';
+import { analysisView, findingsOf, isAtRest } from '../db/questions.js';
 import { NAMES } from '../refresh/takeover.js';
 import type { ReaderPost } from '../readers/split.js';
 import { postsRead } from '../questions/origins.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { valueOf } from '../../shared/snapshotValue.js';
-import { NEWS_GROUPS, type NewsAnalysis, type NewsCounts, type NewsGroup, type NewsMark, type NewsView } from '../../shared/findingNews.js';
+import { NEWS_GROUPS, notAskedAlike, type NewsAnalysis, type NewsCounts, type NewsGroup, type NewsMark, type NewsView } from '../../shared/findingNews.js';
 import type { AnalysisView, FindingView } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
 import { groupFindings, placeOf, type Fate, type NewsFinding, type SideFacts } from './group.js';
 
 /** The earlier analyses of its line that are still there and not being read right now. An answer written again stands in the line of what it was written from. */
-function earlierOf(analysisId: Id): Id[] {
+export function earlierOf(analysisId: Id): Id[] {
   const exists = getDb().prepare('SELECT made_from_id FROM analyses WHERE id = ?');
-  const canBe = (b: Id) => (analysisView(b)?.status ?? 'running') !== 'running';
   for (let id: Id | null = analysisId; id; ) {
     const before = lineBefore('analysis', id).before;
-    if (before) return before.filter(canBe);
+    if (before) return before.filter(isAtRest);
     id = ((exists.get(id) as Row | undefined)?.made_from_id as Id | null) ?? null;
   }
   return [];
@@ -50,14 +50,6 @@ const READ_WITH: [string, (s: QuestionSnapshot) => unknown][] = [
 const differing = (of: [string, (s: QuestionSnapshot) => unknown][], a: QuestionSnapshot, b: QuestionSnapshot): string[] =>
   of.filter(([, value]) => JSON.stringify(value(a)) !== JSON.stringify(value(b))).map(([what]) => what);
 
-/** The posts of one analysis' collection by their row, as `channel:number`. */
-function keysOf(postIds: Iterable<number>): Map<number, string> {
-  const rows = getDb()
-    .prepare('SELECT id, channel_tg_id, msg_id FROM collection_posts WHERE id IN (SELECT value FROM json_each(?))')
-    .all(JSON.stringify([...postIds])) as Row[];
-  return new Map(rows.map((r) => [Number(r.id), keyOf(r.channel_tg_id as string, Number(r.msg_id))]));
-}
-
 function comments(setId: Id | undefined): Map<string, string> {
   if (!setId) return new Map();
   const rows = getDb()
@@ -76,53 +68,66 @@ export interface Loaded {
   snapshot: QuestionSnapshot;
   selectionId: Id;
   findings: FindingView[];
-  items: NewsFinding[];
 }
 
-function load(id: Id): Loaded {
-  const view = analysisView(id)!;
+function load(id: Id, view = analysisView(id)!): Loaded {
   const { snapshot, selectionId } = snapshotOf(id);
-  const findings = findingsOf(id);
-  const keys = keysOf(findings.flatMap((f) => f.postId ?? []));
+  return { view, read: postsRead(id, snapshot), snapshot, selectionId, findings: findingsOf(id) };
+}
+
+/** The findings of one side, each at its post or comment. */
+function itemsOf({ view, findings }: Loaded, { keys }: Posts): NewsFinding[] {
   const lists = view.columns.flatMap((c, i) => (c.type === 'list' ? [i] : []));
-  const items = findings.map((f): NewsFinding => {
+  return findings.map((f) => {
     const post = f.postId === null ? null : (keys.get(f.postId) ?? null);
     const comment = f.comment?.msgId ?? null;
     return { number: f.number, post, comment, place: placeOf(post, comment), fixed: JSON.stringify(lists.map((i) => f.values[i]?.value ?? '')), quote: f.quote, excluded: f.excluded };
   });
-  return { view, read: postsRead(id, snapshot), snapshot, selectionId, findings, items };
 }
 
-/** The posts and comments of one side, and what became of each post between the two collections. */
-function facts(of: Loaded, texts: Map<string, string>): SideFacts {
-  const keys = keysOf(of.read.map((p) => p.postId));
-  const judged = [...sidePosts(of.selectionId)];
-  const being = (state: SidePost['state']) => new Set(judged.filter(([, p]) => p.state === state).map(([key]) => key));
-  return { posts: texts, read: new Set(keys.values()), kept: being('kept'), unanswered: being('unanswered'), comments: comments(of.snapshot.comments?.setId) };
+/** What one side had of the posts and comments. */
+function facts(of: Loaded, { keys, texts }: Posts): SideFacts {
+  const judged = getDb()
+    .prepare(
+      `SELECT p.id, ${stageOf('v')} AS stage FROM selections s JOIN collection_posts p ON p.collection_id = s.collection_id
+       LEFT JOIN selection_posts v ON v.selection_id = s.id AND v.post_id = p.id WHERE s.id = ?`,
+    )
+    .all(of.selectionId) as Row[];
+  const being = (stage: string) => new Set(judged.flatMap((r) => (r.stage === stage ? [keys.get(Number(r.id))!] : [])));
+  return { posts: texts, read: new Set(of.read.flatMap((p) => keys.get(p.postId) ?? [])), kept: being('kept'), unanswered: being('no_answer'), comments: comments(of.snapshot.comments?.setId) };
 }
 
-type Posts = { channel: string; msgId: number; id: number; text: string }[];
-const textsOf = (posts: Posts) => new Map(posts.map((p) => [keyOf(p.channel, p.msgId), p.text]));
+/** The posts of one of the two collections as `channel:number`: by their row, and with their texts. */
+interface Posts {
+  keys: Map<number, string>;
+  texts: Map<string, string>;
+}
+function postsOf({ reading }: LoadedSide): Posts {
+  const keys = new Map(reading.posts.map((p) => [p.id, keyOf(p.channel, p.msgId)]));
+  return { keys, texts: new Map(reading.posts.map((p) => [keys.get(p.id)!, p.text])) };
+}
 
-/** What #163 says of every post of the two collections. */
-async function fatesOf(before: Id, now: Id): Promise<{ fates: Map<string, Fate>; before: Map<string, string>; now: Map<string, string> } | null> {
+type Fates = { fates: Map<string, Fate>; before: Posts; now: Posts };
+
+/** What #163 says of every post of the two collections, or why it says nothing. */
+async function fatesOf(before: Id, now: Id): Promise<Fates | string> {
   if (before === now) {
-    const side = await loadSide(now);
-    const texts = textsOf(side!.reading.posts);
-    return { fates: new Map([...texts.keys()].map((k) => [k, 'same'])), before: texts, now: texts };
+    const posts = postsOf((await loadSide(now))!);
+    return { fates: new Map([...posts.texts.keys()].map((k) => [k, 'same'])), before: posts, now: posts };
   }
   const result = await compareCollections(before, now);
-  if (!result.ok || result.compared.earlier.row.id !== before) return null;
+  if (!result.ok) return result.error;
   const { earlier, later, groups } = result.compared;
-  const [was, is] = [earlier, later].map((s) => new Map(s.reading.posts.map((p) => [p.id, keyOf(p.channel, p.msgId)]))) as [Map<number, string>, Map<number, string>];
+  if (earlier.row.id !== before) return 'The posts of the earlier analysis were read after those of this one.';
+  const [was, is] = [postsOf(earlier), postsOf(later)];
   const fates = new Map<string, Fate>();
-  for (const id of groups.new) fates.set(is.get(id)!, 'new');
-  for (const id of groups.gone) fates.set(was.get(id)!, 'gone');
-  for (const [, id] of groups.edited) fates.set(is.get(id)!, 'edited');
-  for (const [, id] of groups.same) fates.set(is.get(id)!, 'same');
-  for (const [id, why] of groups.notComparable.earlier) fates.set(was.get(id)!, why);
-  for (const [id, why] of groups.notComparable.later) fates.set(is.get(id)!, why);
-  return { fates, before: textsOf(earlier.reading.posts), now: textsOf(later.reading.posts) };
+  for (const id of groups.new) fates.set(is.keys.get(id)!, 'new');
+  for (const id of groups.gone) fates.set(was.keys.get(id)!, 'gone');
+  for (const [, id] of groups.edited) fates.set(is.keys.get(id)!, 'edited');
+  for (const [, id] of groups.same) fates.set(is.keys.get(id)!, 'same');
+  for (const [id, why] of groups.notComparable.earlier) fates.set(was.keys.get(id)!, why);
+  for (const [id, why] of groups.notComparable.later) fates.set(is.keys.get(id)!, why);
+  return { fates, before: was, now: is };
 }
 
 export interface News {
@@ -150,26 +155,27 @@ export async function newsOf(analysisId: Id, since?: Id): Promise<NewsResult> {
   const chosen = since === undefined ? choices[0]! : choices.find((c) => c.id === since);
   if (!chosen) return { ok: false, error: 'That analysis isn’t an earlier one of this line.', status: 404 };
 
-  const now = load(analysisId);
+  const now = load(analysisId, view);
   const before = load(chosen.id);
   const base = { choices, since: chosen, columns: before.view.columns, ...(before.view.origins ? { origins: before.view.origins.names } : {}), comments: Boolean(now.snapshot.comments || before.snapshot.comments) };
   const differs = differing(ASKED, before.snapshot, now.snapshot);
-  const none = (more: string[]): NewsResult => ({
+  const none = (why: string): NewsResult => ({
     ok: true,
-    news: { now, before, earlierMarks: new Map(), view: { ...base, differs: more, readAgain: [], counts: [], marks: {}, only: [] } },
+    news: { now, before, earlierMarks: new Map(), view: { ...base, notCompared: why, readAgain: [], counts: [], marks: {}, only: [] } },
   });
-  if (differs.length) return none(differs);
+  if (differs.length) return none(notAskedAlike(differs));
 
   const posts = await fatesOf(before.view.collectionId, now.view.collectionId);
-  if (!posts) return none(['the collections, which aren’t of one line']);
-  const marks = groupFindings(before.items, now.items, { before: facts(before, posts.before), now: facts(now, posts.now) }, posts.fates);
-  const excluded = new Map(before.items.map((f) => [f.number, f.excluded]));
+  if (typeof posts === 'string') return none(`Nothing is compared. ${posts}`);
+  const items = { before: itemsOf(before, posts.before), now: itemsOf(now, posts.now) };
+  const marks = groupFindings(items.before, items.now, { before: facts(before, posts.before), now: facts(now, posts.now) }, posts.fates);
+  const excluded = new Map(items.before.map((f) => [f.number, f.excluded]));
   // Findings of posts with comments are never taken over, so there everything was read again too.
   const readAgain = [...differing(READ_WITH, before.snapshot, now.snapshot), ...(base.comments ? ['the comments that are read with them'] : [])];
 
   const nowMarks: Record<number, NewsMark> = {};
-  for (const f of now.items) {
-    const mark: NewsMark = marks.now.get(f.number)!;
+  for (const f of items.now) {
+    const mark: NewsMark = { ...marks.now.get(f.number)!, ...(f.comment === null ? {} : { comment: true as const }) };
     nowMarks[f.number] = mark.same !== undefined && excluded.get(mark.same) && !f.excluded ? { ...mark, excludedBefore: true } : mark;
   }
   const paired = new Set(Object.values(nowMarks).flatMap((m) => m.same ?? []));
@@ -177,9 +183,9 @@ export async function newsOf(analysisId: Id, since?: Id): Promise<NewsResult> {
 
   const counts = NEWS_GROUPS.map((group): NewsCounts => {
     const of = (items: NewsFinding[], side: Map<number, { group: NewsGroup }>) => items.filter((f) => side.get(f.number)!.group === group);
-    const [a, b] = [of(before.items, marks.before), of(now.items, marks.now)];
+    const [a, b] = [of(items.before, marks.before), of(items.now, marks.now)];
     return { group, now: b.length, before: a.length, excludedNow: b.filter((f) => f.excluded).length, excludedBefore: a.filter((f) => f.excluded).length };
   }).filter((c) => c.now + c.before > 0);
 
-  return { ok: true, news: { now, before, earlierMarks: marks.before, view: { ...base, differs: [], readAgain, counts, marks: nowMarks, only } } };
+  return { ok: true, news: { now, before, earlierMarks: marks.before, view: { ...base, notCompared: null, readAgain, counts, marks: nowMarks, only } } };
 }

@@ -9,13 +9,17 @@ import { expectedUsd } from '../questions/EstimateStart';
 import { References } from '../questions/References';
 import { Findings } from '../questions/Findings';
 import type { News } from './useNews';
+import { BothVersions } from './BothVersions';
+import { modelTextDirection } from '../../shared/textDirection';
 import {
   COMMENTS_SENTENCE,
   countedWords,
   DIFFERENTLY_SENTENCE,
+  EDITED_SENTENCE,
   excludedWords,
   excludedSinceWords,
   GROUP_RULES,
+  hasVersions,
   isGone,
   KEPT_SENTENCE,
   leftOutWords,
@@ -23,13 +27,12 @@ import {
   newsHeadline,
   NO_FINDING_NAMED,
   NO_POST_READ,
-  NOT_COMPARED,
   readAgainWords,
   SAME_RULE,
-  STILL_SAID,
   takenOutWords,
   UNCHECKED,
   usedWords,
+  wordsFor,
   type ChangeAnswerView,
   type NewsAnalysis,
   type NewsView,
@@ -39,11 +42,14 @@ const named = (a: NewsAnalysis) => `${formatDateTime(a.createdAt)} · ${a.collec
 
 export function NewsSection({
   analysisId,
+  language,
   idPrefix = '',
   stacked = false,
   news: { news, answers, runs, price, writing, error, onSince, onWrite },
 }: {
   analysisId: string;
+  /** What the models wrote in. */
+  language: string;
   /** Keeps two of these on one page apart. */
   idPrefix?: string;
   /** Beside another analysis: narrow, so cards. */
@@ -56,7 +62,7 @@ export function NewsSection({
         <CardHeader title="What is new" subtitle="Compared with an earlier analysis of the same question." />
         <div className="space-y-3 p-5 text-[13.5px] text-ink">
           {news ? <Comparison view={news} onSince={onSince} /> : <p className="text-muted">The earlier analyses it could be compared with were deleted.</p>}
-          {news && !news.differs.length ? <Ask counts={news.counts} price={price} writing={writing} onWrite={onWrite} /> : null}
+          {news && !news.notCompared ? <Ask counts={news.counts} price={price} writing={writing} onWrite={onWrite} /> : null}
           {error ? <Callout tone="warn">{error}</Callout> : null}
           {runs ? (
             <p className="text-[12.5px] text-muted">
@@ -69,9 +75,9 @@ export function NewsSection({
         </div>
       </Card>
       {answers.map((a) => (
-        <Written key={a.since.id} analysisId={analysisId} answer={a} />
+        <Written key={a.since.id} analysisId={analysisId} language={language} answer={a} />
       ))}
-      {news && !news.differs.length ? <Earlier view={news} stacked={stacked} idPrefix={`${idPrefix}earlier-`} /> : null}
+      {news && !news.notCompared ? <Earlier analysisId={analysisId} language={language} view={news} stacked={stacked} idPrefix={`${idPrefix}earlier-`} /> : null}
     </>
   );
 }
@@ -96,10 +102,8 @@ function Comparison({ view, onSince }: { view: NewsView; onSince: (id: string) =
           Open it
         </a>
       </label>
-      {view.differs.length ? (
-        <Callout tone="warn">
-          {NOT_COMPARED} What differs: {view.differs.join(', ')}.
-        </Callout>
+      {view.notCompared ? (
+        <Callout tone="warn">{view.notCompared}</Callout>
       ) : (
         <>
           {view.readAgain.length ? <Callout tone="warn">{readAgainWords(view.readAgain)}</Callout> : null}
@@ -127,6 +131,7 @@ function Comparison({ view, onSince }: { view: NewsView; onSince: (id: string) =
               </tbody>
             </table>
           </div>
+          {view.counts.some((c) => c.group === 'known_edited') ? <p className="text-[12.5px] text-muted">{EDITED_SENTENCE}</p> : null}
           {view.counts.some((c) => c.group === 'new_kept' || c.group === 'gone_not_kept') ? <p className="text-[12.5px] text-muted">{KEPT_SENTENCE}</p> : null}
           {view.counts.some((c) => c.group === 'differently') ? <p className="text-[12.5px] text-muted">{DIFFERENTLY_SENTENCE}</p> : null}
           {view.counts.some((c) => c.group === 'cant_comment') ? <p className="text-[12.5px] text-muted">{COMMENTS_SENTENCE}</p> : null}
@@ -171,7 +176,7 @@ function Named({ analysisId, numbers, label }: { analysisId: string | null; numb
   );
 }
 
-export function Written({ analysisId, answer: a }: { analysisId: string; answer: ChangeAnswerView }) {
+export function Written({ analysisId, language, answer: a }: { analysisId: string; language: string; answer: ChangeAnswerView }) {
   return (
     <Card>
       <CardHeader title="What changed" subtitle="Written from the findings of two analyses. The numbers under each statement are the app’s." />
@@ -190,13 +195,13 @@ export function Written({ analysisId, answer: a }: { analysisId: string; answer:
         {a.sections.map((section, i) => (
           <section key={i} className="space-y-3">
             {section.title ? (
-              <h3 dir="auto" className="font-semibold">
+              <h3 dir={modelTextDirection(section.title, language)} className="font-semibold">
                 {section.title}
               </h3>
             ) : null}
             {section.statements.map((s, j) => (
               <div key={j}>
-                <p dir="auto">{s.text}</p>
+                <p dir={modelTextDirection(s.text, language)}>{s.text}</p>
                 <p className={s.now.length + s.before.length ? 'text-[12.5px] text-muted' : 'text-[12.5px] text-warn'}>
                   {s.now.length + s.before.length ? countedWords(s.counts) : NO_FINDING_NAMED}
                 </p>
@@ -215,7 +220,7 @@ export function Written({ analysisId, answer: a }: { analysisId: string; answer:
 }
 
 /** The findings of the earlier analysis that have no counterpart, the gone ones first and apart. */
-function Earlier({ view, idPrefix, stacked }: { view: NewsView; idPrefix: string; stacked: boolean }) {
+function Earlier({ analysisId, language, view, idPrefix, stacked }: { analysisId: string; language: string; view: NewsView; idPrefix: string; stacked: boolean }) {
   const table = (title: string, note: string, of: NewsView['only']) =>
     of.length === 0 ? null : (
       <section className="space-y-2">
@@ -225,12 +230,22 @@ function Earlier({ view, idPrefix, stacked }: { view: NewsView; idPrefix: string
         <p className="text-[12.5px] text-muted">{note}</p>
         <Findings
           columns={view.columns}
+          language={language}
           findings={of.map((o) => o.finding)}
           origins={view.origins}
           withComments={view.comments}
           stacked={stacked}
           idPrefix={idPrefix}
-          marks={Object.fromEntries(of.map((o) => [o.finding.number, { words: o.group === 'known' ? STILL_SAID : NEWS_WORDS[o.group], href: `#/analysis/${view.since.id}/${o.finding.number}` }]))}
+          marks={Object.fromEntries(
+            of.map(({ finding: { number, comment }, group }) => [
+              number,
+              {
+                words: wordsFor(group, comment !== undefined),
+                href: `#/analysis/${view.since.id}/${number}`,
+                more: hasVersions(group) ? <BothVersions analysisId={analysisId} since={view.since.id} of="before" number={number} /> : undefined,
+              },
+            ]),
+          )}
         />
       </section>
     );

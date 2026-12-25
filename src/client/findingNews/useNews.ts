@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { newsApi, type ChangePrice, type NewsResponse } from './api';
+import { notWritten } from '../../shared/findingNews';
 import type { AnalysisView } from '../../shared/questions';
 
 export interface News extends NewsResponse {
@@ -34,7 +35,7 @@ export function useNews(a: AnalysisView): News | null {
   }, [a.id, since]);
   useEffect(() => void load(), [load, a.status, a.findings, a.excluded]);
 
-  const compared = shown?.news && !shown.news.differs.length ? shown.news.since.id : null;
+  const compared = shown?.news && !shown.news.notCompared ? shown.news.since.id : null;
   useEffect(() => {
     setPrice(undefined);
     if (!compared) return;
@@ -71,7 +72,7 @@ export function useNews(a: AnalysisView): News | null {
     ...shown,
     price,
     writing: starting || writingRun !== null,
-    error: error ?? (runs?.status === 'failed' ? (runs.error ?? 'What changed couldn’t be written.') : runs?.status === 'cancelled' ? 'Writing what changed was cancelled.' : null),
+    error: error ?? (runs?.status === 'failed' ? notWritten(runs.error) : runs?.status === 'cancelled' ? 'Writing what changed was cancelled.' : null),
     onSince: setSince,
     onWrite: () => {
       setError(null);

@@ -1,10 +1,19 @@
 import React from 'react';
 import { Select } from '../ui';
-import { markWords, NEWS_GROUPS, NEWS_WORDS, type NewsGroup, type NewsView } from '../../shared/findingNews';
+import { BothVersions } from './BothVersions';
+import { hasVersions, markWords, NEWS_GROUPS, NEWS_WORDS, type NewsGroup, type NewsView } from '../../shared/findingNews';
 
 /** The column of the table of findings, filled by code. */
-export const newsColumn = (view: NewsView): Record<number, { words: string }> =>
-  Object.fromEntries(Object.entries(view.marks).map(([number, mark]) => [number, { words: markWords(mark) }]));
+export const newsColumn = (analysisId: string, view: NewsView): Record<number, { words: string; more?: React.ReactNode }> =>
+  Object.fromEntries(
+    Object.entries(view.marks).map(([number, mark]) => [
+      number,
+      {
+        words: markWords(mark),
+        more: hasVersions(mark.group) ? <BothVersions analysisId={analysisId} since={view.since.id} of="now" number={Number(number)} /> : undefined,
+      },
+    ]),
+  );
 
 export function NewsFilter({ view, value, onChange }: { view: NewsView; value: NewsGroup | ''; onChange: (group: NewsGroup | '') => void }) {
   const present = new Set(Object.values(view.marks).map((m) => m.group));

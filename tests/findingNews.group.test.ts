@@ -44,18 +44,51 @@ describe('the group of a finding without a counterpart', () => {
       [f(1, 'c:1', 'pier is closed')],
       side({ 'c:1': OLD }), side({ 'c:1': NEW }), { 'c:1': 'edited' },
     );
-    expect(got).toEqual({ before: ['gone_edited', 'known'], now: ['new_edited'] });
+    expect(got).toEqual({ before: ['gone_edited', 'known_edited'], now: ['new_edited'] });
     // A passage that stood in the post before and was only now taken up is no news.
     expect(groups([], [f(1, 'c:1', 'quay opens')], side({ 'c:1': OLD }), side({ 'c:1': NEW }), { 'c:1': 'edited' }).now).toEqual(['differently']);
   });
 
   it('doesn’t take a quote that a reader cut over the end of its sentence for an edit of the post', () => {
     const got = groups([f(1, 'c:1', 'in spring. The quay opens to every boat')], [], side({ 'c:1': `Come in spring. ${OLD.replace('in spring', 'to every boat')}` }), side({ 'c:1': OLD.replace('in spring', 'to every boat') }), { 'c:1': 'edited' });
-    expect(got.before).toEqual(['known']);
+    expect(got.before).toEqual(['known_edited']);
     // The larger part is what the edit put in.
     expect(groups([], [f(1, 'c:1', 'in spring. The pier is closed')], side({ 'c:1': OLD }), side({ 'c:1': NEW }), { 'c:1': 'edited' }).now).toEqual(['new_edited']);
     // One changed word within a sentence is an edit, however few it is.
     expect(groups([], [f(1, 'c:1', 'The gate stays open')], side({ 'c:1': OLD }), side({ 'c:1': 'The gate stays open.' }), { 'c:1': 'edited' }).now).toEqual(['new_edited']);
+  });
+
+  it('takes a number that changed for news, whatever digits and signs it is written with', () => {
+    const told = (was: string, is: string, quoted = [was, is]) =>
+      groups([f(1, 'c:1', quoted[0]!)], [f(1, 'c:1', quoted[1]!)], side({ 'c:1': was }), side({ 'c:1': is }), { 'c:1': 'edited' });
+    const news = { before: ['gone_edited'], now: ['new_edited'] };
+    const known = { before: ['known_edited'], now: ['known_edited'] };
+    expect(told('On Monday 12 people came to the quay', 'On Monday 40 people came to the quay')).toEqual(news);
+    expect(told('روز دوشنبه ۱۲ نفر به اسکله آمدند', 'روز دوشنبه ۴۰ نفر به اسکله آمدند')).toEqual(news);
+    expect(told('روز دوشنبه ۱۲ نفر به اسکله آمدند', 'روز دوشنبه ١٢ نفر به اسکله آمدند')).toEqual(known);
+    expect(told('Some 12,000 boats, 2.5 % of all, lie at the quay', 'Some 12 000 boats, 2,5 % of all, lie at the quay')).toEqual(known);
+    // The other version has the number elsewhere.
+    expect(told('Then 12 people came to the quay', 'Then people came to the quay, all 12 of them')).toEqual(known);
+    // Code can't see what a word turns round, so the finding says that its post was edited.
+    expect(told('The council will close the quay', 'The council will not close the quay')).toEqual(known);
+  });
+
+  it('looks at the sentence where only one of two quotes has the number, and at no other sentence', () => {
+    const [was, is] = ['On Monday 12 people came to the quay. The gate stays shut.', 'On Monday 40 people came to the quay. The gate stays shut.'];
+    const told = (a: string, b: string) => groups([f(1, 'c:1', a)], [f(1, 'c:1', b)], side({ 'c:1': was }), side({ 'c:1': is }), { 'c:1': 'edited' });
+    expect(told('12 people came to the quay', 'people came to the quay')).toEqual({ before: ['gone_edited'], now: ['new_edited'] });
+    expect(told(was, 'The gate stays shut')).toEqual({ before: ['gone_edited'], now: ['differently'] });
+    // Neither quote says a number.
+    expect(told('people came to the quay', 'came to the quay')).toEqual({ before: ['known_edited'], now: ['known_edited'] });
+    expect(told('The gate stays shut', 'The gate stays shut')).toEqual({ before: ['known_edited'], now: ['known_edited'] });
+  });
+
+  it('leaves a post with the same text alone, and a number that a reader made up', () => {
+    const text = 'On Monday 12 people came to the quay';
+    const told = (is: string, a: string, b: string) => groups([f(1, 'c:1', a)], [f(1, 'c:1', b)], side({ 'c:1': text }), side({ 'c:1': is }), { 'c:1': is === text ? 'same' : 'edited' });
+    expect(told(text, 'On Monday 12 people came to the quay', 'On Monday people came to the quay')).toEqual({ before: ['known'], now: ['known'] });
+    expect(told(text, 'On Monday 13 people came to the quay', text)).toEqual({ before: ['known'], now: ['known'] });
+    expect(told(`${text}.`, 'On Monday 13 people came to the quay', text)).toEqual({ before: ['known_edited'], now: ['known_edited'] });
   });
 
   it('knows nothing of a post that the filter got no answer about on the other side', () => {

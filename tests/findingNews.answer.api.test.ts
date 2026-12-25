@@ -129,7 +129,7 @@ describe('the written answer to what changed', () => {
     };
     await writeIt(second);
     expect(meanwhile!.own).toEqual(before);
-    expect(meanwhile!.shown).toMatchObject({ runs: { status: 'running' }, news: { differs: [] } });
+    expect(meanwhile!.shown).toMatchObject({ runs: { status: 'running' }, news: { notCompared: null } });
     expect((await answers(second))[0]).toMatchObject({ excludedSince: 1 });
 
     during = () => {
@@ -144,6 +144,39 @@ describe('the written answer to what changed', () => {
     expect(after.runs.error).toContain('broken on purpose');
     expect(after.runs.costUsd).toBeGreaterThan(0);
     expect(await answers(second)).toHaveLength(1);
+  });
+
+  it('is cancelled before its request, and then asks nothing', async () => {
+    const { second } = await chain(changes);
+    await writeIt(second);
+    sent.length = 0;
+    const { body } = await call<{ runId: string }>('POST', `/api/analyses/${second}/news/answer`, {});
+    expect((await call('POST', `/api/runs/${body.runId}/cancel`)).status).toBe(200);
+    expect(await ended(body.runId)).toMatchObject({ status: 'cancelled', error: null });
+    expect(sent.filter((s) => s.system.includes('Two readings'))).toEqual([]);
+    // The answer of before stays, and another one can be asked for.
+    expect(await answers(second)).toHaveLength(1);
+    await writeIt(second);
+  });
+
+  it('is cancelled while its request runs: what that cost is counted, and nothing is stored', async () => {
+    const { second } = await chain(changes);
+    during = async () => {
+      const { runs } = (await call<{ runs: ChangeRuns }>('GET', `/api/analyses/${second}/news`)).body;
+      expect((await call('POST', `/api/runs/${runs.id}/cancel`)).status).toBe(200);
+    };
+    const { body } = await call<{ runId: string }>('POST', `/api/analyses/${second}/news/answer`, {});
+    const run = await ended(body.runId);
+    during = null;
+    expect(run.status).toBe('cancelled');
+    expect(run.stats.cost.totalUsd).toBeGreaterThanOrEqual(usage.costUsd);
+    const shown = (await call<{ runs: ChangeRuns; answers: unknown[] }>('GET', `/api/analyses/${second}/news`)).body;
+    expect(shown.answers).toEqual([]);
+    expect(shown.runs).toMatchObject({ id: body.runId, status: 'cancelled' });
+    expect(shown.runs.costUsd).toBeGreaterThanOrEqual(usage.costUsd);
+    const { analysis } = (await call<{ analysis: AnalysisView }>('GET', `/api/analyses/${second}`)).body;
+    expect(analysis).toMatchObject({ status: 'finished' });
+    expect(analysis.answer).toBeTruthy();
   });
 
   it('is refused where nothing is new or gone', async () => {

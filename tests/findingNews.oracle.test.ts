@@ -15,7 +15,15 @@ function random(seed: number) {
   };
 }
 
-const sentences = (post: number, version: number) => [0, 1, 2].map((i) => `Claim ${post} ${i} ${i === 2 ? `version ${version} closes gate ${version}` : `stays about quay ${i}`}.`);
+/** The third says otherwise in each version, the fourth is the same but for its number, in the digits of either script. */
+const digits = (n: number, version: number) => (version % 2 ? String(n).replace(/\d/g, (d) => String.fromCharCode(0x06f0 + Number(d))) : String(n));
+const boats = (version: number) => 1000 + Math.floor(version / 2) * 7;
+const sentences = (post: number, version: number) => [
+  `Claim ${post} 0 stays about quay 0.`,
+  `Claim ${post} 1 stays about quay 1.`,
+  `Claim ${post} 2 version ${version} closes gate ${version}.`,
+  `In the harbour of the old town there were ${digits(boats(version), version)} boats that day.`,
+];
 
 interface Post {
   version: number;
@@ -61,7 +69,7 @@ function change(world: Map<string, Post>, next: (n: number) => number): Map<stri
   const made = new Map<string, Post>();
   for (const [key, post] of world) {
     const what = next(10);
-    made.set(key, { ...post, version: post.version + (what === 0 ? 1 : 0), state: post.state !== 'there' || what === 1 ? (post.state === 'there' ? 'deleted' : post.state) : what === 2 ? 'window' : 'there' });
+    made.set(key, { ...post, version: post.version + (what === 0 ? 1 + next(2) : 0), state: post.state !== 'there' || what === 1 ? (post.state === 'there' ? 'deleted' : post.state) : what === 2 ? 'window' : 'there' });
   }
   const size = world.size;
   for (let i = 0; i < 1 + next(5); i++) made.set(`c:${size + i}`, { version: 0, state: 'there', comments: [] });
@@ -86,7 +94,25 @@ function check(a: Analysis, b: Analysis) {
   expect(known(marks.before)).toBe(known(marks.now));
   expect(new Set([...marks.now.values()].flatMap((m) => m.same ?? [])).size).toBe(known(marks.now));
 
-  const unchanged = (key: string) => a.facts.posts.get(key) === b.facts.posts.get(key);
+  // The fourth sentence is the same finding exactly where its number is, in whatever digits.
+  const boatsOf = (side: Analysis) => side.findings.filter((f) => f.comment === null && f.quote.startsWith('In the harbour'));
+  for (const f of boatsOf(b)) {
+    const other = boatsOf(a).find((x) => x.post === f.post);
+    if (!other) continue;
+    const [was, is] = [a.world.get(f.post!)!.version, b.world.get(f.post!)!.version];
+    const expected = was === is ? ['known', 'known'] : boats(was) === boats(is) ? ['known_edited', 'known_edited'] : ['gone_edited', 'new_edited'];
+    expect([marks.before.get(other.number)!.group, marks.now.get(f.number)!.group]).toEqual(expected);
+  }
+  for (const [side, of] of [[marks.before, a], [marks.now, b]] as const)
+    for (const f of of.findings) {
+      const { group } = side.get(f.number)!;
+      if (group === 'known_edited') expect(unchanged(f.post!)).toBe(false);
+      if (group === 'known' && f.comment === null) expect(unchanged(f.post!)).toBe(true);
+    }
+
+  function unchanged(key: string) {
+    return a.facts.posts.get(key) === b.facts.posts.get(key);
+  }
   for (const f of b.findings) {
     const { group } = marks.now.get(f.number)!;
     expect(isGone(group)).toBe(false);
