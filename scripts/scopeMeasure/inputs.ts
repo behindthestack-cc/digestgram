@@ -8,6 +8,8 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import * as db from '../../src/server/db.js';
 import { postsOfSelection, type GroupablePost } from '../../src/server/db/scopeChecks.js';
+import { groupsOf } from '../../src/server/scopeCheck/groups.js';
+import { searched } from '../../src/server/scopeCheck/search.js';
 import { makePostQuestion } from '../../src/server/scopeCheck/question.js';
 import { chance } from './world.js';
 
@@ -80,7 +82,31 @@ function keptElsewhere(file: string, selectionId: string, byKey: Map<string, num
 export const withKept = (posts: GroupablePost[], kept: Set<number>): GroupablePost[] =>
   posts.map((p) => ({ ...p, jev: { ...(p.jev ?? { relevance: 0, signal: 0, kind: 'news', reason: null }), keep: kept.has(p.postId) } }) as GroupablePost);
 
-export function openInputs(planFile: string): Inputs {
+/** The posts of the large collection that the app's search finds, past the words too common to say anything. */
+export function searchPosts(inputs: Inputs, words: string[]): number[] {
+  const groups = groupsOf(inputs.posts);
+  const every = { selected: [], leftOut: [...groups.selected, ...groups.leftOut], dropped: groups.dropped, notSampled: groups.notSampled };
+  return [...new Set(searched(inputs.collectionId, every, words, [], []).lists.flat())];
+}
+
+/**
+ * The processes of a replay open the same copies at once, and the first to open one holds it for a
+ * moment: a locked copy is opened again.
+ */
+export function whenFree<T>(open: () => T, tries = 50): T {
+  for (let i = 1; ; i++) {
+    try {
+      return open();
+    } catch (err) {
+      if (i >= tries || !/database is locked/.test((err as Error).message)) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+    }
+  }
+}
+
+export const openInputs = (planFile: string): Inputs => whenFree(() => open(planFile));
+
+function open(planFile: string): Inputs {
   const plan = readPlan(planFile);
   db.openDbForScript(path.resolve(plan.db));
   const posts = postsOfSelection(plan.base);

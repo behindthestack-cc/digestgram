@@ -4,7 +4,7 @@ import { withKept, type Inputs, type Selection } from './inputs.js';
 import { measured, replayCheck, type ReplayInput, type Step } from './replay.js';
 import type { Prices } from './asking.js';
 import { tally, type NamedRow, type Row, type Seen } from './summary.js';
-import { chance, fullAnswers, truthOf, variant, type Matching, type Probabilities, type Truth, type Unread, type Way } from './world.js';
+import { chance, fullAnswers, truthOf, variant, type GroupOf, type Matching, type Probabilities, type Truth, type Unread, type Way } from './world.js';
 
 /** How many of the unread posts under 0.15 match differs between these many made worlds. */
 const WORLDS = 5;
@@ -44,6 +44,13 @@ export interface Answered {
   probabilities: Probabilities;
   verdicts: Matching;
   words: string[];
+  /** The posts under 0.05 that were drawn at random, and the group each post's share is counted in. */
+  random: Set<number>;
+  groupOf: GroupOf;
+  /** What a person says matches under 0.05. The truth counts them; the replay answers only as the model did. */
+  hand: Set<number>;
+  /** The draw or the person found more than the rule allows: the made shares are also worked out without the band. */
+  extra: boolean;
   jevUsdPerPost: number;
   wordsUsd: number;
 }
@@ -119,7 +126,12 @@ export function runReplay(inputs: Inputs, q1: Answered, q2: Answered, prices: Pr
   ];
   for (const c of cases) {
     const kept = keptOf(c.posts);
-    const worlds = (unread: Unread) => Array.from({ length: unread === 'drawn' ? WORLDS : 1 }, (_, w) => fullAnswers(c.answers.probabilities, c.answers.verdicts, w + 1, unread));
+    const { probabilities, verdicts, random, groupOf, hand } = c.answers;
+    /** What the second model says, or would: the replay answers from this. */
+    const answers = (unread: Unread, world: number) => fullAnswers(probabilities, verdicts, world, unread, random, groupOf);
+    const worlds = (unread: Unread) => Array.from({ length: unread === 'drawn' ? WORLDS : 1 }, (_, w) => answers(unread, w + 1));
+    /** The truth: with the band also what the person found there, which the model may never have said. */
+    const trueOf = (model: Matching, unread: Unread): Matching => (unread === 'drawn' ? new Map([...model, ...[...hand].map((id) => [id, true] as const)]) : model);
     const input = (posts: Selection['posts'], matching: Matching) => inputFor(c.answers, prices, c.question, c.collectionId, posts, matching);
 
     for (const unread of ['drawn', 'none'] as const) {
@@ -127,7 +139,7 @@ export function runReplay(inputs: Inputs, q1: Answered, q2: Answered, prices: Pr
     }
     function asItIs(out: ReplayReport, unread: Unread) {
       const matchings = worlds(unread);
-      const truths = matchings.map((m) => truthOf(kept, c.ids, m, DEFAULT_LIMITS));
+      const truths = matchings.map((m) => truthOf(kept, c.ids, trueOf(m, unread), DEFAULT_LIMITS));
       const first = tally();
       const last = tally();
       let offered = 0;
@@ -169,34 +181,39 @@ export function runReplay(inputs: Inputs, q1: Answered, q2: Answered, prices: Pr
     }
     if (!c.made) continue;
 
-    const matching = fullAnswers(c.answers.probabilities, c.answers.verdicts, 1, 'drawn');
+    const model = answers('drawn', 1);
     tasks.push((out) => {
       const seed = inputs.plan.question.seed;
-      out.first.push({ label: c.label, measurement: replayCheck(input(c.posts, matching), seed).measurement, truth: truthOf(kept, c.ids, matching, DEFAULT_LIMITS) });
+      out.first.push({ label: c.label, measurement: replayCheck(input(c.posts, model), seed).measurement, truth: truthOf(kept, c.ids, trueOf(model, 'drawn'), DEFAULT_LIMITS) });
     });
 
-    const from = { posts: c.ids, kept, matching, probabilities: c.answers.probabilities };
     const ways: Way[] = c.label === options.main ? ['move', 'move_low', 'leave'] : ['move'];
-    for (const way of ways) {
-      for (const target of SHARES) {
-        tasks.push((out) => {
-          const variants = Array.from({ length: VARIANTS }, (_, v) => {
-            const made = variant(from, target, v + 1 + Math.floor(1000 * chance('target', target)), way);
-            if (!made) return null;
-            const here = new Set(made.posts);
-            const posts = withKept(c.posts.filter((p) => here.has(p.postId) || !c.answers.probabilities.has(p.postId)), made.kept);
-            return { posts, truth: truthOf(made.kept, made.posts, matching, DEFAULT_LIMITS) };
+    const both = c.label === options.main && c.answers.extra;
+    for (const unread of both ? (['drawn', 'none'] as const) : (['drawn'] as const)) {
+      const said = answers(unread, 1);
+      const matching = trueOf(said, unread);
+      const from = { posts: c.ids, kept, matching, probabilities };
+      for (const way of unread === 'none' ? (['move'] as const) : ways) {
+        for (const target of SHARES) {
+          tasks.push((out) => {
+            const variants = Array.from({ length: VARIANTS }, (_, v) => {
+              const made = variant(from, target, v + 1 + Math.floor(1000 * chance('target', target)), way);
+              if (!made) return null;
+              const here = new Set(made.posts);
+              const posts = withKept(c.posts.filter((p) => here.has(p.postId) || !probabilities.has(p.postId)), made.kept);
+              return { posts, truth: truthOf(made.kept, made.posts, matching, DEFAULT_LIMITS) };
+            });
+            if (variants[0] === null) return void out.unreached.push({ label: c.label, way, target });
+            const count = tally();
+            for (let seed = 1; seed <= options.seeds; seed++) {
+              const v = variants[seed % VARIANTS]!;
+              count.add(replayCheck(input(v.posts, said), seed).measurement, v.truth);
+            }
+            const t = variants[0]!.truth;
+            out.rows.push({ label: c.label, way, target, unread, truth: t, truthShare: t.share, ...count.row(), larger: null });
+            options.log?.(`${c.label}: ${way} ${target} (${unread}), done`);
           });
-          if (variants[0] === null) return void out.unreached.push({ label: c.label, way, target });
-          const count = tally();
-          for (let seed = 1; seed <= options.seeds; seed++) {
-            const v = variants[seed % VARIANTS]!;
-            count.add(replayCheck(input(v.posts, matching), seed).measurement, v.truth);
-          }
-          const t = variants[0]!.truth;
-          out.rows.push({ label: c.label, way, target, unread: 'drawn', truth: t, truthShare: t.share, ...count.row(), larger: null });
-          options.log?.(`${c.label}: ${way} ${target}, done`);
-        });
+        }
       }
     }
   }

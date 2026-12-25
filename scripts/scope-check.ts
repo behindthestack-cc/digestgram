@@ -7,7 +7,7 @@
  * Everything paid is in <out>/store.jsonl and never paid twice; --max-usd limits all of it together.
  * The database named in the plan is opened read-only: name a converted COPY. --out holds texts
  * (blind/) and ids: keep it out of the repository.
- * Usage: npx tsx scripts/scope-check.ts <step> --plan <plan.json> --out <folder> [--question 2] [--max-usd 0.1]
+ * Usage: npx tsx scripts/scope-check.ts <step> --plan <plan.json> --out <folder> [--question 2] [--max-usd 0.115]
  */
 import 'dotenv/config';
 import { spawn } from 'node:child_process';
@@ -19,19 +19,20 @@ import { getConfig } from '../src/server/config.js';
 import { readerQuestion } from '../src/server/scopeCheck/question.js';
 import { CHECK_LIMIT_USD } from '../src/shared/scopeCheck.js';
 import { askJev, askReading, askWords, jevPlan, prices as askPrices, readPlan, storedPrices, storedWords, wordsPlan } from './scopeMeasure/asking.js';
-import { blindIds, parseVerdicts, scoreBlind, writeBlind, type KeyEntry } from './scopeMeasure/blind.js';
+import { blindIds, handOfBand, parseVerdicts, pickLow, questionWords, scoreBlind, writeBlind, writeBlindLow, type Hand, type KeyEntry, type LowList } from './scopeMeasure/blind.js';
 import { compare, criteriaCheck, judgedVerdicts } from './scopeMeasure/criteria.js';
-import { openInputs } from './scopeMeasure/inputs.js';
+import { openInputs, searchPosts } from './scopeMeasure/inputs.js';
 import { report, RULES } from './scopeMeasure/report.js';
 import { merged, runReplay, type ReplayReport } from './scopeMeasure/run.js';
 import { importFirst } from './scopeMeasure/first.js';
 import { openStore, RESERVE } from './scopeMeasure/store.js';
-import { toRead } from './scopeMeasure/world.js';
+import { LOW, lowDraw, moreUnder, toRead } from './scopeMeasure/world.js';
 
 const HELP = `Usage: npx tsx scripts/scope-check.ts <plan|words|jev|read|criteria|blind|score|replay|report> --plan <plan.json> --out <folder>
 
   --question 1|2     for words, jev and read (default 1)
-  --max-usd <n>      limit for everything paid, earlier starts included (default 0.10)
+  --max-usd <n>      limit for everything paid, earlier starts included (default 0.115)
+  --more-low         "read" 100 further posts under 0.05, when the draw or your list of them asks for it
   --estimate         print what the step would cost and stop
   --seeds <n>        replays of each selection (default 500)
   --jobs <n>         processes that share the replays (default 3)
@@ -42,10 +43,10 @@ const HELP = `Usage: npx tsx scripts/scope-check.ts <plan|words|jev|read|criteri
 const text = { type: 'string' } as const;
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { plan: text, out: text, question: text, 'max-usd': text, seeds: text, 'report-file': text, estimate: { type: 'boolean' }, 'after-148': { type: 'boolean' }, part: text, jobs: text, help: { type: 'boolean' } },
+  options: { plan: text, out: text, question: text, 'max-usd': text, seeds: text, 'report-file': text, estimate: { type: 'boolean' }, 'after-148': { type: 'boolean' }, 'more-low': { type: 'boolean' }, part: text, jobs: text, help: { type: 'boolean' } },
 });
 const step = positionals[0];
-const maxUsd = Number(values['max-usd'] ?? 0.1);
+const maxUsd = Number(values['max-usd'] ?? 0.115);
 const seeds = Number(values.seeds ?? 500);
 const q = values.question === '2' ? 'q2' : 'q1';
 const STEPS = ['plan', 'words', 'jev', 'read', 'criteria', 'blind', 'score', 'replay', 'report'];
@@ -67,7 +68,8 @@ const one = q === 'q1';
 const past = one ? inputs.past : inputs.small.past;
 const postQuestion = one ? inputs.postQuestion : inputs.postQuestion2;
 const collectionId = one ? inputs.collectionId : inputs.small.collectionId;
-const probabilities = () => new Map([...store.answers('jev', q)].flatMap(([id, v]) => (typeof v === 'number' && past.has(id) ? [[id, v] as const] : [])));
+const answeredProbabilities = (of: 'q1' | 'q2', posts = of === 'q1' ? inputs.past : inputs.small.past) => new Map([...store.answers('jev', of)].flatMap(([id, v]) => (typeof v === 'number' && posts.has(id) ? [[id, v] as const] : [])));
+const probabilities = () => answeredProbabilities(q);
 const verdicts = (of: string = q) => new Map([...store.answers('read', of)].map(([id, v]) => [id, v as boolean]));
 const without = (of: string, posts: typeof past) => {
   const had = store.answers('jev', of);
@@ -84,15 +86,53 @@ function go(usd: number): boolean {
   return true;
 }
 
+const planned = (of: string, more = false) => store.lines().find((l) => l.t === 'note' && l.step === 'plan-read' && l.q === of && !l.more === !more);
+
 /** The posts the second model reads for this question, fixed at the first look so that a stop doesn't draw anew. */
 function readingList(): number[] {
-  const had = store.lines().find((l) => l.t === 'note' && l.step === 'plan-read' && l.q === q)?.ids as number[] | undefined;
+  const had = planned(q)?.ids as number[] | undefined;
   if (had) return had;
   if (unasked().length) throw new Error(`Jev hasn't answered ${unasked().length} posts yet: run "jev" first.`);
   const known = probabilities();
-  const ids = toRead(known, store.answers('read', q), one ? blindIds(known, seed) : [], seed, one ? 60 : 40);
-  if (!values.estimate) store.add({ t: 'note', step: 'plan-read', q, ids });
-  return ids;
+  const list = toRead(known, store.answers('read', q), one ? blindIds(known, seed) : [], seed, one ? 60 : 40);
+  if (!values.estimate) store.add({ t: 'note', step: 'plan-read', q, ...list });
+  return list.ids;
+}
+
+/**
+ * The posts under 0.05 that were drawn at random: the planned draws with their blind posts, and for the
+ * first question what the first try read there, which it drew at random within each group of the selection of 2,073.
+ */
+const randomOf = (of: 'q1' | 'q2') =>
+  new Set([
+    ...store.lines().flatMap((l) => (l.t === 'note' && l.step === 'plan-read' && l.q === of ? (l.random as number[]) : [])),
+    ...(of === 'q1' ? (store.lines().find((l) => l.id === 'first-read')!.answers ?? []).map((a) => a.id) : []),
+  ]);
+
+const firstKept = new Set(inputs.selections[0]!.posts.filter((p) => p.jev?.keep === true).map((p) => p.postId));
+const groupOf = (of: 'q1' | 'q2') => (id: number) => (of === 'q2' ? 'all' : firstKept.has(id) ? 'selected' : 'left out');
+
+/** The person's matches under 0.05; null until both lists are judged. */
+function handed(): Hand | null {
+  const files = ['blind/key.json', 'blind/verdicts.txt', 'blind-low/key.json', 'blind-low/verdicts.txt'].map(out);
+  if (!files.every((f) => fs.existsSync(f))) return null;
+  const [key, verdictsText, list, lowText] = files.map((f) => fs.readFileSync(f, 'utf8')) as [string, string, string, string];
+  if (/^\s*\d+\s+\?/m.test(verdictsText + '\n' + lowText)) return null;
+  return handOfBand(JSON.parse(list) as LowList, parseVerdicts(lowText), JSON.parse(key) as KeyEntry[], parseVerdicts(verdictsText));
+}
+
+const modelYes = (of: 'q1') => {
+  const known = new Map([...store.answers('jev', of)].flatMap(([id, v]) => (typeof v === 'number' && inputs.past.has(id) ? [[id, v] as const] : [])));
+  return lowDraw(known, verdicts(of), randomOf(of), groupOf(of));
+};
+/** The rule of STEPS-151.md for the band under 0.05: a "yes" of the second model, or more than 2 of the person. */
+const asksForMore = (hand: Hand) => hand.matches.length > 2 || modelYes('q1').some((g) => g.yes > 0);
+
+/** Every post from 0.05 up is read, so nothing there is guessed. */
+function allRead(of: 'q1' | 'q2') {
+  const read = store.answers('read', of);
+  const missing = [...store.answers('jev', of)].filter(([id, v]) => typeof v === 'number' && v >= LOW && !read.has(id)).length;
+  if (missing) throw new Error(`The second model hasn't read ${missing} posts of ${of} from 0.05 up: run "read" first.`);
 }
 
 const finished = (got: { asked: number; failed: number; stopped: boolean }) => {
@@ -106,14 +146,19 @@ const answered = () => {
   const n = paidJev.reduce((sum, l) => sum + l.answers!.length, 0);
   // The first real try paid 0.012861 USD for 1,500 posts.
   const jevUsdPerPost = n ? paidJev.reduce((sum, l) => sum + l.usd!, 0) / n : 0.012861 / 1500;
-  const of = (of: 'q1' | 'q2', posts: typeof past) => ({
-    probabilities: new Map([...store.answers('jev', of)].flatMap(([id, v]) => (typeof v === 'number' && posts.has(id) ? [[id, v] as const] : []))),
+  const hand = handed();
+  const of = (of: 'q1' | 'q2') => ({
+    probabilities: answeredProbabilities(of),
     verdicts: verdicts(of),
+    random: randomOf(of),
+    groupOf: groupOf(of),
+    hand: new Set(of === 'q1' ? (hand?.matches ?? []) : []),
+    extra: of === 'q1' && (hand ? asksForMore(hand) : modelYes('q1').some((g) => g.yes > 0)),
     words: storedWords(store, of) ?? [],
     jevUsdPerPost,
     wordsUsd: store.lines().find((l) => l.t === 'done' && l.step === 'words' && l.q === of)?.usd ?? 0,
   });
-  return { p, q1: of('q1', inputs.past), q2: of('q2', inputs.small.past) };
+  return { p, q1: of('q1'), q2: of('q2') };
 };
 
 const complete = () => {
@@ -139,6 +184,22 @@ if (step === 'plan') {
   const plan = jevPlan(store, q, collectionId, [...past.keys()], past, postQuestion, price);
   console.log(`${plan.ids.length} posts to ask Jev about, in ${plan.batches} requests.`);
   if (plan.ids.length && go(plan.usd)) finished(await askJev(store, q, collectionId, plan, postQuestion, price, maxUsd, log));
+} else if (step === 'read' && values['more-low']) {
+  complete();
+  const hand = handed();
+  if (!hand) throw new Error('Judge both lists first: blind/verdicts.txt and blind-low/verdicts.txt.');
+  if (!asksForMore(hand)) console.log(`No "yes" in the draw and ${hand.matches.length} matches by hand: nothing more is read.`);
+  else {
+    const price = (await askPrices(store)).reader;
+    let list = planned('q1', true)?.ids as number[] | undefined;
+    if (!list) {
+      list = moreUnder(answeredProbabilities('q1'), new Set([...randomOf('q1'), ...store.answers('read', 'q1').keys()]), seed, 100);
+      if (!values.estimate) store.add({ t: 'note', step: 'plan-read', q: 'q1', more: true, ids: list, random: list });
+    }
+    const plan = readPlan(store, 'q1', list, inputs.past, inputs.postQuestion, price);
+    console.log(`${plan.ids.length} further posts under 0.05 for the second model, in ${plan.batches} requests.`);
+    if (plan.ids.length && go(plan.usd)) finished(await askReading(store, 'q1', plan.ids, inputs.past, readerQuestion(inputs.postQuestion), inputs.postQuestion, price, maxUsd, log));
+  }
 } else if (step === 'read') {
   const price = (await askPrices(store)).reader;
   const plan = readPlan(store, q, readingList(), past, postQuestion, price);
@@ -167,7 +228,14 @@ if (step === 'plan') {
   const ids = blindIds(known, seed);
   const missing = ids.filter((id) => !verdicts('q1').has(id)).length;
   if (missing) throw new Error(`The second model hasn't read ${missing} of the blind posts: run "read" first.`);
+  const words = storedWords(store, 'q1');
+  if (!words) throw new Error('The search words aren’t there yet: run "words" first.');
   writeBlind(out('blind'), ids, inputs.past, known, verdicts('q1'));
+  const band = [...known].filter(([, p]) => p < LOW).map(([id]) => id);
+  const list = pickLow(band, searchPosts(inputs, questionWords(inputs.plan.question.question, words)), new Set(ids), seed);
+  // A filled-in list stays as it is.
+  if (!fs.existsSync(out('blind-low/key.json'))) writeBlindLow(out('blind-low'), list, inputs.past);
+  console.log(`${list.entries.length} posts under 0.05 in ${out('blind-low/posts.txt')}; fill in ${out('blind-low/verdicts.txt')}.`);
   console.log(`${ids.length} posts in ${out('blind/posts.txt')}; fill in ${out('blind/verdicts.txt')} (yes, no or unsure) before opening key.json.`);
 } else if (step === 'score') {
   const key = JSON.parse(fs.readFileSync(out('blind/key.json'), 'utf8')) as KeyEntry[];
@@ -175,8 +243,14 @@ if (step === 'plan') {
   fs.writeFileSync(out('blind/score.json'), JSON.stringify(score, null, 1));
   console.log(JSON.stringify(score, null, 1));
   if (score.missing) console.log(`${score.missing} posts have no verdict yet.`);
+  const hand = handed();
+  if (!hand) console.log('The list of posts under 0.05 isn’t judged in full yet.');
+  else console.log(`Under 0.05 by hand: ${hand.matches.length} match, ${hand.unsure} unsure. ${asksForMore(hand) ? 'Run "read --more-low".' : 'Nothing more to read there.'}`);
 } else if (step === 'replay') {
   complete();
+  allRead('q1');
+  allRead('q2');
+  if (!handed()) throw new Error('Judge both lists first: blind/verdicts.txt and blind-low/verdicts.txt.');
   const a = answered();
   if (values.part) {
     const [part, of] = values.part.split('/').map(Number);
@@ -184,14 +258,17 @@ if (step === 'plan') {
   } else {
     // The replays are many and independent: several processes of this script share them.
     const jobs = Math.max(1, Number(values.jobs ?? 3));
-    await Promise.all(
-      Array.from({ length: jobs }, (_, i) =>
-        new Promise<void>((resolve, reject) => {
-          const args = [...process.execArgv, process.argv[1]!, ...process.argv.slice(2), '--part', `${i}/${jobs}`];
-          spawn(process.execPath, args, { stdio: 'inherit' }).on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`A part of the replay ended with code ${code}.`))));
-        }),
-      ),
+    const children = Array.from({ length: jobs }, (_, i) =>
+      spawn(process.execPath, [...process.execArgv, process.argv[1]!, ...process.argv.slice(2), '--part', `${i}/${jobs}`], { stdio: 'inherit' }),
     );
+    const ended = children.map(
+      (child) => new Promise<void>((resolve, reject) => child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`A part of the replay ended with code ${code}.`))))),
+    );
+    // One that fails takes the others with it: nothing is left running.
+    await Promise.all(ended).catch((err) => {
+      children.forEach((child) => child.kill());
+      throw err;
+    });
     const parts = Array.from({ length: jobs }, (_, i) => JSON.parse(fs.readFileSync(out(`replay.${i}.json`), 'utf8')));
     fs.writeFileSync(out('replay.json'), JSON.stringify(merged(parts, seeds), null, 1));
     parts.forEach((_, i) => fs.rmSync(out(`replay.${i}.json`)));
@@ -214,7 +291,8 @@ if (step === 'plan') {
     replay,
     main,
     made: !/openrouter\.ai/.test(getConfig().llm.baseUrl),
-    lines: store.lines().filter((l) => l.q !== 'first'),
+    lines: store.lines(),
+    low: { draw: lowDraw(a.q1.probabilities, a.q1.verdicts, a.q1.random, a.q1.groupOf), hand: handed(), moreRead: (planned('q1', true)?.ids as number[] | undefined)?.length ?? 0 },
     prices: a.p,
     probabilities: a.q1.probabilities,
     verdicts: a.q1.verdicts,

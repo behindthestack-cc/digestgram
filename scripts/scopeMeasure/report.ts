@@ -5,19 +5,20 @@
 import type { ScopeResult } from '../../src/shared/scopeCheck.js';
 import { BANDS, bandOf, MEASURED, READER_FALSE_YES } from '../../src/server/scopeCheck/secondStage.js';
 import type { Prices } from './asking.js';
-import type { BlindScore } from './blind.js';
+import type { BlindScore, Hand } from './blind.js';
 import type { Compared } from './criteria.js';
 import type { ReplayReport, ReplayRow } from './run.js';
 import type { Line } from './store.js';
 import { verdictOf } from './summary.js';
-import type { Matching, Probabilities } from './world.js';
+import { couldMatch, type LowGroup, type Matching, type Probabilities } from './world.js';
 
 export const RULES = `- A wrong "fits" (true share under 80 %) in more than 5 of 100 replays of any of the five selections: the release waits until the cause is found and fixed.
 - The true share, or the true number selected or left out, outside its range in more than 10 of 100 replays of any selection: the cause is looked for in this order: a mistake in the code, the size of the bands' shares (\`MEASURED\`), the reader's rates, the tail. What is changed is changed for the cause and then tested again with other seeds and in the oracle, never only until this table looks right.
 - "Made for something else" at a true share of 80 % or more, or "may miss" alone at 94 % or more, in more than 5 of 100: the same.
 - The price for 1,000 readings off by more than a third from the estimate: the factor for what is billed is changed.
 - Too many "not sure" changes nothing.
-- The selection with few matching posts (2,073), by the Orchestrator's two limits, at each true share and not on average: the true share in the range in at least 90 of 100, a wrong "fits" in at most 5 of 100. If one fails, the range gets wider for this case before the release, also when the first real try then says "fits or may miss some".`;
+- The selection with few matching posts (2,073), by the Orchestrator's two limits, at each true share and not on average: the true share in the range in at least 90 of 100, a wrong "fits" in at most 5 of 100. If one fails, the range gets wider for this case before the release, also when the first real try then says "fits or may miss some".
+- The band under 0.05: no "yes" of the second model in the random draw and at most 2 matches in the person's list of found posts: the limits are read without this band, the person's matches counted as matching. Else those matches count in the replay, 100 further posts of the band are read, and both results are named, with and without the band. "Unsure" counts as no.`;
 
 export interface ReportInput {
   replay: ReplayReport;
@@ -29,6 +30,8 @@ export interface ReportInput {
   probabilities: Probabilities;
   verdicts: Matching;
   blind: BlindScore | null;
+  /** The band under 0.05: the second model's random draws by group, the person's list and what was read after it. */
+  low: { draw: LowGroup[]; hand: Hand | null; moreRead: number };
   criteria: { results: string[]; read: number; compared: Compared | null } | null;
 }
 
@@ -75,13 +78,39 @@ function readerNumbers(input: ReportInput) {
   };
 }
 
+/** What is known, and what isn't, about the posts Jev is all but sure don't match. */
+function band(input: ReportInput, say: (...lines: string[]) => void) {
+  const { draw, hand, moreRead } = input.low;
+  const of = (key: keyof Omit<LowGroup, 'group'>) => draw.reduce((n, g) => n + g[key], 0);
+  say('## Under 0.05');
+  say(
+    `${of('posts')} posts of the collection stand under 0.05. Of those drawn at random the second model read ${of('drawn')} and said "yes" to ${of('yes')} (${draw.map((g) => `${g.group}: ${g.yes} of ${g.drawn}`).join(', ')}).` +
+      (moreRead ? ` ${moreRead} further ones were read after that.` : ''),
+  );
+  if (!hand) say('The person’s list of this band isn’t judged yet.');
+  else {
+    say(
+      `A word search found ${hand.foundInBand} posts of the band; a person judged ${hand.listedFound} of them, mixed with posts it didn’t find, and ${hand.matches.length} posts of the band match by that reading (the blind 60 included), ${hand.unsure} were unsure and count as no.` +
+        (hand.foundInBand > hand.listedFound ? ` Among the found ones ${hand.countedFound} were counted, which scaled to every hit would be ${hand.scaledFound}.` : ''),
+      'A person’s match and the second model’s are two kinds of truth: in the replay such a post is "yes" for the model only if the model really said so. Else no check can see it, and it counts in the true number alone.',
+    );
+  }
+  const main = input.replay.rows.find((r) => r.label === input.main && r.way === 'real' && r.unread === 'drawn');
+  const could = couldMatch(draw);
+  const share = main && main.truth.selected + main.truth.leftOut + could > 0 ? pct(main.truth.selected / (main.truth.selected + main.truth.leftOut + could)) : '–';
+  if (of('yes') > 0) {
+    say(`**What stays unknown:** how many of the ${of('unread')} unread posts under 0.05 match. The draw found some, so "with the band" takes its share for them, and that share rests on very few posts.`);
+  } else say(`**What stays unknown:** the posts under 0.05 that neither was asked about. From the draws alone, at 95 %, up to about ${could} of them could still match; if all of them did and were left out, the share of the selection of ${input.main} posts would be ${share}.`);
+}
+
 export function report(input: ReportInput): string {
   const { replay } = input;
   const real = replay.rows.filter((r) => r.way === 'real' && r.unread === 'drawn');
   const none = replay.rows.filter((r) => r.way === 'real' && r.unread === 'none');
-  const byShare = replay.rows.filter((r) => r.way !== 'real');
+  const byShare = replay.rows.filter((r) => r.way !== 'real' && r.unread === 'drawn');
+  const byShareWithout = replay.rows.filter((r) => r.way !== 'real' && r.unread === 'none');
   // The rules bind the selections as they are and the moved ones of the main selection; the rest is shown.
-  const bound = [...real, ...byShare.filter((r) => r.label === input.main && r.way === 'move')];
+  const bound = [...real, ...byShare.filter((r) => r.label === input.main && r.way === 'move' && r.unread === 'drawn')];
   const reader = readerNumbers(input);
   const verdict = verdictOf(bound.map((r) => ({ ...r, label: `${r.label} (${wayWords[r.way]})` })));
   const off = reader.expected > 0 ? reader.billed / reader.expected : 1;
@@ -104,11 +133,12 @@ export function report(input: ReportInput): string {
     'Measured for spec #68 on one stored collection of 5,496 posts past the prefilter and one of 221, with one question each. **The truth here is the same two models asked about every post** (Jev, and the second model where Jev is unsure), not a person: no human has read 5,496 posts. So this says whether the check’s samples tell what asking everything would tell. It can’t say what both models miss.',
   );
   say(
-    'The check was replayed with the app’s own draw, sizes, search, order of reading and estimate, with other seeds each time, from the stored answers. Under 0.15 most posts were never read by the second model: the main numbers take as many of them for matching as of those read in their band, the second table takes none.',
+    'The check was replayed with the app’s own draw, sizes, search, order of reading and estimate, with other seeds each time, from the stored answers. The second model read every post from 0.05 up, so nothing there is guessed. Under 0.05 it read a random draw: the main numbers ("with the band") take as many unread ones for matching as of those drawn in their group and count what a person found there; the second table ("without") takes neither.',
   );
+  band(input, say);
 
   say('## The selections as they are', table(heldHead, real.map(held)));
-  say('With no unread post under 0.15 matching:', table(heldHead, none.map(held)));
+  say('Without the band under 0.05:', table(heldHead, none.map(held)));
   const firsts = replay.first.map((f) => [f.label, inWords(f.measurement.results), f.measurement.share ? `${pct(f.measurement.share.low)}–${pct(f.measurement.share.high)}` : '–', pct(f.truth.share)]);
   say('One check of each with the seed of the first real try:', table(['Selection', 'Says', 'Range of the share', 'True share'], firsts));
 
@@ -129,6 +159,7 @@ export function report(input: ReportInput): string {
   );
   const unreached = replay.unreached.filter((u) => u.label === input.main);
   if (unreached.length) say(`Not reachable with at least 30 matching posts left: ${unreached.map((u) => `${pct(u.target)} (${wayWords[u.way]})`).join(', ')}.`);
+  if (byShareWithout.length) say('The same, moved, without the band under 0.05:', table(shareHead, byShareWithout.map(shareRow)));
   const others = byShare.filter((r) => r.label !== input.main);
   if (others.length) say('The other selections by share (moved):', table(shareHead, others.map(shareRow)));
 
@@ -177,6 +208,8 @@ export function report(input: ReportInput): string {
 
   say('## Rules written down before the paid run', RULES);
   say('## What fails', verdict.failures.length ? verdict.failures.map((f) => `- ${f}`).join('\n') : 'Nothing.');
+  const beside = verdictOf([...none, ...byShareWithout].map((r) => ({ ...r, label: `${r.label} (${wayWords[r.way]}, without the band)` }))).failures;
+  say('Beside it, without the band under 0.05 (shown, not part of the answer):', beside.length ? beside.map((f) => `- ${f}`).join('\n') : 'Nothing.');
   say(`Held and results are per 100 replays. The paid requests cost ${spent.toFixed(4)} USD. The script is \`scripts/scope-check.ts\`; the report is made again from the stored answers without a request.`);
   return lines.join('\n');
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bandsOfDraw, blindDraw, fullAnswers, resultOf, toRead, truthOf, variant } from '../scripts/scopeMeasure/world.js';
+import { bandsOfDraw, blindDraw, couldMatch, fullAnswers, lowDraw, moreUnder, resultOf, toRead, truthOf, variant } from '../scripts/scopeMeasure/world.js';
 import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
 
 const ids = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
@@ -9,21 +9,28 @@ const probabilities = new Map<number, number>(
 );
 
 describe('what the second model is asked', () => {
-  it('reads every unclear post nobody has read and up to 60 others, never one twice', () => {
+  it('reads every post from 0.05 up that nobody read, a random draw under it and the blind ones, never one twice', () => {
     const read = new Set([200, 250, 0]);
-    const asked = toRead(probabilities, read, [1, 250], 68);
-    const unclear = ids(200, 90).filter((i) => !read.has(i));
-    expect(unclear.every((i) => asked.includes(i))).toBe(true);
-    const clear = asked.filter((i) => i < 200 || i >= 290);
+    const { ids: asked, random } = toRead(probabilities, read, [1, 250, 0], 68, 60);
+    expect(ids(100, 200).filter((i) => !read.has(i)).every((i) => asked.includes(i))).toBe(true);
+    const under = asked.filter((i) => i < 100);
     // 60 drawn, and the blind post under 0.05 that wasn’t among them.
-    expect(clear.length).toBeGreaterThanOrEqual(60);
-    expect(clear.length).toBeLessThanOrEqual(61);
-    expect(clear).toContain(1);
-    expect(clear.filter((i) => i >= 290)).toHaveLength(10);
+    expect(under.length).toBeGreaterThanOrEqual(60);
+    expect(under.length).toBeLessThanOrEqual(61);
+    expect(under).toContain(1);
     expect(asked).not.toContain(0);
     expect(asked).not.toContain(250);
     expect(new Set(asked).size).toBe(asked.length);
-    expect(toRead(probabilities, read, [1, 250], 68)).toEqual(asked);
+    // What the share under 0.05 is taken from: the draw and the blind posts, one read earlier too.
+    expect([...random].sort((a, b) => a - b)).toEqual([...new Set([...under, 0])].sort((a, b) => a - b));
+    expect(toRead(probabilities, read, [1, 250, 0], 68, 60)).toEqual({ ids: asked, random });
+  });
+
+  it('draws further posts under 0.05 that nobody read', () => {
+    const first = toRead(probabilities, new Set(), [], 68, 40).random;
+    const more = moreUnder(probabilities, new Set(first), 68, 40);
+    expect(more).toHaveLength(40);
+    expect(more.every((i) => i < 100 && !first.includes(i))).toBe(true);
   });
 });
 
@@ -42,18 +49,33 @@ describe('the blind draw', () => {
 describe('the truth', () => {
   const verdicts = new Map<number, boolean>([...ids(200, 100).map((i) => [i, i % 2 === 0] as [number, boolean]), ...ids(100, 20).map((i) => [i, i < 104] as [number, boolean]), ...ids(0, 10).map((i) => [i, false] as [number, boolean])]);
 
-  it('is what the second model says, and for a post nobody read under 0.15 none or the share of the draw', () => {
-    const none = fullAnswers(probabilities, verdicts, 1, 'none');
+  it('is what the second model says, and for a post nobody read under 0.05 none or the share of its group’s random draw', () => {
+    // Under 0.05: ids 0 to 49 are one group. 0 to 9 and 50 to 59 are drawn at random, one of the first said yes.
+    const low = new Map<number, boolean>([...ids(0, 20), ...ids(50, 10)].map((i) => [i, i === 0 || (i >= 10 && i < 20)]));
+    const all = new Map([...verdicts, ...low]);
+    const random = new Set([...ids(0, 10), ...ids(50, 10)]);
+    const group = (id: number) => (id < 50 ? 'a' : 'b');
+    const none = fullAnswers(probabilities, all, 1, 'none', random, group);
     expect(none.get(200)).toBe(true);
     expect(none.get(201)).toBe(false);
-    expect([...ids(120, 80), ...ids(10, 90)].some((i) => none.get(i))).toBe(false);
-    const drawn = fullAnswers(probabilities, verdicts, 1, 'drawn');
-    // 4 of 20 read from 0.05 said yes: about 16 of the other 80, and none under 0.05.
-    const found = ids(120, 80).filter((i) => drawn.get(i)).length;
-    expect(found).toBeGreaterThan(6);
-    expect(found).toBeLessThan(30);
-    expect(ids(10, 90).some((i) => drawn.get(i))).toBe(false);
-    expect(fullAnswers(probabilities, verdicts, 1, 'drawn')).toEqual(drawn);
+    expect([...ids(20, 30), ...ids(60, 40)].some((i) => none.get(i))).toBe(false);
+    const drawn = fullAnswers(probabilities, all, 1, 'drawn', random, group);
+    // 1 of the 10 of the first group said yes: about 3 of its other 30. The 10 others, all yes, don’t count; none in the second group.
+    const found = ids(20, 30).filter((i) => drawn.get(i)).length;
+    expect(found).toBeGreaterThan(0);
+    expect(found).toBeLessThan(10);
+    expect(ids(60, 40).some((i) => drawn.get(i))).toBe(false);
+    expect(fullAnswers(probabilities, all, 1, 'drawn', random, group)).toEqual(drawn);
+    expect(lowDraw(probabilities, all, random, group)).toEqual([
+      { group: 'a', posts: 50, drawn: 10, yes: 1, unread: 30 },
+      { group: 'b', posts: 50, drawn: 10, yes: 0, unread: 40 },
+    ]);
+  });
+
+  it('adds up by group how many posts could still match when a draw found none', () => {
+    // 95 %: none of 75 leaves room for up to 3.9 in 100; a group nobody drew from may hold only matches.
+    expect(couldMatch([{ group: 'a', posts: 1075, drawn: 75, yes: 0, unread: 1000 }])).toBe(39);
+    expect(couldMatch([{ group: 'a', posts: 1075, drawn: 75, yes: 0, unread: 1000 }, { group: 'b', posts: 10, drawn: 0, yes: 0, unread: 10 }])).toBe(49);
   });
 
   it('counts the matching posts of each group, the share and the result', () => {

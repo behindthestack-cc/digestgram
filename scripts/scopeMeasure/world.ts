@@ -5,7 +5,6 @@
  */
 import { createHash } from 'node:crypto';
 import { MATCHES_FROM, type ScopeLimits, type ScopeResult } from '../../src/shared/scopeCheck.js';
-import { BANDS, bandOf } from '../../src/server/scopeCheck/secondStage.js';
 
 /** Posts without a number here are past the prefilter; the probability is Jev's. */
 export type Probabilities = Map<number, number>;
@@ -17,25 +16,29 @@ export const chance = (...parts: (string | number)[]): number => createHash('sha
 const shuffled = (ids: number[], seed: number, what: string): number[] =>
   ids.map((id) => ({ id, key: chance(what, seed, id) })).sort((a, b) => a.key - b.key).map((x) => x.id);
 
-export const UNCLEAR_FROM = 0.15;
-export const UNCLEAR_TO = 0.8;
-/** How many clear posts the second model reads for the measurement beyond the unclear ones. */
-const CLEAR_DRAW = 60;
+/** Under this Jev is all but sure of a "no": of those posts only a random draw is read. */
+export const LOW = 0.05;
+const isLow = (p: number) => p < LOW;
 
-/** The posts the second model is to read: every unclear one, a draw of the clear ones and the blind ones. */
-export function toRead(probabilities: Probabilities, read: { has(id: number): boolean }, blind: number[], seed: number, others = CLEAR_DRAW): number[] {
+/**
+ * The posts the second model is to read: every one from 0.05 up that nobody read, `under` of those
+ * under it at random, and the blind ones. `random`: the posts under 0.05 the band's share is taken
+ * from, which are the draw and the blind posts, both at random within the band.
+ */
+export function toRead(probabilities: Probabilities, read: { has(id: number): boolean }, blind: number[], seed: number, under: number): { ids: number[]; random: number[] } {
   const open = [...probabilities].filter(([id]) => !read.has(id));
-  const unclear = open.filter(([, p]) => p >= UNCLEAR_FROM && p < UNCLEAR_TO).map(([id]) => id);
-  const clear = (from: number, to: number) => shuffled(open.filter(([, p]) => p >= from && p < to).map(([id]) => id), seed, 'clear');
-  const high = clear(UNCLEAR_TO, 2).slice(0, Math.floor(others / 3));
-  // Under 0.05 and from 0.05 up share the rest.
-  const [under, above] = [clear(0, 0.05), clear(0.05, UNCLEAR_FROM)];
-  const rest = others - high.length;
-  const fromAbove = above.slice(0, Math.max(Math.ceil(rest / 2), rest - under.length));
-  const drawn = [...unclear, ...high, ...fromAbove, ...under.slice(0, rest - fromAbove.length)];
-  const have = new Set(drawn);
-  return [...drawn, ...blind.filter((id) => !read.has(id) && !have.has(id))];
+  const above = open.filter(([, p]) => !isLow(p)).map(([id]) => id);
+  const drawn = shuffled(open.filter(([, p]) => isLow(p)).map(([id]) => id), seed, 'low').slice(0, under);
+  const have = new Set([...above, ...drawn]);
+  return {
+    ids: [...above, ...drawn, ...blind.filter((id) => !read.has(id) && !have.has(id))],
+    random: [...new Set([...drawn, ...blind.filter((id) => isLow(probabilities.get(id)!))])],
+  };
 }
+
+/** `n` further posts under 0.05 that nobody read, at random. */
+export const moreUnder = (probabilities: Probabilities, used: { has(id: number): boolean }, seed: number, n: number): number[] =>
+  shuffled([...probabilities].filter(([id, p]) => isLow(p) && !used.has(id)).map(([id]) => id), seed, 'more-low').slice(0, n);
 
 export const BLIND_BANDS = [
   ['0.5 and up', 0.5, 2],
@@ -61,38 +64,54 @@ export function blindDraw(probabilities: Probabilities, seed: number): number[] 
   return shuffled(all, seed, 'order');
 }
 
-/** Under 0.15 most posts are never read: whether none of them match, or as many as of those read in their band. */
+/** Under 0.05 most posts are never read: whether none of them match, or as many as of those drawn in their group. */
 export type Unread = 'drawn' | 'none';
 
-/** The share of "yes" among the read posts of each of the two bands under 0.15. */
-export function drawnRates(probabilities: Probabilities, verdicts: Matching): { read: number; yes: number }[] {
-  const rates = [
-    { read: 0, yes: 0 },
-    { read: 0, yes: 0 },
-  ];
-  for (const [id, verdict] of verdicts) {
-    const h = bandOf(probabilities.get(id) ?? 2);
-    if (h < 2 && probabilities.has(id)) {
-      rates[h]!.read++;
-      rates[h]!.yes += Number(verdict);
-    }
-  }
-  return rates;
+/** The groups the draws under 0.05 are counted in: the first real try drew by group, so they are added by size. */
+export type GroupOf = (postId: number) => string;
+
+export interface LowGroup {
+  group: string;
+  /** Posts of the band in this group, and those of them nobody read. */
+  posts: number;
+  drawn: number;
+  yes: number;
+  unread: number;
 }
 
+export function lowDraw(probabilities: Probabilities, verdicts: Matching, random: { has(id: number): boolean }, groupOf: GroupOf): LowGroup[] {
+  const groups = new Map<string, LowGroup>();
+  for (const [id, p] of probabilities) {
+    if (!isLow(p)) continue;
+    const name = groupOf(id);
+    const g = groups.get(name) ?? { group: name, posts: 0, drawn: 0, yes: 0, unread: 0 };
+    groups.set(name, g);
+    g.posts++;
+    const verdict = verdicts.get(id);
+    if (verdict === undefined) g.unread++;
+    else if (random.has(id)) {
+      g.drawn++;
+      g.yes += Number(verdict);
+    }
+  }
+  return [...groups.values()].sort((a, b) => (a.group < b.group ? -1 : 1));
+}
+
+/** How many unread posts could still match, at 95 %, when a group's draw found none: none of `n` leaves room for a share of 1 - 0.05^(1/n). */
+export const couldMatch = (groups: LowGroup[]): number => Math.round(groups.reduce((sum, g) => sum + g.unread * (g.drawn ? 1 - 0.05 ** (1 / g.drawn) : 1), 0));
+
 /**
- * What matches when every post is known: what the second model says, and Jev's "yes" above 0.80 where
- * nobody read it. `world` picks which unread posts under 0.15 match, the same for every check of it.
+ * What the second model says when every post is known: its reading, and Jev's "yes" from 0.80 up
+ * where there is none. `world` picks which unread posts under 0.05 match, the same for every check of it.
  */
-export function fullAnswers(probabilities: Probabilities, verdicts: Matching, world: number, unread: Unread): Matching {
-  const rates = drawnRates(probabilities, verdicts);
+export function fullAnswers(probabilities: Probabilities, verdicts: Matching, world: number, unread: Unread, random: { has(id: number): boolean }, groupOf: GroupOf): Matching {
+  const rates = new Map(lowDraw(probabilities, verdicts, random, groupOf).map((g) => [g.group, g.drawn ? g.yes / g.drawn : 0]));
   return new Map(
     [...probabilities].map(([id, p]) => {
       const verdict = verdicts.get(id);
       if (verdict !== undefined) return [id, verdict];
-      if (p >= BANDS[2]) return [id, p >= MATCHES_FROM];
-      const { read, yes } = rates[bandOf(p)]!;
-      return [id, unread === 'drawn' && read > 0 && chance('unread', world, id) < yes / read];
+      if (!isLow(p)) return [id, p >= MATCHES_FROM];
+      return [id, unread === 'drawn' && chance('unread', world, id) < rates.get(groupOf(id))!];
     }),
   );
 }

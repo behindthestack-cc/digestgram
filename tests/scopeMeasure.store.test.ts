@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { whenFree } from '../scripts/scopeMeasure/inputs.js';
 import { openStore, spend } from '../scripts/scopeMeasure/store.js';
 
 const file = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'measure-')), 'store.jsonl');
@@ -53,3 +54,16 @@ describe('what the measurement pays', () => {
     expect(asked).toEqual([[1]]);
   });
 });
+
+describe('a copy another process of the replay has just opened', () => {
+  it('is opened again while it is locked, and any other fault is passed on', () => {
+    let tries = 0;
+    expect(whenFree(() => (++tries < 3 ? fail('database is locked') : 'open'))).toBe('open');
+    expect(tries).toBe(3);
+    expect(() => whenFree(() => fail('no such table'))).toThrow('no such table');
+    expect(() => whenFree(() => fail('database is locked'), 2)).toThrow('locked');
+  });
+});
+const fail = (why: string): never => {
+  throw new Error(why);
+};
