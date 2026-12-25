@@ -79,7 +79,7 @@ export type Route =
   | { name: 'prompts' }
   | { name: 'prompt'; id: string };
 
-function parseHash(hash: string): Route {
+export function parseHash(hash: string): Route {
   // What follows a "?" is the page's own, such as a search.
   const path = hash.replace(/^#\/?/, '').split('?')[0]!.split('/');
   const [head, id, sub, more] = path;
