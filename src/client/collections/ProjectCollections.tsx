@@ -8,6 +8,7 @@ import { deletedLabel } from '../runs/RunResults';
 import { PART_STATE_WORDS, collectionName } from '../names';
 import { DigestRow, SelectionRow } from './SelectionRow';
 import type { ProjectCollections } from '../../shared/collections';
+import { byLine } from '../refresh/lines';
 import type { RunSummary } from '../../shared/types';
 import { countWords } from '../../shared/words';
 
@@ -57,7 +58,7 @@ export function ProjectCollectionsView({
           action={
             onRefresh ? (
               <Button size="sm" variant="ghost" onClick={onRefresh} icon={<RefreshCw className="h-3.5 w-3.5" />}>
-                Refresh
+                Reload
               </Button>
             ) : null
           }
@@ -70,8 +71,8 @@ export function ProjectCollectionsView({
           </p>
         ) : (
           <div className="divide-y divide-rule">
-            {(all ? shown : shown.slice(0, FIRST)).map((c) => (
-              <section key={c.id}>
+            {byLine(shown).slice(0, all ? undefined : FIRST).map(({ collection: c, inLine }) => (
+              <section key={c.id} className={inLine ? 'border-l-4 border-l-accent/40' : undefined}>
                 <a href={`#/collection/${c.id}`} className="flex items-center justify-between gap-4 bg-[#f7f5ef] px-5 py-3 hover:text-accent">
                   <span className="min-w-0">
                     <span className="flex flex-wrap items-center gap-2 text-[14px] font-semibold text-ink">
@@ -79,6 +80,7 @@ export function ProjectCollectionsView({
                         {collectionName(c)}
                       </span>
                       {c.status !== 'finished' ? <Pill tone="warn">{PART_STATE_WORDS[c.status]}</Pill> : null}
+                      {c.refreshOf ? <Pill tone="accent">refresh</Pill> : null}
                     </span>
                     <span className="block text-[12.5px] text-muted">
                       {countWords(c.posts, 'post')} · {countWords(c.channelCount, 'channel')} reached

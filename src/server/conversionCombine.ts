@@ -9,7 +9,8 @@ import type { Conversion } from './conversions.js';
  * spec adds to this file and makes no conversion of its own.
  *
  * It adds what a merged collection was made from (#159), what each side of a combined selection said
- * of its posts (#160), and lets a run be a merge or a combination. No old row changes.
+ * of its posts (#160), and lets a run be a merge or a combination, and it adds what a refresh needs
+ * (#161). No old row changes.
  */
 
 const NEW_TABLES = `
@@ -119,10 +120,58 @@ function remakeRuns(d: DatabaseSync): void {
   for (const index of indexes) d.exec(index);
 }
 
+/** Refreshing a collection (#161): the chain, the line of what was refreshed, and findings taken over. */
+function addRefresh(d: DatabaseSync): void {
+  d.exec(`
+    -- A refresh and its plan. collection_id is the collection that is refreshed, without a foreign
+    -- key, so that it can be deleted; \`plan\` holds what the user chose and was shown.
+    CREATE TABLE refreshes (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      collection_id TEXT NOT NULL,
+      plan TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX refreshes_collection_idx ON refreshes(collection_id);
+    CREATE TABLE refresh_steps (
+      refresh_id TEXT NOT NULL REFERENCES refreshes(id) ON DELETE CASCADE,
+      number INTEGER NOT NULL,
+      step TEXT NOT NULL,
+      PRIMARY KEY (refresh_id, number)
+    ) WITHOUT ROWID;
+
+    -- What a collection, selection or analysis is the refresh of, as JSON with the id and name of
+    -- that moment. It goes with what it describes; of_id has no foreign key, so that the original can
+    -- be deleted. A table of its own, so that no old row changes.
+    CREATE TABLE refresh_lines (
+      collection_id TEXT UNIQUE REFERENCES collections(id) ON DELETE CASCADE,
+      selection_id TEXT UNIQUE REFERENCES selections(id) ON DELETE CASCADE,
+      analysis_id TEXT UNIQUE REFERENCES analyses(id) ON DELETE CASCADE,
+      of_id TEXT NOT NULL,
+      of_json TEXT NOT NULL,
+      CHECK ((collection_id IS NOT NULL) + (selection_id IS NOT NULL) + (analysis_id IS NOT NULL) = 1)
+    );
+    CREATE INDEX refresh_lines_of_idx ON refresh_lines(of_id);
+
+    -- The posts of an analysis that no reader of it read: their findings are those of an earlier
+    -- analysis. from_* says where they were really read, also after several refreshes.
+    CREATE TABLE taken_over_posts (
+      analysis_id TEXT NOT NULL REFERENCES analyses(id) ON DELETE CASCADE,
+      post_id INTEGER NOT NULL REFERENCES collection_posts(id) ON DELETE CASCADE,
+      from_analysis_id TEXT NOT NULL,
+      from_name TEXT NOT NULL,
+      read_at TEXT NOT NULL,
+      PRIMARY KEY (analysis_id, post_id)
+    ) WITHOUT ROWID;
+    CREATE INDEX taken_over_posts_post_idx ON taken_over_posts(post_id);
+  `);
+}
+
 export const conversionCombine: Conversion = {
   apply(d) {
     remakeRuns(d);
     d.exec(NEW_TABLES);
     addCombinedSides(d);
+    addRefresh(d);
   },
 };

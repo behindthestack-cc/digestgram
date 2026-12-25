@@ -112,12 +112,12 @@ export interface ProofreadOutcome {
 /** Throws when the call fails or its answer is not JSON; the caller keeps the original document. */
 export async function proofreadDigest(
   doc: DigestDoc,
-  opts: { language: LanguageCode | string; reasoningEffort?: ReasoningEffort | null; maxTokens?: number; modelMaxOutput?: number },
+  opts: { language: LanguageCode | string; model?: string; reasoningEffort?: ReasoningEffort | null; maxTokens?: number; modelMaxOutput?: number },
 ): Promise<ProofreadOutcome> {
   const cfg = getConfig();
   const res = await chatJsonWithWriterLimit(
     {
-      model: cfg.llm.proofreadModel || cfg.llm.filterModel,
+      model: opts.model ?? (cfg.llm.proofreadModel || cfg.llm.filterModel),
       system: proofreadSystemPrompt(opts.language),
       user: JSON.stringify(shown(doc)),
       temperature: 0,

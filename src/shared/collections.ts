@@ -55,6 +55,8 @@ export interface CollectionSummary {
   name: string | null;
   /** The short names of the parts of a merged collection (#159). */
   mergedOf?: string[];
+  /** The collection this one is the refresh of, or the nearest before that one if it was deleted (#161). */
+  refreshOf?: Id;
   status: PartState;
   createdAt: string;
   runId: Id | null;

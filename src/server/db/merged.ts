@@ -5,6 +5,7 @@ import type { MadeMerged } from '../../shared/merge.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
 import { getDb, json, type Row } from '../sqlite.js';
 import { postUrl } from './posts.js';
+import { refreshOfCollection } from './refreshLine.js';
 
 export interface StoredPart {
   id: number;
@@ -61,15 +62,24 @@ export function topPartOf(parts: StoredPart[]): Map<number, StoredPart> {
 }
 
 /**
- * The collections whose stored answers may count for a selection of this one: itself, and every
- * collection it was made from, at whatever depth, that still exists. A refreshed collection's
- * predecessor will belong here too (#161).
+ * The collections whose stored answers may count for a selection of this one: itself, every
+ * collection it was made from, at whatever depth, and what it is the refresh of with what that was
+ * made from (#161), as far as they still exist.
  */
 export function collectionsWhoseAnswersCount(collectionId: Id): Id[] {
-  const sources = getDb()
-    .prepare('SELECT DISTINCT p.source_id AS id FROM collection_parts p JOIN collections c ON c.id = p.source_id WHERE p.collection_id = ?')
-    .all(collectionId) as Row[];
-  return [collectionId, ...sources.map((r) => r.id as string)];
+  const sources = getDb().prepare('SELECT DISTINCT p.source_id AS id FROM collection_parts p JOIN collections c ON c.id = p.source_id WHERE p.collection_id = ?');
+  const found = [collectionId];
+  const seen = new Set(found);
+  for (let at = 0; at < found.length; at++) {
+    const of = refreshOfCollection(found[at]!);
+    const before = [...(of ? [of.id, ...(of.also ?? [])] : []), ...(sources.all(found[at]!) as Row[]).map((r) => r.id as string)];
+    for (const id of before) {
+      if (seen.has(id) || !getDb().prepare('SELECT 1 FROM collections WHERE id = ?').get(id)) continue;
+      seen.add(id);
+      found.push(id);
+    }
+  }
+  return found;
 }
 
 /**

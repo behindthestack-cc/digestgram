@@ -1,6 +1,6 @@
 import { checkForDigest } from '../scopeCheck/ofCriteria.js';
 import { effectiveEffort, readerEffort, globalEffort } from '../appSettings.js';
-import type { AppConfig } from '../config.js';
+import { getConfig, type AppConfig } from '../config.js';
 import * as db from '../db.js';
 import { recorded, reconstructed, type DigestSnapshot, type Value } from '../snapshot.js';
 import { paidUsage } from '../usage.js';
@@ -207,10 +207,12 @@ export interface DigestJob {
   ledger: RunLedger;
   /** Asked until the writer starts. */
   cancelled?: () => boolean;
+  /** What readers said of posts in an attempt that didn't get to its end (#161): they aren't read again. */
+  known?: Map<number, LlmVerdict>;
 }
 
 /** Writes and stores the digest; returns its id, or null when it was cancelled. Throws when it fails. */
-export async function writeDigestFrom({ runId, collectionId, selectionId, shape, ledger, cancelled }: DigestJob): Promise<Id | null> {
+export async function writeDigestFrom({ runId, collectionId, selectionId, shape, ledger, cancelled, known }: DigestJob): Promise<Id | null> {
   // Beside the digest (#148): it is never waited for and changes nothing of it.
   checkForDigest(runId, selectionId);
   const { cfg, brief, project } = shape;
@@ -229,7 +231,7 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
   if (cancelled?.()) return null;
 
   // ---------------------------------------------------------- readers
-  const read = await readSelection({ runId, shape, survivors, ledger, cancelled });
+  const read = await readSelection({ runId, shape, survivors, ledger, cancelled, known });
   if (read === null) return null;
 
   // ---------------------------------------------------------- writer
@@ -250,10 +252,13 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
     gists,
     length: shape.length,
     instructions: shape.writerInstructions,
-    maxTokens: hasOwnRoom(shape.length) ? shape.writerMaxTokens : undefined,
+    // Without it the request takes the room of the config, which can be another than a refresh repeats.
+    maxTokens: hasOwnRoom(shape.length) || cfg.llm.writerMaxTokens !== getConfig().llm.writerMaxTokens ? shape.writerMaxTokens : undefined,
     modelMaxOutput: shape.modelMaxOutput,
+    sectionIds: cfg.digest.sections,
   });
-  const written = await writeDigest(writerInput).catch((err: unknown) => {
+  // The models of `shape`, which its snapshot names: a refresh has those of the digest it repeats.
+  const written = await writeDigest(writerInput, { model: cfg.llm.writerModel, temperature: cfg.llm.temperature }).catch((err: unknown) => {
     chargeFailedCall(err);
     throw err;
   });
@@ -274,13 +279,15 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
   let doc = written.doc;
   if (cfg.llm.proofread) {
     ledger.phase('proofread');
+    const model = cfg.llm.proofreadModel || cfg.llm.filterModel;
     try {
       const proofread = await proofreadDigest(doc, {
+        model,
         language: resolveLanguage(writerInput),
         reasoningEffort: shape.effortForCall(),
         // The room of the length, which its own model may not have.
         maxTokens: writerInput.maxTokens,
-        modelMaxOutput: await mostOutputOf(cfg.llm.proofreadModel || cfg.llm.filterModel),
+        modelMaxOutput: await mostOutputOf(model),
       });
       doc = proofread.doc;
       ledger.chargeChat(1, proofread.usage);
@@ -344,6 +351,7 @@ interface ReadSelection {
   survivors: PostRecord[];
   ledger: RunLedger;
   cancelled?: () => boolean;
+  known?: Map<number, LlmVerdict>;
 }
 
 /** Why posts weren't read by a reader: the parts that failed and the posts the answers left out. */
@@ -368,20 +376,22 @@ function unreadNote(unread: number, why: string): string {
  * key or the credit is refused, and when no post was read though the writer can't get them all in full:
  * the readers were to say which ones it gets.
  */
-async function readSelection({ runId, shape, survivors, ledger, cancelled }: ReadSelection): Promise<PostRecord[] | null> {
+async function readSelection({ runId, shape, survivors, ledger, cancelled, known }: ReadSelection): Promise<PostRecord[] | null> {
   const task = digestReaderTask(shape.snapshot);
-  const parts = digestParts(shape.snapshot, readerPosts(survivors));
   const byId = new Map(survivors.map((p) => [p.id!, p]));
-  const verdicts = new Map<number, LlmVerdict>();
+  const verdicts = new Map<number, LlmVerdict>([...(known ?? [])].filter(([id]) => byId.has(id)));
+  const parts = digestParts(shape.snapshot, readerPosts(survivors.filter((p) => !verdicts.has(p.id!))));
   const failures: string[] = [];
   let leftOut = 0;
 
   const analysisId = inTransaction(() => {
     const id = db.createRunAnalysis(runId, shape.snapshot);
     db.planParts(id, parts.map((p) => p.length));
+    for (const [postId, verdict] of verdicts) db.setLlmVerdict(id, byId.get(postId)!.channelTgId, byId.get(postId)!.msgId, verdict);
     return id;
   });
   ledger.readingStarted(survivors.length, parts.length, task.model);
+  if (verdicts.size > 0) ledger.partRead(verdicts.size, 0, 0);
   ledger.phase('read');
   ledger.event('llm', 'info', `Reading ${countWords(survivors.length, 'post', 'posts')} in ${countWords(parts.length, 'part', 'parts')} with ${task.model}`);
   ledger.checkpoint();

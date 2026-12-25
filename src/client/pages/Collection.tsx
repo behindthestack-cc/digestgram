@@ -5,6 +5,7 @@ import { api, loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, Pill, formatDateTime, Spinner, Stat, formatNumber } from '../ui';
 import { PART_STATE_WORDS, collectionName, madeCollectionName } from '../names';
 import { Rename } from '../Rename';
+import { RefreshBox } from '../refresh/CollectionLine';
 import { DeleteButton } from '../deletion/DeleteButton';
 import { navigate } from '../App';
 import { CollectionFacts } from '../collections/CollectionFacts';
@@ -68,6 +69,8 @@ export function CollectionView({
           <p className="mt-0.5 text-[12.5px] text-muted">Read {madeCollectionName(c)}</p>
         ) : null}
       </header>
+
+      <RefreshBox collectionId={c.id} beingMade={c.status === 'being_made'} />
 
       {c.status === 'incomplete' ? (
         <Callout tone="warn" title="This collection is incomplete">

@@ -2,6 +2,7 @@
 // made from the stored snapshot and from what the analysis's page is given, with the same functions.
 
 import { analysisSnapshotJson } from '../db/questions.js';
+import { takenPosts } from '../db/takenOver.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import {
   AUTHOR_WORDS,
@@ -16,6 +17,7 @@ import {
   emptyAnswerSentence,
   estimatedWords,
   excludedSinceSentence,
+  takenOverSentence,
   takenBackSentence,
   GROUPS_HINT,
   MARKED_EXPLANATION,
@@ -62,6 +64,8 @@ const STATE_WORDS: Record<AnalysisState, string> = { running: 'still running', f
 
 const yes = (v: boolean) => (v ? 'yes' : 'no');
 
+const takenCells = (t: { fromName: string; readAt: string } | undefined) => (t ? [t.fromName, isoDate(Date.parse(t.readAt) / 1000)] : ['', '']);
+
 /** The columns of the page in their order, then everything a finding says beside them. */
 export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
   // Only a question that read comments says it: the files of the others stay as they were.
@@ -76,8 +80,10 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
     }).join('\n');
   // Only where a column holds full days.
   const days = holdsDays(findings);
+  // Only where some were read for an earlier analysis (#161).
+  const taken = a.takenOver ? takenPosts(a.id) : null;
   return csv([
-    days ? [...header, markName(findings)] : header,
+    [...header, ...(days ? [markName(findings)] : []), ...(taken ? ['taken over from', 'read on (UTC)'] : [])],
     ...findings.map((f) => [
       String(f.number),
       f.quote,
@@ -102,6 +108,7 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
       // Spellings that the answer takes for the same.
       beside(f, (column, v) => names.find((n) => n.column === column && n.value === v.value)?.shownAs),
       ...(days ? [(f.dayMarks ?? []).map((m) => `${a.columns[m.column]!.name}: ${m.long}`).join('\n')] : []),
+      ...(taken ? takenCells(f.postId === null ? undefined : taken.get(f.postId)) : []),
     ]),
   ]);
 }
@@ -277,6 +284,7 @@ export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] 
     ...(a.madeFrom
       ? [{ p: `${TAKEN_OVER_FROM}${a.madeFrom.deleted ? 'an analysis, which was deleted.' : `the analysis of ${at(a.madeFrom.createdAt!)}. ${NO_POST_READ_AGAIN}`}` }]
       : []),
+    ...(a.takenOver ?? []).map((taken): Block => ({ p: takenOverSentence(taken) })),
   ];
   return [
     { h: 2, text: 'Method note' },
