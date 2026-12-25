@@ -13,6 +13,8 @@ export interface LinkedCheck {
   check: CheckNote | null;
   /** Why none was made. */
   why: string | null;
+  /** Of a digest whose check can be started by its button, with the most it may cost (#151). */
+  offer?: { limitUsd: number };
   /** Of a digest written with the user's own instructions, which the check isn't about. */
   ownWriter?: true;
 }

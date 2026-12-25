@@ -36,7 +36,7 @@ describe('the note’s paragraph', () => {
   it('says what was found, with the sizes and the cost', () => {
     const text = said({ check: check(['fits']) });
     expect(text).toContain('The question fits this selection.');
-    expect(text).toContain('2 posts that matter were left out; the selection has 90.');
+    expect(text).toContain('2 posts that matter were left out; the selection has 90 of them.');
     expect(text).toContain('typesafe/jev-1.14 judged all 100 selected posts and all 500 left-out posts.');
     expect(text).toContain('with 80% or more of the posts that matter counts as good, and one with 50% or more may miss some');
     expect(text).toContain('fewer than 20 of them');
@@ -52,7 +52,7 @@ describe('the note’s paragraph', () => {
   it('says how many posts a second model read, and that it can be wrong', () => {
     const text = said({ check: check(['fits'], { reading }) });
     expect(text).toContain('A second model read 110 of the posts');
-    expect(text).toContain('a count can be a third too high or too low');
+    expect(text).toContain('its count can be a third too high or too low');
   });
 
   it('says why the second model couldn’t be asked', () => {

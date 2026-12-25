@@ -4,10 +4,10 @@
 
 import React, { useEffect, useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
-import { Callout } from '../ui';
+import { Button, Callout, formatUsd } from '../ui';
 import { ABOUT_ALL_POSTS, numbersSentence, resultSentence } from '../../shared/scopeCheckWords';
 import { scopeWarning } from '../../shared/warnings';
-import { costSentence, OWN_WRITER } from '../../shared/checkWords';
+import { costSentence, DIGEST_CHECK_CAN_TELL, OWN_WRITER } from '../../shared/checkWords';
 import type { LinkedCheck } from '../../shared/linkedCheck';
 import { scopeApi } from './api';
 
@@ -21,7 +21,33 @@ const linkTo = (id: string) => (
 
 type Of = 'analyses' | 'digests';
 
-export function ResultCheckView({ of, linked: { known, check, why, ownWriter }, onlyCommented }: { of: Of; linked: LinkedCheck; onlyCommented?: boolean }) {
+/** The button of a digest’s check, which waits for it (#151). */
+function Offer({ limitUsd, busy, error, onStart }: { limitUsd: number; busy?: boolean; error?: string | null; onStart?: () => void }) {
+  return (
+    <div className="space-y-1">
+      <Button type="button" className="max-w-full text-left whitespace-normal!" loading={busy} onClick={onStart}>
+        Check what the filter left out · at most {formatUsd(limitUsd)}
+      </Button>
+      <p className="text-[12.5px] text-muted">{DIGEST_CHECK_CAN_TELL}</p>
+      {error ? <p className="text-[12.5px] break-words text-muted">{error}</p> : null}
+    </div>
+  );
+}
+
+interface ViewProps {
+  of: Of;
+  linked: LinkedCheck;
+  onlyCommented?: boolean;
+  busy?: boolean;
+  error?: string | null;
+  onStart?: () => void;
+}
+
+export function ResultCheckView({ of, linked, onlyCommented, busy, error, onStart }: ViewProps) {
+  const { known, check, why, ownWriter, offer } = linked;
+  const button = offer ? <Offer limitUsd={offer.limitUsd} busy={busy} error={error} onStart={onStart} /> : null;
+  // Where the button is, the reason that none was made goes without saying.
+  if (offer && !check) return button;
   if (!known) return null;
   if (why) return <p className="text-[13px] text-muted">No scope check was made. {why}</p>;
   if (!check || check.status === 'running') {
@@ -33,10 +59,13 @@ export function ResultCheckView({ of, linked: { known, check, why, ownWriter }, 
   }
   if (check.status !== 'done') {
     return (
-      <p className="text-[13px] break-words text-muted">
-        {check.status === 'cancelled' ? 'The scope check was cancelled.' : `The check failed: ${check.error ?? 'no reason was recorded.'}`}
-        {check.costUsd > 0 ? ` ${costSentence(check.costUsd)}` : ''} {linkTo(check.id)}
-      </p>
+      <div className="space-y-2">
+        <p className="text-[13px] break-words text-muted">
+          {check.status === 'cancelled' ? 'The scope check was cancelled.' : `The check failed: ${check.error ?? 'no reason was recorded.'}`}
+          {check.costUsd > 0 ? ` ${costSentence(check.costUsd)}` : ''} {linkTo(check.id)}
+        </p>
+        {button}
+      </div>
     );
   }
   const numbers = numbersSentence(check.measurement);
@@ -67,6 +96,8 @@ export function ResultCheckView({ of, linked: { known, check, why, ownWriter }, 
 
 export function ResultCheck({ of, id, onlyCommented }: { of: Of; id: string; onlyCommented?: boolean }) {
   const [linked, setLinked] = useState<LinkedCheck | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const running = linked !== null && linked.known && !linked.why && (!linked.check || linked.check.status === 'running');
   useEffect(() => {
     let over = false;
@@ -87,5 +118,15 @@ export function ResultCheck({ of, id, onlyCommented }: { of: Of; id: string; onl
     const timer = setInterval(() => scopeApi.linked(of, id).then(setLinked, () => {}), POLL_MS);
     return () => clearInterval(timer);
   }, [running, of, id]);
-  return linked ? <ResultCheckView of={of} linked={linked} onlyCommented={onlyCommented} /> : null;
+  if (!linked) return null;
+  const start = () => {
+    setBusy(true);
+    setError(null);
+    scopeApi
+      .startDigest(id)
+      .then(() => scopeApi.linked(of, id).then(setLinked))
+      .catch((err: Error) => setError(err.message))
+      .finally(() => setBusy(false));
+  };
+  return <ResultCheckView of={of} linked={linked} onlyCommented={onlyCommented} busy={busy} error={error} onStart={start} />;
 }

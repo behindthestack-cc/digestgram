@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, formatDay, formatDateTime, formatNumber, formatUsd, GrowingTextarea, Select, Spinner } from '../ui';
 import { countWords } from '../../shared/words';
-import { ABOUT_ALL_POSTS, exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, SMALLER_WORDS, wideSentence } from '../../shared/scopeCheckWords';
+import { ABOUT_ALL_POSTS, exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readThemWords, readingSentence, resultSentence, SMALLER_WORDS, wideSentence, wontSettleWords } from '../../shared/scopeCheckWords';
 import { MATCHES_FROM, SCOPE_PAGE_SIZE, type GroupView, type ScopeAskedPost, type ScopeCheckView, type ScopeGroup, type ScopePostPage } from '../../shared/scopeCheck';
 import { scopeApi } from './api';
 import { costWords, runningWords } from './words';
@@ -31,7 +31,8 @@ function Group({ name, group, seen, read }: { name: string; group: GroupView; se
       </p>
       {seen && group.posts > 0 ? (
         <p className="mt-1 text-[13.5px] text-ink">
-          {read ? 'The models say' : 'Jev says'} {formatNumber(group.matching)} of them match. Posts that matter: {about}.
+          {/* Where every post was asked and the estimate is the count, it is said once. */}
+          {group.asked === group.posts && Math.round(group.point ?? -1) === group.matching ? null : `${read ? 'The models say' : 'Jev says'} ${formatNumber(group.matching)} of them match. `}Posts that matter: {about}.
         </p>
       ) : null}
     </div>
@@ -181,8 +182,9 @@ export function ScopeCheckDetails({
   const wide = done ? wideSentence(m) : null;
   const range = done ? rangeMeans(m) : null;
   const rare = done ? rareSentence(m) : null;
-  const reading = done ? readingSentence(check.reading) : null;
+  const reading = done ? readingSentence(check.reading, m.state) : null;
   const heading = exampleHeading(check.examples);
+  const readThem = done ? readThemWords(m, check.examples) : null;
   const larger = check.larger;
   const ofCriteria = check.about === 'criteria';
   // This check's own words: another tab may have searched others since.
@@ -230,12 +232,13 @@ export function ScopeCheckDetails({
           ) : (
             <Callout tone="bad">{check.status === 'cancelled' ? 'The check was cancelled.' : (check.error ?? 'The check failed.')}</Callout>
           )}
+          {readThem ? <p className="text-[13.5px] text-ink">{readThem}</p> : null}
           {numbers ? <p className="text-[13.5px] text-ink">{numbers}</p> : null}
-          {done ? <p className="text-[12.5px] text-muted">{ABOUT_ALL_POSTS}</p> : null}
           {wide ? <p className="text-[13px] text-muted">{wide}</p> : null}
           {rare ? <p className="text-[13.5px] text-ink">{rare}</p> : null}
           {range ? <p className="text-[12.5px] text-muted">{range}</p> : null}
           {reading ? <p className="text-[12.5px] text-muted">{reading}</p> : null}
+          {check.moreWontSettle ? <p className="text-[13px] text-ink">{wontSettleWords((m.read ?? 0) > 0)}</p> : null}
           {larger ? (
             <div className="space-y-1">
               <p className="text-[13px] text-ink">
@@ -283,6 +286,7 @@ export function ScopeCheckDetails({
             <Group name="Left-out posts" group={m.leftOut} seen={done && m.state === 'measured'} read={(m.read ?? 0) > 0} />
           </div>
           <p className="text-[12.5px] text-muted">{notSampledWords(check)}</p>
+          {done ? <p className="text-[12.5px] text-muted">{ABOUT_ALL_POSTS}</p> : null}
           {check.smaller ? <p className="text-[12.5px] text-muted">{SMALLER_WORDS}</p> : null}
           {ofCriteria ? (
             <p className="text-[12.5px] break-words text-muted">Jev judged each post by the criteria above when the selection was made. It wasn’t asked again.</p>

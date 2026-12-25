@@ -57,10 +57,66 @@ describe('the card on the form', () => {
     expect(card(view(['fits']))).not.toContain('a sentence you wrote');
   });
 
+  it('stays short when all is well, and says of a model’s counts only what isn’t in the range', () => {
+    const examples = [{ postId: 'p1', channel: 'Alpha', date: 1_700_000_000, url: null, parts: [{ text: 'An example.', mark: false }], cutBefore: false, cutAfter: false, second: true }] as never;
+    const reading = { model: 'm', read: 40, planned: 40, note: null, limited: false, costKnown: true, underPosts: 0, underRead: 0 };
+    expect(card(view(['fits'], { examples, reading }))).not.toContain('An example.');
+    expect(card(view(['may_miss'], { examples, reading }))).toContain('An example.');
+    expect(card(view(['may_miss'], { reading }))).not.toContain('a third too high');
+  });
+
   it('promises a larger sample only where one is offered', () => {
     expect(card(view(['fits', 'may_miss'], { larger: { selected: 360, leftOut: 3000, all: false, costUsd: 0.06 } }))).toContain('and a larger sample');
     expect(card(view([], {}, { state: 'not_measured', share: null }))).not.toContain('larger sample');
   });
+});
+
+describe('the page of a check', () => {
+  it('says each group’s number once, and shows no counts of a search that didn’t finish', () => {
+    const all = { selected: group(360, 360, 180, 160, 200), leftOut: group(100, 100, 5, 4, 8) };
+    const html = details(view(['fits'], {}, all));
+    expect(html).not.toContain('of them match');
+    const search = { words: [], commonToo: [], found: 32, answered: 0, note: null } as never;
+    expect(details(view([], { status: 'failed', search }, { state: 'not_measured' }))).not.toContain('hold a word');
+  });
+});
+
+describe('a check that a larger sample wouldn’t settle', () => {
+  const sentence = 'Reading more posts wouldn’t settle it: the second model is too often wrong about posts like these.';
+  const reading = { model: 'm', read: 40, planned: 40, note: null, limited: false, costKnown: true, underPosts: 0, underRead: 0 };
+
+  it('says so on its page, and offers none', () => {
+    const html = details(view(['fits', 'may_miss', 'other'], { reading, moreWontSettle: true }, { read: 40 }));
+    expect(html).toContain(sentence);
+    expect(html).not.toContain('A larger sample would');
+    expect(details(view(['fits', 'may_miss', 'other'], { reading }))).not.toContain(sentence);
+  });
+});
+
+describe('a check that can’t tell', () => {
+  const sentence = 'These left-out posts look as if they matter; read them yourself.';
+  const reading = { model: 'm', read: 40, planned: 40, note: null, limited: false, costKnown: true, underPosts: 0, underRead: 0 };
+  const post = { postId: 'p1', channel: 'Alpha', date: 1_700_000_000, url: null, parts: [{ text: 'An example.', mark: false }], cutBefore: false, cutAfter: false };
+  const nothing = { share: { low: 0, high: 1, point: null } };
+
+  for (const [name, show, about] of [
+    ['the form of a question', card, 'question'],
+    ['the page of a question’s check', details, 'question'],
+    ['the page of a digest’s check', details, 'criteria'],
+  ] as const) {
+    it(`gives no share on ${name}, and leads from the result to the posts`, () => {
+      const open = (examples: unknown[]) => show(view(['fits', 'may_miss', 'other'], { about, reading, examples: examples as never }, { ...nothing, read: 40 }));
+      const html = open([{ ...post, second: true }]);
+      expect(html).toContain('This check can’t tell whether');
+      expect(html).not.toMatch(/\d+% (and|of)|somewhere between/);
+      expect(html.indexOf(sentence)).toBeGreaterThan(html.indexOf('This check can’t tell'));
+      expect(html.indexOf(sentence)).toBeLessThan(html.indexOf('posts that matter were left out'));
+      expect(html).toContain('An example.');
+      expect(html).not.toContain('confirmed');
+      expect(open([])).not.toContain(sentence);
+      expect(open([post])).not.toContain(sentence);
+    });
+  }
 });
 
 describe('the button', () => {

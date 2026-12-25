@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { measure } from '../src/server/scopeCheck/estimate.js';
 import { measurementOf } from '../src/server/scopeCheck/view.js';
-import { exampleHeading, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, wideSentence } from '../src/shared/scopeCheckWords.js';
+import { exampleHeading, numbersSentence, rangeMeans, rareSentence, readThemWords, readingSentence, resultSentence, wideSentence } from '../src/shared/scopeCheckWords.js';
 import { DEFAULT_LIMITS, type GroupView, type ScopeMeasurement, type ScopeReading } from '../src/shared/scopeCheck.js';
 
 /** What a check says (#145), from its numbers. */
@@ -24,6 +24,34 @@ describe('the words of a check', () => {
     expect(resultSentence(m)).not.toMatch(/not sure/i);
   });
 
+  it('says only that it can’t tell where fits, may miss and other are all possible, with no share and no list', () => {
+    const m = measurement([360, 300, 180], [5000, 1200, 50]);
+    // The widest there is: a range that says nothing is not shown as a result.
+    const open: ScopeMeasurement = { ...m, share: { low: 0, high: 1, point: null }, results: ['fits', 'may_miss', 'other'] };
+    expect(resultSentence(open)).toBe('This check can’t tell whether the selection fits your question.');
+    expect(resultSentence(open, 'criteria')).toBe('This check can’t tell whether the filter kept the posts that matter.');
+    expect(resultSentence({ ...open, share: { low: 0.37, high: 1, point: null } })).not.toContain('%');
+    expect(resultSentence({ ...open, results: ['fits', 'may_miss', 'other', 'too_little'] })).toBe(
+      'This check can’t tell whether the selection fits your question. The collection may also have too little on this.',
+    );
+    // Nor does a sentence about the range stand without one.
+    expect(wideSentence({ ...open, selected: { ...open.selected, low: 10, high: 40 } })).toBeNull();
+    expect(resultSentence({ ...open, results: ['may_miss', 'other'] })).toContain('So either the selection may miss some posts that matter or it was made for something else.');
+    // Three without “fits”: it is known that posts are missing, or that there are few of them.
+    const poor: ScopeMeasurement = { ...open, results: ['may_miss', 'other', 'too_little'] };
+    expect(resultSentence(poor)).toBe('This check can’t tell which it is: the selection misses posts that matter, or the collection has too little on this.');
+    expect(resultSentence(poor, 'criteria')).toBe('This check can’t tell which it is: the filter left out posts that matter, or the collection has too few of them.');
+  });
+
+  it('leads to the left-out posts the second model calls matching, only where it can’t tell and there are some', () => {
+    const m = measurement([360, 300, 180], [5000, 1200, 50]);
+    const open: ScopeMeasurement = { ...m, results: ['fits', 'may_miss', 'other'] };
+    expect(readThemWords(open, [{ second: true }, { second: false }])).toBe('These left-out posts look as if they matter; read them yourself.');
+    expect(readThemWords(open, [{ second: false }])).toBeNull();
+    expect(readThemWords(open, [])).toBeNull();
+    expect(readThemWords({ ...open, results: ['may_miss', 'other'] }, [{ second: true }])).toBeNull();
+  });
+
   it('says what is sure when nothing was found anywhere', () => {
     const m = measurement([74, 74, 0], [5500, 300, 0]);
     expect(resultSentence(m)).toContain('Jev found no post that matters: 0 among 74 selected posts and 0 among 300 left-out posts. There can still be up to 53 among the left-out posts.');
@@ -41,11 +69,16 @@ describe('the words of a check', () => {
   });
 
   it('gives an upper end and not “about 0” for a selection in which nothing was found', () => {
-    expect(numbersSentence(measurement([5000, 300, 0], [5000, 1200, 300]))).toMatch(/; the selection has at most \d+\.$/);
+    expect(numbersSentence(measurement([5000, 300, 0], [5000, 1200, 300]))).toMatch(/; the selection has at most \d+ of them\.$/);
   });
 
   it('explains the range only where there is one', () => {
-    expect(rangeMeans(measurement([360, 300, 180], [5000, 1200, 50]))).toContain('9 of 10');
+    const sampled = measurement([360, 300, 180], [5000, 1200, 50]);
+    expect(rangeMeans(sampled)).toContain('9 of 10');
+    expect(rangeMeans(sampled)).toContain('hardest for a large selection with only a few posts that matter');
+    // What Jev calls under 5% likely is hardly looked at, which the range's upper end rests on.
+    expect(rangeMeans(sampled)).not.toContain('under 5%');
+    expect(rangeMeans({ ...sampled, read: 60 })).toContain('under 5% likely are counted as not matching unless the second model finds one that does');
     const exact = measurement([20, 20, 18], [40, 40, 2]);
     expect(rangeMeans(exact)).toBeNull();
     // Every post was asked, but the second model read some of them only.
@@ -55,9 +88,21 @@ describe('the words of a check', () => {
   });
 
   it('says how many were left out, with the range', () => {
-    expect(numbersSentence(measurement([300, 300, 200], [5000, 1200, 50]))).toMatch(/^About 208 posts that matter were left out \(between \d+ and \d+\); the selection has 200\./);
-    expect(numbersSentence(measurement([20, 20, 18], [40, 40, 2]))).toBe('2 posts that matter were left out; the selection has 18.');
-    expect(numbersSentence(measurement([20, 20, 18], [40, 40, 1]))).toBe('1 post that matters was left out; the selection has 18.');
+    expect(numbersSentence(measurement([300, 300, 200], [5000, 1200, 50]))).toMatch(/^About 208 posts that matter were left out \(between \d+ and \d+\); the selection has 200 of them\./);
+    expect(numbersSentence(measurement([20, 20, 18], [40, 40, 2]))).toBe('2 posts that matter were left out; the selection has 18 of them.');
+    expect(numbersSentence(measurement([20, 20, 18], [40, 40, 1]))).toBe('1 post that matters was left out; the selection has 18 of them.');
+  });
+
+  it('says “post” where an estimate rounds to 1, and no “0 posts” where none was found anywhere', () => {
+    const m = measurement([100, 100, 2], [200, 200, 1]);
+    const one = { ...m, leftOut: { ...m.leftOut, point: 1.3, low: 0, high: 3 } };
+    expect(numbersSentence(one)).toBe('About 1 post that matters was left out (between 0 and 3); the selection has 2 of them.');
+    expect(numbersSentence(measurement([20, 20, 0], [40, 40, 0]))).toBe('No post that matters was found.');
+    expect(numbersSentence(measurement([20, 20, 18], [40, 40, 0]))).toBe('No left-out post was found to matter; the selection has 18 posts that matter.');
+    const few = measurement([20, 20, 18], [40, 40, 0]);
+    const sampled = { ...few, selected: { ...few.selected, point: 18, low: 15, high: 20 } };
+    // The range follows what it is a range of.
+    expect(numbersSentence(sampled)).toBe('No left-out post was found to matter; the selection has about 18 posts that matter (between 15 and 20).');
   });
 
   it('says why the range is wide for a small selection', () => {
@@ -80,8 +125,12 @@ describe('the words about what the search knows (#146)', () => {
   it('says that the subject is rare when the sample held none and the search found some', () => {
     const m = known([74, 74, 2], [5500, 1200, 0], 6, false, [2, 12]);
     expect(rareSentence(m)).toBe('This subject is rare: the random sample of the left-out posts held none of it, and only the search found these 6. The estimate can’t say exactly how many there are.');
-    expect(numbersSentence(m)).toBe('Jev says that 6 left-out posts match (between 2 and 12 may matter); the selection has 2.');
+    expect(numbersSentence(m)).toBe('Jev says that 6 left-out posts match (between 2 and 12 may matter); the selection has 2 posts that matter.');
     expect(resultSentence(m)).not.toContain('Jev found no post');
+  });
+
+  it('doesn’t say the sample held “only” as many as are known', () => {
+    expect(rareSentence(known([74, 74, 2], [700, 700, 6], 6, true))).toBeNull();
   });
 
   it('doesn’t call a subject rare where no left-out post of the sample got an answer', () => {
@@ -116,7 +165,7 @@ describe('what a check says of its second model', () => {
 
   it('says how many it read, once, and how far to trust its counts', () => {
     expect(readingSentence(reading())).toBe(
-      'A second model read 110 of the posts that were asked. The counts are what it says match: it is often wrong about a single post, and a count can be a third too high or too low.',
+      'A second model read 110 of the posts that were asked. It is often wrong about a single post, and its count can be a third too high or too low; the ranges allow for that.',
     );
   });
 
@@ -131,6 +180,11 @@ describe('what a check says of its second model', () => {
     expect(readingSentence(reading({ read: 0, planned: 0, note: 'off' }))).toBe('No second model reads after Jev here (it is switched off), so the ranges are wide.');
     expect(readingSentence(reading({ read: 0, planned: 0, limited: true }))).toContain('reached the limit of what it may cost before a second model could read');
     expect(readingSentence(null)).toBeNull();
+  });
+
+  it('says nothing of counts where nothing was measured, only why', () => {
+    expect(readingSentence(reading(), 'not_measured')).toBeNull();
+    expect(readingSentence(reading({ read: 0, planned: 0, limited: true }), 'not_measured')).toBe('The check reached the limit of what it may cost.');
   });
 
   it('keeps to what earlier checks had read when it couldn’t be asked about more', () => {

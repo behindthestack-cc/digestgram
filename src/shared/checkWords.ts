@@ -36,6 +36,10 @@ export const NONE_FOR_COMMENTS = 'This question is about the comments, and a che
 /** Whether a question left posts out because they have no comments; its check is about all of them. */
 export const readsOnlyCommented = ({ posts, onlyCommented }: { posts: number; onlyCommented?: number }): boolean => onlyCommented !== undefined && posts < onlyCommented;
 
+/** Beside the button of a digest’s check (#151): what it can tell. */
+export const DIGEST_CHECK_CAN_TELL =
+  'It reads some of the kept and left-out posts and says roughly how many that matter the filter left out; often it can only give a wide range.';
+
 export const OWN_WRITER = 'This check is about the selection’s criteria, not about the instructions you gave the writer.';
 
 /** The paragraph of the method note; the question as the check asked it is part of it. */
@@ -49,7 +53,7 @@ export function noteParagraph({ known, check, why, ownWriter }: LinkedCheck, onl
     ...foundSentences(check),
     ...(onlyCommented ? [ABOUT_ALL_POSTS] : []),
     judgedSentence(check),
-    ...[readingSentence(check.reading)].filter((s) => s !== null),
+    ...[readingSentence(check.reading, check.measurement.state)].filter((s) => s !== null),
     ...(check.measurement.state === 'measured' ? [bordersSentence(check.limits)] : []),
     check.about === 'criteria' ? `Each post was judged by these criteria: ${check.postQuestion}` : `Each post was asked: ${check.postQuestion}`,
     ...(ownWriter ? [OWN_WRITER] : []),

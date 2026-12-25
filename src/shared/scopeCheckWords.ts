@@ -36,6 +36,20 @@ const CRITERIA_POSSIBLE: Record<ScopeResult, string> = {
   too_little: 'the collection has too few of them',
 };
 
+const CANT_TELL: Record<CheckAbout, string> = {
+  question: 'This check can’t tell whether the selection fits your question.',
+  criteria: 'This check can’t tell whether the filter kept the posts that matter.',
+};
+
+/** Where “fits” is out and three results are left, it is known that posts are missing or few. */
+const CANT_TELL_WHY: Record<CheckAbout, string> = {
+  question: 'This check can’t tell which it is: the selection misses posts that matter, or the collection has too little on this.',
+  criteria: 'This check can’t tell which it is: the filter left out posts that matter, or the collection has too few of them.',
+};
+
+/** Three results or more would take a second reading: then the check says that it can’t tell. */
+const cantTell = (m: ScopeMeasurement): boolean => m.results.length > 2;
+
 const listed = (words: string[]): string => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`);
 
 /** Rounded so that the range never looks narrower than it is. */
@@ -50,7 +64,14 @@ export function resultSentence(m: ScopeMeasurement, about: CheckAbout = 'questio
   const possible = about === 'criteria' ? CRITERIA_POSSIBLE : POSSIBLE;
   if (m.state === 'not_measured') return 'Not measured: too few of the asked posts got an answer from Jev.';
   if (m.results.length === 1) return headlines[m.results[0]!];
-  const options = `So either ${listed(m.results.map((r) => possible[r]))}.`;
+  // No share of the posts is said then: a range that wide would read as a result.
+  const open = cantTell(m);
+  const tooLittle = m.results.includes('too_little');
+  const options = !open
+    ? `So either ${listed(m.results.map((r) => possible[r]))}.`
+    : m.results.includes('fits')
+      ? `${CANT_TELL[about]}${tooLittle ? ' The collection may also have too little on this.' : ''}`
+      : CANT_TELL_WHY[about];
   if (nothingFound(m)) {
     const groups = [
       { group: m.selected, what: 'selected' },
@@ -58,14 +79,20 @@ export function resultSentence(m: ScopeMeasurement, about: CheckAbout = 'questio
     ].filter(({ group }) => group.posts > 0);
     const keptNone = !m.results.includes('fits') && !m.results.includes('may_miss');
     const still = groups.filter(({ group }) => group.high > 0).map(({ group, what }) => `up to ${formatNumber(group.high)} among the ${what} posts`);
-    return `${m.read ? 'No post that matters was found' : 'Jev found no post that matters'}: ${groups.map(({ group, what }) => found(group, what)).join(' and ')}. There can still be ${still.join(' and ')}. ${keptNone ? 'So either the collection has too little on this, or the selection misses them.' : options}`;
+    const seen = `${m.read ? 'No post that matters was found' : 'Jev found no post that matters'}: ${groups.map(({ group, what }) => found(group, what)).join(' and ')}. There can still be ${still.join(' and ')}.`;
+    if (keptNone) return `${seen} So either the collection has too little on this, or the selection misses them.`;
+    return open ? `${options} ${seen}` : `${seen} ${options}`;
   }
-  if (!m.share) return options;
+  if (open || !m.share) return options;
   const from = percentFrom(m.share.low);
   const to = percentTo(m.share.high);
   const part = from < to ? `Between ${from}% and ${to}%` : from === 100 ? 'All' : from === 0 ? 'None' : `${from}%`;
   return `${part} of the posts that matter are in the selection. ${options}`;
 }
+
+/** What a check that can’t tell still gives (#151): the left-out posts the second model calls matching, to be read. */
+export const readThemWords = (m: ScopeMeasurement, examples: Pick<ScopeExample, 'second'>[]): string | null =>
+  cantTell(m) && examples.some((e) => e.second) ? 'These left-out posts look as if they matter; read them yourself.' : null;
 
 const nothingFound = (m: ScopeMeasurement): boolean => m.results.length > 1 && m.selected.matching === 0 && m.leftOut.matching === 0 && !m.leftOut.known;
 
@@ -79,7 +106,8 @@ export function rareSentence(m: ScopeMeasurement): string | null {
   if (matching === 0) {
     return `This subject is rare: the random sample of the left-out posts held none of it, and only the search found ${known === 1 ? 'this one' : `these ${formatNumber(known)}`}. The estimate can’t say exactly how many there are.`;
   }
-  return missed ? `The random sample of the left-out posts held only ${formatNumber(matching)} of them, so the estimate is too low: the search found more than it allows for.` : null;
+  // “Only” so many where more are known: with every post asked the two can be the same number.
+  return missed && known > matching ? `The random sample of the left-out posts held only ${formatNumber(matching)} of them, so the estimate is too low: the search found more than it allows for.` : null;
 }
 
 const exact = (g: GroupView): boolean => g.low === g.high;
@@ -93,26 +121,32 @@ const amount = (g: GroupView): string => (g.matching === 0 && !exact(g) ? `at mo
 export function numbersSentence(m: ScopeMeasurement): string | null {
   if (m.state === 'not_measured' || nothingFound(m)) return null;
   const { selected, leftOut } = m;
-  const kept = `the selection has ${amount(selected)}`;
   const those = selected.low === 1 && selected.high === 1 ? 'post that matters' : 'posts that matter';
-  if (leftOut.posts === 0) return `No post was left out by Jev; ${kept} ${those}.`;
+  // The range follows what it is a range of.
+  const whole = `the selection has ${selected.matching === 0 && !exact(selected) ? `at most ${formatNumber(selected.high)} ${those}` : `${about(selected)} ${those}${between(selected)}`}`;
+  if (leftOut.posts === 0) return `No post was left out by Jev; ${whole}.`;
+  if (selected.high === 0 && leftOut.high === 0) return 'No post that matters was found.';
+  // “Of them” where the sentence has said before what is counted.
+  const kept = `the selection has ${amount(selected)} of them`;
   if (knownLeads(leftOut)) {
     // What a model says of single posts is no lower end: some of them may not match.
     const range = exact(leftOut) ? '' : ` (between ${formatNumber(leftOut.low)} and ${formatNumber(leftOut.high)} may matter)`;
-    return `${m.read ? 'The models say' : 'Jev says'} that ${countWords(leftOut.known!, 'left-out post matches', 'left-out posts match')}${range}; ${kept}.`;
+    return `${m.read ? 'The models say' : 'Jev says'} that ${countWords(leftOut.known!, 'left-out post matches', 'left-out posts match')}${range}; ${whole}.`;
   }
   if (leftOut.matching === 0 && leftOut.high > 0) {
     const none = m.read ? `None of the ${formatNumber(leftOut.answered)} left-out posts asked was found to match` : `Jev found none among ${countWords(leftOut.answered, 'left-out post')}`;
     return `${none}. There can still be up to ${formatNumber(leftOut.high)}; ${kept}.`;
   }
-  const one = leftOut.low === 1 && leftOut.high === 1;
+  if (leftOut.high === 0) return `No left-out post was found to matter; ${whole}.`;
+  const one = about(leftOut) === 'about 1' || about(leftOut) === '1';
   const words = `${about(leftOut)} ${one ? 'post that matters was' : 'posts that matter were'} left out${between(leftOut)}; ${kept}.`;
   return words[0]!.toUpperCase() + words.slice(1);
 }
 
 /** Why the range is wide, for a selection with few posts that matter; null when it isn't the reason. */
 export function wideSentence(m: ScopeMeasurement): string | null {
-  if (m.state !== 'measured' || m.results.length < 2 || nothingFound(m) || !m.share || m.selected.high >= 100) return null;
+  // Where the check can’t tell, no range of the share stands for it to explain.
+  if (m.state !== 'measured' || m.results.length < 2 || cantTell(m) || nothingFound(m) || !m.share || m.selected.high >= 100) return null;
   return `The range is wide because the selection has few posts that matter (${amount(m.selected)}): a few more found outside it change the share a lot.`;
 }
 
@@ -123,12 +157,17 @@ export function rangeMeans(m: ScopeMeasurement): string | null {
   const refused = m.selected.refused + m.leftOut.refused;
   const words = [
     groups.some((g) => g.answered + g.refused < g.posts || ((m.read ?? 0) > 0 && !exact(g)))
-      ? 'A number with a range is worked out from a random sample: the true number lies inside the range in about 9 of 10 checks.'
+      ? 'A number with a range is worked out from a random sample: the true number lies inside the range in about 9 of 10 checks. It is hardest for a large selection with only a few posts that matter.'
       : '',
+    (m.read ?? 0) > 0 ? 'Posts that Jev calls under 5% likely are counted as not matching unless the second model finds one that does, so there can be more than the range says.' : '',
     refused > 0 ? `Jev refused ${countWords(refused, 'post')}. All of them may matter or none, and the ranges hold both.` : '',
   ].filter(Boolean);
   return words.length > 0 ? words.join(' ') : null;
 }
+
+/** Why no larger sample is offered to a check that isn’t sure (#151). */
+export const wontSettleWords = (read: boolean): string =>
+  read ? 'Reading more posts wouldn’t settle it: the second model is too often wrong about posts like these.' : 'Reading more posts wouldn’t settle it.';
 
 export const SMALLER_WORDS = 'The samples are smaller than usual, to keep the check under the most it may cost.';
 
@@ -150,8 +189,10 @@ const underWords = ({ underPosts, underRead }: ScopeReading): string => {
 };
 
 /** What the second model did (#147); null where there is nothing to say yet. */
-export function readingSentence(reading: ScopeReading | null): string | null {
+export function readingSentence(reading: ScopeReading | null, state?: ScopeMeasurement['state']): string | null {
   if (!reading) return null;
+  // Without a result there are no counts to speak of, only why there is none.
+  if (state === 'not_measured') return reading.limited ? 'The check reached the limit of what it may cost.' : null;
   if (reading.note === 'off') return 'No second model reads after Jev here (it is switched off), so the ranges are wide.';
   if (reading.note === 'failed' && reading.read === 0) {
     return `The second model couldn’t be asked${reading.why ? ` (${reading.why})` : ''}, so the numbers rest on Jev’s answers alone and the ranges are wide.`;
@@ -161,7 +202,7 @@ export function readingSentence(reading: ScopeReading | null): string | null {
   }
   const unanswered = reading.planned - reading.read;
   return [
-    `A second model read ${formatNumber(reading.read)} of the posts that were asked. The counts are what it says match: it is often wrong about a single post, and a count can be a third too high or too low.`,
+    `A second model read ${formatNumber(reading.read)} of the posts that were asked. It is often wrong about a single post, and its count can be a third too high or too low; the ranges allow for that.`,
     reading.limited && reading.costKnown ? 'It read fewer than it would have, because of the cost.' : '',
     reading.costKnown ? '' : 'Its price isn’t known, so it read only a few, and the cost shown may be too low.',
     unanswered > 0 && !reading.limited ? `${countWords(unanswered, 'post')} it was to read got no answer${reading.why ? ` (${reading.why})` : ''}.` : '',

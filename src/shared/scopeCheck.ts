@@ -126,6 +126,8 @@ export interface ScopeCheckView {
   answered: number;
   measurement: ScopeMeasurement;
   larger: LargerSample | null;
+  /** The check isn’t sure and reading more posts wouldn’t settle it, so none is offered (#151). */
+  moreWontSettle?: boolean;
   /** The search words and what they found; null while there are none yet. */
   search: SearchView | null;
   /** What the second model did; null before it starts. */

@@ -129,13 +129,13 @@ describe('a question that has a check', () => {
 describe('switched off', () => {
   it('for the app: not a single request, and the button still works', async () => {
     const { selectionId } = await t.walked();
-    expect((await t.call('POST', '/api/scope-check/settings', { automatic: false })).body).toEqual({ automatic: false, source: 'app' });
+    expect((await t.call('POST', '/api/scope-check/settings', { automatic: false })).body).toEqual({ automatic: false, automaticDigest: true, source: 'app' });
     expect((await auto(selectionId, 'Who?')).body).toEqual({ state: 'off', checkId: null });
     await t.settled();
     expect(t.gate.asks).toEqual([]);
     expect((await t.call('POST', `/api/selections/${selectionId}/scope-checks`, asked('Who?'))).status).toBe(202);
     await t.settled();
-    expect((await t.call('POST', '/api/scope-check/settings', { automatic: null })).body).toEqual({ automatic: true, source: 'yaml' });
+    expect((await t.call('POST', '/api/scope-check/settings', { automatic: null })).body).toEqual({ automatic: true, automaticDigest: true, source: 'yaml' });
   });
 
   it('for a project: not a single request', async () => {

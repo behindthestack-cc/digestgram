@@ -1,0 +1,132 @@
+// A digest's check waits for its button (#151): for a selection's own criteria it often can't tell, so
+// nothing is spent on it unasked. One check for a selection, shown by each of its digests.
+
+import fs from 'node:fs';
+import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
+import { unzip } from './helpers/unzip.js';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.setConfig({ testTimeout: 30_000 });
+
+let t: ScopeApp;
+beforeAll(async () => {
+  // As shipped: the check of a question starts by itself, that of a digest doesn't.
+  fs.writeFileSync(process.env.CONFIG_PATH!, fs.readFileSync(process.env.CONFIG_PATH!, 'utf8').replace('\n  automaticDigest: true', ''));
+  t = await scopeApp();
+});
+beforeEach(() => t.gate.reset());
+
+const linked = async (digestId: string) => (await t.call('GET', `/api/digests/${digestId}/scope-check`)).body;
+const press = (digestId: string) => t.call('POST', `/api/digests/${digestId}/scope-check`, {});
+const settings = (body: object) => t.call('POST', '/api/scope-check/settings', body);
+const note = async (digestId: string) =>
+  unzip((await t.app.inject({ method: 'GET', url: `/api/digests/${digestId}/export` })).rawPayload)['method.md']!.replaceAll('\\', '');
+
+async function digest(selectionId: string): Promise<string> {
+  const res = await t.call<{ runId: string }>('POST', `/api/selections/${selectionId}/digests`, {});
+  expect(res.status, res.body.error).toBe(202);
+  await t.settled();
+  return t.db.getRun(res.body.runId)!.digestId!;
+}
+
+describe('a digest’s check', () => {
+  it('is not made by itself: no request, the price beside the button, and the note says so', async () => {
+    const { selectionId } = await t.walked();
+    t.gate.reset();
+    const id = await digest(selectionId);
+    expect(t.gate.asks).toEqual([]);
+    expect(await linked(id)).toMatchObject({ known: true, check: null, offer: { limitUsd: 0.03 } });
+    expect(await note(id)).toContain('No check was made. A digest’s check is started by hand, and none was started.');
+  });
+
+  it('is not made by “Run now” either', async () => {
+    const { projectId } = await t.walked();
+    t.gate.reset();
+    const { startRun } = await import('../src/server/pipeline/run.js');
+    const run = await startRun(projectId, { thenRun: 'digest' });
+    await vi.waitFor(() => expect(t.db.getRun(run.runId)!.status).toBe('done'), { timeout: 30_000 });
+    await t.settled();
+    expect(t.gate.asks).toEqual([]);
+  });
+
+  it('starts at the press, is the one check of every digest of its selection, and is in their notes', async () => {
+    const { selectionId } = await t.walked();
+    const first = await digest(selectionId);
+    const second = await digest(selectionId);
+    t.gate.reset();
+    const release = t.gate.hold();
+    const res = await press(first);
+    expect(res.status, res.body.error).toBe(202);
+    for (const id of [first, second]) expect(await linked(id)).toMatchObject({ why: null, check: { status: 'running', about: 'criteria' } });
+    expect((await linked(first)).offer).toBeUndefined();
+    // Pressed again, on the other digest: the same check.
+    expect((await press(second)).body.checkId).toBe(res.body.checkId);
+    release();
+    await t.settled();
+    for (const id of [first, second, await digest(selectionId)]) {
+      const after = await linked(id);
+      expect(after.check).toMatchObject({ id: res.body.checkId, status: 'done' });
+      expect(after.offer).toBeUndefined();
+      expect(await note(id)).toContain('Did the filter keep what its criteria ask for');
+      expect(await note(id)).not.toContain('No check was made');
+    }
+    expect(t.db.listRuns().filter((r) => r.kind === 'scope_check' && r.selectionId === selectionId)).toHaveLength(1);
+  });
+
+  it('is offered for a digest of a version without the check', async () => {
+    const { selectionId } = await t.walked();
+    const id = await digest(selectionId);
+    const { getDb } = await import('../src/server/sqlite.js');
+    getDb().prepare('DELETE FROM checks_of_runs').run();
+    expect(await linked(id)).toMatchObject({ known: false, offer: { limitUsd: 0.03 } });
+    await press(id);
+    await t.settled();
+    expect(await linked(id)).toMatchObject({ known: true, check: { status: 'done' } });
+  });
+
+  it('can be tried again after it was cancelled or failed', async () => {
+    const { selectionId } = await t.walked();
+    const id = await digest(selectionId);
+    const release = t.gate.hold();
+    const first = await press(id);
+    const run = t.db.listRuns().find((r) => r.kind === 'scope_check' && r.selectionId === selectionId)!;
+    await t.call('POST', `/api/runs/${run.id}/cancel`);
+    release();
+    await t.settled();
+    expect(await linked(id)).toMatchObject({ check: { status: 'cancelled' }, offer: { limitUsd: 0.03 } });
+    const next = await press(id);
+    await t.settled();
+    expect(next.body.checkId).not.toBe(first.body.checkId);
+    expect((await linked(id)).check).toMatchObject({ id: next.body.checkId, status: 'done' });
+  });
+
+  it('has no button where none is possible, and says why', async () => {
+    const { selectionId } = await t.walked();
+    const { getDb } = await import('../src/server/sqlite.js');
+    getDb().prepare(`UPDATE selections SET snapshot = json_set(snapshot, '$.jev.enabled', json('{"origin":"recorded","recorded":false}')) WHERE id = ?`).run(selectionId);
+    const id = await digest(selectionId);
+    const after = await linked(id);
+    expect(after.offer).toBeUndefined();
+    expect(after.why).toContain('Jev was switched off');
+    expect((await press(id)).status).toBe(400);
+  });
+
+  it('starts by itself where the user says so: Settings or the project, and never where the check is off', async () => {
+    const reads = () => t.gate.asks.filter((a) => a.kind === 'reader').length;
+    const made = async (project: Record<string, unknown> = {}) => {
+      const { selectionId } = await t.walked({}, project);
+      t.gate.reset();
+      await digest(selectionId);
+      return reads() > 0;
+    };
+    expect((await settings({ automaticDigest: true })).body).toMatchObject({ automatic: true, automaticDigest: true });
+    expect(await made()).toBe(true);
+    expect(await made({ scopeCheck: { automaticDigest: false } })).toBe(false);
+    expect(await made({ scopeCheck: { automatic: false } })).toBe(false);
+    await settings({ automatic: false });
+    expect(await made({ scopeCheck: { automaticDigest: true } })).toBe(false);
+    await settings({ automatic: null, automaticDigest: null });
+    expect(await made({ scopeCheck: { automaticDigest: true } })).toBe(true);
+    expect(await made()).toBe(false);
+  });
+});
