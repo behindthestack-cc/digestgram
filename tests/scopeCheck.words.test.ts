@@ -24,6 +24,17 @@ describe('the words of a check', () => {
     expect(resultSentence(m)).not.toMatch(/not sure/i);
   });
 
+  it('says first that it can’t tell where fits, may miss and other are all possible, with no list of three', () => {
+    const m = measurement([360, 300, 180], [5000, 1200, 50]);
+    const open: ScopeMeasurement = { ...m, share: { low: 0.37, high: 1, point: null }, results: ['fits', 'may_miss', 'other'] };
+    expect(resultSentence(open)).toBe('This check can’t tell whether the selection fits your question. It holds somewhere between 37% and 100% of the posts that matter.');
+    expect(resultSentence(open, 'criteria')).toBe('This check can’t tell whether the filter kept the posts that matter. It kept somewhere between 37% and 100% of them.');
+    expect(resultSentence({ ...open, results: ['fits', 'may_miss', 'other', 'too_little'] })).toBe(
+      'This check can’t tell whether the selection fits your question. It holds somewhere between 37% and 100% of the posts that matter. The collection may also have too little on this.',
+    );
+    expect(resultSentence({ ...open, results: ['may_miss', 'other'] })).toContain('So either the selection may miss some posts that matter or it was made for something else.');
+  });
+
   it('says what is sure when nothing was found anywhere', () => {
     const m = measurement([74, 74, 0], [5500, 300, 0]);
     expect(resultSentence(m)).toContain('Jev found no post that matters: 0 among 74 selected posts and 0 among 300 left-out posts. There can still be up to 53 among the left-out posts.');

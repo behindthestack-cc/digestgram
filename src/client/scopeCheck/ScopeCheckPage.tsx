@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, formatDay, formatDateTime, formatNumber, formatUsd, GrowingTextarea, Select, Spinner } from '../ui';
 import { countWords } from '../../shared/words';
-import { ABOUT_ALL_POSTS, exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, SMALLER_WORDS, wideSentence } from '../../shared/scopeCheckWords';
+import { ABOUT_ALL_POSTS, exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, SMALLER_WORDS, wideSentence, wontSettleWords } from '../../shared/scopeCheckWords';
 import { MATCHES_FROM, SCOPE_PAGE_SIZE, type GroupView, type ScopeAskedPost, type ScopeCheckView, type ScopeGroup, type ScopePostPage } from '../../shared/scopeCheck';
 import { scopeApi } from './api';
 import { costWords, runningWords } from './words';
@@ -236,6 +236,7 @@ export function ScopeCheckDetails({
           {rare ? <p className="text-[13.5px] text-ink">{rare}</p> : null}
           {range ? <p className="text-[12.5px] text-muted">{range}</p> : null}
           {reading ? <p className="text-[12.5px] text-muted">{reading}</p> : null}
+          {check.moreWontSettle ? <p className="text-[13px] text-ink">{wontSettleWords((m.read ?? 0) > 0)}</p> : null}
           {larger ? (
             <div className="space-y-1">
               <p className="text-[13px] text-ink">

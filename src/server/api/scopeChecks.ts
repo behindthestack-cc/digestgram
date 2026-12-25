@@ -14,6 +14,7 @@ import { warm } from '../scopeCheck/facts.js';
 import { costOfLarger, estimateScopeCheck, findCheck, startScopeCheck, unfit, type Refusal } from '../scopeCheck/job.js';
 import { countsOf, scopeView } from '../scopeCheck/view.js';
 import { largerSample } from '../scopeCheck/larger.js';
+import { staysOpen } from '../scopeCheck/settle.js';
 import { readingPosts } from '../scopeCheck/reading.js';
 import { scopeValues } from '../scopeCheck/values.js';
 import { parseCheck } from '../scopeCheck/request.js';
@@ -34,16 +35,30 @@ function offerFor(check: CheckRecord, price: Price | null): ReturnType<typeof la
   return offers.get(key)!;
 }
 
-/** With the larger sample that would probably decide it, when it is done and undecided. */
+/** A finished check never changes: worked out once, with the offer of its size. */
+const open = new Map<string, boolean>();
+
+/** With the larger sample that would probably decide it, when it is done and undecided, or that none would. */
 async function withLarger(view: Omit<ScopeCheckView, 'larger'>): Promise<ScopeCheckView> {
+  const { results, read = 0 } = view.measurement;
+  if (view.status !== 'done' || results.length < 2) return { ...view, larger: null };
   // A check of criteria has every post already.
-  if (view.status !== 'done' || view.about === 'criteria' || view.measurement.results.length === 1) return { ...view, larger: null };
+  if (view.about === 'criteria') return { ...view, larger: null, moreWontSettle: read > 0 };
   const check = checkRecord(view.id)!;
   const all = await scopePrices(view.selectionId);
   const offer = await offerFor(check, all[2]);
   // Nothing larger is there when every post was asked already.
-  if (!offer || (offer.selected <= check.selectedSize && offer.leftOut <= check.leftOutSize)) return { ...view, larger: null };
-  return { ...view, larger: { ...offer, costUsd: costOfLarger(check, offer, ...all) } };
+  const larger = offer && (offer.selected > check.selectedSize || offer.leftOut > check.leftOutSize) ? offer : null;
+  if (['fits', 'may_miss', 'other'].every((r) => results.includes(r as never))) {
+    const size = larger ?? { selected: check.groups.selected, leftOut: check.groups.leftOut };
+    const key = `${check.id}:${size.selected}:${size.leftOut}`;
+    if (!open.has(key)) {
+      const { selected, leftOut, known } = countsOf(check);
+      open.set(key, staysOpen(selected, leftOut, check.limits, size, known));
+    }
+    if (open.get(key)) return { ...view, larger: null, moreWontSettle: true };
+  }
+  return { ...view, larger: larger && { ...larger, costUsd: costOfLarger(check, larger, ...all) } };
 }
 
 export function registerScopeChecks(app: FastifyInstance): void {

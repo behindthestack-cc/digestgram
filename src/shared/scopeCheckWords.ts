@@ -36,6 +36,11 @@ const CRITERIA_POSSIBLE: Record<ScopeResult, string> = {
   too_little: 'the collection has too few of them',
 };
 
+const CANT_TELL: Record<CheckAbout, string> = {
+  question: 'This check can’t tell whether the selection fits your question.',
+  criteria: 'This check can’t tell whether the filter kept the posts that matter.',
+};
+
 const listed = (words: string[]): string => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`);
 
 /** Rounded so that the range never looks narrower than it is. */
@@ -50,7 +55,9 @@ export function resultSentence(m: ScopeMeasurement, about: CheckAbout = 'questio
   const possible = about === 'criteria' ? CRITERIA_POSSIBLE : POSSIBLE;
   if (m.state === 'not_measured') return 'Not measured: too few of the asked posts got an answer from Jev.';
   if (m.results.length === 1) return headlines[m.results[0]!];
-  const options = `So either ${listed(m.results.map((r) => possible[r]))}.`;
+  // Three or more of them would take a second reading: then it says first that it can’t tell.
+  const open = m.results.length > 2;
+  const options = open ? CANT_TELL[about] : `So either ${listed(m.results.map((r) => possible[r]))}.`;
   if (nothingFound(m)) {
     const groups = [
       { group: m.selected, what: 'selected' },
@@ -64,6 +71,11 @@ export function resultSentence(m: ScopeMeasurement, about: CheckAbout = 'questio
   const from = percentFrom(m.share.low);
   const to = percentTo(m.share.high);
   const part = from < to ? `Between ${from}% and ${to}%` : from === 100 ? 'All' : from === 0 ? 'None' : `${from}%`;
+  if (open) {
+    const range = from < to ? `somewhere between ${from}% and ${to}%` : `${from}%`;
+    const holds = about === 'criteria' ? `It kept ${range} of them.` : `It holds ${range} of the posts that matter.`;
+    return `${CANT_TELL[about]} ${holds}${m.results.includes('too_little') ? ' The collection may also have too little on this.' : ''}`;
+  }
   return `${part} of the posts that matter are in the selection. ${options}`;
 }
 
@@ -135,6 +147,10 @@ export function rangeMeans(m: ScopeMeasurement): string | null {
   ].filter(Boolean);
   return words.length > 0 ? words.join(' ') : null;
 }
+
+/** Why no larger sample is offered to a check that isn’t sure (#151). */
+export const wontSettleWords = (read: boolean): string =>
+  read ? 'Reading more posts wouldn’t settle it: the second model is too often wrong about posts like these.' : 'Reading more posts wouldn’t settle it.';
 
 export const SMALLER_WORDS = 'The samples are smaller than usual, to keep the check under the most it may cost.';
 

@@ -285,13 +285,14 @@ you have and how many were left out. No model decides on the result.
 | May miss some | It holds 50% to 80% of them. |
 | Made for something else | It holds less than half. |
 | Too little in the collection | There are fewer than 20 posts that matter in everything that was walked. A filter won't help; another walk might. |
-| Not sure | The range covers more than one of these. It tells you which, and may offer a larger sample. |
+| Not sure | The range covers more than one of these. It says which, or that it can't tell, and offers a larger sample where one could settle it. |
 
 Beside a bad result stands one way out: lower thresholds, a wider or narrower selection, or a new
 collection. It opens a filled-in form; opening it asks and costs nothing. Nothing is changed for you.
 
-**What a result can't tell you.** The numbers are estimates: the ranges are made to hold the true number
-in about 9 of 10 checks, and that is hardest for a large selection with only a few posts that matter.
+**What a result can't tell you.** The numbers are estimates, so look at the range and not only at the
+number in front of it. A large selection with only a few posts that matter is the hardest case. Where
+the check can't tell which result it is, it says so.
 Posts Jev calls under 5% likely to matter count as not matching unless the second model finds one that
 does, so there can be more than a range says. The second model is often wrong about a single post. The
 check knows only posts the walk collected, never comments, and it can't tell whether your question is
