@@ -51,8 +51,8 @@ export function originSql(of: { selectionId: Id; kept: string } | { collectionId
   const origins = originsOfASelection(of.selectionId);
   if (!origins) return null;
   if (origins.of === 'parts') return { ...origins, column: partsColumn(selectionRecord(of.selectionId)!.collectionId) };
-  const column = `CASE WHEN ${of.kept} THEN (SELECT group_concat(c.path) FROM combined_sides c
-    WHERE c.selection_id = s.id AND c.post_id = p.id AND c.state = 'kept' AND c.path IN (${origins.names.map((_, i) => `'${i}'`).join(', ')})) END`;
+  const column = `CASE WHEN ${of.kept} THEN (SELECT group_concat(c.path) FROM combined_sides c NOT INDEXED
+    WHERE c.selection_id = s.id AND c.post_id = p.id AND c.state = 'kept' AND instr(c.path, '.') = 0) END`;
   return { ...origins, column };
 }
 

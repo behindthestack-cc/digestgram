@@ -36,7 +36,8 @@ function work(selectionId: Id, names: string[], column: string): OriginRepeats {
   const kept = rows("v.prefilter = 'keep'").map((r) => ({ text: normalizeText(r.text as string), places: placesOf(r.origin) }));
   const exact = new Map<string, number[]>();
   for (const post of kept) exact.set(post.text, [...(exact.get(post.text) ?? []), ...post.places]);
-  const hashes = distance === undefined ? [] : kept.map((post) => ({ hash: simhash(post.text, shingles), places: post.places }));
+  const near = distance !== undefined && dropped.some((r) => r.reason === 'near_duplicate');
+  const hashes = !near ? [] : kept.map((post) => ({ hash: simhash(post.text, shingles), places: post.places }));
 
   for (const r of dropped) {
     const text = normalizeText(r.text as string);
