@@ -207,10 +207,12 @@ export interface DigestJob {
   ledger: RunLedger;
   /** Asked until the writer starts. */
   cancelled?: () => boolean;
+  /** What readers said of posts in an attempt that didn't get to its end (#161): they aren't read again. */
+  known?: Map<number, LlmVerdict>;
 }
 
 /** Writes and stores the digest; returns its id, or null when it was cancelled. Throws when it fails. */
-export async function writeDigestFrom({ runId, collectionId, selectionId, shape, ledger, cancelled }: DigestJob): Promise<Id | null> {
+export async function writeDigestFrom({ runId, collectionId, selectionId, shape, ledger, cancelled, known }: DigestJob): Promise<Id | null> {
   // Beside the digest (#148): it is never waited for and changes nothing of it.
   checkForDigest(runId, selectionId);
   const { cfg, brief, project } = shape;
@@ -229,7 +231,7 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
   if (cancelled?.()) return null;
 
   // ---------------------------------------------------------- readers
-  const read = await readSelection({ runId, shape, survivors, ledger, cancelled });
+  const read = await readSelection({ runId, shape, survivors, ledger, cancelled, known });
   if (read === null) return null;
 
   // ---------------------------------------------------------- writer
@@ -344,6 +346,7 @@ interface ReadSelection {
   survivors: PostRecord[];
   ledger: RunLedger;
   cancelled?: () => boolean;
+  known?: Map<number, LlmVerdict>;
 }
 
 /** Why posts weren't read by a reader: the parts that failed and the posts the answers left out. */
@@ -368,20 +371,22 @@ function unreadNote(unread: number, why: string): string {
  * key or the credit is refused, and when no post was read though the writer can't get them all in full:
  * the readers were to say which ones it gets.
  */
-async function readSelection({ runId, shape, survivors, ledger, cancelled }: ReadSelection): Promise<PostRecord[] | null> {
+async function readSelection({ runId, shape, survivors, ledger, cancelled, known }: ReadSelection): Promise<PostRecord[] | null> {
   const task = digestReaderTask(shape.snapshot);
-  const parts = digestParts(shape.snapshot, readerPosts(survivors));
   const byId = new Map(survivors.map((p) => [p.id!, p]));
-  const verdicts = new Map<number, LlmVerdict>();
+  const verdicts = new Map<number, LlmVerdict>([...(known ?? [])].filter(([id]) => byId.has(id)));
+  const parts = digestParts(shape.snapshot, readerPosts(survivors.filter((p) => !verdicts.has(p.id!))));
   const failures: string[] = [];
   let leftOut = 0;
 
   const analysisId = inTransaction(() => {
     const id = db.createRunAnalysis(runId, shape.snapshot);
     db.planParts(id, parts.map((p) => p.length));
+    for (const [postId, verdict] of verdicts) db.setLlmVerdict(id, byId.get(postId)!.channelTgId, byId.get(postId)!.msgId, verdict);
     return id;
   });
   ledger.readingStarted(survivors.length, parts.length, task.model);
+  if (verdicts.size > 0) ledger.partRead(verdicts.size, 0, 0);
   ledger.phase('read');
   ledger.event('llm', 'info', `Reading ${countWords(survivors.length, 'post', 'posts')} in ${countWords(parts.length, 'part', 'parts')} with ${task.model}`);
   ledger.checkpoint();

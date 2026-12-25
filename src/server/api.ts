@@ -23,6 +23,7 @@ import { registerPrompts } from './api/prompts.js';
 import { registerMissingParts } from './api/missingParts.js';
 import { registerQuestionForm } from './api/questionForm.js';
 import { registerQuestions } from './api/questions.js';
+import { registerRefresh } from './api/refresh.js';
 import { registerRuns } from './api/runs.js';
 import { registerScopeChecks } from './api/scopeChecks.js';
 import { registerWayOut } from './api/wayOut.js';
@@ -91,6 +92,7 @@ export function buildApp(): FastifyInstance {
   registerCommentExport(app);
   registerCommentJudging(app);
   registerNames(app);
+  registerRefresh(app);
   registerSecretsMask(app);
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {

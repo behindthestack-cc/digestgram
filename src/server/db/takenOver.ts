@@ -1,0 +1,53 @@
+// The posts of an analysis whose findings were taken over from an earlier one (#161).
+
+import type { Id } from '../../shared/types.js';
+import { getDb, type Row } from '../sqlite.js';
+import { inTransaction } from './parts.js';
+
+export interface TakenPost {
+  postId: number;
+  /** Its post in the analysis the findings come from. */
+  oldPostId: number;
+  fromAnalysisId: Id;
+  fromName: string;
+  readAt: string;
+}
+
+export function takenPosts(analysisId: Id): Map<number, Omit<TakenPost, 'oldPostId'>> {
+  const rows = getDb().prepare('SELECT * FROM taken_over_posts WHERE analysis_id = ?').all(analysisId) as Row[];
+  return new Map(
+    rows.map((r) => [
+      Number(r.post_id),
+      { postId: Number(r.post_id), fromAnalysisId: r.from_analysis_id as string, fromName: r.from_name as string, readAt: r.read_at as string },
+    ]),
+  );
+}
+
+/**
+ * Stores what an analysis takes over, with the findings of these posts and their exclusions.
+ * `withoutPost` also takes the findings that name no post, which is right only when everything the
+ * old analysis read is taken over. They get part 0, so that they stand before those newly read, and
+ * keep their order.
+ */
+export function takeOver(analysisId: Id, fromAnalysisId: Id, posts: TakenPost[], withoutPost: boolean): void {
+  inTransaction(() => {
+    const d = getDb();
+    const insert = d.prepare('INSERT INTO taken_over_posts (analysis_id, post_id, from_analysis_id, from_name, read_at) VALUES (?, ?, ?, ?, ?)');
+    for (const p of posts) insert.run(analysisId, p.postId, p.fromAnalysisId, p.fromName, p.readAt);
+    const columns = (d.prepare("SELECT name FROM pragma_table_info('findings') WHERE name NOT IN ('id', 'analysis_id', 'part', 'position', 'post_id', 'number')").all() as Row[])
+      .map((c) => c.name as string)
+      .join(', ');
+    const rows = d.prepare('SELECT id, post_id FROM findings WHERE analysis_id = ? ORDER BY part, position').all(fromAnalysisId) as Row[];
+    const copy = d.prepare(
+      `INSERT INTO findings (analysis_id, part, position, post_id, number, ${columns}) SELECT ?, 0, ?, ?, ?, ${columns} FROM findings WHERE id = ?`,
+    );
+    const to = new Map(posts.map((p) => [p.oldPostId, p.postId]));
+    let position = 0;
+    for (const r of rows) {
+      const postId = r.post_id === null ? null : to.get(Number(r.post_id));
+      if (postId === undefined || (postId === null && !withoutPost)) continue;
+      position++;
+      copy.run(analysisId, position, postId, position, Number(r.id));
+    }
+  });
+}

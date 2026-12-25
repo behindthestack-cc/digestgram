@@ -44,7 +44,7 @@ interface Missing {
 /** The parts that weren't read, with their posts; null when the posts don't split as they did. */
 function missingOf(analysisId: Id, selectionId: Id): Missing | null {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
-  const split = questionParts(snapshot, postsAsked(snapshot, selectionId));
+  const split = questionParts(snapshot, postsAsked(snapshot, selectionId, analysisId));
   const stored = storedParts(analysisId);
   if (split.length !== stored.length || stored.some((p, i) => p.posts !== split[i]!.length)) return null;
   return {

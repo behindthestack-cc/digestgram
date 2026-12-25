@@ -82,6 +82,10 @@ export function createRewriteRun(job: {
       job.madeFromId,
     );
     d.prepare(
+      `INSERT INTO taken_over_posts (analysis_id, post_id, from_analysis_id, from_name, read_at)
+       SELECT ?, post_id, from_analysis_id, from_name, read_at FROM taken_over_posts WHERE analysis_id = ?`,
+    ).run(analysisId, job.madeFromId);
+    d.prepare(
       `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, analysis_id, kind)
        VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, ?, 'question')`,
     ).run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, job.selectionId, analysisId);

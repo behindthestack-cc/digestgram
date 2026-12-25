@@ -2,7 +2,7 @@
 
 import type { MadeFrom } from '../../shared/analyses.js';
 import type { PartState } from '../../shared/collections.js';
-import type { Id } from '../../shared/types.js';
+import type { Id, LlmVerdict } from '../../shared/types.js';
 import { parseAnalysisSnapshot, type AnalysisSnapshot } from '../snapshot.js';
 import { getDb, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction } from './parts.js';
@@ -74,4 +74,10 @@ export function madeFromOfDigest(digestId: Id): MadeFrom | null {
     snapshot: analysisSnapshot(row.analysis_id as string),
     ...(madeFromIt.length > 0 ? { madeFromIt } : {}),
   };
+}
+
+/** What the readers said of each post in an analysis, by the post's id. A post they said nothing of isn't in it. */
+export function readerVerdicts(analysisId: Id): Map<number, LlmVerdict> {
+  const rows = getDb().prepare('SELECT post_id, llm_json FROM filter_verdicts WHERE analysis_id = ? AND llm_json IS NOT NULL').all(analysisId) as Row[];
+  return new Map(rows.map((r) => [Number(r.post_id), JSON.parse(r.llm_json as string) as LlmVerdict]));
 }
