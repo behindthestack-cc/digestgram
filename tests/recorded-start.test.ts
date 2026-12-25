@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { conversions } from '../src/server/conversions.js';
 import { appVersion } from '../src/server/version.js';
-import { buildFrozenDb } from './helpers/frozenDb.js';
+import { buildFrozenDb, FROZEN_VERSION_0_SQL } from './helpers/frozenDb.js';
 import { freePort } from './helpers/serverProcess.js';
 
 /**
@@ -69,7 +69,7 @@ describe('the start of the server', () => {
   });
 
   it('adds only the conversion lines on an existing data directory, and only at its first start', { timeout: 60_000 }, async () => {
-    const frozen = buildFrozenDb(data);
+    const frozen = buildFrozenDb(data, FROZEN_VERSION_0_SQL);
     frozen.close(); // closing writes the -wal file into the database, as a stopped server leaves it
     fs.mkdirSync(path.join(data, 'data'));
     fs.renameSync(frozen.file, path.join(data, 'data', 'digestgram.sqlite'));

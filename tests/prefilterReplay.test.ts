@@ -83,9 +83,7 @@ describe('the prefilter over the converted collections of 0.4.0', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-replay-'));
     const frozen = buildFrozenDb(dir, FROZEN_040_SQL);
     frozen.close();
-    const { openUpToDate } = await import('../src/server/upgrade.js');
     const { openReadOnlyDb } = await import('../src/server/sqlite.js');
-    openUpToDate(frozen.file).close();
     const converted = openReadOnlyDb(frozen.file);
     try {
       let posts = 0;

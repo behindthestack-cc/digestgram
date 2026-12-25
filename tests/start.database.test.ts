@@ -6,7 +6,8 @@ import { backup, DatabaseSync, StatementSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { conversions, type Conversion } from '../src/server/conversions.js';
 import { DatabaseRefusal, openCurrentReadOnly, openUpToDate } from '../src/server/upgrade.js';
-import { checksum, FROZEN_SQL } from './helpers/frozenDb.js';
+import { databaseShape } from './helpers/databaseShape.js';
+import { buildFrozenDb, checksum, FROZEN_040_SQL, FROZEN_050_SQL, FROZEN_SQL, FROZEN_VERSION_0_SQL } from './helpers/frozenDb.js';
 import { nodeArgs, stopProcess } from './helpers/serverProcess.js';
 import { storedPosts } from './helpers/storedRows.js';
 import { leaveChangeInWal, makeV0Database, SCHEMA_0_3_1 } from './helpers/v0Database.js';
@@ -167,11 +168,72 @@ describe('a new install', () => {
   });
 });
 
+function expectSound(file: string): void {
+  read(file, (d) => {
+    expect(d.prepare('PRAGMA integrity_check').all().map((r) => r.integrity_check)).toEqual(['ok']);
+    expect(d.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  });
+}
+
+/** Every row of every table with its row id, without computed columns: the one of the guard fails when read. */
+function rows(file: string) {
+  return read(file, (d) =>
+    d
+      .prepare("SELECT name, sql FROM sqlite_schema WHERE type = 'table' ORDER BY name")
+      .all()
+      .map(({ name, sql }) => {
+        const columns = d.prepare('SELECT name FROM pragma_table_info(?)').all(name as string).map((c) => c.name as string);
+        if (!/WITHOUT ROWID\s*$/.test(sql as string)) columns.unshift('rowid');
+        const inOrder = columns.map((_, i) => i + 1).join(', ');
+        return { name, rows: d.prepare(`SELECT ${columns.join(', ')} FROM ${name} ORDER BY ${inOrder}`).all() };
+      }),
+  );
+}
+
+describe('a database of version 6', () => {
+  /** The frozen database, closed, in a folder of its own. */
+  function frozen(sql: string): string {
+    const folder = path.dirname(nowhere());
+    fs.mkdirSync(folder);
+    const built = buildFrozenDb(folder, sql);
+    built.close();
+    return built.file;
+  }
+
+  it.each([
+    ['0.3.1', FROZEN_SQL],
+    ['0.4.0', FROZEN_040_SQL],
+    ['0.5.0', FROZEN_050_SQL],
+  ])('a new database has the shape of the frozen one, with the data of %s', (_release, sql) => {
+    const file = frozen(sql);
+    const before = rows(file);
+
+    openUpToDate(file).close();
+
+    const fresh = nowhere();
+    openUpToDate(fresh).close();
+    expect(read(file, databaseShape)).toEqual(read(fresh, databaseShape));
+    expect(version(file)).toBe(version(fresh));
+    expect(rows(file)).toEqual(before);
+    expectSound(file);
+  });
+
+  it('a database of version 6 is left as it is, byte for byte, when it is opened', () => {
+    const file = frozen(FROZEN_SQL);
+    const before = checksum(file);
+
+    openUpToDate(file).close();
+
+    expect(checksum(file)).toBe(before);
+    expect(namesBeside(file)).toEqual([]);
+  });
+});
+
 describe('the whole way', () => {
   it('brings a database of version 0 to the newest one, with every row and the shape of a new database', () => {
     const file = nowhere();
     fs.mkdirSync(path.dirname(file));
-    alter(file, fs.readFileSync(FROZEN_SQL, 'utf8'));
+    alter(file, fs.readFileSync(FROZEN_VERSION_0_SQL, 'utf8'));
     const before = contents(file);
     // The database isn't empty of anything.
     for (const [what, rows] of Object.entries(before)) expect(rows.length, what).toBeGreaterThan(0);
@@ -182,11 +244,8 @@ describe('the whole way', () => {
     expect(contents(file)).toEqual(before);
     const fresh = nowhere();
     openUpToDate(fresh).close();
-    expect(shapeOf(file)).toEqual(shapeOf(fresh));
-    read(file, (d) => {
-      expect(d.prepare('PRAGMA integrity_check').all().map((r) => r.integrity_check)).toEqual(['ok']);
-      expect(d.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
-    });
+    expect(read(file, databaseShape)).toEqual(read(fresh, databaseShape));
+    expectSound(file);
   });
 });
 
