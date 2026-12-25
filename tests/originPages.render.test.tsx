@@ -41,6 +41,13 @@ describe('the list of posts', () => {
     expect(html).toContain('A post of several origins counts under each, so these add up to more than the whole.');
   });
 
+  it('says under the filter what the removal of repeats took from each part, where it took something', () => {
+    const with_ = (originRepeats: FilterCounts['originRepeats']) => renderToStaticMarkup(<PostFilters filter={{}} counts={{ ...counts, originRepeats }} onChange={() => {}} />);
+    expect(with_({ taken: [0, 2], unknown: 0 })).toContain('<bdi>&lt;b&gt;South&lt;/b&gt;</bdi>: 2 of its posts were left out as repeats of a post that only another origin has.');
+    expect(with_({ taken: [0, 0], unknown: 1 })).toContain('For 1 post left out as a repeat, the post it repeats can’t be found again');
+    expect(with_({ taken: [0, 0], unknown: 0 })).not.toContain('repeats');
+  });
+
   it('has no such filter where posts have no origin', () => {
     const html = renderToStaticMarkup(<PostFilters filter={{}} counts={{ ...counts, origins: undefined }} onChange={() => {}} />);
     expect(html).not.toContain('Origin');

@@ -30,6 +30,15 @@ export interface OriginAsked {
   shared: number;
 }
 
+/**
+ * Posts that were left out as repeats of a post that only another origin has, counted for each origin
+ * of a merged collection; `unknown` is how many repeats have no post that can be found again.
+ */
+export interface OriginRepeats {
+  taken: number[];
+  unknown: number;
+}
+
 /** What an analysis says of the origins of its posts, on its page and in its export. */
 export interface OriginsView {
   of: 'sides' | 'parts';
@@ -42,6 +51,7 @@ export interface OriginsView {
   /** Of a merged collection: how much of their time all parts cover, and whether that is little (#159). */
   sharedTime?: number | null;
   uneven?: boolean;
+  repeats?: OriginRepeats;
 }
 
 /** The app's column; a column of the user's own with this name stays, and the app's says what it is. */

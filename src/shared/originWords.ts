@@ -1,7 +1,7 @@
 // What an analysis says of the origins of its posts (#162), the same on its page and in its export.
 
 import { formatNumber } from './format.js';
-import { originNumbers, shareWords, TOO_FEW, type Counted, type OriginsView } from './origin.js';
+import { originNumbers, shareWords, TOO_FEW, type Counted, type OriginRepeats, type OriginsView } from './origin.js';
 import { countWords } from './words.js';
 
 export const NOT_TOLD_WORDS = 'The models weren’t told where the posts came from. The counts are made by the app.';
@@ -11,6 +11,26 @@ export const SHARE_RULE_WORDS = 'The share is of the origin’s own posts that w
 export const SEVERAL_WORDS = 'A post of several origins counts under each, so these add up to more than the whole.';
 
 export const severalIn = (origins: OriginsView): boolean => origins.asked.some((a) => a.shared > 0);
+
+/**
+ * A line for each origin of what the removal of repeats took from it, and one for the repeats that
+ * can't be told; none where it took nothing.
+ */
+export function repeatLines(names: readonly string[], repeats: OriginRepeats): { name: string | null; words: string }[] {
+  const lines =
+    repeats.taken.some((n) => n > 0)
+      ? names.map((name, place) => ({ name: name as string | null, words: `${formatNumber(repeats.taken[place]!)} of its posts were left out as repeats of a post that only another origin has.` }))
+      : [];
+  if (repeats.unknown > 0) {
+    lines.push({
+      name: null,
+      words: repeats.unknown === 1
+        ? 'For 1 post left out as a repeat, the post it repeats can’t be found again, so it isn’t known whose text it was.'
+        : `For ${formatNumber(repeats.unknown)} posts left out as repeats, the posts they repeat can’t be found again, so it isn’t known whose text they were.`,
+    });
+  }
+  return lines;
+}
 
 /** Under a statement: what it rests on of one origin, beside that origin's size. */
 export function statementWords(origins: OriginsView, cited: readonly Counted[], place: number): string {

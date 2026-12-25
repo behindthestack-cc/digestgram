@@ -6,6 +6,7 @@ import { selectionRecord } from '../db/selections.js';
 import type { OriginsView } from '../../shared/origin.js';
 import type { FindingView } from '../../shared/questions.js';
 import { originsOfSelection } from '../db/combined.js';
+import { originRepeats } from '../db/originRepeats.js';
 import { originsOfASelection } from '../db/origins.js';
 import { readPostIds, selectionOfAnalysis, storedParts } from '../db/questions.js';
 import type { ReaderPost } from '../readers/split.js';
@@ -80,8 +81,9 @@ export function originsView(analysisId: Id, snapshot: QuestionSnapshot, complete
     read = origins.names.map((name) => posts.filter((p) => p.origin?.includes(name)).length);
   }
   const merged = mergedInfo(selectionRecord(selectionId)!.collectionId);
+  const repeats = originRepeats(selectionId);
   const { of, names, hidden, asked } = origins;
-  return { origins: { of, names, hidden, asked, read, ...(merged ? { sharedTime: merged.sharedTime, uneven: merged.uneven } : {}) } };
+  return { origins: { of, names, hidden, asked, read, ...(merged ? { sharedTime: merged.sharedTime, uneven: merged.uneven } : {}), ...(repeats ? { repeats } : {}) } };
 }
 
 /** Each finding with the places of its post's origins. */

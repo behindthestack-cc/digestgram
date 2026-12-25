@@ -3,7 +3,7 @@
 import type { CommentCount, Reactions } from './postCounts.js';
 import type { Id, JevVerdict } from './types.js';
 import type { SideVerdict } from './combine.js';
-import type { OriginCount } from './origin.js';
+import type { OriginCount, OriginRepeats } from './origin.js';
 
 /** Where a selection left a post. Each post of the collection is in exactly one of these. */
 export const POST_STAGES = ['dropped_prefilter', 'no_answer', 'dropped_jev', 'kept'] as const;
@@ -107,6 +107,8 @@ export interface FilterCounts extends PostOutcomes {
   channels: { tgId: string; title: string; count: number }[];
   /** Only where posts have an origin (#162). A post counts under each of its origins. */
   origins?: OriginCount[];
+  /** Of a selection of a merged collection only (#162). */
+  originRepeats?: OriginRepeats;
   /**
    * All posts that match the search, the channel and the dates, whatever stage, group and reason are
    * chosen. Null without a search, and for a collection.

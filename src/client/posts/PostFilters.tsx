@@ -20,6 +20,7 @@ import {
 import { groupWords } from '../compare/words';
 import { SearchBox } from './SearchBox';
 import { OriginFilter } from './OriginFilter';
+import { RepeatLines } from './RepeatLines';
 
 export { CHOSEN_STAGE_WORDS, STAGE_WORDS };
 
@@ -136,6 +137,11 @@ export function PostFilters({
       <Field label="To day">
         <Input type="date" max={LAST_DAY} value={filter.toDay ?? ''} onChange={(e) => set({ toDay: e.target.value || undefined })} />
       </Field>
+      {counts?.originRepeats && counts.origins ? (
+        <div className="col-span-full">
+          <RepeatLines names={counts.origins.map((o) => o.name)} repeats={counts.originRepeats} />
+        </div>
+      ) : null}
       {Object.values(filter).some(Boolean) ? (
         <div className="flex items-end">
           <Button size="sm" variant="ghost" onClick={() => onChange({})}>

@@ -27,6 +27,7 @@ import { getDb, json, type Row } from '../sqlite.js';
 import { selectionStatus } from './parts.js';
 import { isMerged, originsOfPosts } from './merged.js';
 import { originOfSides, sidesOfPosts } from './combined.js';
+import { originRepeats } from './originRepeats.js';
 import { originSql, placesOf, type OriginSql } from './origins.js';
 import { hasOrigin, NO_ORIGIN, originValue, type OriginCount } from '../../shared/origin.js';
 import { foundPosts, prepareSearch } from './postSearch.js';
@@ -270,12 +271,14 @@ export function postCounts(
     if (matches(row, 'channel')) channels.set(row.channel, (channels.get(row.channel) ?? 0) + row.n);
     if (matches(row)) total += row.n;
   }
+  const repeats = origins && 'selectionId' in scope ? originRepeats(scope.selectionId) : null;
   return {
     total,
     counts: {
       ...outcomes(scope, rows.filter((row) => matches(row, 'part'))),
       reasons: outcomes(scope, rows.filter((row) => matches(row, 'reason'))).reasons,
       ...(origins ? { origins: originCounts(origins, rows.filter((row) => matches(row, 'origin'))) } : {}),
+      ...(repeats ? { originRepeats: repeats } : {}),
       channels: [...channels]
         .map(([tgId, count]) => ({ tgId, title: titles.get(tgId)?.title ?? tgId, count }))
         .sort((a, b) => b.count - a.count || a.tgId.localeCompare(b.tgId)),

@@ -2,7 +2,7 @@
 // the analysis's page has them, and what the method note says of both.
 
 import { originColumnName, type OriginsView } from '../../shared/origin.js';
-import { NOT_TOLD_WORDS, originRowWords, QUIETER_WORDS, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS, statementWords } from '../../shared/originWords.js';
+import { NOT_TOLD_WORDS, originRowWords, QUIETER_WORDS, repeatLines, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS, statementWords } from '../../shared/originWords.js';
 import type { AnalysisView, FindingView } from '../../shared/questions.js';
 import { neutralised } from './csv.js';
 import type { Block, Text } from './doc.js';
@@ -28,6 +28,11 @@ export function statementOrigins(a: AnalysisView, findings: FindingView[], cited
 const unevenWords = ({ sharedTime }: OriginsView): string =>
   `The parts cover different times: of the time that any of them covers, only ${Math.floor((sharedTime ?? 0) * 100)} % is covered by all. ${QUIETER_WORDS}`;
 
+const repeatBlocks = ({ names, repeats }: OriginsView): Block[] => {
+  const lines = repeats ? repeatLines(names, repeats) : [];
+  return lines.length ? [{ list: lines.map(({ name, words }): Text => (name === null ? words : [isolated(name), `: ${words}`])) }] : [];
+};
+
 /** The table beside the answer. */
 export function originSection(a: AnalysisView, findings: FindingView[]): Block[] {
   const { origins } = a;
@@ -37,6 +42,7 @@ export function originSection(a: AnalysisView, findings: FindingView[]): Block[]
     ...(origins.hidden ? [{ p: NOT_TOLD_WORDS }] : []),
     ...(origins.uneven ? [{ p: unevenWords(origins) }] : []),
     { facts: origins.names.map((name, place): [string, string] => [isolated(name), originRowWords(origins, findings, place)]) },
+    ...repeatBlocks(origins),
     { p: `${SHARE_RULE_WORDS}${severalIn(origins) ? ` ${SEVERAL_WORDS}` : ''}`, quiet: true },
   ];
 }
@@ -55,5 +61,6 @@ export function originNote(a: AnalysisView): Block[] {
           : 'The readers were told the origins of each post, and the writer the counts for each.'
       }`,
     },
+    ...repeatBlocks(origins),
   ];
 }

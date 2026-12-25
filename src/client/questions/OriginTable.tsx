@@ -6,6 +6,7 @@ import { Card, CardHeader } from '../ui';
 import { NOT_TOLD_WORDS, originRowWords, QUIETER_WORDS, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS } from '../../shared/originWords';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import { SharedTime } from '../merge/words';
+import { RepeatLines } from '../posts/RepeatLines';
 
 export function OriginTable({ analysis, findings }: { analysis: AnalysisView; findings: FindingView[] }) {
   const origins = analysis.origins;
@@ -29,6 +30,7 @@ export function OriginTable({ analysis, findings }: { analysis: AnalysisView; fi
             </li>
           ))}
         </ul>
+        <RepeatLines names={origins.names} repeats={origins.repeats} />
         <p className="text-[12.5px] text-muted">
           {SHARE_RULE_WORDS}
           {severalIn(origins) ? ` ${SEVERAL_WORDS}` : ''}
