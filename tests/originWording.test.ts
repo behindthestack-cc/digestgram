@@ -43,6 +43,34 @@ it('a group has a share of each origin of which enough was read, so that a large
   expect(rules.join()).not.toContain('commenter');
 });
 
+/** A group of one finding per post; the posts have the places given for them. Of comments where `comments` is set. */
+function said(names: string[], places: number[][], comments = false) {
+  const of = places.map((_, i) => ({
+    number: i + 1, postId: i + 1, channelId: '1', channel: 'C', date: 1_760_000_000, quote: 'q', translation: 't', values: [], text: 'p', isForward: false,
+    ...(comments ? { comment: { msgId: 7, by: 'commenter' as const, commenter: 1, voice: 1 } } : {}),
+  }));
+  const material = { told: { names, placesOf: (id: number) => places[id - 1]!, read: names.map(() => ({ posts: 3, channels: 1 })) } };
+  const group = { text: 't', findings: of.map((f) => f.number) };
+  const { byOrigin: _, ...rest } = toldOfOrigins(material, of, [group]).ofGroup(group);
+  return rest;
+}
+
+it('says outright of every group which labels its posts are under, so that nobody reads “both” from a missing count', () => {
+  expect(said(['A', 'B'], [[0], [0]])).toEqual({ postsOf: { only: 'A' } });
+  expect(said(['A', 'B'], [[1]])).toEqual({ postsOf: { only: 'B' } });
+  expect(said(['A', 'B'], [[0, 1]])).toEqual({ postsOf: { all: true } });
+  expect(said(['A', 'B'], [[0], [1]])).toEqual({ postsOf: { all: true } });
+  expect(said(['A', 'B', 'C'], [[2], [0]])).toEqual({ postsOf: { some: ['A', 'C'] } });
+  expect(said(['A', 'B', 'C'], [[0, 1], [2]])).toEqual({ postsOf: { all: true } });
+  expect(said(['A', 'B'], [[], []])).toEqual({ postsOf: { none: true } });
+  expect(said(['A', 'B'], [[1], []])).toEqual({ postsOf: { only: 'B' }, alsoWithoutLabel: true });
+});
+
+it('says it of comments as of the posts they stand under, never of a commenter', () => {
+  expect(said(['A', 'B'], [[0]], true)).toEqual({ underPostsOf: { only: 'A' } });
+  expect(said(['A', 'B'], [[0, 1], []], true)).toEqual({ underPostsOf: { all: true }, alsoWithoutLabel: true });
+});
+
 it('what the writer is told of origins has the number it had when it was last changed', () => {
   const finding = (number: number, postId: number) =>
     ({ number, postId, channelId: '1', channel: 'C', date: 1_760_000_000, quote: 'q', translation: 't', values: [], text: 'p', isForward: false });
@@ -52,5 +80,5 @@ it('what the writer is told of origins has the number it had when it was last ch
     [{ text: 't', findings: [1] }, { text: 'u', findings: [2] }],
   );
   const group = told.ofGroup({ text: 't', findings: [1] });
-  expect({ number: ORIGIN_RECONCILER_WORDING, checksum: sum([ORIGIN_RULES, ORIGIN_COMMENT_RULE, SAME_CHANNEL, told.whole, group]) }).toEqual({ number: 1, checksum: '7a28f3d7f8764b6bd1d9ada22d3701890a8198c71bfb89728694f985adc5ae0d' });
+  expect({ number: ORIGIN_RECONCILER_WORDING, checksum: sum([ORIGIN_RULES, ORIGIN_COMMENT_RULE, SAME_CHANNEL, told.whole, group]) }).toEqual({ number: 2, checksum: 'a8ed29a45e1136555ff134f90623e95d6eb15a720ed4ff89a1d02ab9cb0e0bc1' });
 });

@@ -92,6 +92,9 @@ describe('a question on a combined selection', () => {
       { origin: NAMES[1], findings: 1, posts: 1, channels: 1 },
     ]);
     expect(user.groups.every((g: any) => g.sameChannel === undefined)).toBe(true);
+    // Said outright of each group: the two posts of channel 1 (one of both sides), then one of each side.
+    expect(user.groups.map((g: any) => [g.findings.length, g.postsOf])).toEqual(expect.arrayContaining([[2, { all: true }], [1, { only: NAMES[0] }], [1, { only: NAMES[1] }]]));
+    expect(system).toContain('"postsOf"');
     expect(system).toContain('share');
     expect(system).toContain('silent');
     // Grouping, check and names get neither the origins nor their names.
@@ -156,6 +159,8 @@ describe('a question on a combined selection', () => {
     // One finding of every post is what the fake model finds: the counts of the whole are those of the request.
     expect(JSON.parse(told.user).origins).toEqual(writer().user.origins);
     expect(told.system).toMatch(RULE);
+    // The longer entries are reckoned with.
+    expect(JSON.parse(told.user).groups.every((g: any) => g.postsOf)).toBe(true);
     expect(JSON.stringify(await estimated({ hideOrigin: true }))).not.toMatch(/origin/i);
   });
 
