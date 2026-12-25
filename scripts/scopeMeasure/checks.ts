@@ -102,7 +102,7 @@ export function perturbedOf(label: string, lines: Line[]) {
   return { label, checks: first.size, oneFewerSelected: percent(differs('one fewer selected'), first.size), oneMoreLeftOut: percent(differs('one more left out'), first.size) };
 }
 
-const estimated = ({ selected, leftOut, known, again }: Given): Seen => estimateStages(selected, leftOut, DEFAULT_LIMITS, undefined, known, again);
+const estimated = ({ selected, leftOut, known, again }: Given): Seen => estimateStages(selected, leftOut, DEFAULT_LIMITS, undefined, known, { again });
 const rowKey = (l: Pick<Line, 'selection' | 'unread' | 'way' | 'target'>) => JSON.stringify([l.selection, l.unread, l.way, l.target]);
 
 /**

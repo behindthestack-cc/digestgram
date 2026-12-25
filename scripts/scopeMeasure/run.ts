@@ -91,11 +91,11 @@ function inputFor(a: Answered, prices: Prices, question: string, collectionId: s
 const keptOf = (posts: Selection['posts']) => new Set(posts.filter((p) => p.jev?.keep === true).map((p) => p.postId));
 
 /** The larger samples after a first check, while the app offers one and isn't sure. */
-function takeLarger(input: ReplayInput, seed: number, first: Step): Step[] {
+async function takeLarger(input: ReplayInput, seed: number, first: Step): Promise<Step[]> {
   const samples: Step[] = [];
   let last = first;
   while (last.larger && samples.length < LARGER_AT_MOST) {
-    last = replayCheck(input, seed, last.larger, last, { offer: true });
+    last = await replayCheck(input, seed, last.larger, last, { offer: true });
     samples.push(last);
   }
   return samples;
@@ -146,8 +146,8 @@ export const merged = (parts: { at: number; report: ReplayReport }[][], seeds: n
  * The replays as tasks of their own, so that several processes can share them: `part` of `of` takes
  * every `of`th one.
  */
-export function runReplay(inputs: Inputs, q1: Answered, q2: Answered, prices: Prices, options: RunOptions, part = 0, of = 1): { at: number; report: ReplayReport }[] {
-  const tasks: ((out: ReplayReport) => void)[] = [];
+export async function runReplay(inputs: Inputs, q1: Answered, q2: Answered, prices: Prices, options: RunOptions, part = 0, of = 1): Promise<{ at: number; report: ReplayReport }[]> {
+  const tasks: ((out: ReplayReport) => Promise<void>)[] = [];
   const firstSeed = options.firstSeed ?? 1;
   const seeds = Array.from({ length: options.seeds }, (_, i) => firstSeed + i);
   /** The lines of one task, written as they are made. */
@@ -178,14 +178,14 @@ export function runReplay(inputs: Inputs, q1: Answered, q2: Answered, prices: Pr
     for (const unread of ['drawn', 'none'] as const) {
       tasks.push((out) => asItIs(out, unread));
     }
-    function asItIs(out: ReplayReport, unread: Unread) {
+    async function asItIs(out: ReplayReport, unread: Unread) {
       const matchings = worlds(unread);
       const truths = matchings.map((m) => truthOf(kept, c.ids, trueOf(m, unread), DEFAULT_LIMITS));
       const { list, add } = lines();
       for (const seed of seeds) {
         const w = seed % matchings.length;
         const at = { selection: c.label, unread, way: 'real' as const, target: null, seed, variant: w, larger: 0, truth: truths[w]! };
-        const step = replayCheck(input(c.posts, matchings[w]!), seed, undefined, undefined, { offer: unread === 'drawn' });
+        const step = await replayCheck(input(c.posts, matchings[w]!), seed, undefined, undefined, { offer: unread === 'drawn' });
         const holds = step.rows.some((r) => under(r) && r.reader === true);
         add({ ...at, kind: 'check' }, step, holds);
         // Where the second model really said "yes" to such a post, the check that would have read it.
@@ -194,7 +194,7 @@ export function runReplay(inputs: Inputs, q1: Answered, q2: Answered, prices: Pr
           if (withIt) add({ ...at, kind: 'put in' }, withIt);
         }
         if (unread === 'drawn') {
-          takeLarger(input(c.posts, matchings[w]!), seed, step).forEach((larger, i) => add({ ...at, kind: 'check', larger: i + 1 }, larger));
+          (await takeLarger(input(c.posts, matchings[w]!), seed, step)).forEach((larger, i) => add({ ...at, kind: 'check', larger: i + 1 }, larger));
         }
         if (unread === 'drawn' && c.label === options.main) {
           const fewer = changedCheck(step, 'selected', true);
@@ -213,9 +213,9 @@ export function runReplay(inputs: Inputs, q1: Answered, q2: Answered, prices: Pr
     if (!c.made) continue;
 
     const model = answers('drawn', 1);
-    tasks.push((out) => {
+    tasks.push(async (out) => {
       const seed = inputs.plan.question.seed;
-      const step = replayCheck(input(c.posts, model), seed);
+      const step = await replayCheck(input(c.posts, model), seed);
       const truth = truthOf(kept, c.ids, trueOf(model, 'drawn'), DEFAULT_LIMITS);
       lines().add({ selection: c.label, unread: 'drawn', way: 'real', target: null, kind: 'first', seed, variant: 1, larger: 0, truth }, step);
       out.first.push({ label: c.label, measurement: step.measurement, truth });
@@ -229,7 +229,7 @@ export function runReplay(inputs: Inputs, q1: Answered, q2: Answered, prices: Pr
       const from = { posts: c.ids, kept, matching, probabilities };
       for (const way of unread === 'none' ? (['move'] as const) : ways) {
         for (const target of SHARES) {
-          tasks.push((out) => {
+          tasks.push(async (out) => {
             const variants = Array.from({ length: VARIANTS }, (_, v) => {
               const made = variant(from, target, v + 1 + Math.floor(1000 * chance('target', target)), way);
               if (!made) return null;
@@ -241,7 +241,7 @@ export function runReplay(inputs: Inputs, q1: Answered, q2: Answered, prices: Pr
             const { list, add } = lines();
             for (const seed of seeds) {
               const v = variants[seed % VARIANTS]!;
-              add({ selection: c.label, unread, way, target, kind: 'check', seed, variant: seed % VARIANTS, larger: 0, truth: v.truth }, replayCheck(input(v.posts, said), seed));
+              add({ selection: c.label, unread, way, target, kind: 'check', seed, variant: seed % VARIANTS, larger: 0, truth: v.truth }, await replayCheck(input(v.posts, said), seed));
             }
             const t = variants[0]!.truth;
             out.rows.push({ label: c.label, way, target, unread, truth: t, truthShare: t.share, ...rowOf(list, false) });
@@ -251,10 +251,12 @@ export function runReplay(inputs: Inputs, q1: Answered, q2: Answered, prices: Pr
       }
     }
   }
-  return tasks.flatMap((task, at) => {
-    if (at % of !== part) return [];
+  const done: { at: number; report: ReplayReport }[] = [];
+  for (const [at, task] of tasks.entries()) {
+    if (at % of !== part) continue;
     const report = empty(options.seeds);
-    task(report);
-    return [{ at, report }];
-  });
+    await task(report);
+    done.push({ at, report });
+  }
+  return done;
 }

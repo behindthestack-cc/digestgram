@@ -101,7 +101,7 @@ describe('the replay', () => {
       probability: (id: number) => jevSays(byId.get(id)!.text),
       verdict: (id: number) => readerSays(byId.get(id)!.text),
     };
-    const step = replayModule.replayCheck(input, real.seed, body.selected !== undefined && body.leftOut !== undefined ? { selected: body.selected, leftOut: body.leftOut } : undefined, before, { offer: true });
+    const step = await replayModule.replayCheck(input, real.seed, body.selected !== undefined && body.leftOut !== undefined ? { selected: body.selected, leftOut: body.leftOut } : undefined, before, { offer: true });
     const offered = real.larger && { selected: real.larger.selected, leftOut: real.larger.leftOut, all: real.larger.all };
     expect(step.larger).toEqual(offered);
     return { real, step, input };
@@ -152,7 +152,7 @@ describe('the replay', () => {
     };
     const inputs = { selections: [selection], small: { ...selection, label: 'small', collectionId, past }, past, collectionId, plan: { question, question2: question } };
     const lines: import('../scripts/scopeMeasure/checks.js').Line[] = [];
-    const parts = runReplay(inputs as never, answered, answered, PRICES, { seeds: 2, firstSeed: 501, main: 'a', write: (l) => lines.push(l) });
+    const parts = await runReplay(inputs as never, answered, answered, PRICES, { seeds: 2, firstSeed: 501, main: 'a', write: (l) => lines.push(l) });
     const report = merged([parts], 2);
 
     expect([...new Set(lines.filter((l) => l.kind !== 'first').map((l) => l.seed))].sort()).toEqual([501, 502]);

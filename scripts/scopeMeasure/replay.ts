@@ -84,7 +84,7 @@ export function startedWithin(costs: number[], budgetUsd: number, atOnce: number
 const matching = (r: PostRow): boolean => r.reader ?? (r.probability !== null && r.probability >= 0.5);
 
 /** One check of a selection. `before`: the check this one follows, when the user takes the larger sample. */
-export function replayCheck(input: ReplayInput, seed: number, size?: { selected: number; leftOut: number }, before?: Step, options: { draws?: number; offer?: boolean } = {}): Step {
+export async function replayCheck(input: ReplayInput, seed: number, size?: { selected: number; leftOut: number }, before?: Step, options: { draws?: number; offer?: boolean } = {}): Promise<Step> {
   const cfg = jevSettings(getConfig());
   const postQuestion = makePostQuestion(input.question, input.columns);
   const groups = groupsOf(input.posts);
@@ -97,7 +97,7 @@ export function replayCheck(input: ReplayInput, seed: number, size?: { selected:
 
   const requests = costFunction(input.collectionId, ordered, postQuestion, cfg, input.prices.jev, known);
   // The first check of a question asks a model for words; a later one has them.
-  const searchPlan = planSearch([], before ? { question: input.question, columns: input.columns, words: input.words } : { question: input.question, columns: input.columns }, postQuestion, groups, seed, input.prices.chat);
+  const searchPlan = planSearch([], before ? { question: input.question, columns: input.columns, words: input.words } : { question: input.question, columns: input.columns }, postQuestion, groups, seed, input.prices.chat, JEV_LIMIT_USD);
   const auto = sampleSizes(groups.selected.length, groups.leftOut.length, requests.cost, JEV_LIMIT_USD - searchPlan.suggestionUsd);
   const selectedSize = Math.min(groups.selected.length, size?.selected ?? auto.selected);
   const leftOutSize = Math.min(groups.leftOut.length, size?.leftOut ?? auto.leftOut);
@@ -114,6 +114,7 @@ export function replayCheck(input: ReplayInput, seed: number, size?: { selected:
     unsampled: groups.leftOut.length - leftOutSize,
     perPost: (n) => alike.cost(0, n),
     sampleUsd: requests.cost(selectedSize, leftOutSize),
+    jevUsd: JEV_LIMIT_USD,
     limited,
   });
 
@@ -162,8 +163,8 @@ export function replayCheck(input: ReplayInput, seed: number, size?: { selected:
 
   let larger: Step['larger'] = null;
   if (options.offer && measurement.results.length > 1) {
-    const budget = readingPosts({ reading: JSON.stringify({ planned }) } as never, input.prices.reader);
-    const offer = largerSample(counts, input.limits, budget);
+    const budget = readingPosts({ reading: JSON.stringify({ planned }) } as never, input.prices.reader, settings, CHECK_LIMIT_USD);
+    const offer = await largerSample(counts, input.limits, budget);
     if (offer && (offer.selected > selectedSize || offer.leftOut > leftOutSize)) larger = offer;
   }
   return { rows, selectedSize, leftOutSize, found: foundIds, again, given: counts, stopped, measurement, larger };
@@ -185,7 +186,7 @@ export function measured(
     known: knownPosts(rows, found),
     again,
   };
-  const m = estimateStages(counts.selected, counts.leftOut, limits, draws, counts.known, again);
+  const m = estimateStages(counts.selected, counts.leftOut, limits, draws, counts.known, { again });
   const sampleOf = (group: 'selected' | 'left_out') => {
     const list = rows.filter((r) => r.stratum === group && r.place !== null);
     const answered = list.filter((r) => r.probability !== null);

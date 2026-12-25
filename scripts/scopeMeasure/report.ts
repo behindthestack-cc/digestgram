@@ -6,7 +6,7 @@ import type { ScopeResult } from '../../src/shared/scopeCheck.js';
 import { BANDS, bandOf, MEASURED, READER_FALSE_YES } from '../../src/server/scopeCheck/secondStage.js';
 import type { Prices } from './asking.js';
 import { LOW_FOUND, type BlindScore, type Hand } from './blind.js';
-import type { Compared } from './criteria.js';
+import type { CriteriaResult } from './criteria.js';
 import type { ReplayReport, ReplayRow } from './run.js';
 import type { Line } from './store.js';
 import { verdictOf } from './summary.js';
@@ -36,7 +36,7 @@ export interface ReportInput {
   blind: BlindScore | null;
   /** The band under 0.05: the second model's random draws by group, the person's list and what was read after it. */
   low: { draw: LowGroup[]; hand: Hand | null; moreRead: number };
-  criteria: { results: string[]; read: number; compared: Compared | null } | null;
+  criteria: CriteriaResult | null;
 }
 
 const pct = (v: number | null) => (v === null ? '–' : `${Math.round(v * 100)} %`);
@@ -218,11 +218,11 @@ export function report(input: ReportInput): string {
   }
 
   say('## The check of a selection’s own criteria');
-  if (!input.criteria) say('Not made yet (it needs #148).');
+  if (!input.criteria) say('Not made yet.');
   else {
     const c = input.criteria.compared;
     say(
-      `One check as the app makes it: the second model read ${input.criteria.read} posts within the limit; result ${inWords(input.criteria.results)}.` +
+      `One check, made by the app’s own code as a digest of the selection of 1,015 starts it: the second model read ${input.criteria.read} of ${input.criteria.planned} planned posts${input.criteria.limited ? ', fewer than it would have because of the limit of the cost' : ''}; result ${inWords(input.criteria.results)}. In the app’s words: “${input.criteria.sentences.join(' ')}”` +
         (c && c.posts ? ` Of the posts the strong model of docs/research/unclear-posts.md had judged, ${c.posts} are here (${c.strongYes} relevant): Jev agrees in ${c.jevAgrees}, the second model in ${c.readerAgrees} of ${c.readerJudged} it read.` : ' No post of this collection was judged by the earlier measurement.'),
     );
   }

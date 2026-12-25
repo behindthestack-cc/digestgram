@@ -21,8 +21,8 @@ import { readerSettings } from '../src/server/scopeCheck/reading.js';
 import { CHECK_LIMIT_USD } from '../src/shared/scopeCheck.js';
 import { askJev, askReading, askWords, jevPlan, prices as askPrices, readPlan, storedPrices, storedWords, wordsPlan } from './scopeMeasure/asking.js';
 import { handOfBand, parseVerdicts, pickLow, questionWords, scoreBlind, unjudged, writeBlind, writeBlindLow, type BlindScore, type Hand, type KeyEntry, type LowList } from './scopeMeasure/blind.js';
-import { compare, criteriaCheck, judgedVerdicts } from './scopeMeasure/criteria.js';
-import { openInputs, searchPosts } from './scopeMeasure/inputs.js';
+import { criteriaStep, storedCriteria } from './scopeMeasure/criteria.js';
+import { openInputs, searchPosts, type Plan } from './scopeMeasure/inputs.js';
 import { report, RULES } from './scopeMeasure/report.js';
 import { reread, type Line } from './scopeMeasure/checks.js';
 import { merged, runReplay, type ReplayReport } from './scopeMeasure/run.js';
@@ -41,13 +41,14 @@ const HELP = `Usage: npx tsx scripts/scope-check.ts <plan|words|jev|read|criteri
   --jobs <n>         processes that share the replays (default 3)
                      "recount" estimates the checks in <out>/replay-seeds.*.jsonl anew and says whether the tables stay
   --report-file <p>  where "report" writes (default docs/research/scope-check.md)
-  --after-148        "criteria" runs only with this, once #148 is merged
+
+"criteria" is the app's own check of the selection of 1,015: CONFIG_PATH names a database it may write to.
 `;
 
 const text = { type: 'string' } as const;
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { plan: text, out: text, question: text, 'max-usd': text, seeds: text, 'first-seed': text, 'report-file': text, estimate: { type: 'boolean' }, 'after-148': { type: 'boolean' }, 'more-low': { type: 'boolean' }, part: text, jobs: text, help: { type: 'boolean' } },
+  options: { plan: text, out: text, question: text, 'max-usd': text, seeds: text, 'first-seed': text, 'report-file': text, estimate: { type: 'boolean' }, 'more-low': { type: 'boolean' }, part: text, jobs: text, help: { type: 'boolean' } },
 });
 const step = positionals[0];
 const maxUsd = Number(values['max-usd'] ?? 0.115);
@@ -62,10 +63,19 @@ if (values.help || !step || !STEPS.includes(step) || !values.plan || !values.out
   process.exit(values.help ? 0 : 2);
 }
 
-const inputs = openInputs(values.plan);
 const out = (name: string) => path.join(values.out!, name);
 fs.mkdirSync(values.out, { recursive: true });
-if (['words', 'jev', 'read', 'criteria'].includes(step) && !values.estimate) holdStore(out('store.jsonl'));
+// The check of the criteria is the app's own, on the database of CONFIG_PATH, which it writes to: a copy of its own.
+if (step === 'criteria') {
+  if (!values.estimate) holdStore(out('store.jsonl'));
+  const plan = JSON.parse(fs.readFileSync(values.plan, 'utf8')) as Plan;
+  const of = plan.selections.find((s) => s.label === '1,015')!;
+  const ok = await criteriaStep({ store: openStore(out('store.jsonl')), selectionId: of.id!, kept: Number(of.label.replace(',', '')), maxUsd, estimate: values.estimate ?? false, judged: plan.judged, log: (line) => console.log(line) });
+  process.exit(ok ? 0 : 1);
+}
+
+const inputs = openInputs(values.plan);
+if (['words', 'jev', 'read'].includes(step) && !values.estimate) holdStore(out('store.jsonl'));
 const store = openStore(out('store.jsonl'));
 importFirst(store, inputs);
 const log = (line: string) => console.error(line);
@@ -238,23 +248,6 @@ if (step === 'plan') {
   const plan = readPlan(store, q, readingList(), past, postQuestion, price);
   console.log(`${plan.ids.length} posts for the second model, in ${plan.batches} requests (${getConfig().scopeCheck.readerModel}).`);
   if (plan.ids.length && go(plan.usd)) finished(await askReading(store, q, plan.ids, past, readerQuestion(postQuestion), postQuestion, price, maxUsd, log));
-} else if (step === 'criteria') {
-  if (!values['after-148']) {
-    console.log('The check of the criteria waits for #148: run it with --after-148 once that is merged.');
-  } else {
-    const price = (await askPrices(store)).reader;
-    const selection = inputs.selections.find((s) => s.label === '1,015')!;
-    const base = inputs.plan.selections.find((s) => s.label === '1,015')!.id!;
-    const check = criteriaCheck(base, selection.posts, seed);
-    let ids = store.lines().find((l) => l.t === 'note' && l.step === 'plan-read' && l.q === 'criteria')?.ids as number[] | undefined;
-    if (!ids) {
-      ids = check.choose(Math.min(CHECK_LIMIT_USD, maxUsd - store.spent()), price);
-      if (!values.estimate) store.add({ t: 'note', step: 'plan-read', q: 'criteria', ids });
-    }
-    const plan = readPlan(store, 'criteria', ids, check.byId, check.words, price);
-    console.log(`${plan.ids.length} posts for the second model, in ${plan.batches} requests.`);
-    if (plan.ids.length && go(plan.usd)) finished(await askReading(store, 'criteria', plan.ids, check.byId, check.question, check.words, price, maxUsd, log));
-  }
 } else if (step === 'blind') {
   complete();
   const known = answeredProbabilities('q1');
@@ -285,7 +278,7 @@ if (step === 'plan') {
     const checks = out(`replay-seeds${fromSeed}.${part}.jsonl`);
     fs.writeFileSync(checks, '');
     const write = (line: Line) => fs.appendFileSync(checks, `${JSON.stringify(line)}\n`);
-    fs.writeFileSync(out(`replay.${part}.json`), JSON.stringify(runReplay(inputs, a.q1, a.q2, a.p, { seeds, firstSeed, main, log, write }, part, of)));
+    fs.writeFileSync(out(`replay.${part}.json`), JSON.stringify(await runReplay(inputs, a.q1, a.q2, a.p, { seeds, firstSeed, main, log, write }, part, of)));
   } else {
     // The replays are many and independent: several processes of this script share them.
     const jobs = Math.max(1, Number(values.jobs ?? 3));
@@ -316,15 +309,6 @@ if (step === 'plan') {
 } else {
   const a = answered();
   const replay = JSON.parse(fs.readFileSync(out(`replay${fromSeed}.json`), 'utf8')) as ReplayReport;
-  let criteria = null;
-  if (store.answers('read', 'criteria').size) {
-    const base = inputs.plan.selections.find((s) => s.label === '1,015')!.id!;
-    const check = criteriaCheck(base, inputs.selections.find((s) => s.label === '1,015')!.posts, seed);
-    const read = verdicts('criteria');
-    const measurement = check.result(read);
-    const strong = inputs.plan.judged ? judgedVerdicts(inputs.plan.judged, db.selectionRecord(base)!.projectId) : null;
-    criteria = { results: measurement.results, read: read.size, compared: strong && compare(strong, check.rows, check.byId, read) };
-  }
   const markdown = report({
     replay,
     main,
@@ -337,7 +321,7 @@ if (step === 'plan') {
     probabilities: a.q1.probabilities,
     verdicts: a.q1.verdicts,
     blind: blindScore(),
-    criteria,
+    criteria: storedCriteria(store),
   });
   const file = values['report-file'] ?? 'docs/research/scope-check.md';
   fs.writeFileSync(file, `${markdown}\n`);
