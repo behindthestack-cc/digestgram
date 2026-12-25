@@ -88,6 +88,13 @@ export function ProjectCollectionsView({
                   </span>
                   <ArrowRight className="h-4 w-4 shrink-0 text-muted" />
                 </a>
+                {c.refreshOf ? (
+                  <p className="px-5 pt-2 text-[12.5px]">
+                    <a className="text-accent underline" href={`#/changes/${c.refreshOf}/${c.id}`}>
+                      What changed since the reading before
+                    </a>
+                  </p>
+                ) : null}
                 {c.selections.map((s) => (
                   <SelectionRow key={s.id} selection={s} incompleteCollection={c.status === 'incomplete'} />
                 ))}
