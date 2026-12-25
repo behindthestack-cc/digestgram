@@ -1,6 +1,7 @@
 // How the comments and the state of their posts are said.
 
 import { countWords } from '../../shared/words';
+import { perPost, WAY } from '../../shared/commentSetWords';
 import { formatNumber, formatUsd } from '../ui';
 import { MIN_SIDES, type LeftWhy } from '../../shared/commentFind';
 import { MIN_FOR_SHARE, type Reaction, type ReactionPart, type Stance } from '../../shared/commentNumbers';
@@ -91,44 +92,6 @@ export function leftWords(left: { why: LeftWhy }[]): string {
 /** The cost of asking Jev; it is a rough figure in every case. */
 export const costWords = (usd: number): string => (usd < 0.01 ? 'under $0.01' : `about ${formatUsd(usd)}`);
 
-/** Why a post has no comments here, or fewer than were asked for; null where its counts say it all. */
-export function stateWords({ state, why, read }: Pick<CommentPostView, 'state' | 'why' | 'read'>, running: boolean): string | null {
-  switch (state) {
-    case 'read':
-      return null;
-    case 'partly':
-      if (why === 'total_limit') return 'Only partly read';
-      // Only a ranking leaves nothing: one of a part would mislead.
-      return read === 0 ? 'Nothing kept: the fetch ended before its comments could be compared' : 'Partly read: the fetch ended first';
-    case 'reading':
-      return 'Being read';
-    case 'not_reached':
-      return running ? null : 'Not reached';
-    case 'left_out':
-      return 'Left out';
-    case 'none':
-      return 'No comments';
-    case 'closed':
-      return 'Closed or deleted since the walk';
-    case 'private':
-      return 'The group can’t be read without joining it';
-    case 'channel_gone':
-      return 'The channel can’t be found by its public name';
-    case 'no_number':
-      return 'Telegram gave no number of comments';
-    case 'error':
-      return 'Telegram didn’t give its comments';
-  }
-}
-
-const WAY: Record<CommentWay, { asked: string; short: string }> = {
-  spread: { asked: 'Groups of comments spread evenly, by number and not by time, from the first to the last', short: 'Spread' },
-  newest: { asked: 'The newest comments', short: 'The newest' },
-  most: { asked: 'The most reactions or replies', short: 'The most reactions or replies' },
-};
-
-const perPost = (s: CommentSettings) => `at most ${formatNumber(s.perPost)} per post${s.share ? `, no more than ${s.share} % of its comments` : ''}`;
-
 /** How much of a post is here, and for "most reactions" from how many it was chosen. */
 export function countsWords({ read, total, pool, whole }: Pick<CommentPostView, 'read' | 'total' | 'pool' | 'whole'>): string | null {
   if (read === 0) return null;
@@ -144,13 +107,6 @@ export function restsOnWords({ read, total, pool, whole }: Pick<CommentPostView,
   }
   const chosen = { spread: ', spread from the first to the last', newest: ', the newest', most: ', those with the most reactions or replies' }[way];
   return `From ${formatNumber(judged)} of ${countWords(all, 'comment')}${read < all ? chosen : ''}`;
-}
-
-/** What was asked for, in one sentence. */
-export function askedWords(s: CommentSettings): string {
-  const from =
-    s.posts === 'all' ? 'every kept post' : s.posts === 'most' ? `the ${countWords(s.most, 'post')} with the most comments` : countWords(s.marked, 'marked post');
-  return `${WAY[s.choose].asked}, ${perPost(s)}${s.share ? ',' : ''} and ${formatNumber(s.total)} in all, from ${from}.`;
 }
 
 /** What tells one set of a selection from another. */
@@ -170,3 +126,6 @@ export function estimateWords(e: CommentEstimate): string {
   const sentence = `${e.atMost && e.seconds >= 60 ? `At most ${time}` : time[0]!.toUpperCase() + time.slice(1)} for ${countWords(e.posts, 'post')}: ${e.atMost ? 'up to ' : ''}${countWords(e.comments, 'comment')}, ${countWords(e.requests, 'request')} to Telegram.`;
   return e.atMost ? `${sentence} Posts without a stored number of comments are asked for it first.` : sentence;
 }
+
+// The export of a set says these too.
+export { askedWords, stateWords } from '../../shared/commentSetWords';

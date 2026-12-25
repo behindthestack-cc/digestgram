@@ -5,8 +5,6 @@ import { analysisSnapshotJson } from '../db/questions.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import {
   AUTHOR_WORDS,
-  commentsSentence,
-  COMMENTS_DELETED,
   answerGroups,
   channelsOf,
   citedByWords,
@@ -23,11 +21,9 @@ import {
   MARKED_EXPLANATION,
   markOf,
   COUNTED_EXPLANATION,
-  hasShares,
   ofOnePerson,
   statementOfOnePerson,
   saidByWords,
-  sidesSentence,
   warns,
   missingAnswerReason,
   promptDetails,
@@ -44,11 +40,11 @@ import { valueText } from '../../shared/snapshotWords.js';
 import { COMMENT_FINDINGS_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote.js';
 import { countWords } from '../../shared/words.js';
 import type { Statement } from '../../shared/answers.js';
-import { SHARE_IS_A_HINT } from '../../shared/commentReliability.js';
 import type { AnalysisState, AnalysisView, FindingView, UnverifiedReason } from '../../shared/questions.js';
-import { csv, CSV_RULE } from './csv.js';
+import { csv, CSV_RULE, isoDate } from './csv.js';
+import { commentBlocks, HOW_COMMENTS_WERE_READ } from './analysisComments.js';
 import { toMarkdown, htmlPage, type Block, type Inline, type Text } from './doc.js';
-import { at, originBlocks } from './note.js';
+import { at, isolated, originBlocks } from './note.js';
 
 const NOT_VERIFIED: Record<UnverifiedReason, string> = {
   not_in_post: 'the quote isn’t in the post',
@@ -60,7 +56,6 @@ const NOT_VERIFIED: Record<UnverifiedReason, string> = {
 
 const STATE_WORDS: Record<AnalysisState, string> = { running: 'still running', finished: 'finished', incomplete: 'incomplete' };
 
-const isoDate = (unix: number) => new Date(unix * 1000).toISOString().replace('.000Z', 'Z');
 const yes = (v: boolean) => (v ? 'yes' : 'no');
 
 /** The columns of the page in their order, then everything a finding says beside them. */
@@ -105,9 +100,6 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
 }
 
 const referencesOf = (numbers: number[]): Inline[] => numbers.flatMap((n) => [' ', { href: `#finding-${n}`, text: `[${n}]` }]);
-
-/** A line of the app behind a text that may run from the right: as a piece of its own, or its first number would stand at its end. */
-const isolated = (line: string): string => `\u2066${line}\u2069`;
 
 /** The written answer as the page shows it, and the findings it names, so that their numbers lead somewhere. */
 function answerBlocks(a: AnalysisView, findings: FindingView[], run: { status: string; error?: string | null } | null): Block[] {
@@ -265,7 +257,6 @@ function findingBlocks(a: AnalysisView, findings: FindingView[]): Block[] {
 /** Who did what, for a reader who has only this file. */
 const HOW_IT_WORKS =
   'Models called readers read the posts in parts and noted findings, each with a quote. Code, not a model, then looked for every quote in its post and marked a finding as unverified where it isn’t there.';
-const HOW_COMMENTS_WERE_READ = 'The readers read the comments with their posts, and a quote from a comment was looked for in that comment.';
 const HOW_IT_WAS_ANSWERED = 'The reconciler, a model too, wrote the answer from the findings alone, without unverified and excluded ones.';
 
 export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] {
@@ -285,10 +276,7 @@ export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] 
     },
     { p: [HOW_IT_WORKS, ...(a.comments ? [HOW_COMMENTS_WERE_READ] : []), ...(a.answer?.model ? [HOW_IT_WAS_ANSWERED] : []), a.comments ? COMMENT_FINDINGS_TRANSLATION_NOTE : FINDINGS_TRANSLATION_NOTE].join(' ') },
     ...from,
-    ...(a.comments ? [{ p: `${commentsSentence(a.comments)}${a.comments.deleted ? ` ${COMMENTS_DELETED}` : ''}` } satisfies Block] : []),
-    ...(a.comments?.sides
-      ? [{ p: `${sidesSentence(a.comments.sides, a.comments.read)}${hasShares(a.comments.sides) ? ` ${SHARE_IS_A_HINT}` : ''}` } satisfies Block]
-      : []),
+    ...(a.comments ? commentBlocks(a.comments, a.answer) : []),
     {
       facts: [
         ['State', STATE_WORDS[a.status]],

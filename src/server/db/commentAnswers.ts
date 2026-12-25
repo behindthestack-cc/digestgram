@@ -144,6 +144,17 @@ export function saveAnswers(setId: Id, postId: number, answers: ReadAnswer[], mo
   });
 }
 
+/** The models of Jev that gave the answers of a set, each with the wording it was asked in. `own`: to a question of the user. */
+export function askedWith(setId: Id): { model: string; wording: number; own: boolean }[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT DISTINCT model, wording, question NOT IN ('stance', 'hostile') AS own FROM comment_answers
+       WHERE set_id = ? AND answer IS NOT NULL ORDER BY wording, model, own`,
+    )
+    .all(setId) as Row[];
+  return rows.map((r) => ({ model: r.model as string, wording: Number(r.wording), own: Boolean(r.own) }));
+}
+
 /** The ids of the comments of one post that stand behind one of its numbers. */
 export function commentsBehind(comments: StoredComment[], show: ShownBy, rules: CountingRules, yesFrom = YES_FROM): number[] {
   return comments
