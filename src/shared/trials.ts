@@ -20,6 +20,8 @@ export interface TrialPost {
   date: number;
   text: string;
   url: string | null;
+  /** The names of its origins, where posts have one (#162). */
+  origins?: string[];
 }
 
 /** A trial with its result. Its posts are read only in part while it runs, or when a part failed. */
@@ -38,6 +40,8 @@ export interface TrialView {
   postsRead: number;
   postsWithFindings: number;
   columns: Column[];
+  /** The names of the origins, only where the posts have one (#162). */
+  origins?: string[];
   findings: FindingView[];
   /** The posts that were read and gave no finding. */
   silent: TrialPost[];

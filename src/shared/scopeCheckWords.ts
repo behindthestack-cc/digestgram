@@ -185,7 +185,7 @@ export function rangeMeans(m: ScopeMeasurement): string | null {
 }
 
 /** Why no larger sample is offered to a check that isn’t sure (#151). */
-export const WONT_SETTLE_WORDS = 'Reading more posts wouldn’t settle it: the second model is too often wrong about posts like these.';
+export const WONT_SETTLE_WORDS = 'A larger sample wouldn’t settle it: the second model is too often wrong about posts like these.';
 
 export const SMALLER_WORDS = 'The samples are smaller than usual, to keep the check under the most it may cost.';
 
@@ -224,6 +224,8 @@ export function readingSentence(reading: ScopeReading | null, state?: ScopeMeasu
     reading.limited && reading.costKnown ? 'It read fewer than it would have, because of the cost.' : '',
     reading.costKnown ? '' : 'Its price isn’t known, so it read only a few, and the cost shown may be too low.',
     unanswered > 0 && !reading.limited ? `${countWords(unanswered, 'post')} it was to read got no answer${reading.why ? ` (${reading.why})` : ''}.` : '',
+    // At the limit nobody counts which of the others were asked at all.
+    unanswered > 0 && reading.limited && reading.why ? `Some of its requests failed (${reading.why}).` : '',
     underWords(reading),
   ]
     .filter(Boolean)

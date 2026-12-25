@@ -5,6 +5,7 @@ import * as db from '../db.js';
 import { collectionsWhoseAnswersCount, partsOf, type StoredPart } from '../db/merged.js';
 import { inReadingOrder, oldRun, partWalk, selectionAsOf, type WalkedChannel } from '../db/refresh.js';
 import { lineBefore } from '../db/refreshLine.js';
+import { wasRead } from '../changes/coverage.js';
 import { collectionRow, type CollectionRow } from '../combine/read.js';
 import { parseCollectionSnapshot } from '../snapshot.js';
 import type { Assumed, Cost, PlanLine, RefreshChoice, RefreshOf } from '../../shared/refresh.js';
@@ -16,11 +17,9 @@ import type { OldChannel } from './sameChannels.js';
 import { newStep, type StoredStep } from './types.js';
 import { planWalk, type OldWalk } from './walkPlan.js';
 
-const READ = new Set<WalkedChannel['status']>(['fetched', 'expanded', 'gated_out']);
-
 const channelsOf = (list: WalkedChannel[]): OldChannel[] =>
   list
-    .filter((c) => READ.has(c.status))
+    .filter((c) => wasRead(c.status))
     .map(({ tgId, username, title, about, participants, depth, discoveredVia }) => ({ tgId, username, title, about, participants, depth, discoveredVia }));
 
 /** One walk to repeat: of the collection itself, or of a part of a merged one. */

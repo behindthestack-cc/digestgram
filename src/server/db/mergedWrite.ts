@@ -83,8 +83,8 @@ export async function writeMerged({ projectId, runId, sources, merged, status, s
 function writeParts(collectionId: Id, nodes: Node[], parent: number | null, number: Map<Node, number>, table: string): void {
   const d = getDb();
   const add = d.prepare(
-    `INSERT INTO collection_parts (collection_id, parent_id, place, source_id, source_name, short_name, status, snapshot, read_at, read_from, source_created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO collection_parts (collection_id, parent_id, place, source_id, source_name, short_name, status, snapshot, read_at, source_created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const note = d.prepare(`INSERT INTO ${table} VALUES (?, ?)`);
   nodes.forEach((n, place) => {
@@ -98,7 +98,6 @@ function writeParts(collectionId: Id, nodes: Node[], parent: number | null, numb
       n.status === 'finished' ? 'finished' : 'incomplete',
       n.snapshot,
       n.readAt,
-      n.readFrom,
       n.createdAt,
     );
     const id = Number(lastInsertRowid);

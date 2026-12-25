@@ -101,6 +101,8 @@ export interface ReaderRequest {
   why: string | null;
   /** The key is refused or the account has no credit: every further request fails too. */
   stopsAll: boolean;
+  /** It was refused, or no connection opened: nothing was charged for it beside its `usage`. */
+  unpaid: boolean;
 }
 
 export interface ReaderOutcome {
@@ -128,7 +130,7 @@ export async function readPosts(
     let spent = zeroUsage;
     let error: string | null = null;
     let why: string | null = null;
-    let status: number | undefined;
+    let failure: Partial<LlmError> = {};
     try {
       const res = await chatJson(
         { model: settings.model, ...readerPrompt(batch, question), temperature: 0, maxTokens: MAX_TOKENS, ...(settings.effort === 'none' ? { noThinking: true } : { reasoningEffort: settings.effort }) },
@@ -141,11 +143,11 @@ export async function readPosts(
       spent = paidUsage(err) ?? zeroUsage;
       error = err instanceof Error ? err.message : String(err);
       why = failureWords(err);
-      status = (err as LlmError).status;
+      failure = err as LlmError;
     }
     for (const [key, verdict] of found) verdicts.set(key, verdict);
     usage = addUsage(usage, spent);
-    const request = { posts: batch.length, answered: found.size, ms: Date.now() - started, usage: spent, error, why, stopsAll: stopsAll(status) };
+    const request = { posts: batch.length, answered: found.size, ms: Date.now() - started, usage: spent, error, why, stopsAll: stopsAll(failure.status), unpaid: failure.status !== undefined || failure.noAnswer === 'not_connected' };
     requests.push(request);
     onRequest?.(request, found);
   });

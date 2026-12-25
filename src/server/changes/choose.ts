@@ -4,7 +4,7 @@
 import { inTransaction, close, mustStillExist } from '../db/parts.js';
 import { createSelection, insertSelectionPosts } from '../db/selections.js';
 import { getDb, type Row } from '../sqlite.js';
-import { unknown, recorded, type SelectionSnapshot } from '../snapshot.js';
+import { unaskedSnapshot } from '../selections/unasked.js';
 import { groupTitle, type FromChanges } from '../../shared/changes.js';
 import type { Id } from '../../shared/types.js';
 import type { Compared } from './compare.js';
@@ -23,7 +23,7 @@ export function chooseGroup(compared: Compared, key: string, name: string | unde
   const chosen = new Set(group.ids);
   const selectionId = inTransaction(() => {
     mustStillExist('collection', group.collectionId);
-    const id = createSelection(group.collectionId, snapshotOf(from), made, made);
+    const id = createSelection(group.collectionId, unaskedSnapshot(from), made, made);
     const rows = getDb().prepare('SELECT id, channel_tg_id FROM collection_posts WHERE collection_id = ? ORDER BY id').all(group.collectionId) as Row[];
     insertSelectionPosts(
       id,
@@ -44,22 +44,4 @@ export function chooseGroup(compared: Compared, key: string, name: string | unde
     return id;
   });
   return { ok: true, selectionId, posts: group.ids.length };
-}
-
-/** Nothing was asked of these posts, so criteria, thresholds and filter settings are unknown. */
-function snapshotOf(from: FromChanges): SelectionSnapshot {
-  const nothing = <K extends object>(keys: (keyof K)[]) => Object.fromEntries(keys.map((k) => [k, unknown])) as unknown as K;
-  return {
-    version: 4,
-    criteria: { topicStatement: unknown, coverage: unknown, filterRules: unknown },
-    thresholds: { relevanceThreshold: unknown, minSignal: unknown },
-    dropKinds: unknown,
-    wording: unknown,
-    startedFrom: recorded(from),
-    prefilter: nothing<SelectionSnapshot['prefilter']>([
-      'minTextLength', 'minViews', 'dropForwards', 'dropLinkOnly', 'dropAdPatterns', 'adPatterns', 'nearDuplicateThreshold',
-      'languages', 'linkOnlyMinLetters', 'scriptMinLetters', 'scriptMinShare', 'simhashBits', 'shingles', 'languageScripts',
-    ]),
-    jev: nothing<SelectionSnapshot['jev']>(['enabled', 'model', 'maxCharsPerPost', 'maxPostsPerRequest', 'maxCharsPerRequest', 'askKind']),
-  };
 }

@@ -114,11 +114,10 @@ export function originsView(analysisId: Id, snapshot: QuestionSnapshot, { comple
   return { origins: { of, names, hidden, asked, read, ...(none > 0 ? { none } : {}), ...lackingOf(selectionId, names), ...(repeats ? { repeats } : {}) } };
 }
 
-/** Each finding with the places of its post's origins. */
-export function withFindingOrigins(analysisId: Id, snapshot: QuestionSnapshot, findings: FindingView[]): FindingView[] {
-  const { origins } = snapshot;
+/** Each finding of a question asked of this selection, with the places of its post's origins. */
+export function withFindingOrigins(selectionId: Id, { origins }: QuestionSnapshot, findings: FindingView[]): FindingView[] {
   if (!origins) return findings;
-  const of = originsOfSelection(selectionOfAnalysis(analysisId), findings.flatMap((f) => f.postId ?? []));
+  const of = originsOfSelection(selectionId, findings.flatMap((f) => f.postId ?? []));
   return findings.map((f) => (f.postId === null ? f : { ...f, origins: (of.get(f.postId)?.names ?? []).map((n) => origins.names.indexOf(n)) }));
 }
 

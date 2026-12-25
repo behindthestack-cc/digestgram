@@ -89,7 +89,7 @@ function walksOf(row: CollectionRow, posts: StoredPost[]): { walks: WalkCoverage
   const parts = partsOf(row.id);
   if (!parts.length) {
     const snapshot = db.collectionSnapshot(row.id);
-    const walk = coverage(sinceOf(row.snapshot), readAtOf(row).readAt, db.listChannels(row.id), db.readingsOfCollection(row.id), spansOf(posts));
+    const walk = coverage(sinceOf(row.snapshot), readAtOf(row), db.listChannels(row.id), db.readingsOfCollection(row.id), spansOf(posts));
     return { walks: [walk], snapshots: [snapshot] };
   }
   const merged = new Set(parts.map((p) => p.parentId));
@@ -123,7 +123,7 @@ export async function loadSide(id: Id): Promise<LoadedSide | null> {
   return {
     row,
     name: collectionCalled(id),
-    readAt: readAtOf(row).readAt,
+    readAt: readAtOf(row),
     reading: { walks, posts },
     channels: {
       channels: db.listChannels(id),

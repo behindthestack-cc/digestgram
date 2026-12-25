@@ -107,7 +107,7 @@ describe('a scope check of a selection whose posts have comments', () => {
     expect(Number(db.getDb().prepare('SELECT count(*) AS n FROM comments WHERE set_id = ?').get(fetched.setId)!.n)).toBeGreaterThan(100);
     const with_ = await check(selectionId);
     expect(with_).toEqual(without);
-    // Not empty of requests: the search words', the stronger model's and Jev's, with the posts' own words.
+    // Not empty of requests: the search words', the second model's and Jev's, with the posts' own words.
     expect(without.sent.filter((body) => body.includes('"system"')).length).toBeGreaterThanOrEqual(2);
     expect(without.sent.join('\n')).toContain(POSTS[0]);
     expect(with_.sent.join('\n')).not.toContain('COMMENTSECRET');

@@ -5,6 +5,7 @@ import React from 'react';
 import { Ban } from 'lucide-react';
 import { Button, Callout } from '../ui';
 import { ABOUT_ALL_POSTS, exampleHeading, numbersSentence, rareSentence, readingSentence, resultSentence, shownExamples, wideSentence } from '../../shared/scopeCheckWords';
+import { costSentence } from '../../shared/checkWords';
 import type { ScopeCheckView } from '../../shared/scopeCheck';
 import { CARD_EXAMPLES } from '../../shared/scopeSearch';
 import { Examples } from './Examples';
@@ -59,7 +60,8 @@ export function ScopeCheckCard({
   if (check.status !== 'done') {
     return (
       <p data-scope-card className="text-[12.5px] break-words text-muted">
-        {check.status === 'cancelled' ? 'The check was cancelled.' : `The check failed: ${check.error ?? 'no reason was recorded.'}`} Your question can be asked as before.
+        {check.status === 'cancelled' ? 'The check was cancelled.' : `The check failed: ${check.error ?? 'no reason was recorded.'}`}
+        {check.costUsd > 0 ? ` ${costSentence(check.costUsd)}` : ''} Your question can be asked as before.
       </p>
     );
   }
@@ -108,6 +110,7 @@ export function ScopeCheckCard({
         ) : null}
         <WayOut checkId={check.id} answers={check.toJudge?.map((p) => p.matters).join()} />
         <p>
+          {costSentence(check.costUsd)}{' '}
           <a className="text-accent underline" href={`#/scope-check/${check.id}`}>
             Details of the check{check.larger ? ', and a larger sample' : ''}
           </a>

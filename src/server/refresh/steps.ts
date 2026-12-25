@@ -124,7 +124,9 @@ async function beginWalk(chain: Chain, step: StoredStep, spec: SpecOf<'walk'>): 
   const selectionId = db.selectionOfRun(runId);
   step.notes = [];
   step.result = { kind: 'collection', id: collectionId };
-  setRefreshOf('collection', collectionId, spec.of);
+  // What the walk of another part has just asked isn't asked again.
+  const also = [...(spec.of.also ?? []), ...chain.steps.flatMap((s) => (s !== step && s.spec.kind === 'walk' && s.result ? [s.result.id] : []))];
+  setRefreshOf('collection', collectionId, { ...spec.of, ...(also.length ? { also } : {}) });
   if (spec.walkSelection) setRefreshOf('selection', selectionId, spec.walkSelection);
   const judged = plan.jev.enabled && !own ? (v: JevVerdict) => judgeAgain(v, plan.selection) : (v: JevVerdict) => v;
   runJob(runId, async (ledger) => {

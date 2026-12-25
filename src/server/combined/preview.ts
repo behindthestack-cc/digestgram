@@ -34,16 +34,14 @@ export function combinePreview(a: SideRow, b: SideRow): CombinePreview {
       name: side.name,
       shortName: shortNames[i]!,
       collection: { id: side.collectionId, name: collectionCalled(side.collectionId) },
-      posts: said.length,
       kept: said.filter((p) => p.state === 'kept').length,
       unanswered: sizes.unanswered[i]!,
       incomplete: side.status !== 'finished',
       commentSets: commentSetsOf(side.id),
     };
   }) as CombinePreview['sides'];
-  const sameCollection = a.collectionId === b.collectionId;
   let merge: CombinePreview['merge'] = null;
-  if (!sameCollection) {
+  if (a.collectionId !== b.collectionId) {
     const rows = [a, b].map((s) => collectionRow(s.collectionId)!);
     const m = mergePreview(rows);
     merge = {
@@ -54,5 +52,5 @@ export function combinePreview(a: SideRow, b: SideRow): CombinePreview {
       sharedTime: m.sharedTime,
     };
   }
-  return { sides, sameCollection, merge, ...sizes };
+  return { sides, merge, ...sizes };
 }

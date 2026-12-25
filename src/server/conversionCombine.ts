@@ -18,8 +18,7 @@ const NEW_TABLES = `
   -- What a merged collection was made from, as a tree: the collections that were merged, and below
   -- one that was itself merged, its own parts, so that nothing of the first walks is lost.
   -- source_id has no foreign key, so that the source can be deleted; its name, state, snapshot and
-  -- time are kept here. place: where it stands among its siblings. read_at is when its walk ended;
-  -- read_from says where that time came from when nobody noted it.
+  -- time are kept here. place: where it stands among its siblings. read_at is when its walk ended.
   CREATE TABLE collection_parts (
     id INTEGER PRIMARY KEY,
     collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
@@ -31,7 +30,6 @@ const NEW_TABLES = `
     status TEXT NOT NULL CHECK (status IN ('finished', 'incomplete')),
     snapshot TEXT,
     read_at TEXT NOT NULL,
-    read_from TEXT,
     source_created_at TEXT NOT NULL
   );
   CREATE INDEX collection_parts_collection_idx ON collection_parts(collection_id);
@@ -198,8 +196,7 @@ function addChangeAnswers(d: DatabaseSync): void {
       id INTEGER PRIMARY KEY,
       analysis_id TEXT NOT NULL REFERENCES analyses(id) ON DELETE CASCADE,
       since_id TEXT NOT NULL,
-      answer TEXT NOT NULL,
-      written_at TEXT NOT NULL
+      answer TEXT NOT NULL
     );
     CREATE INDEX change_answers_analysis_idx ON change_answers(analysis_id);
   `);

@@ -1,4 +1,4 @@
-// The stronger model of a scope check as the tests fake it: it answers from the marks of the posts.
+// The second model of a scope check as the tests fake it: it answers from the marks of the posts.
 
 import { vi } from 'vitest';
 import type { Pipeline } from '../fixtures/bubble.js';

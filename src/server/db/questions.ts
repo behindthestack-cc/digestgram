@@ -515,7 +515,7 @@ export function findingsOf(analysisId: Id): FindingView[] {
     channel: r.post_id === null ? null : ((r.channel_title as string | null) ?? (r.channel_tg_id as string)),
     ...placeOfFinding(r),
   }));
-  return rows.length > 0 ? withFindingOrigins(analysisId, parseQuestionSnapshot(analysisSnapshotJson(analysisId)), findings) : findings;
+  return rows.length > 0 ? withFindingOrigins(selectionOfAnalysis(analysisId), parseQuestionSnapshot(analysisSnapshotJson(analysisId)), findings) : findings;
 }
 
 /** What the days of a stored finding are compared with. */

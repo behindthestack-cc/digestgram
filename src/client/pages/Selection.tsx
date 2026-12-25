@@ -194,6 +194,8 @@ export function SelectionView({
         subtitle={
           combined
             ? 'Every post of the collection, with what each of the two said of it under its short name.'
+            : changes
+              ? 'Every post of the collection: whether it is in the group of the comparison.'
             : found
             ? 'Every post of the collection: whether it was among the chosen findings.'
             : changes
@@ -277,7 +279,7 @@ export function SelectionView({
                 .
               </>
             ) : null}{' '}
-            {combined ? 'No model was asked for it.' : found ? NOTHING_ASKED : s.costUsd === null ? 'Its cost is unknown.' : `Jev cost ${formatUsd(s.costUsd)}.`}
+            {combined ? 'No model was asked for it.' : found || changes ? NOTHING_ASKED : s.costUsd === null ? 'Its cost is unknown.' : `Jev cost ${formatUsd(s.costUsd)}.`}
           </p>
           {s.changed?.length ? <Changed fields={s.changed} /> : null}
           <DeleteButton kind="selection" id={s.id} onDeleted={() => navigate(`collection/${s.collection.id}`)} />

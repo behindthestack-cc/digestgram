@@ -128,6 +128,10 @@ describe('brief check', () => {
       expect(checkBrief(with_({ sections: ['A', 'B', ''] }), 'en')).toHaveLength(1);
       expect(checkBrief(with_({ sections: undefined }), 'en')).toEqual([]);
     });
+
+    it('says that there are none yet, and not “0 sections”, as on a new project made from a check', () => {
+      expect(checkBrief(with_({ sections: [] }), 'en')).toEqual(['Sections: none yet; add 3 to 5.']);
+    });
   });
 
   describe('4. vague words', () => {
