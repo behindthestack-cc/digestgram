@@ -59,7 +59,7 @@ export function newsNote({ view }: News): Block[] {
           ...(view.readAgain.length ? [{ p: readAgainWords(view.readAgain) }] : []),
           { p: `${SAME_RULE} ${GROUP_RULES} ${DIFFERENTLY_SENTENCE}${view.comments ? ` ${COMMENTS_SENTENCE}` : ''}` },
           { list: view.counts.map(countLine) },
-          { p: 'The mark of every finding is in findings.csv; only-before.csv lists those of the earlier analysis that have no counterpart here, with their group.', quiet: true },
+          { p: 'The mark of every finding is in findings.csv; only-before.csv lists those of the earlier analysis that have no counterpart here, with their group.', quiet: true as const },
         ]),
   ];
 }
@@ -68,13 +68,13 @@ export function newsNote({ view }: News): Block[] {
 export function changeAnswerBlocks(answers: ChangeAnswerView[]): Block[] {
   return answers.flatMap((a): Block[] => [
     { h: 2, text: 'What changed since the earlier analysis' },
-    { p: `Written ${at(a.writtenAt)} by ${a.model}, comparing the analysis of ${at(a.since.createdAt)} on “${a.since.collection}”${a.sinceDeleted ? ', which was deleted since' : ''} with this one. The numbers are the app’s.`, quiet: true },
-    ...(a.left ? [{ p: leftOutWords(a.left), quiet: true }] : []),
+    { p: `Written ${at(a.writtenAt)} by ${a.model}, comparing the analysis of ${at(a.since.createdAt)} on “${a.since.collection}”${a.sinceDeleted ? ', which was deleted since' : ''} with this one. The numbers are the app’s.`, quiet: true as const },
+    ...(a.left ? [{ p: leftOutWords(a.left), quiet: true as const }] : []),
     ...a.sections.flatMap((section): Block[] => [
       ...(section.title ? [{ h: 3 as const, text: section.title }] : []),
       ...section.statements.flatMap((s): Block[] => [
         { p: s.text },
-        { p: `${countedWords(s.counts)}${s.now.length ? ` · findings here: ${s.now.map((n) => `#${n}`).join(', ')}` : ''}${s.before.length ? ` · findings there: ${s.before.map((n) => `#${n}`).join(', ')}` : ''}`, quiet: true },
+        { p: `${countedWords(s.counts)}${s.now.length ? ` · findings here: ${s.now.map((n) => `#${n}`).join(', ')}` : ''}${s.before.length ? ` · findings there: ${s.before.map((n) => `#${n}`).join(', ')}` : ''}`, quiet: true as const },
       ]),
     ]),
   ]);
