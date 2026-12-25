@@ -71,6 +71,10 @@ describe('the words of a check', () => {
     expect(numbersSentence(one)).toBe('About 1 post that matters was left out (between 0 and 3); the selection has 2 of them.');
     expect(numbersSentence(measurement([20, 20, 0], [40, 40, 0]))).toBe('No post that matters was found.');
     expect(numbersSentence(measurement([20, 20, 18], [40, 40, 0]))).toBe('No left-out post was found to matter; the selection has 18 posts that matter.');
+    const few = measurement([20, 20, 18], [40, 40, 0]);
+    const sampled = { ...few, selected: { ...few.selected, point: 18, low: 15, high: 20 } };
+    // The range follows what it is a range of.
+    expect(numbersSentence(sampled)).toBe('No left-out post was found to matter; the selection has about 18 posts that matter (between 15 and 20).');
   });
 
   it('says why the range is wide for a small selection', () => {

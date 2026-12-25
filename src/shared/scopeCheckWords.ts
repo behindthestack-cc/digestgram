@@ -93,22 +93,23 @@ const amount = (g: GroupView): string => (g.matching === 0 && !exact(g) ? `at mo
 export function numbersSentence(m: ScopeMeasurement): string | null {
   if (m.state === 'not_measured' || nothingFound(m)) return null;
   const { selected, leftOut } = m;
-  const has = `the selection has ${amount(selected)}`;
   const those = selected.low === 1 && selected.high === 1 ? 'post that matters' : 'posts that matter';
-  if (leftOut.posts === 0) return `No post was left out by Jev; ${has} ${those}.`;
+  // The range follows what it is a range of.
+  const whole = `the selection has ${selected.matching === 0 && !exact(selected) ? `at most ${formatNumber(selected.high)} ${those}` : `${about(selected)} ${those}${between(selected)}`}`;
+  if (leftOut.posts === 0) return `No post was left out by Jev; ${whole}.`;
   if (selected.high === 0 && leftOut.high === 0) return 'No post that matters was found.';
   // “Of them” where the sentence has said before what is counted.
-  const kept = `${has} of them`;
+  const kept = `the selection has ${amount(selected)} of them`;
   if (knownLeads(leftOut)) {
     // What a model says of single posts is no lower end: some of them may not match.
     const range = exact(leftOut) ? '' : ` (between ${formatNumber(leftOut.low)} and ${formatNumber(leftOut.high)} may matter)`;
-    return `${m.read ? 'The models say' : 'Jev says'} that ${countWords(leftOut.known!, 'left-out post matches', 'left-out posts match')}${range}; ${has} ${those}.`;
+    return `${m.read ? 'The models say' : 'Jev says'} that ${countWords(leftOut.known!, 'left-out post matches', 'left-out posts match')}${range}; ${whole}.`;
   }
   if (leftOut.matching === 0 && leftOut.high > 0) {
     const none = m.read ? `None of the ${formatNumber(leftOut.answered)} left-out posts asked was found to match` : `Jev found none among ${countWords(leftOut.answered, 'left-out post')}`;
     return `${none}. There can still be up to ${formatNumber(leftOut.high)}; ${kept}.`;
   }
-  if (leftOut.high === 0) return `No left-out post was found to matter; ${has} ${those}.`;
+  if (leftOut.high === 0) return `No left-out post was found to matter; ${whole}.`;
   const one = about(leftOut) === 'about 1' || about(leftOut) === '1';
   const words = `${about(leftOut)} ${one ? 'post that matters was' : 'posts that matter were'} left out${between(leftOut)}; ${kept}.`;
   return words[0]!.toUpperCase() + words.slice(1);
