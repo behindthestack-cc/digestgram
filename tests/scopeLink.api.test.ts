@@ -136,3 +136,18 @@ describe('the method note of an export', () => {
     expect(await methodOf(res.body.analysisId)).toContain('No check was made: this version of the app didn’t have one.');
   });
 });
+
+describe('the requests at once of a check', () => {
+  const atOnce = async (path: string) => {
+    const { selectionId } = await t.walked({ kept: 100, matching: 50, dropped: 200, missed: 3 });
+    t.gate.reset();
+    await t.call('POST', `/api/selections/${selectionId}/${path}`, { question: 'Who?', columns: [], words: ['harbour'] });
+    await t.settled();
+    return t.gate.atOnce;
+  };
+
+  it('are half of the app’s where nobody asked for it, so that readers aren’t slowed', async () => {
+    expect(await atOnce('scope-checks/auto')).toBe(2);
+    expect(await atOnce('scope-checks')).toBe(4);
+  });
+});

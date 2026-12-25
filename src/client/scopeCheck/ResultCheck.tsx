@@ -4,7 +4,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
-import { Callout } from '../ui';
+import { Callout, formatUsd } from '../ui';
 import { numbersSentence, resultSentence } from '../../shared/scopeCheckWords';
 import { scopeWarning } from '../../shared/warnings';
 import type { LinkedCheck } from '../../shared/linkedCheck';
@@ -45,14 +45,14 @@ export function ResultCheckView({ linked: { known, check, why } }: { linked: Lin
           {warning.unusual} {numbers}
         </p>
         <p className="mt-1">
-          {warning.tryThis} {linkTo(check.id)}
+          {warning.tryThis} The check cost {formatUsd(check.costUsd)}. {linkTo(check.id)}
         </p>
       </Callout>
     );
   }
   return (
     <p className="text-[13px] break-words text-muted">
-      {resultSentence(check.measurement)} {numbers} {linkTo(check.id)}
+      {resultSentence(check.measurement)} {numbers} The check cost {formatUsd(check.costUsd)}. {linkTo(check.id)}
     </p>
   );
 }

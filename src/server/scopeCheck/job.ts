@@ -375,7 +375,9 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): P
   // wanted once that one is back. Where words were asked for, that was the first request.
   const alone = auto && !p.search.ask ? Math.min(1, batches.length) : 0;
   for (let i = 0; i < alone; i++) await askBatch(batches[i]!, i);
-  await mapPool(batches.slice(alone), Math.max(1, getConfig().llm.maxConcurrency), (batch, i) => askBatch(batch, i + alone));
+  // One nobody asked for takes half of the app's requests at once, so that readers aren't slowed by it.
+  const atOnce = Math.max(1, Math.floor(getConfig().llm.maxConcurrency / (auto ? 2 : 1)));
+  await mapPool(batches.slice(alone), atOnce, (batch, i) => askBatch(batch, i + alone));
   if (ledger.cancelRequested()) return ledger.cancelled();
   if (limitReached) {
     ledger.event('jev', 'warn', `The check stopped asking before it cost more than ${CHECK_LIMIT_USD} USD. The other posts are without an answer.`);

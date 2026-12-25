@@ -29,6 +29,8 @@ export interface Gate {
   hold(): () => void;
   /** Requests whose question holds this text fail. */
   fails: string | null;
+  /** The most Jev requests that were on their way at once. */
+  atOnce: number;
   reset(): void;
 }
 
@@ -77,9 +79,11 @@ export async function scopeApp(): Promise<ScopeApp> {
   });
 
   let held: Promise<void> | null = null;
+  let underWay = 0;
   const gate: Gate = {
     asks: [],
     fails: null,
+    atOnce: 0,
     hold() {
       let release!: () => void;
       held = new Promise<void>((r) => (release = r));
@@ -91,6 +95,7 @@ export async function scopeApp(): Promise<ScopeApp> {
     reset() {
       this.asks = [];
       this.fails = null;
+      this.atOnce = 0;
       held = null;
     },
   };
@@ -98,8 +103,10 @@ export async function scopeApp(): Promise<ScopeApp> {
   vi.mocked(llm.decide).mockImplementation(async (opts: any) => {
     if (!Object.keys(opts.questions).some((k) => k.startsWith('help_'))) return walking(opts);
     gate.asks.push({ kind: 'jev', question: opts.state.post_question, posts: opts.state.posts.map((p: any) => p.text) });
+    gate.atOnce = Math.max(gate.atOnce, ++underWay);
     await held;
-    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setTimeout(r, 5));
+    underWay--;
     if (gate.fails && opts.state.post_question.includes(gate.fails)) throw new Error('refused on purpose');
     const answers = Object.fromEntries(opts.state.posts.map((p: any) => [`help_${p.id}`, { type: 'noul', noul: p.text.includes('[match]') ? 0.9 : 0.1 }]));
     return { answers, model: 'typesafe/jev-1.14', usage: { inputTokens: 400, outputTokens: 10, costUsd: 0.0001 } };
