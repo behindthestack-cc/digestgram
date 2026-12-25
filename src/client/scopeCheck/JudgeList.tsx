@@ -8,7 +8,7 @@ import { Check } from 'lucide-react';
 import { Button, formatDay } from '../ui';
 import type { ScopeCheckView } from '../../shared/scopeCheck';
 import type { JudgedPost } from '../../shared/scopeJudge';
-import { answeredWords } from '../../shared/scopeJudgeWords';
+import { answeredWords, unsavedWords } from '../../shared/scopeJudgeWords';
 import { scopeApi } from './api';
 import { PostText } from './PostText';
 
@@ -53,7 +53,7 @@ export function JudgeList({ check, onJudged, boxed }: { check: ScopeCheckView; o
           onJudged(r.check);
         },
         (err: Error) => {
-          setFailed(err.message);
+          setFailed(unsavedWords(err));
           back();
         },
       ),
@@ -95,11 +95,11 @@ export function JudgeList({ check, onJudged, boxed }: { check: ScopeCheckView; o
           </li>
         ))}
       </ul>
-      <p className="text-[12px] text-muted">Press the chosen answer again to take it back.</p>
+      <p className="text-[12px] text-muted">Your answers are taken as right, so leave a post open when you are unsure. Press the chosen answer again to take it back.</p>
       {/* The buttons' scroll margin keeps one that gets the focus above this. */}
       <div role="status" className="sticky bottom-0">
         {failed ? (
-          <p className={`${LINE} text-bad`}>The answer wasn’t saved: {failed}</p>
+          <p className={`${LINE} text-bad`}>{failed}</p>
         ) : answered ? (
           <p className={`${LINE} text-ink`}>{answeredWords(check)}</p>
         ) : null}

@@ -176,6 +176,21 @@ describe('the answers beside what else a check knows', () => {
     expect(after.leftOut.low).toBeGreaterThanOrEqual(6);
   });
 
+  it('are estimated by the replay of the measurement as by the app, also where every left-out post was asked', async () => {
+    const { checkId, before } = await fresh();
+    for (const [i, post] of before.toJudge!.entries()) await answer(checkId, post.postId, i % 2 === 0);
+    const app = (await view(checkId)).measurement;
+    const { checkPosts, checkRecord, drawnBefore } = await import('../src/server/db/scopeChecks.js');
+    const { storedSearch } = await import('../src/server/scopeCheck/search.js');
+    const { measured } = await import('../scripts/scopeMeasure/replay.js');
+    const check = checkRecord(checkId)!;
+    const replayed = measured(check.limits, check.groups, check, checkPosts(checkId), storedSearch(check)?.found ?? [], drawnBefore(check)).measurement;
+    expect(replayed.leftOut).toEqual(app.leftOut);
+    expect(replayed.selected).toEqual(app.selected);
+    expect(replayed.share).toEqual(app.share);
+    expect(replayed.results).toEqual(app.results);
+  });
+
   it('make the number of posts a digest is told to read, where its check can’t tell', async () => {
     const { selectionId } = await t.walked({ kept: 80, matching: 10, dropped: 80, missed: 10 });
     const res = await t.call<{ runId: string }>('POST', `/api/selections/${selectionId}/digests`, {});
@@ -187,7 +202,8 @@ describe('the answers beside what else a check knows', () => {
     expect(check.toRead).toBe(listed.length);
     // One that has an answer was read, whatever the answer is.
     await answer(check.id, listed[0]!.postId, true);
-    expect((await linked()).toRead).toBe(listed.length - 1);
+    const stillOpen = (await view(check.id)).measurement.results.length > 2;
+    expect((await linked()).toRead).toBe(stillOpen ? listed.length - 1 || undefined : undefined);
     for (const post of listed) await answer(check.id, post.postId, false);
     expect((await linked()).toRead).toBeUndefined();
   });

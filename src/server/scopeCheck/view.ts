@@ -1,15 +1,16 @@
 // What the pages and the API show of a check: from its stored answers while it runs, from the stored
 // result once it is done.
 
-import { checkPosts, checkRecord, drawnBefore, REFUSED, type CheckRecord, type PostRow } from '../db/scopeChecks.js';
+import { checkPosts, checkRecord, drawnBefore, type CheckRecord, type PostRow } from '../db/scopeChecks.js';
 import * as db from '../db.js';
 import type { ScopeCheckView, ScopeMeasurement, ScopeReading } from '../../shared/scopeCheck.js';
 import type { Id } from '../../shared/types.js';
 import type { KnownPosts } from './estimate.js';
-import { examplesFor, knownPosts, matching, searchView, storedSearch } from './search.js';
+import { examplesFor, knownPosts, searchView, storedSearch } from './search.js';
 import { stageGroup, type StoredReading } from './reading.js';
-import { bandOf, estimateStages, type StageGroup } from './secondStage.js';
+import { bandOf, type StageGroup } from './secondStage.js';
 import { judgedCount, toJudge } from './toJudge.js';
+import { estimateOfRows, sampleOf } from './ofRows.js';
 
 /** The groups of a check as they are answered and read so far, and whether it is another look after an earlier check. */
 export function countsOf(check: CheckRecord, rows: PostRow[] = checkPosts(check.id)): { selected: StageGroup; leftOut: StageGroup; known: KnownPosts; again: boolean } {
@@ -19,13 +20,6 @@ export function countsOf(check: CheckRecord, rows: PostRow[] = checkPosts(check.
     known: knownPosts(rows, storedSearch(check)?.found ?? []),
     again: drawnBefore(check),
   };
-}
-
-/** The sample of a group in numbers: a post matches as the reader says where it read it, else as Jev. */
-function sampleOf(rows: PostRow[], group: 'selected' | 'left_out') {
-  const sample = rows.filter((r) => r.stratum === group && r.place !== null);
-  const answered = sample.filter((r) => r.probability !== null);
-  return { answered: answered.length, matching: answered.filter(matching).length, refused: sample.filter((r) => r.failure === REFUSED).length };
 }
 
 export function measurementOf(check: CheckRecord, draws?: number): ScopeMeasurement {
@@ -43,16 +37,9 @@ export const unjudgedMeasurement = (check: CheckRecord): ScopeMeasurement =>
 function measure(check: CheckRecord, rows: PostRow[], judged: number, draws?: number): ScopeMeasurement {
   // The stored result is the one without a person's answers: with any, it is worked out from the posts (#167).
   if (check.result && judged === 0) return JSON.parse(check.result) as ScopeMeasurement;
-  const c = countsOf(check, rows);
-  // With every left-out post in the sample nothing is known that it didn’t hold: the estimate has it all (#151).
-  // What a person says matters is known all the same, and the range doesn’t end below it (#167).
-  const matters = rows.filter((r) => r.stratum === 'left_out' && r.judged === true).length;
-  const theirs = matters > 0 ? { matching: matters, surely: matters, byHand: matters, found: 0, foundMatching: 0, foundOpen: 0, rest: sampleOf(rows, 'left_out') } : undefined;
-  const beside = c.leftOut.asked < c.leftOut.posts ? c.known : theirs;
-  // “Doesn’t matter” takes posts away from the left-out ones alone, so it never makes the share lower than the other answers do.
-  const kept = rows.map((r) => (r.judged === false ? { ...r, judged: null } : r));
-  const shareFrom = rows.some((r) => r.stratum === 'left_out' && r.judged === false) ? measure(check, kept, judgedCount(kept), draws).share?.low : undefined;
-  const m = estimateStages(c.selected, c.leftOut, check.limits, draws, beside, { again: c.again, byJev: check.about === 'criteria', shareFrom });
+  const found = storedSearch(check)?.found ?? [];
+  const of = { groups: check.groups, selectedSize: check.selectedSize, leftOutSize: check.leftOutSize, found, again: drawnBefore(check), byJev: check.about === 'criteria' };
+  const { estimate: m, ...c } = estimateOfRows(rows, of, check.limits, draws);
   const a = m.selected.point;
   const b = m.leftOut.point;
   const point = a !== null && b !== null && a + b > 0 ? a / (a + b) : null;

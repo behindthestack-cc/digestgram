@@ -41,3 +41,7 @@ export function judgeWords({ toJudge = [], measurement }: Pick<ScopeCheckView, '
     ? 'A second model says this left-out post matches. Say whether it matters to you.'
     : `A second model says these ${formatNumber(n)} left-out posts match. Say for each whether it matters to you.`;
 }
+
+/** An answer that wasn't saved, and why. A `TypeError` is what a call gets when the server can't be reached. */
+export const unsavedWords = (err: Error): string =>
+  err instanceof TypeError ? 'The answer wasn’t saved, because the app doesn’t answer. Try it again.' : `The answer wasn’t saved: ${err.message}`;

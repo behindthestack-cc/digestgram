@@ -79,6 +79,8 @@ describe('the replay', () => {
     selectionId = (await waitForRun(db, (await startRun(project.id)).runId, 120_000)).selectionId!;
   });
 
+  let lastCheck = '';
+
   /** What the second model charges for a request. */
   let charge = 0.00001;
 
@@ -86,6 +88,7 @@ describe('the replay', () => {
   async function both(body: { seed: number; question?: string; selected?: number; leftOut?: number }, before?: import('../scripts/scopeMeasure/replay.js').Step) {
     const started = await call<{ runId: string; checkId: string }>('POST', `/api/selections/${selectionId}/scope-checks`, { ...QUESTION, ...body });
     expect((await waitForRun(db, started.runId, 120_000)).status).toBe('done');
+    lastCheck = started.checkId;
     const real = (await call<{ check: ScopeCheckView }>('GET', `/api/scope-checks/${started.checkId}`)).check;
     const posts = scopeDb.postsOfSelection(selectionId);
     const byId = new Map(posts.map((p) => [p.postId, p]));
@@ -119,6 +122,23 @@ describe('the replay', () => {
     expect(second.step.rows).toHaveLength(second.real.asked);
     expect(second.step.rows.filter((r) => r.reader !== null)).toHaveLength(second.real.reading!.read);
     expect(numbers(second.step.measurement)).toEqual(numbers(second.real.measurement));
+  });
+
+  it('estimates a check with a person’s answers as the app does', async () => {
+    // A question of its own: the app takes over answers of an earlier check of the same one.
+    const { step } = await both({ seed: 7, question: 'Who speaks about the quay?' });
+    const listed = (await call<{ check: ScopeCheckView }>('GET', `/api/scope-checks/${lastCheck}`)).check.toJudge!;
+    expect(listed.length).toBeGreaterThan(1);
+    const says = new Map(listed.map((p, i) => [p.postId, i % 2 === 0]));
+    for (const [postId, matters] of says) await call('POST', `/api/scope-checks/${lastCheck}/posts/${postId}/answer`, { matters });
+    const real = (await call<{ check: ScopeCheckView }>('GET', `/api/scope-checks/${lastCheck}`)).check;
+    expect(real.measurement.judged).toBe(listed.length);
+
+    const rows = step.rows.map((r) => (says.has(r.postId) ? { ...r, judged: says.get(r.postId)! } : r));
+    const groups = { selected: real.measurement.selected.posts, leftOut: real.measurement.leftOut.posts };
+    const { measurement } = replayModule.measured(DEFAULT_LIMITS, groups, step, rows, step.found, step.again);
+    expect(numbers(measurement)).toEqual(numbers(real.measurement));
+    for (const postId of says.keys()) await call('POST', `/api/scope-checks/${lastCheck}/posts/${postId}/answer`, { matters: null });
   });
 
   it('stops reading where a check does when the requests are dearer than estimated', async () => {

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ScopeCheckCard } from '../src/client/scopeCheck/ScopeCheckCard.js';
 import { ScopeCheckDetails } from '../src/client/scopeCheck/ScopeCheckPage.js';
-import { answeredWords, judgeWords, youWords } from '../src/shared/scopeJudgeWords.js';
+import { answeredWords, judgeWords, unsavedWords, youWords } from '../src/shared/scopeJudgeWords.js';
 import type { ScopeCheckView, ScopeMeasurement, ScopeResult } from '../src/shared/scopeCheck.js';
 import type { JudgedPost } from '../src/shared/scopeJudge.js';
 
@@ -50,6 +50,11 @@ describe('the sentence before the posts', () => {
     expect(judgeWords(view(open, [post(1, false), post(2, true)]))).toBe('You answered for all 2 of these left-out posts.');
     expect(judgeWords(view(open, [post(1, false)]))).toBe('You answered for this left-out post.');
     expect(judgeWords(view(open, []))).toBeNull();
+  });
+
+  it('says in plain words that the app doesn’t answer, and else what the app said', () => {
+    expect(unsavedWords(new TypeError('Failed to fetch'))).toBe('The answer wasn’t saved, because the app doesn’t answer. Try it again.');
+    expect(unsavedWords(new Error('Say whether the post matters.'))).toBe('The answer wasn’t saved: Say whether the post matters.');
   });
 
   it('says that the result includes the person’s own answers, and how many', () => {
@@ -99,6 +104,7 @@ for (const [name, show, about] of [
       expect(out).toContain('&lt;b&gt;');
       expect(out).toContain('href="https://t.me/c/1"');
       expect(out).not.toMatch(/% yes/);
+      expect(out).toContain('Your answers are taken as right, so leave a post open when you are unsure. Press the chosen answer again to take it back.');
     });
   });
 }
