@@ -4,6 +4,12 @@ import { PostRow } from '../src/client/posts/PostRow.js';
 import { PostFilters, filterOfDays } from '../src/client/posts/PostFilters.js';
 import { originInAddress, searchInAddress, addressWithSearch } from '../src/client/posts/searchAddress.js';
 import type { FilterCounts } from '../src/shared/postPages.js';
+import { AnswerCard } from '../src/client/questions/Answer.js';
+import { OriginTable } from '../src/client/questions/OriginTable.js';
+import { Findings } from '../src/client/questions/Findings.js';
+import { facetsOf, filterFindings, filterToParams, paramsToFilter, NO_FILTER, NO_SORT } from '../src/shared/findingFilter.js';
+import { filterWords } from '../src/shared/findingChoice.js';
+import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 
 /** What the pages show of the origin of a post (#162). */
 
@@ -48,5 +54,73 @@ describe('the list of posts', () => {
     expect(originInAddress('#/selection/sel_1')).toBe('');
     expect(addressWithSearch('#/selection/sel_1?q=a&origin=1', '', 'none')).toBe('#/selection/sel_1?origin=none');
     expect(filterOfDays({ origin: '1' }).origin).toBe('1');
+  });
+});
+
+const finding = (number: number, postId: number, channelId: string, origins: number[], more: Partial<FindingView> = {}): FindingView => ({
+  id: number, number, part: 1, excluded: false, excludedReason: null, channelId, postId, quote: `q${number}`, readerQuote: null, quoteStart: null, quoteEnd: null,
+  translation: `t${number}`, verified: true, reason: null, values: [], channel: `C${channelId}`, date: 1_770_000_000, url: null, origins, ...more,
+});
+
+const findings = [
+  finding(1, 1, '1', [0]),
+  finding(2, 2, '1', [0, 1]),
+  finding(3, 3, '2', [1]),
+  finding(4, 4, '2', [1], { excluded: true }),
+  finding(5, 5, '2', [1], { verified: false }),
+];
+
+const analysis = {
+  id: 'ana_1',
+  columns: [],
+  origins: { of: 'sides', names: ['شمال', '<i>South</i>'], hidden: false, asked: [{ posts: 40, channels: 3, shared: 1 }, { posts: 8, channels: 2, shared: 1 }], read: [40, 8] },
+  answer: { model: 'm', groups: [], names: [], sections: [{ title: '', statements: [{ text: 'A.', findings: [1, 2, 3, 4] }] }] },
+} as unknown as AnalysisView;
+
+const text = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+
+describe('an answer on posts with origins', () => {
+  it('puts under each statement its numbers for each origin, of verified findings that aren’t excluded', () => {
+    const html = renderToStaticMarkup(<AnswerCard analysis={analysis} findings={findings} />);
+    expect(text(html)).toContain('شمال : 2 findings in 2 posts of 1 channel, of 40 posts read');
+    expect(text(html)).toContain('&lt;i&gt;South&lt;/i&gt; : 2 findings in 2 posts of 2 channels, of 8 posts read');
+    // Excluding a finding changes them at once.
+    const without = findings.map((f) => (f.number === 1 ? { ...f, excluded: true } : f));
+    expect(text(renderToStaticMarkup(<AnswerCard analysis={analysis} findings={without} />))).toContain('شمال : 1 finding in 1 post of 1 channel, of 40 posts read');
+  });
+
+  it('counts comments as comments under posts', () => {
+    const commented = [finding(1, 1, '1', [0], { comment: { msgId: 7, by: null } }), finding(2, 1, '1', [0], { comment: { msgId: 8, by: null } })];
+    const html = renderToStaticMarkup(<AnswerCard analysis={analysis} findings={commented} />);
+    expect(text(html)).toContain('شمال : 2 comments under 1 post, of 40 posts read');
+  });
+
+  it('has a table of the origins with a share only from 20 posts on', () => {
+    const html = text(renderToStaticMarkup(<OriginTable analysis={analysis} findings={findings} />));
+    expect(html).toContain('40 posts asked · 3 channels · 2 posts with findings · share 5 %');
+    expect(html).toContain('8 posts asked · 2 channels · 2 posts with findings · too few to compare');
+    expect(html).toContain('A post of several origins counts under each, so these add up to more than the whole.');
+  });
+
+  it('says what a side that covers less time isn’t, and that the models weren’t told', () => {
+    const uneven = { ...analysis, origins: { ...analysis.origins!, of: 'parts' as const, hidden: true, sharedTime: 0.4, uneven: true, read: [30, 8] } };
+    const html = text(renderToStaticMarkup(<OriginTable analysis={uneven} findings={findings} />));
+    expect(html).toContain('only 40 %');
+    expect(html).toContain('A side that covers less time isn’t quieter for it.');
+    expect(html).toContain('The models weren’t told where the posts came from.');
+    expect(html).toContain('40 posts asked, 30 read');
+    expect(html).toContain('share 7 %');
+  });
+
+  it('has a column in the findings, told apart from a column of the user’s own, and a filter', () => {
+    const table = renderToStaticMarkup(<Findings columns={[{ name: 'origin', description: '', type: 'text', values: [] }]} findings={findings} origins={analysis.origins!.names} />);
+    expect(text(table)).toContain('Origin (added by the app)');
+    expect(table).toContain('<bdi>شمال</bdi>, <bdi>&lt;i&gt;South&lt;/i&gt;</bdi>');
+    const filter = { ...NO_FILTER, origin: '1' };
+    expect(filterFindings(findings, filter, []).map((f) => f.number)).toEqual([2, 3, 4, 5]);
+    expect(facetsOf(findings, filter, []).origins).toEqual([{ value: '0', count: 2 }, { value: '1', count: 4 }]);
+    const params = filterToParams(filter, NO_SORT);
+    expect(paramsToFilter(params).filter.origin).toBe('1');
+    expect(filterWords(filter, [], findings, analysis.origins!.names)).toBe('origin: <i>South</i>');
   });
 });

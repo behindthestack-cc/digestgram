@@ -1,6 +1,10 @@
 // The origins of the posts a question reads (#162): attached to them, counted for its snapshot, and
 // counted again of what was read for the request that writes.
 
+import { mergedInfo } from '../combine/overview.js';
+import { selectionRecord } from '../db/selections.js';
+import type { OriginsView } from '../../shared/origin.js';
+import type { FindingView } from '../../shared/questions.js';
 import { originsOfSelection } from '../db/combined.js';
 import { originsOfASelection } from '../db/origins.js';
 import { readPostIds, selectionOfAnalysis, storedParts } from '../db/questions.js';
@@ -63,4 +67,27 @@ export function originMaterial(analysisId: Id, snapshot: QuestionSnapshot): Orig
       }),
     },
   };
+}
+
+/** What the analysis's page says of the origins; `complete` spares counting what was read of one that is. */
+export function originsView(analysisId: Id, snapshot: QuestionSnapshot, complete: boolean): { origins?: OriginsView } {
+  const { origins } = snapshot;
+  if (!origins) return {};
+  const selectionId = selectionOfAnalysis(analysisId);
+  let read = origins.asked.map((a) => a.posts);
+  if (!complete) {
+    const posts = postsRead(analysisId, snapshot, postsAsked(snapshot, selectionId));
+    read = origins.names.map((name) => posts.filter((p) => p.origin?.includes(name)).length);
+  }
+  const merged = mergedInfo(selectionRecord(selectionId)!.collectionId);
+  const { of, names, hidden, asked } = origins;
+  return { origins: { of, names, hidden, asked, read, ...(merged ? { sharedTime: merged.sharedTime, uneven: merged.uneven } : {}) } };
+}
+
+/** Each finding with the places of its post's origins. */
+export function withFindingOrigins(analysisId: Id, snapshot: QuestionSnapshot, findings: FindingView[]): FindingView[] {
+  const { origins } = snapshot;
+  if (!origins) return findings;
+  const of = originsOfSelection(selectionOfAnalysis(analysisId), findings.flatMap((f) => f.postId ?? []));
+  return findings.map((f) => (f.postId === null ? f : { ...f, origins: (of.get(f.postId)?.names ?? []).map((n) => origins.names.indexOf(n)) }));
 }

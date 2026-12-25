@@ -6,6 +6,8 @@ import { Button, InfoTip, Input, Pill, cx, formatDay, formatNumber } from '../ui
 import { MAX_REASON_LENGTH, type Column, type FindingView } from '../../shared/questions';
 import type { UnifiedName } from '../../shared/answers';
 import { DayMarkCell } from './DayMarkText';
+import { originColumnName } from '../../shared/origin';
+import { OriginNames } from '../posts/OriginNames';
 import { SIDE_HINT, sideWords } from '../../shared/commentSide';
 import { saidInWords } from '../../shared/analysisWords';
 import { COMMENT_FINDINGS_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote';
@@ -27,6 +29,7 @@ export function Findings({
   findings,
   names = [],
   withComments,
+  origins,
   focus,
   stacked = false,
   idPrefix = '',
@@ -42,6 +45,8 @@ export function Findings({
   findings: FindingView[];
   /** Spellings that the answer takes for the same; the table keeps the original. */
   names?: UnifiedName[];
+  /** The names of the origins, where posts have one (#162): a column of the app's own. */
+  origins?: string[];
   /** Comments were read too, so each finding says whether a post or a comment says it. */
   withComments?: boolean;
   /** The number of the finding to show. */
@@ -93,6 +98,7 @@ export function Findings({
                   </span>
                 </th>
               ) : null}
+              {origins ? <th className="px-3 py-2.5 font-semibold">{originColumnName(columns)}</th> : null}
               <th className="px-3 py-2.5 font-semibold">{comments ? 'From' : 'Post'}</th>
             </tr>
           </thead>
@@ -171,6 +177,22 @@ export function Findings({
                   <td className={cx(cell, !f.comment && wide('max-lg:hidden'))}>
                     <span className={cx(LABEL, wide('lg:hidden'))}>The comment</span>
                     <span className={cx('block', f.excluded && STRUCK)}>{f.comment ? sideWords(f.commentSide) : '—'}</span>
+                  </td>
+                ) : null}
+                {origins ? (
+                  <td className={cell}>
+                    <span className={cx(LABEL, wide('lg:hidden'))}>{originColumnName(columns)}</span>
+                    <span className={cx('block', f.excluded && STRUCK)}>
+                      {f.origins?.length ? (
+                        <>
+                          {/* A comment's origin is its post's. */}
+                          {f.comment ? 'under a post of ' : null}
+                          <OriginNames names={f.origins.map((place) => origins[place]!)} />
+                        </>
+                      ) : (
+                        '—'
+                      )}
+                    </span>
                   </td>
                 ) : null}
                 <td className={cx('block align-top text-[12.5px] text-muted', wide('lg:table-cell lg:px-3 lg:py-3'))}>

@@ -1,5 +1,6 @@
 // Questions asked of a selection: their analyses, parts and findings.
 
+import { originsView, withFindingOrigins } from '../questions/origins.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
@@ -423,6 +424,7 @@ export function analysisView(analysisId: Id): AnalysisView | null {
   return {
     ...summaryOf(row),
     ...commentsView(analysisId, snapshot),
+    ...originsView(analysisId, snapshot, row.status === 'done'),
     estimate: json<AnalysisView['estimate']>(first?.estimate ?? null, null),
     projectId: row.project_id as string,
     projectName: row.project_name as string,
@@ -475,7 +477,7 @@ export function findingsOf(analysisId: Id): FindingView[] {
        WHERE f.analysis_id = ? ORDER BY f.part, f.position`,
     )
     .all(analysisId) as Row[];
-  return rows.map((r) => withDayMarks(sourceOfDays(r), {
+  const findings = rows.map((r) => withDayMarks(sourceOfDays(r), {
     id: Number(r.id),
     number: Number(r.number),
     part: Number(r.part),
@@ -494,6 +496,7 @@ export function findingsOf(analysisId: Id): FindingView[] {
     channel: r.post_id === null ? null : ((r.channel_title as string | null) ?? (r.channel_tg_id as string)),
     ...placeOfFinding(r),
   }));
+  return rows.length > 0 ? withFindingOrigins(analysisId, parseQuestionSnapshot(analysisSnapshotJson(analysisId)), findings) : findings;
 }
 
 /** What the days of a stored finding are compared with. */

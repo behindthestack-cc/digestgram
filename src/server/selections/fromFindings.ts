@@ -45,7 +45,7 @@ export function chooseFromFindings(analysisId: Id, request: ChoiceBody): ChooseR
     question: view.question,
     chosen: request.ids !== undefined ? 'marked' : 'filtered',
     filter: request.ids !== undefined ? '' : (filter ?? ''),
-    filterWords: request.ids !== undefined ? '' : filterWords(asked, view.columns, findings),
+    filterWords: request.ids !== undefined ? '' : filterWords(asked, view.columns, findings, view.origins?.names),
     findings: choice.findings.length,
     posts: choice.postIds.length,
     withoutPost: choice.withoutPost,

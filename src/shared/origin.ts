@@ -29,3 +29,44 @@ export interface OriginAsked {
   /** How many of its posts have another origin too. */
   shared: number;
 }
+
+/** What an analysis says of the origins of its posts, on its page and in its export. */
+export interface OriginsView {
+  of: 'sides' | 'parts';
+  names: string[];
+  /** Whether the models were told nothing of them. */
+  hidden: boolean;
+  /** What was asked of each origin, and how many of those posts were read. */
+  asked: OriginAsked[];
+  read: number[];
+  /** Of a merged collection: how much of their time all parts cover, and whether that is little (#159). */
+  sharedTime?: number | null;
+  uneven?: boolean;
+}
+
+/** The app's column; a column of the user's own with this name stays, and the app's says what it is. */
+export const originColumnName = (columns: { name: string }[]): string =>
+  columns.some((c) => c.name.trim().toLowerCase() === 'origin') ? 'Origin (added by the app)' : 'Origin';
+
+export interface Counted {
+  origins?: number[];
+  postId: number | null;
+  channelId: string | null;
+  comment?: { msgId: number };
+  verified: boolean;
+  excluded: boolean;
+}
+
+/** The findings of one origin that an answer may rest on; a finding of a post with several counts under each. */
+export function originNumbers(findings: readonly Counted[], place: number) {
+  const own = findings.filter((f) => f.verified && !f.excluded && f.postId !== null && f.origins?.includes(place));
+  const posts = own.filter((f) => !f.comment);
+  const comments = own.filter((f) => f.comment);
+  return {
+    findings: posts.length,
+    posts: new Set(posts.map((f) => f.postId)).size,
+    channels: new Set(posts.map((f) => f.channelId)).size,
+    comments: new Set(comments.map((f) => `${f.postId}:${f.comment!.msgId}`)).size,
+    underPosts: new Set(comments.map((f) => f.postId)).size,
+  };
+}

@@ -133,6 +133,32 @@ describe('a question on a combined selection', () => {
   });
 });
 
+describe('the analysis', () => {
+  const view = async (id: string) => (await w.call('GET', `/api/analyses/${id}`)).body.analysis;
+  const found = async (id: string) => (await w.call('GET', `/api/analyses/${id}/findings`)).body.findings;
+
+  it('says what was asked of each origin and which origins each finding has, also when they were hidden', async () => {
+    const id = await ask(await combined(), { hideOrigin: true });
+    expect((await view(id)).origins).toEqual({
+      of: 'sides',
+      names: NAMES,
+      hidden: true,
+      asked: [{ posts: 3, channels: 2, shared: 1 }, { posts: 2, channels: 2, shared: 1 }],
+      read: [3, 2],
+    });
+    expect((await found(id)).map((f: any) => f.origins)).toEqual([[0], [0, 1], [0], [1]]);
+  });
+
+  it('says of a merged collection how much of their time the parts share', async () => {
+    const project = w.project();
+    const north = w.collection(project, { posts: posts('1', 1) });
+    const south = w.collection(project, { posts: posts('2', 1), readAt: '2026-04-20T12:00:00.000Z' });
+    const merged = await w.merge(project, [[north, 'North'], [south, 'South']]);
+    const id = await ask(w.select(merged, 'a', { kept: ['1:1', '2:1'] }));
+    expect((await view(id)).origins).toMatchObject({ of: 'parts', names: ['North', 'South'], sharedTime: 0, uneven: true });
+  });
+});
+
 describe('an ordinary selection', () => {
   it('sends what it sent before: no origin, no rule, snapshot version 3', async () => {
     const project = w.project();
@@ -141,5 +167,7 @@ describe('an ordinary selection', () => {
     for (const c of sent()) expect(JSON.stringify(c)).not.toMatch(/origin|sameChannel/i);
     const snapshot = await snapshotOf(id);
     expect([snapshot.version, snapshot.origins]).toEqual([3, undefined]);
+    expect((await w.call('GET', `/api/analyses/${id}`)).body.analysis.origins).toBeUndefined();
+    expect((await w.call('GET', `/api/analyses/${id}/findings`)).body.findings[0].origins).toBeUndefined();
   });
 });
