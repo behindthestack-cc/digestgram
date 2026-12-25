@@ -18,8 +18,9 @@ import { combinationSchema } from './snapshotCombined.js';
  * - `unknown`: nobody knows, and there is no value.
  *
  * Version 1 is released and stays as it is: stored snapshots are never changed, and databases that
- * were converted from before snapshots, by releases up to 0.9.0, hold it. Version 2 stands beside it. New runs write version 2, and the readers below give callers its shape, also
- * for a stored document of version 1.
+ * were converted from before snapshots, by releases up to 0.9.0, hold it. Version 2 stands beside
+ * it. New runs write version 2, and the readers below give callers its shape, also for a stored
+ * document of version 1.
  *
  * Until 0.5.0 is released, a later ticket that needs another field adds it to version 2 and makes
  * no version 3: put it into `selectionV2` or `collectionV2`, give it in the reader (`fromV1...`)

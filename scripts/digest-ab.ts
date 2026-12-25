@@ -82,7 +82,7 @@ try {
 } catch (err) {
   if (!(err instanceof DatabaseRefusal)) throw err;
   // The user knows their own file, not the copy. The copy goes when the process exits.
-  console.error(err.message.replaceAll(copy, given));
+  console.error(err.message.split(copy).join(given));
   process.exit(1);
 }
 

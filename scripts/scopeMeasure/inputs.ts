@@ -1,7 +1,7 @@
 /**
- * What the measurement works from, all of it named in one file of the run folder: a copy of
- * a database at this version, the selections, the questions and the answers of an earlier first try. Database ids,
- * questions and texts stay in that folder.
+ * What the measurement works from, all of it named in one file of the run folder: a copy of a
+ * database at this version, the selections, the questions and the answers of an earlier first try.
+ * Database ids, questions and texts stay in that folder.
  */
 import fs from 'node:fs';
 import path from 'node:path';

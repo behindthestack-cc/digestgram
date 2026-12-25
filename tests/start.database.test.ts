@@ -10,7 +10,7 @@ import { DatabaseRefusal } from '../src/server/db/refusal.js';
 import { databaseShape } from './helpers/databaseShape.js';
 import { buildFrozenDb, checksum, checksums, FROZEN_040_SQL, FROZEN_050_SQL, FROZEN_SQL } from './helpers/frozenDb.js';
 import { nodeArgs, stopProcess } from './helpers/serverProcess.js';
-import { leaveChangeInWal, makeV0Database, SCHEMA_0_3_1 } from './helpers/v0Database.js';
+import { makeV0Database, SCHEMA_0_3_1 } from './helpers/v0Database.js';
 
 /**
  * How a database is opened, refused and converted, whatever the conversions do (#72). Most of it is
@@ -45,6 +45,8 @@ function leaveInWal(file: string, sql: string): void {
   const code = `new (require('node:sqlite').DatabaseSync)(${JSON.stringify(file)}).exec(${JSON.stringify(sql)}); process.kill(process.pid, 'SIGKILL')`;
   spawnSync(process.execPath, ['-e', code]);
 }
+const leaveV0PostInWal = (file: string) =>
+  leaveInWal(file, "INSERT INTO run_posts (run_id, channel_tg_id, msg_id, date, text) VALUES ('run_a', '-1001', 3, 300, 'still in the log')");
 const leavePostInWal = (file: string) =>
   leaveInWal(file, "INSERT INTO collection_posts (collection_id, channel_tg_id, msg_id, date, text) VALUES ('col_a', '-1001', 3, 300, 'still in the log')");
 
@@ -178,6 +180,20 @@ describe('a new install', () => {
     expect(printed).toBe('');
   });
 
+  it('is opened when another start made it a moment before', () => {
+    const file = nowhere();
+    const prepare = DatabaseSync.prototype.prepare;
+    let others = 0;
+    // This start has seen version 0 of an empty file. Before it looks for tables, the other one makes them.
+    vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, sql) {
+      if (sql === 'SELECT 1 FROM sqlite_schema LIMIT 1' && others++ === 0) openUpToDate(file).close();
+      return prepare.call(this, sql);
+    });
+    openUpToDate(file).close();
+    expect(version(file)).toBe(NEWEST);
+    expect(namesBeside(file)).toEqual([]);
+  });
+
   it('says so when the disk is full', () => {
     const exec = DatabaseSync.prototype.exec;
     vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (this: DatabaseSync, text) {
@@ -205,7 +221,6 @@ function frozen(sql: string): string {
 }
 
 describe('a database of version 6', () => {
-  /** The frozen database, closed, in a folder of its own. */
   it.each([
     ['0.3.1', FROZEN_SQL],
     ['0.4.0', FROZEN_040_SQL],
@@ -473,7 +488,7 @@ describe('a database that cannot be converted or opened', () => {
     expect(contents(file)).toEqual(original);
   });
 
-  // The two that are refused below: a start of the server and a script.
+  /** Refused with these words by a start of the server and by a script, with nothing written. */
   const bothRefuse = (file: string, message: string) => {
     const look = () => ({ bytes: checksums(file), names: fs.readdirSync(path.dirname(file)).sort() });
     const before = look();
@@ -483,17 +498,31 @@ describe('a database that cannot be converted or opened', () => {
     expect(printed).toBe('');
   };
 
+  it('is refused by a script as long as the server has not converted or made it', () => {
+    const empty = nowhere();
+    fs.mkdirSync(path.dirname(empty));
+    fs.writeFileSync(empty, '');
+    const behind = v6Database();
+    instead(ADDS);
+    for (const [file, stored] of [[empty, 0], [behind, NEWEST]] as const) {
+      expect(refusal(() => openCurrentReadOnly(file))).toBe(
+        `The database at ${file} has not been converted yet (version ${stored}, this Digestgram needs ${NEWEST + 1}). ` +
+          'Start Digestgram once to convert it, then run this again.',
+      );
+    }
+  });
+
   it.each([0, 3])('is refused when it has version %i, with the way through 0.9.0', (stored) => {
     const file = v0Database();
     alter(file, `PRAGMA user_version = ${stored}`);
-    leaveChangeInWal(file);
+    leaveV0PostInWal(file);
     bothRefuse(file, tooOld(file, stored));
   });
 
   it('is refused when it has the tables of 0.4.0 to 0.8.x but no version number', () => {
     const file = v0Database();
     alter(file, 'CREATE TABLE collections (id TEXT)');
-    leaveChangeInWal(file);
+    leaveV0PostInWal(file);
     bothRefuse(
       file,
       `The database at ${file} has the tables of Digestgram 0.4.0 to 0.8.x but no version number, as after restoring it from ` +
@@ -508,20 +537,6 @@ describe('a database that cannot be converted or opened', () => {
     alter(file, 'PRAGMA journal_mode = WAL; CREATE TABLE notes (x)');
     leaveInWal(file, "INSERT INTO notes VALUES ('shopping')");
     bothRefuse(file, `The database at ${file} is not one of Digestgram. Check storage.dbPath in the config file. The database was not changed.`);
-  });
-
-  it('is opened when another start made it a moment before', () => {
-    const file = nowhere();
-    const prepare = DatabaseSync.prototype.prepare;
-    let others = 0;
-    // This start has seen version 0 of an empty file. Before it looks for tables, the other one makes them.
-    vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, sql) {
-      if (sql === 'SELECT 1 FROM sqlite_schema LIMIT 1' && others++ === 0) openUpToDate(file).close();
-      return prepare.call(this, sql);
-    });
-    openUpToDate(file).close();
-    expect(version(file)).toBe(NEWEST);
-    expect(namesBeside(file)).toEqual([]);
   });
 
   it('is refused without the disk space for the conversion', () => {
@@ -601,7 +616,7 @@ describe.concurrent('a refusal', { timeout: 30_000 }, () => {
   ])('ends %s with exit code 1 and one line, with no stack trace, and writes nothing: %s, version %i', async (_name, script, stored) => {
     const file = v0Database();
     alter(file, `PRAGMA user_version = ${stored}`);
-    leaveChangeInWal(file);
+    leaveV0PostInWal(file);
     const look = () => ({ bytes: checksums(file), names: fs.readdirSync(path.dirname(file)).sort() });
     const before = look();
     const args = { 'scripts/writer-ab.ts': ['--db', file], 'scripts/digest-ab.ts': ['--db', file, '--list'] }[script] ?? ['run_a'];
@@ -669,10 +684,12 @@ describe('versions up to 0.3.x', () => {
     instead(ADDS);
     const file = v6Database();
     const folder = path.dirname(file);
-    // Changed by a process that ends without closing, so that the change is only in the -wal file.
-    leavePostInWal(file);
+    const original = contents(file);
     openUpToDate(file).close();
+    // Changed after the conversion, and only in the -wal file, which has to move with the database both times.
+    leavePostInWal(file);
     const after = contents(file);
+    expect(rowsOf(after, 'collection_posts')).toHaveLength(2);
     const [saved] = backupsOf(file);
     const moveDatabase = (from: string, to: string) => {
       fs.mkdirSync(to, { recursive: true });
@@ -689,7 +706,7 @@ describe('versions up to 0.3.x', () => {
     openUpToDate(file).close();
     expect(printed).toBe('');
     expect(version(file)).toBe(NEWEST);
-    expect(contents(file)).toEqual(after.filter((t) => t.name !== 'added'));
+    expect(contents(file)).toEqual(original);
 
     // And forward again, with the converted one back.
     moveDatabase(folder, path.join(folder, 'old'));
