@@ -121,8 +121,16 @@ A selection made from two others: the posts in either, in both, or in the first 
 _Avoid_: merge (alone, it is ambiguous with merging collections)
 
 **Refresh**:
-Repeating a collection's walk with the same settings as a new collection, then reapplying its selection criteria and prompts to show what changed.
+Repeating a collection as a new one, with its own recorded settings: its walk (or, for the same channels, a reading of the channels it read before), then the selections and analyses you chose. Nothing that is already known is paid for again, and the old collection stays as it was.
 _Avoid_: update (the old collection stays as it was), rerun
+
+**Line**:
+What one collection, selection or analysis and its refreshes make together, the newest first. Each remembers what it is a refresh of, also after that was deleted.
+_Avoid_: history, version chain
+
+**Taken-over finding**:
+A finding of a refreshed analysis that was copied from the analysis before it, because the post's text and what the reader is asked are unchanged. It says from which analysis it comes and when the post was read.
+_Avoid_: cached finding, imported finding
 
 **Saved prompt**:
 A question with its columns and its settings, kept for reuse in any project. A user's own is saved; the digest is one of the prompts supplied with the app.
