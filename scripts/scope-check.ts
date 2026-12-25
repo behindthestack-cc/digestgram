@@ -2,7 +2,7 @@
  * Does the scope check tell the truth? (#151) The check's samples are compared with asking the same
  * two models about every post, and the check is replayed from those answers many times.
  *
- * Steps, each started on its own: plan, words, jev, read, criteria, blind, score, replay, recount, report.
+ * Steps, each started on its own: plan, words, jev, read, criteria, blind, score, replay, recount, larger, report.
  * words, jev, read and criteria make live OpenRouter calls; --estimate prints what they would cost.
  * Everything paid is in <out>/store.jsonl and never paid twice; --max-usd limits all of it together.
  * The database named in the plan is opened read-only: name a converted COPY. --out holds texts
@@ -25,12 +25,12 @@ import { criteriaStep, storedCriteria } from './scopeMeasure/criteria.js';
 import { openInputs, searchPosts, type Plan } from './scopeMeasure/inputs.js';
 import { report, RULES } from './scopeMeasure/report.js';
 import { reread, type Line } from './scopeMeasure/checks.js';
-import { merged, runReplay, type ReplayReport } from './scopeMeasure/run.js';
+import { merged, runLarger, runReplay, type ReplayReport } from './scopeMeasure/run.js';
 import { importFirst } from './scopeMeasure/first.js';
 import { holdStore, openStore, RESERVE } from './scopeMeasure/store.js';
 import { blindDraw, LOW, lowDraw, moreUnder, toRead } from './scopeMeasure/world.js';
 
-const HELP = `Usage: npx tsx scripts/scope-check.ts <plan|words|jev|read|criteria|blind|score|replay|recount|report> --plan <plan.json> --out <folder>
+const HELP = `Usage: npx tsx scripts/scope-check.ts <plan|words|jev|read|criteria|blind|score|replay|recount|larger|report> --plan <plan.json> --out <folder>
 
   --question 1|2     for words, jev and read (default 1)
   --max-usd <n>      limit for everything paid, earlier starts included (default 0.115)
@@ -40,6 +40,7 @@ const HELP = `Usage: npx tsx scripts/scope-check.ts <plan|words|jev|read|criteri
   --first-seed <n>   the seed of the first replay (default 1); from another one the files are named ".from<n>"
   --jobs <n>         processes that share the replays (default 3)
                      "recount" estimates the checks in <out>/replay-seeds.*.jsonl anew and says whether the tables stay
+                     "larger" takes the offered larger samples and asks every post, --seeds times a selection
   --report-file <p>  where "report" writes (default docs/research/scope-check.md)
 
 "criteria" is the app's own check of the selection of 1,015: CONFIG_PATH names a database it may write to.
@@ -57,7 +58,7 @@ const firstSeed = Number(values['first-seed'] ?? 1);
 /** Replays from another first seed keep their own files. */
 const fromSeed = firstSeed === 1 ? '' : `.from${firstSeed}`;
 const q = values.question === '2' ? 'q2' : 'q1';
-const STEPS = ['plan', 'words', 'jev', 'read', 'criteria', 'blind', 'score', 'replay', 'recount', 'report'];
+const STEPS = ['plan', 'words', 'jev', 'read', 'criteria', 'blind', 'score', 'replay', 'recount', 'larger', 'report'];
 if (values.help || !step || !STEPS.includes(step) || !values.plan || !values.out || !(maxUsd > 0) || !(seeds > 0) || !(firstSeed > 0)) {
   console.log(HELP);
   process.exit(values.help ? 0 : 2);
@@ -300,6 +301,15 @@ if (step === 'plan') {
     parts.forEach((_, i) => fs.rmSync(out(`replay.${i}.json`)));
     console.log(`Replayed; ${out(`replay${fromSeed}.json`)}`);
   }
+} else if (step === 'larger') {
+  complete();
+  const a = answered();
+  // Not for the two narrow selections: with every post asked they still can't be told, for the allowance for wrong "yes", not for the sample.
+  const wide = { ...inputs, selections: inputs.selections.filter((s) => !['157', '74'].includes(s.label)) };
+  const rows = await runLarger(wide, a.q1, a.p, { seeds, firstSeed, log });
+  fs.writeFileSync(out(`larger${fromSeed}.json`), JSON.stringify(rows, null, 1));
+  console.log('selection | under 0.05 | check | held | can’t tell | one result | wrong fits | offered | asked | read | USD');
+  for (const r of rows) console.log([r.label, r.unread === 'drawn' ? 'with' : 'without', r.which, r.held, r.cannotTell, r.clear, r.wrongFits, r.offered, r.asked, r.read, r.usd.toFixed(4)].join(' | '));
 } else if (step === 'recount') {
   const stored = JSON.parse(fs.readFileSync(out(`replay${fromSeed}.json`), 'utf8')) as ReplayReport;
   const lines = checkFiles().flatMap((file) => fs.readFileSync(out(file), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Line));

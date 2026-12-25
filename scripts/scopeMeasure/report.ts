@@ -230,7 +230,7 @@ export function report(input: ReportInput): string {
   say('## The second model’s numbers');
   say(
     table(
-      ['Jev from', 'Read', 'Said yes', 'Measured before: relevant', 'Measured before: wrong "yes" of not relevant'],
+      ['Jev from', 'Read', 'Said yes', 'Measured before: relevant', 'Counted with: wrong "yes" of those that don’t match'],
       reader.bands.map((b, h) => [BANDS[h]!, b.read, b.read ? `${b.yes} (${pct(b.yes / b.read)})` : '–', `${MEASURED[h]![0]} of ${MEASURED[h]![1]}`, `${READER_FALSE_YES[h]![0]} of ${READER_FALSE_YES[h]![1]}`]),
     ),
   );

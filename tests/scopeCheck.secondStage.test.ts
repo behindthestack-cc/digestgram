@@ -114,10 +114,12 @@ describe('what is known to match when models can be wrong', () => {
     expect(withKnown(3423, { low: 0, high: 11 }, known(40, 30))).toMatchObject({ low: 30, missed: true });
   });
 
-  it('leaves “fits” of the real try alone when a search adds a few wrong yes', () => {
+  // With the rates measured in #151 the real try itself may also miss some; the range isn't shaped around it.
+  it('lets a few wrong yes of a search change nothing on the real try', () => {
     const selected = group(2073, [237, 36, 14, 3, 4, 5, 1], [10, 30, 14, 3, 4, 5, 1], [0, 0, 1, 2, 1, 3, 1]);
     const leftOut = group(3423, [1167, 25, 7, 1, 0, 0, 0], [10, 25, 7, 1, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0]);
     const few = surelyMatching(said({ 1: { read: 25, confirmed: 1, jevYes: 0 }, 2: { read: 60, confirmed: 7, jevYes: 0 }, 3: { read: 35, confirmed: 5, jevYes: 0 } }));
-    expect(estimateStages(selected, leftOut, DEFAULT_LIMITS, undefined, known(13, few)).results).toEqual(['fits']);
+    expect(few).toBeLessThanOrEqual(11);
+    expect(estimateStages(selected, leftOut, DEFAULT_LIMITS, undefined, known(13, few)).results).toEqual(estimateStages(selected, leftOut, DEFAULT_LIMITS).results);
   });
 });

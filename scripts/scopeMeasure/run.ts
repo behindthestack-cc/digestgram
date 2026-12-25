@@ -222,7 +222,7 @@ export async function runReplay(inputs: Inputs, q1: Answered, q2: Answered, pric
     });
 
     const ways: Way[] = c.label === options.main ? ['move', 'move_low', 'leave'] : ['move'];
-    const both = c.label === options.main && c.answers.extra;
+    const both = c.answers.extra;
     for (const unread of both ? (['drawn', 'none'] as const) : (['drawn'] as const)) {
       const said = answers(unread, 1);
       const matching = trueOf(said, unread);
@@ -259,4 +259,92 @@ export async function runReplay(inputs: Inputs, q1: Answered, q2: Answered, pric
     done.push({ at, report });
   }
   return done;
+}
+
+export interface LargerRow {
+  label: string;
+  unread: Unread;
+  /** The first check, the one the app's offers lead to, and the one with every post asked. */
+  which: 'first' | 'offered' | 'every';
+  checks: number;
+  /** All per hundred. */
+  held: number;
+  cannotTell: number;
+  clear: number;
+  wrongFits: number;
+  /** Per hundred: a larger sample was offered after the first check. */
+  offered: number;
+  /** On average: posts asked about, posts the second model read, and what that costs at the measured prices. */
+  asked: number;
+  read: number;
+  usd: number;
+}
+
+/**
+ * What a user is told who takes a larger sample: for each selection as it is, the first check, the
+ * checks the app offers after it while it isn't sure, and a check with every post asked.
+ */
+export async function runLarger(inputs: Inputs, q1: Answered, prices: Prices, options: Pick<RunOptions, 'seeds' | 'firstSeed' | 'log'>): Promise<LargerRow[]> {
+  const out: LargerRow[] = [];
+  const ids = [...inputs.past.keys()];
+  const perPost = q1.readingUsdPerPost.reduce((a, b) => a + b, 0) / q1.readingUsdPerPost.length;
+  const price = (steps: Step[]) => {
+    const rows = steps.flatMap((s) => s.rows);
+    const asked = new Set(rows.map((r) => r.postId)).size;
+    const read = new Set(rows.filter((r) => r.reader !== null).map((r) => r.postId)).size;
+    return { asked, read, usd: q1.wordsUsd + asked * q1.jevUsdPerPost + read * perPost };
+  };
+  for (const s of inputs.selections) {
+    const kept = keptOf(s.posts);
+    for (const unread of ['drawn', 'none'] as const) {
+      const worlds = Array.from({ length: unread === 'drawn' ? WORLDS : 1 }, (_, w) => fullAnswers(q1.probabilities, q1.verdicts, w + 1, unread, q1.random, q1.groupOf, q1.hand));
+      const truths = worlds.map((m) => truthOf(kept, ids, unread === 'drawn' ? new Map([...m, ...[...q1.hand].map((id) => [id, true] as const)]) : m, DEFAULT_LIMITS));
+      const sums = () => ({ held: 0, cannotTell: 0, clear: 0, wrongFits: 0, asked: 0, read: 0, usd: 0 });
+      const seen = { first: sums(), offered: sums(), every: sums() };
+      let offered = 0;
+      for (let i = 0; i < options.seeds; i++) {
+        const seed = (options.firstSeed ?? 1) + i;
+        const w = seed % worlds.length;
+        const input = inputFor(q1, prices, inputs.plan.question.question, inputs.collectionId, s.posts, worlds[w]!);
+        const first = await replayCheck(input, seed, undefined, undefined, { offer: true });
+        const larger = await takeLarger(input, seed, first);
+        offered += Number(first.larger !== null);
+        const groups = { selected: first.measurement.selected.posts, leftOut: first.measurement.leftOut.posts };
+        const every = await replayCheck(input, seed, groups, first);
+        for (const [which, steps] of [['first', [first]], ['offered', [first, ...larger]], ['every', [first, every]]] as const) {
+          const { share, results } = steps.at(-1)!.measurement;
+          const truth = truths[w]!;
+          const sum = seen[which];
+          const cost = price([...steps]);
+          sum.held += Number(truth.share === null || (share !== null && truth.share >= share.low - 1e-9 && truth.share <= share.high + 1e-9));
+          sum.cannotTell += Number((['fits', 'may_miss', 'other'] as const).every((r) => results.includes(r)));
+          sum.clear += Number(results.length === 1);
+          sum.wrongFits += Number(results.length === 1 && results[0] === 'fits' && truth.share !== null && truth.share < DEFAULT_LIMITS.fitsShare);
+          sum.asked += cost.asked;
+          sum.read += cost.read;
+          sum.usd += cost.usd;
+        }
+      }
+      const per = (n: number) => Math.round((1000 * n) / options.seeds) / 10;
+      for (const which of ['first', 'offered', 'every'] as const) {
+        const sum = seen[which];
+        out.push({
+          label: s.label,
+          unread,
+          which,
+          checks: options.seeds,
+          held: per(sum.held),
+          cannotTell: per(sum.cannotTell),
+          clear: per(sum.clear),
+          wrongFits: per(sum.wrongFits),
+          offered: per(offered),
+          asked: Math.round(sum.asked / options.seeds),
+          read: Math.round(sum.read / options.seeds),
+          usd: sum.usd / options.seeds,
+        });
+      }
+      options.log?.(`${s.label}: the larger samples (${unread}), done`);
+    }
+  }
+  return out;
 }

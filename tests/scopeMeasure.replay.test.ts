@@ -158,5 +158,14 @@ describe('the replay', () => {
     expect([...new Set(lines.filter((l) => l.kind !== 'first').map((l) => l.seed))].sort()).toEqual([501, 502]);
     expect(JSON.stringify(reread(report, JSON.parse(JSON.stringify(lines))))).toBe(JSON.stringify(report));
     expect(JSON.stringify(lines)).not.toMatch(/Statement|postId/);
+
+    const { runLarger } = await import('../scripts/scopeMeasure/run.js');
+    const larger = await runLarger(inputs as never, answered, PRICES, { seeds: 2, firstSeed: 501 });
+    expect(larger.map((r) => `${r.unread} ${r.which}`)).toEqual(['drawn first', 'drawn offered', 'drawn every', 'none first', 'none offered', 'none every']);
+    // With every post asked, all of them are.
+    const { groupsOf } = await import('../src/server/scopeCheck/groups.js');
+    const groups = groupsOf(posts);
+    expect(larger[2]).toMatchObject({ checks: 2, asked: groups.selected.length + groups.leftOut.length });
+    expect(larger[2]!.usd).toBeGreaterThan(larger[0]!.usd);
   });
 });
