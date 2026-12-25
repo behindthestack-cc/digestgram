@@ -105,7 +105,9 @@ export function planSelection(source: Source, settings: SelectionSettings, askAg
     const withoutAnswer = row.prefilter !== 'drop' && (!verdict || isWithoutAnswer(verdict.reason));
     return { ...row, verdict, kept, withoutAnswer };
   });
-  const unrecorded = !source.fresh && recordedContext(source.snapshot) === null && !source.jevOff && toAsk.length > 0;
+  // Of a merged collection's first selection (#159) only where there is a selection to start from and nothing at all could be used.
+  const couldTell = source.fresh ? source.selectionId !== '' && reused === 0 : true;
+  const unrecorded = couldTell && recordedContext(source.snapshot) === null && !source.jevOff && toAsk.length > 0;
   return {
     posts,
     before: rows,
@@ -117,7 +119,9 @@ export function planSelection(source: Source, settings: SelectionSettings, askAg
     brief,
     jev,
     why: unrecorded
-      ? 'The selection you started from didn’t record everything Jev was asked (its criteria, model or text limit), so its answers can’t be trusted to answer the same question, and none of them are used.'
+      ? source.fresh
+        ? 'The selection of the part didn’t record everything Jev was asked (its criteria, model or text limit), so stored answers like its own can’t be trusted to answer the same question, and these posts are asked again.'
+        : 'The selection you started from didn’t record everything Jev was asked (its criteria, model or text limit), so its answers can’t be trusted to answer the same question, and none of them are used.'
       : null,
   };
 }

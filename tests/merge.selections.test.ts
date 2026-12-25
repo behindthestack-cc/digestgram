@@ -176,6 +176,18 @@ describe('the first selection of a merged collection', () => {
     expect(changed.ask.posts).toBe(7);
   });
 
+  it('says why posts are asked again where the parts didn’t record what Jev was asked', async () => {
+    const { project, a, b } = await walkedTwice();
+    // As a selection converted from an older version: nobody kept the text limit.
+    db.getDb()
+      .prepare(`UPDATE selections SET snapshot = json_set(snapshot, '$.jev.maxCharsPerPost', json('{"origin":"unknown"}')) WHERE id IN (?, ?)`)
+      .run(a.selectionId!, b.selectionId!);
+    const merged = await merge(project, [[a.collectionId!, 'east'], [b.collectionId!, 'west']]);
+    const { preview: p } = await preview(merged);
+    expect([p.ask.posts, p.ask.reused]).toEqual([7, 0]);
+    expect(p.ask.why).toMatch(/didn’t record everything Jev was asked/);
+  });
+
   it('is offered only for a merged collection', async () => {
     const { a } = await walkedTwice();
     expect((await call('POST', `/api/collections/${a.collectionId}/preview`, {})).status).toBe(400);
