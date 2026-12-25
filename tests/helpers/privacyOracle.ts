@@ -201,6 +201,9 @@ export function captureOutput({ quiet = false } = {}): { text(): string; stop():
 /** Which ids can stand for a parameter of a route, by the word before it. */
 const TABLE_OF_SEGMENT: Record<string, string> = {
   projects: 'projects',
+  // Both sides of a comparison, `/api/changes/:a/:b` (#163): without these every id would be tried for both.
+  changes: 'collections',
+  ':a': 'collections',
   runs: 'runs',
   collections: 'collections',
   selections: 'selections',
