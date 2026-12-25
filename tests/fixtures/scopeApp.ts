@@ -31,6 +31,8 @@ export interface Gate {
   hold(): () => void;
   /** Requests whose question holds this text fail. */
   fails: string | null;
+  /** The stronger model's requests are refused with this status. */
+  readerStatus: number | null;
   /** The most Jev requests that were on their way at once. */
   atOnce: number;
   reset(): void;
@@ -85,6 +87,7 @@ export async function scopeApp(): Promise<ScopeApp> {
   const gate: Gate = {
     asks: [],
     fails: null,
+    readerStatus: null,
     atOnce: 0,
     hold() {
       let release!: () => void;
@@ -97,6 +100,7 @@ export async function scopeApp(): Promise<ScopeApp> {
     reset() {
       this.asks = [];
       this.fails = null;
+      this.readerStatus = null;
       this.atOnce = 0;
       held = null;
     },
@@ -121,6 +125,7 @@ export async function scopeApp(): Promise<ScopeApp> {
     if (String(opts.system).includes('a first filter was not sure about')) {
       gate.asks.push({ kind: 'reader', question: '', posts: [] });
       await held;
+      if (gate.readerStatus) throw Object.assign(new Error('OpenRouter refused the request'), { status: gate.readerStatus });
       const verdicts = Object.fromEntries((JSON.parse(opts.user) as { id: string; text: string }[]).map((p) => [p.id, p.text.includes('[match]')]));
       return { text: JSON.stringify(verdicts), usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.0001 }, model: opts.model } as never;
     }

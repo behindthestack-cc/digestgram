@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { setImmediate as turn } from 'node:timers/promises';
 import * as db from '../db.js';
-import { checkPosts, checkRecord, checksOf, createCheckRun, REFUSED, saveResult, type GroupablePost } from '../db/scopeChecks.js';
+import { checkPosts, checkRecord, checksOf, createCheckRun, REFUSED, saveResult, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
 import { insertRunCheck, setRunCheck } from '../db/runChecks.js';
 import { getConfig } from '../config.js';
 import { jevSettings } from '../pipeline/jev.js';
@@ -26,7 +26,7 @@ import { drawOrder } from './draw.js';
 import { factsOf, warm } from './facts.js';
 import { unfit, NO_KEY } from './job.js';
 import { SCOPE_WORDING } from './question.js';
-import { readUnclear } from './reading.js';
+import { readUnclear, type StoredReading } from './reading.js';
 import { switchedOff } from './switches.js';
 import { scopeValues, type ScopeValues } from './values.js';
 import { measurementOf } from './view.js';
@@ -86,11 +86,15 @@ function link(runId: Id, selectionId: Id): void {
   const criteria = criteriaOf(selectionId);
   if (typeof criteria === 'string') return none(criteria);
   const has = checksOf(selectionId, pairKey(criteria));
-  const check = has.find((c) => c.status === 'done' || c.status === 'running') ?? has[0];
+  const values = scopeValues(project.id);
+  // One that failed, or whose second model couldn't be asked, is made again: the page has no other way
+  // to. One the user cancelled stays.
+  const unread = (c: CheckRecord) => !!values.reader && !!c.reading && (JSON.parse(c.reading) as StoredReading).note === 'failed';
+  const check =
+    has.find((c) => c.status === 'running') ?? has.find((c) => c.status === 'done' && !unread(c)) ?? has.find((c) => c.status === 'cancelled');
   if (check) return use(runId, check.id);
   if (!openRouterKey()) return none(NO_KEY);
   insertRunCheck(runId, {});
-  const values = scopeValues(project.id);
   void Promise.all([values.reader ? priceOf(values.reader.model, 'chat') : null, warm(selectionId)])
     .then(([price]) => {
       // The run can be gone by now, with its selection or its project.

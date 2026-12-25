@@ -115,6 +115,41 @@ describe('a digest', { timeout: 30_000 }, () => {
     expect((await linked(id)).known).toBe(false);
   });
 
+  it.each([401, 402, 429])('stands on Jev’s answers where the second model is refused with status %i, and the next digest has it read again', async (status) => {
+    const { selectionId } = await t.walked();
+    t.gate.reset();
+    t.gate.readerStatus = status;
+    const read = async () => {
+      const { check } = await linked(await digest(selectionId));
+      return (await t.call('GET', `/api/scope-checks/${check.id}`)).body.check;
+    };
+    const first = await read();
+    expect(first).toMatchObject({ status: 'done', reading: { read: 0, note: 'failed' }, measurement: { state: 'measured' } });
+    t.gate.readerStatus = null;
+    const next = await read();
+    expect(next.id).not.toBe(first.id);
+    expect(next.reading.read).toBeGreaterThan(0);
+  });
+
+  it('says the check failed where the server stopped during the reading, and the next digest has one again', async () => {
+    const { selectionId } = await t.walked();
+    const release = t.gate.hold();
+    const res = await t.call<{ runId: string }>('POST', `/api/selections/${selectionId}/digests`, {});
+    await vi.waitFor(() => {
+      expect(t.db.getRun(res.body.runId)!.status).toBe('done');
+      expect(t.gate.asks.some((a) => a.kind === 'reader')).toBe(true);
+    }, { timeout: 10_000 });
+    const id = t.db.getRun(res.body.runId)!.digestId!;
+    (await import('../src/server/pipeline/runLedger.js')).failInterruptedRuns(); // what the next start does
+    const stopped = (await linked(id)).check;
+    expect(stopped).toMatchObject({ status: 'failed' });
+    release();
+    await new Promise((r) => setTimeout(r, 50));
+    const next = (await linked(await digest(selectionId))).check;
+    expect(next).toMatchObject({ status: 'done' });
+    expect(next.id).not.toBe(stopped.id);
+  });
+
   it('is never the check of a question, however close it is', async () => {
     const { selectionId } = await t.walked();
     await digest(selectionId);
