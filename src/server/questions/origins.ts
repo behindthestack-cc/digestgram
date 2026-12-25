@@ -12,6 +12,7 @@ import { originsOfSelection } from '../db/combined.js';
 import { originRepeats } from '../db/originRepeats.js';
 import { originsOfASelection } from '../db/origins.js';
 import { readPostIds, selectionOfAnalysis, storedParts } from '../db/questions.js';
+import { takenPosts } from '../db/takenOver.js';
 import type { ReaderPost } from '../readers/split.js';
 import type { Id } from '../../shared/types.js';
 import type { OriginMaterial } from '../reconciler/origins.js';
@@ -46,10 +47,13 @@ function postsRead(analysisId: Id, snapshot: QuestionSnapshot): ReaderPost[] {
   const posts = amongAsked(snapshot, keptOf(selectionOfAnalysis(analysisId)).posts);
   let ids = readPostIds(analysisId);
   if (!ids) {
-    const parts = questionParts(snapshot, posts);
-    ids = new Set(
-      storedParts(analysisId).flatMap((stored, i) => stored.pieces.filter((p) => stored.state === 'read' || p.state === 'read').flatMap((p) => parts[i]!.slice(p.from, p.to).map((e) => e.postId))),
-    );
+    // What was taken over was read, and no part holds it.
+    const taken = takenPosts(analysisId);
+    const parts = questionParts(snapshot, posts.filter((p) => !taken.has(p.postId)));
+    ids = new Set([
+      ...taken.keys(),
+      ...storedParts(analysisId).flatMap((stored, i) => stored.pieces.filter((p) => stored.state === 'read' || p.state === 'read').flatMap((p) => parts[i]!.slice(p.from, p.to).map((e) => e.postId))),
+    ]);
   }
   return posts.filter((p) => ids.has(p.postId));
 }

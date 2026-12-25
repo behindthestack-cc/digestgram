@@ -1,0 +1,190 @@
+// Applying a question of the old collection again: the findings of unchanged posts are taken over, and
+// only the others are read (docs/adr/0006).
+
+import { getConfig } from '../config.js';
+import * as db from '../db.js';
+import { inTransaction } from '../db/parts.js';
+import { analysisView, createQuestionRun, evidenceOf } from '../db/questions.js';
+import { setRefreshOf } from '../db/refreshLine.js';
+import { takeOver, type TakenPost } from '../db/takenOver.js';
+import { collectionRow } from '../combine/read.js';
+import { runJob } from '../pipeline/runJob.js';
+import { commentsAsked } from '../questions/commentsAsked.js';
+import { costWithKnown, pricesOf } from '../questions/estimate.js';
+import { askable, read, startAnswerJob, write } from '../questions/job.js';
+import { startReadJob } from '../questions/missing.js';
+import { postsAsked, withComments } from '../questions/posts.js';
+import { originsToRecord } from '../questions/origins.js';
+import { READER_WORDING } from '../questions/prompt.js';
+import { wholeParts } from '../questions/reading.js';
+import { questionParts } from '../questions/task.js';
+import { PART_POSTS } from '../readers/limits.js';
+import { askedComments, type ReaderPost } from '../readers/split.js';
+import { RECONCILER_WORDING } from '../reconciler/prompt.js';
+import { checkForRun } from '../scopeCheck/attach.js';
+import { warm } from '../scopeCheck/facts.js';
+import { checkFor, estimateScopeCheck } from '../scopeCheck/job.js';
+import { scopePrices } from '../scopeCheck/prices.js';
+import { switchedOff } from '../scopeCheck/switches.js';
+import { scopeValues } from '../scopeCheck/values.js';
+import { recorded, type QuestionSnapshot } from '../snapshot.js';
+import { appVersion } from '../version.js';
+import type { Cost } from '../../shared/refresh.js';
+import { valueOf } from '../../shared/snapshotValue.js';
+import type { Id } from '../../shared/types.js';
+import { plus, type NewPosts } from './prices.js';
+import { counterpart, gate, nothingKept, projectOf, type Begun, type Chain } from './step.js';
+import { takeoverFrom } from './takeover.js';
+import type { SpecOf, StoredStep } from './types.js';
+
+/** The name of the collection of an old selection, or else the day it was read. */
+function collectionLabel(selectionId: Id): string {
+  const id = db.selectionRecord(selectionId)?.collectionId;
+  const row = id ? collectionRow(id) : null;
+  return row?.name ? `the collection “${row.name}”` : row ? `the collection of ${row.createdAt.slice(0, 10)}` : 'an earlier collection';
+}
+
+const pricesFor = (s: QuestionSnapshot) => pricesOf({ reader: valueOf(s.models.reader), reconciler: valueOf(s.models.reconciler) });
+
+/**
+ * The most that the check costs which starts beside a question; null when its price is unknown. `anew`
+ * is for the refresh of this selection, whose posts nobody has asked about this question yet.
+ */
+async function checkUsd(selectionId: Id, projectId: Id, s: QuestionSnapshot, anew: boolean): Promise<number | null> {
+  const request = { question: valueOf(s.question)!, columns: valueOf(s.columns)! };
+  if (s.comments || switchedOff(projectOf(projectId)) || (!anew && checkFor(selectionId, request))) return 0;
+  await warm(selectionId);
+  const check = estimateScopeCheck(selectionId, request, ...(await scopePrices(selectionId)));
+  if (!check.ok) return 0;
+  const { limitUsd } = scopeValues(projectId);
+  const { costUsd } = check.estimate;
+  return costUsd === null ? null : anew ? limitUsd : Math.min(costUsd, limitUsd);
+}
+
+/** What applying the question of an old analysis again costs, before anything is known of the new posts; `check` is in it. In the same window the findings of the posts that stayed are there. */
+export async function questionCost(oldId: Id, s: QuestionSnapshot, selectionId: Id, projectId: Id, { times, share }: NewPosts, sameWindow: boolean): Promise<Cost & { check: number | null }> {
+  const posts = postsAsked(s, selectionId);
+  const prices = await pricesFor(s);
+  const allNew = costWithKnown(s, { known: [], posts, of: posts }, prices);
+  const check = await checkUsd(selectionId, projectId, s, true);
+  // With comments nothing is taken over.
+  const known = s.comments || !sameWindow ? null : costWithKnown(s, { known: evidenceOf(oldId), posts: [], of: posts }, prices);
+  const { costUsd: low, costHighUsd: high } = allNew;
+  if (low === null || high === null || (known && known.costHighUsd === null)) return { most: null, expected: null, check };
+  // The answer is written anew from all findings, of which there can be more than are assumed.
+  const most = Math.max(high * Math.max(1, times), known?.costHighUsd ?? 0);
+  const expected = Math.min(most, known ? known.costUsd! + low * share : low * times);
+  return { most: plus(most, check), expected: plus(expected, check), check };
+}
+
+/** The set that the comments step of a selection made. */
+const commentSetFor = (chain: Chain, oldSelectionId: Id): Id | null =>
+  chain.steps.find((s) => s.spec.kind === 'comments' && s.spec.oldSelectionId === oldSelectionId)?.result?.id ?? null;
+
+/** Goes on with a question that was read in part, or read and not answered. */
+function goOnWith(analysisId: Id): Begun | null {
+  const view = analysisView(analysisId);
+  if (!view) return null;
+  if (view.status === 'finished') return { done: true };
+  const reading = startReadJob(analysisId);
+  if (reading.ok) return { run: reading.runId };
+  const answering = startAnswerJob(analysisId);
+  return answering.ok ? { run: answering.runId } : { error: view.postsRead < view.posts ? reading.error : answering.error };
+}
+
+/** The findings that the new analysis takes, from the old one and from what this refresh has read already. */
+function takenFor(chain: Chain, step: StoredStep, spec: SpecOf<'question'>, snapshot: QuestionSnapshot, posts: ReaderPost[]) {
+  const old = takeoverFrom(spec.of.id, snapshot, posts, collectionLabel(spec.oldSelectionId));
+  const from: { id: Id; posts: TakenPost[]; everything: boolean }[] = [{ id: spec.of.id, ...old }];
+  const taken = new Set(old.posts.map((p) => p.postId));
+  // Two analyses can ask the same, such as one whose answer was written again: what the first read isn't read twice.
+  for (const { result, label } of chain.steps) {
+    if (result?.kind !== 'analysis' || result.id === step.result?.id) continue;
+    const more = takeoverFrom(result.id, snapshot, posts.filter((p) => !taken.has(p.postId)), `${label} of the same refresh`, true);
+    more.posts.forEach((p) => taken.add(p.postId));
+    if (more.posts.length) from.push({ id: result.id, ...more });
+  }
+  return { from: from.filter((f) => f.posts.length || f.everything), taken, why: taken.size ? null : old.why };
+}
+
+export async function beginQuestion(chain: Chain, step: StoredStep, spec: SpecOf<'question'>): Promise<Begun> {
+  const before = step.runId ? db.getRun(step.runId)?.analysisId : null;
+  const going = before ? goOnWith(before) : null;
+  if (going) {
+    step.result = { kind: 'analysis', id: before! };
+    return going;
+  }
+  step.result = null;
+
+  const selectionId = counterpart(chain, spec.oldSelectionId);
+  if (!selectionId || !db.selectionRecord(selectionId)) return { error: 'The selection of this question is gone.' };
+  const nothing = (why: string): Begun => {
+    step.notes = [`${why}, so there is nothing to read.`];
+    return { done: true };
+  };
+  if (nothingKept(selectionId)) return nothing('The selection kept no post');
+  const old = spec.snapshot;
+  const setId = old.comments ? commentSetFor(chain, spec.oldSelectionId) : null;
+  if (old.comments && !setId) return { error: 'This question read comments, and they weren’t fetched.' };
+  const onlyPosts = old.comments?.only !== undefined;
+  if (setId && onlyPosts && withComments(setId, postsAsked({}, selectionId)).length === 0) return nothing('None of the posts has a comment');
+  const from = askable(selectionId, undefined, setId ? { set: setId, onlyPosts } : undefined);
+  if (!from.ok) return { error: from.error };
+
+  const comments = setId ? commentsAsked(setId, selectionId, undefined, onlyPosts) : undefined;
+  const { comments: _old, only: _only, origins: _then, ...rest } = old;
+  const origins = originsToRecord(selectionId, from.posts, old.origins?.hidden ?? false);
+  const snapshot: QuestionSnapshot = {
+    ...rest,
+    version: origins ? 5 : comments ? 4 : 3,
+    wording: recorded(READER_WORDING),
+    reconciler: { ...old.reconciler, wording: recorded(RECONCILER_WORDING) },
+    limits: {
+      partChars: recorded(Math.min(valueOf(old.limits.partChars)!, getConfig().analysis.partChars)),
+      partPosts: recorded(Math.min(valueOf(old.limits.partPosts)!, PART_POSTS)),
+    },
+    ...(comments ? { comments } : {}),
+    ...(origins ? { origins } : {}),
+  };
+  const { from: sources, taken, why } = takenFor(chain, step, spec, snapshot, from.posts);
+  step.notes = why && !comments ? [why] : [];
+
+  const posts = from.posts.filter((p) => !taken.has(p.postId));
+  const parts = questionParts(snapshot, posts);
+  const known = sources.flatMap((s) => {
+    const now = new Map(s.posts.map((p) => [p.oldPostId, p.postId]));
+    return evidenceOf(s.id).flatMap((f) => (now.has(f.postId) ? [{ ...f, postId: now.get(f.postId)! }] : []));
+  });
+  const cost = costWithKnown(snapshot, { known, posts, parts, of: from.posts }, await pricesFor(snapshot));
+  const check = await checkUsd(selectionId, chain.projectId, snapshot, false);
+  const now = { nowUsd: plus(cost.costUsd, check), nowHighUsd: plus(cost.costHighUsd, check) };
+  const asking = gate(step, now);
+  if (asking) return asking;
+
+  const stats = db.emptyStats();
+  const [reader, reconciler, prompt] = [valueOf(snapshot.models.reader)!, valueOf(snapshot.models.reconciler), valueOf(snapshot.prompt)];
+  stats.appVersion = appVersion();
+  stats.models = { planner: '', filter: '', writer: '', jev: '', reader, reconciler };
+  stats.funnel.postsAfterJev = from.posts.length;
+  if (prompt && !prompt.changed) stats.promptId = prompt.id;
+  stats.estimate = { posts: posts.length, requests: parts.length, reused: taken.size, costUsd: cost.costUsd, costHighUsd: cost.costHighUsd };
+  stats.reading = { posts: posts.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
+  const { runId, analysisId } = inTransaction(() => {
+    const made = createQuestionRun({
+      projectId: chain.projectId,
+      collectionId: from.selection.collectionId,
+      selectionId,
+      stats,
+      snapshot,
+      parts: parts.map((p) => p.length),
+      ...(comments ? { entries: parts.map((p) => p.map((e) => ({ postId: e.postId, comments: askedComments(e) }))) } : {}),
+    });
+    for (const s of sources) takeOver(made.analysisId, s.id, s.posts, s.everything);
+    setRefreshOf('analysis', made.analysisId, spec.of);
+    return made;
+  });
+  checkForRun(runId, selectionId, { question: valueOf(snapshot.question)!, columns: valueOf(snapshot.columns)!, cited: false, off: false, aboutComments: comments !== undefined });
+  step.result = { kind: 'analysis', id: analysisId };
+  runJob(runId, (ledger) => (parts.length === 0 ? write(ledger, analysisId) : read(ledger, analysisId, snapshot, wholeParts(parts))));
+  return { run: runId };
+}

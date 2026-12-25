@@ -18,6 +18,7 @@ import { DeleteButton } from '../deletion/DeleteButton';
 import type { FindingViewState } from './useFindingView';
 import { AnswerCard, MissingAnswer } from './Answer';
 import { OriginTable } from './OriginTable';
+import { TakenOverNote } from '../refresh/TakenOverNote';
 import { Counts } from './Counts';
 import { RunLog } from '../runs/RunLog';
 import { costWords, expectedUsd } from './EstimateStart';
@@ -242,6 +243,7 @@ export function AnalysisBody({
         </p>
       </div>
 
+      {a.takenOver ? <TakenOverNote analysis={a} /> : null}
       {a.answer && (a.excludedSince > 0 || takenBack > 0 || beforeDays) ? (
         <Callout tone="warn">
           {beforeDays ? <p className="mb-2">{ANSWER_BEFORE_DAYS}</p> : null}

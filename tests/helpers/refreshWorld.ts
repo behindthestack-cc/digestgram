@@ -1,0 +1,155 @@
+// A Telegram whose posts keep their numbers and dates while the test edits, adds and removes some, and
+// a log of what was asked of whom, for the tests of refreshing (#161).
+import { beforeAll, beforeEach, expect, vi } from 'vitest';
+import { app, call, db, llm, settled, tg, type Finding } from './refreshApp.js';
+import { getDb } from '../../src/server/sqlite.js';
+import type { RefreshPreview, RefreshView } from '../../src/shared/refresh.js';
+import type { AnalysisView } from '../../src/shared/questions.js';
+
+export interface Message {
+  id: number;
+  text: string;
+  /** Unix seconds. */
+  date: number;
+}
+
+export interface Channel {
+  tgId: string;
+  username: string | null;
+  title: string;
+  posts: Message[];
+  similar: string[];
+}
+
+export const telegram: { channels: Channel[]; asked: string[] } = { channels: [], asked: [] };
+/** The texts given to Jev, and those given to the readers of a question. */
+export const jev: { texts: string[] } = { texts: [] };
+export const readers: { texts: string[] } = { texts: [] };
+
+const THINGS = ['cranes', 'ferries', 'salmon', 'timber', 'lighthouse', 'customs', 'dredging', 'icebreaker', 'warehouse', 'pilot boats', 'shipyard', 'tide tables'];
+/** A text for each number; twelve in a row are different enough that none looks like a copy of another. */
+export const report = (n: number) =>
+  `Report ${n}: the ${THINGS[n % 12]} of the port were discussed by ${THINGS[(n * 5 + 3) % 12]} people who want ${THINGS[(n * 7 + 1) % 12]} number ${n * 137} moved elsewhere.`;
+
+const HOUR = 3600;
+export const message = (id: number, text: string, hoursAgo = id): Message => ({ id, text, date: Math.floor(Date.now() / 1000) - hoursAgo * HOUR });
+
+/** Two channels: five posts in the seed, three in the one found through it. */
+export function port(): Channel[] {
+  return [
+    { tgId: '11', username: 'alpha', title: 'Alpha', similar: ['beta'], posts: [1, 2, 3, 4, 5].map((n) => message(n, report(n))) },
+    { tgId: '12', username: 'beta', title: 'Beta', similar: [], posts: [1, 2, 3].map((n) => message(n, report(n + 5))) },
+  ];
+}
+
+const resolved = (c: Channel) => ({ tgId: c.tgId, username: c.username, title: c.title, participants: 5000, verified: false, about: c.title, entity: { id: c.tgId } });
+const byId = (id: string) => telegram.channels.find((c) => c.tgId === id)!;
+
+beforeAll(() => {
+  vi.mocked(tg.resolveChannel).mockImplementation(async (name: string) => {
+    telegram.asked.push(`resolve ${name}`);
+    const found = telegram.channels.find((c) => c.username === name.replace(/^@/, ''));
+    if (!found) throw new tg.TelegramError(`No public channel named @${name}.`, 'USERNAME_NOT_OCCUPIED');
+    return resolved(found) as never;
+  });
+  vi.mocked(tg.similarChannels).mockImplementation(async (c, limit) => {
+    telegram.asked.push(`similar ${c.username}`);
+    return byId(c.tgId).similar.slice(0, limit).map((name) => resolved(telegram.channels.find((x) => x.username === name)!)) as never;
+  });
+  vi.mocked(tg.fetchPosts).mockImplementation(async (c, { limit, sinceUnix }) => {
+    telegram.asked.push(`posts ${c.username}`);
+    return [...byId(c.tgId).posts]
+      .sort((a, b) => b.id - a.id)
+      .filter((p) => p.date >= sinceUnix)
+      .slice(0, limit)
+      .map((p) => ({ channelTgId: c.tgId, msgId: p.id, date: p.date, text: p.text, views: 100, forwards: 0, comments: 1, isForward: false, hasMedia: false, links: [] })) as never;
+  });
+  const chat = vi.mocked(llm.chat).getMockImplementation()!;
+  vi.mocked(llm.chat).mockImplementation(async (o) => {
+    if (o.model === 'test/reader' && !o.system?.startsWith('You are the filtering editor')) {
+      readers.texts.push(...(JSON.parse(o.user) as { posts: { text: string }[] }).posts.map((p) => p.text));
+    }
+    return chat(o);
+  });
+  const decide = vi.mocked(llm.decide).getMockImplementation()!;
+  vi.mocked(llm.decide).mockImplementation(async (o) => {
+    jev.texts.push(...((o.state as { posts?: { text: string }[] }).posts ?? []).map((p) => p.text));
+    return decide(o);
+  });
+});
+
+export function forget(): void {
+  telegram.asked = [];
+  jev.texts = [];
+  readers.texts = [];
+}
+
+beforeEach(() => {
+  telegram.channels = port();
+  forget();
+});
+
+export async function ended(runId: string) {
+  for (let i = 0; i < 800; i++) {
+    const run = db.getRun(runId)!;
+    if (run.status !== 'running') return run;
+    await new Promise((r) => setTimeout(r, 15));
+  }
+  throw new Error('the run did not finish');
+}
+
+/** Sends what starts a job, waits for it, and gives the answer with the finished run. */
+export async function job<T = Record<string, string>>(url: string, body: object = {}) {
+  const res = await call<T & { runId: string }>('POST', url, body);
+  expect(res.status, JSON.stringify(res.body)).toBe(202);
+  const run = await ended(res.body.runId);
+  expect(run.status, run.error ?? '').toBe('done');
+  return { ...res.body, run };
+}
+
+export async function portProject(settings: object = {}) {
+  const { status, body } = await call<{ project: { id: string } }>('POST', '/api/projects', {
+    name: 'Port news',
+    brief: { description: 'd', answers: [], keywords: [], topicStatement: 'harbour life', coverage: ['the quay'], sections: ['What happened'], sourceNote: '', filterRules: [] },
+    seeds: [{ tgId: '11', username: 'alpha', title: 'Alpha', participants: 5000 }],
+    settings: { depth: 1, lookbackHours: 720, postsPerChannel: 100, maxChannelsTotal: 9, maxSimilarPerChannel: 5, language: 'en', ...settings },
+  });
+  expect(status, JSON.stringify(body)).toBeLessThan(300);
+  return body.project.id;
+}
+
+export async function walk(projectId?: string, thenRun = 'nothing') {
+  const id = projectId ?? (await portProject());
+  const { run } = await job(`/api/projects/${id}/runs`, { thenRun });
+  return { projectId: id, collectionId: run.collectionId!, selectionId: run.selectionId!, run };
+}
+
+export const QUESTION = { question: 'What is said about the harbour?', columns: [] };
+export const ask = async (selectionId: string, body: object = QUESTION) => (await job<{ analysisId: string }>(`/api/selections/${selectionId}/analyses`, body)).analysisId;
+
+export const preview = async (collectionId: string, choice: object = {}) => {
+  const { status, body } = await call<RefreshPreview>('POST', `/api/collections/${collectionId}/refresh/preview`, choice);
+  expect(status, JSON.stringify(body)).toBe(200);
+  return body;
+};
+export const goOn = async (view: RefreshView, body: object = {}) => {
+  const res = await call('POST', `/api/refreshes/${view.id}/go-on`, body);
+  expect(res.status, JSON.stringify(res.body)).toBe(202);
+  return settled(view.id);
+};
+
+export const analysis = async (id: string) => (await call<{ analysis: AnalysisView }>('GET', `/api/analyses/${id}`)).body.analysis;
+export const findings = async (id: string) => (await call<{ findings: (Finding & { postId: number | null })[] }>('GET', `/api/analyses/${id}/findings`)).body.findings;
+
+/** Deletes it as the page does, after the list of what goes. */
+export async function remove(what: 'collections' | 'selections' | 'analyses' | 'projects', id: string) {
+  const { body } = await call<{ token: string }>('GET', `/api/${what}/${id}/deletion`);
+  const res = await app.inject({ method: 'DELETE', url: `/api/${what}/${id}`, payload: { token: body.token } });
+  expect(res.statusCode, res.body).toBeLessThan(300);
+}
+
+/** Rows of the database. */
+export const rows = <T = Record<string, unknown>>(sql: string, ...values: string[]) => getDb().prepare(sql).all(...values) as T[];
+/** What an item of a line is the refresh of. */
+export const lineOf = (kind: 'collection' | 'selection' | 'analysis', id: string) =>
+  rows<{ of_id: string }>(`SELECT of_id FROM refresh_lines WHERE ${kind}_id = ?`, id)[0]?.of_id;

@@ -32,6 +32,8 @@ import { SelectionPage } from './pages/Selection';
 import { LibraryPage } from './pages/Library';
 
 // The pages that few visits need are loaded when they are first opened, so that the first one stays small.
+const RefreshPlanPage = lazy(() => import('./refresh/RefreshPlanPage').then((m) => ({ default: m.RefreshPlanPage })));
+const RefreshPage = lazy(() => import('./refresh/RefreshPage').then((m) => ({ default: m.RefreshPage })));
 const SetupPage = lazy(() => import('./pages/Setup').then((m) => ({ default: m.SetupPage })));
 const NewProjectPage = lazy(() => import('./pages/NewProject').then((m) => ({ default: m.NewProjectPage })));
 const NewSelectionPage = lazy(() => import('./pages/NewSelection').then((m) => ({ default: m.NewSelectionPage })));
@@ -57,6 +59,8 @@ export type Route =
   | { name: 'run'; id: string }
   | { name: 'digest'; id: string }
   | { name: 'collection'; id: string }
+  | { name: 'refreshPlan'; id: string }
+  | { name: 'refresh'; id: string }
   | { name: 'firstSelection'; id: string }
   | { name: 'merge'; id: string }
   | { name: 'selection'; id: string }
@@ -92,7 +96,10 @@ function parseHash(hash: string): Route {
       return id ? { name: 'run', id } : { name: 'projects' };
     case 'collection':
       if (id && sub === 'new') return { name: 'firstSelection', id };
+      if (id && sub === 'refresh') return { name: 'refreshPlan', id };
       return id ? { name: 'collection', id } : { name: 'projects' };
+    case 'refresh':
+      return id ? { name: 'refresh', id } : { name: 'projects' };
     case 'selection':
       if (!id) return { name: 'projects' };
       if (sub === 'comments') return { name: 'commentFetch', id };
@@ -171,7 +178,7 @@ const NAV: NavItem[] = [
     to: 'projects',
     label: 'Projects',
     icon: <FolderKanban className="h-4 w-4 shrink-0" />,
-    active: (r) => ['projects', 'project', 'merge', 'collection', 'firstSelection', 'selection', 'newSelection', 'askQuestion', 'analysis', 'scopeCheck', 'sideBySide', 'compare', 'combine', 'commentFetch', 'comments'].includes(r.name),
+    active: (r) => ['projects', 'project', 'merge', 'collection', 'firstSelection', 'refreshPlan', 'refresh', 'selection', 'newSelection', 'askQuestion', 'analysis', 'scopeCheck', 'sideBySide', 'compare', 'combine', 'commentFetch', 'comments'].includes(r.name),
   },
   { to: 'new', label: 'New project', icon: <Plus className="h-4 w-4 shrink-0" />, active: (r) => r.name === 'new' },
   {
@@ -538,6 +545,8 @@ export function App() {
               {route.name === 'project' ? <ProjectPage id={route.id} /> : null}
               {route.name === 'run' ? <RunPage id={route.id} /> : null}
               {route.name === 'collection' ? <CollectionPage id={route.id} /> : null}
+              {route.name === 'refreshPlan' ? <RefreshPlanPage key={route.id} id={route.id} /> : null}
+              {route.name === 'refresh' ? <RefreshPage key={route.id} id={route.id} /> : null}
               {route.name === 'merge' ? <MergePage key={route.id} projectId={route.id} /> : null}
               {route.name === 'firstSelection' ? <FirstSelectionPage key={route.id} collectionId={route.id} /> : null}
               {route.name === 'selection' ? <SelectionPage id={route.id} /> : null}

@@ -2,6 +2,7 @@
 
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
+import { refreshOfCollection } from '../db/refreshLine.js';
 import { createHash } from 'node:crypto';
 import { Kept, textsOfCollection } from './kept.js';
 import { listModels } from '../llm.js';
@@ -114,6 +115,9 @@ function sizeOf(collectionId: Id, plan: Pick<Plan, 'toAsk' | 'brief' | 'jev'>): 
 export function calibration(collectionId: Id): number {
   const cached = calibrations.get(collectionId);
   if (cached !== undefined) return cached;
+  // A refresh was charged only for what nobody had asked before, which says nothing about all its posts (#161).
+  const refreshed = refreshOfCollection(collectionId);
+  if (refreshed) return db.collectionStatus(refreshed.id) === null ? 1 : calibration(refreshed.id);
   const walk = db.walkOfCollection(collectionId);
   if (!walk || walk.inputTokens === 0) return 1;
   const snapshot = db.selectionSnapshot(walk.selectionId);

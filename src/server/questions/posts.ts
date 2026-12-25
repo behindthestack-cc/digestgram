@@ -8,6 +8,7 @@ import { entriesOf } from '../readers/entries.js';
 import { withSides } from './sides.js';
 import { withOrigins } from './origins.js';
 import { setComments } from '../db/commentEntries.js';
+import { takenPosts } from '../db/takenOver.js';
 import type { QuestionSnapshot } from '../snapshot.js';
 import { namesTold } from '../snapshotOrigins.js';
 import { valueOf } from '../../shared/snapshotValue.js';
@@ -31,8 +32,12 @@ export function withComments<T extends { postId: number }>(setId: Id, posts: T[]
   return posts.filter((p) => comments.get(p.postId)?.some((c) => !c.context && c.text.trim()));
 }
 
-export const postsAsked = (snapshot: Narrowing, selectionId: Id): ReaderPost[] =>
-  withOrigins(selectionId, amongAsked(snapshot, readerPosts(listPosts(selectionId, { stage: 'jev' }))));
+/** With `analysisId`, without the posts whose findings that analysis took over (#161): no reader is asked about them. */
+export function postsAsked(snapshot: Narrowing, selectionId: Id, analysisId?: Id): ReaderPost[] {
+  const posts = withOrigins(selectionId, amongAsked(snapshot, readerPosts(listPosts(selectionId, { stage: 'jev' }))));
+  const taken = analysisId ? takenPosts(analysisId) : null;
+  return taken?.size ? posts.filter((p) => !taken.has(p.postId)) : posts;
+}
 
 /** These posts as the readers get them: with comments, each in one entry or several (#125). */
 export function entriesFor({ comments, limits, origins }: Pick<QuestionSnapshot, 'comments' | 'limits' | 'origins'>, all: ReaderPost[]): ReaderPost[] {

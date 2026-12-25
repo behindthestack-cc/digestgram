@@ -20,7 +20,7 @@ import { UNCLEAR } from '../../shared/questions.js';
 import type { QuestionSnapshot } from '../snapshot.js';
 import { recorded } from '../snapshot.js';
 import { valueOf } from '../../shared/snapshotValue.js';
-import type { QuestionEstimate } from '../../shared/questionForm.js';
+import type { CostRange, QuestionEstimate } from '../../shared/questionForm.js';
 import type { Id } from '../../shared/types.js';
 import { asking, must, questionParts, questionTask, reconcilerSettings } from './task.js';
 import { defaultReader, defaultReconciler, POSTS_OWN } from './snapshotFor.js';
@@ -408,6 +408,27 @@ export function estimateOf(
     // One time, not a range: the middle of the two by their ratio, for they are several times apart.
     seconds: Math.ceil(Math.sqrt(seconds('low') * seconds('high'))),
   };
+}
+
+/**
+ * What a question costs of which some findings are there already (#161): the readers of `posts` alone, in
+ * these parts, and the answer from the known findings with those the readers are assumed to add. `of` are
+ * all posts of the question, those of the known findings among them.
+ */
+export function costWithKnown(
+  snapshot: QuestionSnapshot,
+  { known, posts, parts = questionParts(snapshot, posts), of }: { known: Evidence[]; posts: ReaderPost[]; parts?: ReaderPost[][]; of: ReaderPost[] },
+  prices: Prices,
+): CostRange {
+  const readers = readerSizes(snapshot, parts, null);
+  const at = (end: End): number | null => {
+    const findings = [...known, ...assumedEvidence(snapshot, posts, perPost(end, null), perComment(end, null))].map((f, i) => ({ ...f, number: i + 1 }));
+    const reading = parts.length === 0 ? 0 : prices.reader && costOf(readers[end], prices.reader);
+    const answering =
+      findings.length === 0 ? 0 : prices.reconciler && costOf(answerSizesOf(expectedRequests(snapshot, findings, of.length, materialOf(snapshot, of)), findings.length, snapshot, end).map((a) => a.size), prices.reconciler);
+    return reading === null || answering === null ? null : reading + answering;
+  };
+  return { costUsd: at('low'), costHighUsd: at('high') };
 }
 
 /** What a trial of these drawn posts costs: its readers alone, with no written answer. */

@@ -14,7 +14,7 @@ import { asking, questionParts, questionTask, reconcilerSettings } from './task.
 export function rebuildRequests(analysisId: Id): ReturnType<typeof readerRequest>[] {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
   const task = questionTask(snapshot);
-  const parts = questionParts(snapshot, postsAsked(snapshot, selectionOfAnalysis(analysisId)));
+  const parts = questionParts(snapshot, postsAsked(snapshot, selectionOfAnalysis(analysisId), analysisId));
   return storedParts(analysisId).flatMap((stored, i) => stored.pieces.map((p) => readerRequest(task, parts[i]!.slice(p.from, p.to))));
 }
 

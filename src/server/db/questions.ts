@@ -7,6 +7,7 @@ import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
 import { commentSetExists, commentUrl, setComments } from './commentEntries.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
+import { takenOverSummary } from './takenOver.js';
 import { checkedForRequest, dayMarks, daysSource, type DaysSource } from '../days/findings.js';
 import { madeFromResult, resultExists } from './madeFrom.js';
 import type { MadeFromIt, OnlyView } from '../../shared/madeFrom.js';
@@ -259,8 +260,9 @@ const QUESTIONS = `
     p.name AS project_name,
     (SELECT r.id FROM runs r WHERE r.analysis_id = a.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS run_id,
     EXISTS (SELECT 1 FROM runs r WHERE r.analysis_id = a.id AND r.status = 'running') AS running,
-    (SELECT COALESCE(sum(posts), 0) FROM analysis_parts WHERE analysis_id = a.id) AS posts,
-    (SELECT COALESCE(sum(CASE state WHEN 'read' THEN posts ELSE read_posts END), 0) FROM analysis_parts WHERE analysis_id = a.id) AS posts_read,
+    (SELECT COALESCE(sum(posts), 0) FROM analysis_parts WHERE analysis_id = a.id) + (SELECT count(*) FROM taken_over_posts WHERE analysis_id = a.id) AS posts,
+    (SELECT COALESCE(sum(CASE state WHEN 'read' THEN posts ELSE read_posts END), 0) FROM analysis_parts WHERE analysis_id = a.id)
+      + (SELECT count(*) FROM taken_over_posts WHERE analysis_id = a.id) AS posts_read,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id) AS findings,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id AND verified = 0) AS unverified,
     (SELECT count(*) FROM findings WHERE analysis_id = a.id AND reader_quote IS NOT NULL AND verified = 1) AS corrected,
@@ -332,7 +334,12 @@ function postCounts(analysisId: Id, sides?: Record<string, string>): { posts: nu
 
 /** Whether any request of the analysis was answered, so that there may be something to write from. */
 export const anythingRead = (analysisId: Id): boolean =>
-  getDb().prepare("SELECT 1 FROM analysis_parts WHERE analysis_id = ? AND (state = 'read' OR read_posts > 0)").get(analysisId) !== undefined;
+  getDb()
+    .prepare(
+      `SELECT 1 FROM analysis_parts WHERE analysis_id = ? AND (state = 'read' OR read_posts > 0)
+       UNION ALL SELECT 1 FROM taken_over_posts WHERE analysis_id = ?`,
+    )
+    .get(analysisId, analysisId) !== undefined;
 
 function summaryOf(row: Row): QuestionSummary {
   const snapshot = parseQuestionSnapshot(row.snapshot as string);
@@ -421,8 +428,10 @@ export function analysisView(analysisId: Id): AnalysisView | null {
   const first = getDb()
     .prepare("SELECT json_extract(stats_json, '$.estimate') AS estimate FROM runs WHERE analysis_id = ? ORDER BY created_at, rowid LIMIT 1")
     .get(analysisId) as Row | undefined;
+  const takenOver = takenOverSummary(analysisId);
   const summary = summaryOf(row);
   return {
+    ...(takenOver.length ? { takenOver } : {}),
     ...summary,
     ...commentsView(analysisId, snapshot),
     ...originsView(analysisId, snapshot, { complete: row.status === 'done', posts: summary.posts }),
