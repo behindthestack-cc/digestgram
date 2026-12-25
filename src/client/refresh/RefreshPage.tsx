@@ -91,6 +91,14 @@ export function RefreshState({ view, error, onGoOn, onCancel }: {
           <a className="text-accent underline" href={`#/collection/${made.result.id}`}>
             Open the new collection
           </a>
+          {view.of.there ? (
+            <>
+              {' · '}
+              <a className="text-accent underline" href={`#/changes/${view.of.id}/${made.result.id}`}>
+                What changed
+              </a>
+            </>
+          ) : null}
         </Callout>
       ) : null}
 

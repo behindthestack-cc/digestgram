@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button, Callout, Card, CardHeader, Spinner, cx, formatNumber } from '../ui';
 import { CountsNote, countsMissing } from '../PostCounts';
-import { DEFAULT_PAGE_SIZE, type PostPage, type PostScope, type Unjudged } from '../../shared/postPages';
+import { DEFAULT_PAGE_SIZE, type PagePost, type PostFilter, type PostPage, type PostScope, type Unjudged } from '../../shared/postPages';
 import { PostRow } from './PostRow';
 import { commentsApi } from '../comments/api';
 import { VerdictPills } from './VerdictPills';
@@ -22,7 +22,13 @@ export function PostList({
   initialFilter = {},
   names,
   chosen,
+  load,
+  body,
 }: {
+  /** Where the pages come from instead of the scope, such as a group of a comparison (#163). */
+  load?: { key: string; page: (filter: PostFilter, after?: string) => Promise<PostPage> };
+  /** What stands in the place of a post's text; undefined shows the text. */
+  body?: (post: PagePost) => React.ReactNode;
   /** Of a selection chosen from findings (#113) or combined (#160). */
   chosen?: Unjudged;
   scope: PostScope;
@@ -52,7 +58,7 @@ export function PostList({
     commentsApi.commentedPosts(selectionId).then((r) => setCommented(new Map(r.posts.map((p) => [`${p.channelId}:${p.msgId}`, p]))), () => {});
   }, [selectionId]);
   const after = cursors[cursors.length - 1];
-  const key = JSON.stringify([scope, filter, after]);
+  const key = JSON.stringify([load?.key ?? scope, filter, after]);
   const page = loaded?.page ?? null;
   const upToDate = loaded?.key === key;
   const query = useMemo(() => readQuery(loaded?.q ?? ''), [loaded]);
@@ -62,8 +68,7 @@ export function PostList({
   useEffect(() => {
     let cancelled = false;
     setError(null);
-    api
-      .postPage(scope, filterOfDays(filter), after)
+    (load ? load.page(filterOfDays(filter), after) : api.postPage(scope, filterOfDays(filter), after))
       .then((r) => {
         if (!cancelled) setLoaded({ page: r, key, start: (cursors.length - 1) * DEFAULT_PAGE_SIZE, q: filter.q ?? '' });
       })
@@ -133,6 +138,7 @@ export function PostList({
               query={query}
               withoutCounts={withoutCounts}
               commentsIn={commented.get(`${p.channelTgId}:${p.msgId}`)}
+              body={body?.(p)}
             >
               {p.compared && names ? <ComparedVerdicts compared={p.compared} /> : null}
               {p.sides ? <SideVerdicts sides={p.sides} /> : null}

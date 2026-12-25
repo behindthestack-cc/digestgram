@@ -8,7 +8,7 @@ import { selectionSnapshot } from '../db/selections.js';
 import { madeBy } from '../db/runs.js';
 import type { SelectionSnapshot, Value } from '../snapshot.js';
 import { unknown } from '../snapshot.js';
-import { combinationOf, fromFindingsOf } from '../../shared/madeFrom.js';
+import { changesOf, combinationOf, fromFindingsOf } from '../../shared/madeFrom.js';
 import type { SideMadeBy } from '../../shared/combine.js';
 import { selectionName } from '../../shared/snapshotWords.js';
 import type { PartState } from '../../shared/collections.js';
@@ -64,6 +64,8 @@ export function madeByOf(snapshot: SelectionSnapshot | null): SideMadeBy {
   if (combination) return { kind: 'combined', combination };
   const from = fromFindingsOf(snapshot);
   if (from) return { kind: 'findings', from };
+  const changes = changesOf(snapshot);
+  if (changes) return { kind: 'changes', from: changes };
   const v = <T>(x: Value<T> | undefined): Value<T> => x ?? unknown;
   return {
     kind: 'criteria',

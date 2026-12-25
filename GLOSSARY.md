@@ -136,6 +136,18 @@ _Avoid_: update (the old collection stays as it was), rerun
 What one collection, selection or analysis and its refreshes make together, the newest first. Each remembers what it is a refresh of, also after that was deleted.
 _Avoid_: history, version chain
 
+**What changed**:
+The comparison of two collections of a line: which posts are new, edited (the text differs), no longer returned by Telegram or unchanged, and which channels were read both times. The earlier reading is always the first side. Comments aren't compared one by one.
+_Avoid_: diff, deleted post (the app can't know why Telegram no longer returns it)
+
+**Covered**:
+What one reading could have seen of a channel: from the start of its time window to when the channel was read, but only as far back as it really read. A walk records whether it reached the start of the window or was cut by its limit.
+_Avoid_: searched, complete
+
+**Not comparable**:
+A post that only one of two readings has, where the other couldn't have seen it or nobody knows. It is counted with its reason and is never a change.
+_Avoid_: missing, unknown post
+
 **Taken-over finding**:
 A finding of a refreshed analysis that was copied from the analysis before it, because the post's text and what the reader is asked are unchanged. It says from which analysis it comes and when the post was read.
 _Avoid_: cached finding, imported finding

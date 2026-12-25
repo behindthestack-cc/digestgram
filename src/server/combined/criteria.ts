@@ -2,9 +2,13 @@
 // it gives the operation and what both sides asked, never empty criteria (#160).
 
 import { writerTopic, type Combination, type SideMadeBy } from '../../shared/combine.js';
-import { combinationOf } from '../../shared/madeFrom.js';
+import { changesOf, combinationOf } from '../../shared/madeFrom.js';
+import { fromChangesWords } from '../../shared/changes.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { SelectionSnapshot } from '../snapshot.js';
+
+/** How the topic of a group of a comparison begins (#163). */
+export const CHANGES_TOPIC_START = 'Posts picked from a comparison of two collections of one investigation. ';
 
 /** Each is left out where nobody knows it. */
 export interface AskedCriteria {
@@ -16,6 +20,8 @@ export interface AskedCriteria {
 export function criteriaOfSelection(snapshot: SelectionSnapshot | null): AskedCriteria {
   const combination = combinationOf(snapshot);
   if (combination) return { topicStatement: writerTopic(combination), coverage: [], filterRules: [] };
+  const changes = changesOf(snapshot);
+  if (changes) return { topicStatement: `${CHANGES_TOPIC_START}${fromChangesWords(changes)}`, coverage: [], filterRules: [] };
   return {
     topicStatement: valueOf(snapshot?.criteria.topicStatement),
     coverage: valueOf(snapshot?.criteria.coverage),
@@ -32,6 +38,7 @@ function askedBySides({ operation, sides }: Combination): Required<AskedCriteria
 function askedBy(by: SideMadeBy): Required<AskedCriteria>[] {
   if (by.kind === 'combined') return askedBySides(by.combination);
   if (by.kind === 'findings') return [{ topicStatement: by.from.question, coverage: [], filterRules: [] }];
+  if (by.kind === 'changes') return [{ topicStatement: `${CHANGES_TOPIC_START}${fromChangesWords(by.from)}`, coverage: [], filterRules: [] }];
   return [{ topicStatement: valueOf(by.topicStatement) ?? '', coverage: valueOf(by.coverage) ?? [], filterRules: valueOf(by.filterRules) ?? [] }];
 }
 

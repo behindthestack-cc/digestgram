@@ -16,6 +16,7 @@ const BATCH = 500;
 export interface Walk {
   channels: ChannelRecord[];
   edges: { from: string; to: string }[];
+  readings: db.Reading[];
 }
 
 /** A collection in the tree of what a merge is made of; one that was itself merged has its parts. */
@@ -95,7 +96,7 @@ export function sinceOf(snapshot: string | null): number | null {
 }
 
 function walkOf(collectionId: Id): Walk {
-  return { channels: db.listChannels(collectionId), edges: db.listEdges(collectionId) };
+  return { channels: db.listChannels(collectionId), edges: db.listEdges(collectionId), readings: db.readingsOfCollection(collectionId) };
 }
 
 /** The parts of a merged collection as a tree, and each part's node by the number it is stored under. */
@@ -126,6 +127,7 @@ function partNodes(collectionId: Id): { top: Node[]; byId: Map<number, Node> } {
     node.walk = {
       channels: channels.all(id).map((r) => channelOfRow(r as Record<string, unknown>)),
       edges: edges.all(id).map((r) => ({ from: r.from_tg_id as string, to: r.to_tg_id as string })),
+      readings: db.readingsOfPart(id),
     };
   }
   return { top, byId };

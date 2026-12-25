@@ -1,5 +1,6 @@
 // What a combined selection was made of, as it was recorded: it stays when the two are deleted (#160).
 
+import { fromChangesWords } from '../../shared/changes';
 import React from 'react';
 import { Card, CardHeader } from '../ui';
 import { SnapshotValue } from '../SnapshotValue';
@@ -61,6 +62,7 @@ function MadeBy({ by }: { by: SideMadeBy }) {
       </p>
     );
   }
+  if (by.kind === 'changes') return <p className="mt-2">{fromChangesWords(by.from)}</p>;
   if (by.kind === 'combined') {
     return (
       <div className="mt-2 space-y-2">

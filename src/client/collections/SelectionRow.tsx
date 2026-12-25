@@ -1,5 +1,6 @@
 // A selection with its size, cost and digests, as the collection and the project pages list it.
 
+import { fromChangesWords } from '../../shared/changes';
 import React from 'react';
 import { BookOpen } from 'lucide-react';
 import { Pill, formatDateTime, formatNumber, formatUsd } from '../ui';
@@ -76,10 +77,13 @@ export function SelectionRow({
         <span className="block text-[12.5px] text-muted">
           kept {formatNumber(kept)} of {countWords(read, 'post')}
           {withoutAnswer > 0 ? ` · ${formatNumber(withoutAnswer)} without an answer${selection.status === 'being_made' ? ' so far' : ''}` : ''}
-          {selection.fromFindings || selection.combination ? '' : ` · ${selection.costUsd === null ? 'cost unknown' : `Jev cost ${formatUsd(selection.costUsd)}`}`}
+          {selection.fromFindings || selection.combination || selection.fromChanges ? '' : ` · ${selection.costUsd === null ? 'cost unknown' : `Jev cost ${formatUsd(selection.costUsd)}`}`}
         </span>
       </a>
       {selection.fromFindings ? <ChosenFrom from={selection.fromFindings} /> : null}
+      {selection.fromChanges ? (
+        <p className="mt-0.5 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">{fromChangesWords(selection.fromChanges)}</p>
+      ) : null}
       {selection.combination ? (
         <p className="mt-0.5 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
           Combined: {formula(selection.combination)}
@@ -90,7 +94,7 @@ export function SelectionRow({
           <AskAgain selectionId={selection.id} />
         </span>
       ) : null}
-      {offerNew && selection.status !== 'being_made' && !selection.fromFindings && !selection.combination ? (
+      {offerNew && selection.status !== 'being_made' && !selection.fromFindings && !selection.combination && !selection.fromChanges ? (
         <a href={`#/selection/${selection.id}/new`} className="mt-1 inline-block text-[12.5px] text-accent underline">
           New selection from this one
         </a>

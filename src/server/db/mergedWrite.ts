@@ -8,6 +8,7 @@ import type { Node, Read } from '../combine/read.js';
 import type { Id } from '../../shared/types.js';
 import { getDb, newId, nowIso } from '../sqlite.js';
 import { DeletedMeanwhile, inTransaction, mustStillExist } from './parts.js';
+import { writePartReadings } from './readings.js';
 
 const BATCH = 500;
 
@@ -112,6 +113,7 @@ function writeParts(collectionId: Id, nodes: Node[], parent: number | null, numb
     }
     const edge = d.prepare('INSERT OR IGNORE INTO part_edges (part_id, from_tg_id, to_tg_id) VALUES (?, ?, ?)');
     for (const e of n.walk!.edges) edge.run(id, e.from, e.to);
+    writePartReadings(id, n.walk!.readings);
   });
 }
 

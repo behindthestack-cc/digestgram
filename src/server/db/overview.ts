@@ -15,7 +15,7 @@ import type { DigestMeta, Id, RunCost, RunStats } from '../../shared/types.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { jevWasOff } from '../../shared/verdicts.js';
 import { viewOf } from '../combined/view.js';
-import { combinationOf, fromFindingsOf, sourceSelectionId, type MadeFromIt } from '../../shared/madeFrom.js';
+import { changesOf, combinationOf, fromFindingsOf, sourceSelectionId, type MadeFromIt } from '../../shared/madeFrom.js';
 import { madeFromResult, resultExists } from './madeFrom.js';
 import { compareSnapshots, type FieldComparison } from '../../shared/snapshotCompare.js';
 import { reconstructed, type CollectionSnapshot, type SelectionSnapshot, type Value } from '../snapshot.js';
@@ -98,6 +98,8 @@ function selectionSummary(row: Row, digests: DigestRef[]): SelectionSummary {
   const snapshot = selectionSnapshot(id);
   const found = fromFindingsOf(snapshot);
   const combination = combinationOf(snapshot);
+  const changes = changesOf(snapshot);
+  const gone = (collectionId: Id) => getDb().prepare('SELECT 1 FROM collections WHERE id = ?').get(collectionId) === undefined;
   return {
     id,
     name: (row.name as string | null) ?? null,
@@ -109,8 +111,9 @@ function selectionSummary(row: Row, digests: DigestRef[]): SelectionSummary {
     runId: (run?.id as string) ?? null,
     stages: stageCounts(id),
     ...(combination ? { combination: viewOf(combination) } : {}),
-    // Choosing from findings or combining asked no model.
-    costUsd: found || combination ? 0 : jevCostOf(run, id),
+    ...(changes ? { fromChanges: { ...changes, deleted: { earlier: gone(changes.earlier.id), later: gone(changes.later.id) } } } : {}),
+    // Choosing from findings, combining or comparing asked no model.
+    costUsd: found || combination || changes ? 0 : jevCostOf(run, id),
     digests,
   };
 }

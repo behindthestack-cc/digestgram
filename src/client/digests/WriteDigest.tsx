@@ -26,7 +26,7 @@ export function WriteDigestForm({ selection: s, primary, view }: { selection: Se
   const [error, setError] = useState<string | null>(null);
   const c = s.snapshot?.criteria;
   // A combined selection has none of its own: the writer is told the operation and both sides'.
-  const unknownCriteria = !s.combination && (!c || c.topicStatement.origin === 'unknown' || c.coverage.origin === 'unknown');
+  const unknownCriteria = !s.combination && !s.fromChanges && (!c || c.topicStatement.origin === 'unknown' || c.coverage.origin === 'unknown');
 
   const write = async () => {
     setBusy(true);

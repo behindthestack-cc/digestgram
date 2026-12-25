@@ -10,7 +10,7 @@ import type { Conversion } from './conversions.js';
  *
  * It adds what a merged collection was made from (#159), what each side of a combined selection said
  * of its posts (#160), and lets a run be a merge or a combination, and it adds what a refresh needs
- * (#161). No old row changes.
+ * (#161), and how far a walk read each channel (#163). No old row changes.
  */
 
 const NEW_TABLES = `
@@ -167,11 +167,35 @@ function addRefresh(d: DatabaseSync): void {
   `);
 }
 
+/**
+ * How far a walk really read a channel (#163): 'whole' to the start of the window or the first post,
+ * 'cut' by a limit. A walk of a part of a merged collection has its own.
+ */
+function addReadings(d: DatabaseSync): void {
+  d.exec(`
+    CREATE TABLE channel_readings (
+      collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+      tg_id TEXT NOT NULL,
+      read_at TEXT NOT NULL,
+      reach TEXT NOT NULL CHECK (reach IN ('whole', 'cut')),
+      PRIMARY KEY (collection_id, tg_id)
+    ) WITHOUT ROWID;
+    CREATE TABLE part_readings (
+      part_id INTEGER NOT NULL REFERENCES collection_parts(id) ON DELETE CASCADE,
+      tg_id TEXT NOT NULL,
+      read_at TEXT NOT NULL,
+      reach TEXT NOT NULL CHECK (reach IN ('whole', 'cut')),
+      PRIMARY KEY (part_id, tg_id)
+    ) WITHOUT ROWID;
+  `);
+}
+
 export const conversionCombine: Conversion = {
   apply(d) {
     remakeRuns(d);
     d.exec(NEW_TABLES);
     addCombinedSides(d);
     addRefresh(d);
+    addReadings(d);
   },
 };

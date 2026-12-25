@@ -105,7 +105,15 @@ function sourceOf(scope: PostScope, only?: number[]): Source {
       ids: [...scope.compare, ...(only ?? [])],
     };
   }
-  return { from: 'collection_posts p', part: 'NULL', reasons: ['NULL', 'NULL'], columns: 'NULL AS jev_json', where: 'p.collection_id = ?', ids: [scope.collectionId], origin: originSql(scope) };
+  return {
+    from: 'collection_posts p',
+    part: 'NULL',
+    reasons: ['NULL', 'NULL'],
+    columns: 'NULL AS jev_json',
+    where: `p.collection_id = ?${scope.only ? ' AND p.id IN (SELECT value FROM json_each(?))' : ''}`,
+    ids: [scope.collectionId, ...(scope.only ? [JSON.stringify(scope.only)] : [])],
+    origin: originSql(scope),
+  };
 }
 
 type Params = (string | number)[];

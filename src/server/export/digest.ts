@@ -116,7 +116,7 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
   const selection = madeFrom ? selectionDetail(madeFrom.selection.id) : null;
   // Nothing but the two sides' criteria shaped what a combined selection holds (#160).
   const combined = Boolean(selection?.combination) || isCombinedTopic(valueOf(madeFrom?.snapshot?.topicStatement) ?? '');
-  const chosen = Boolean(selection?.fromFindings) || combined;
+  const chosen = Boolean(selection?.fromFindings) || Boolean(selection?.fromChanges) || combined;
   const { meta } = digest;
   const snapshot = madeFrom?.snapshot ?? null;
   const fromProject = valueOf(snapshot?.criteriaFromProject) ?? [];
