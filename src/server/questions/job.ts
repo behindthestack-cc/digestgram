@@ -38,6 +38,7 @@ import { readerPosts, type ReaderPost } from '../readers/split.js';
 import { resolveOnly } from './only.js';
 import { amongAsked } from './posts.js';
 import { reconcile } from '../reconciler/reconcile.js';
+import { checkForRun } from '../scopeCheck/attach.js';
 import { openRouterKey } from '../secrets.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
@@ -117,6 +118,7 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
     snapshot,
     parts: parts.map((p) => p.length),
   });
+  checkForRun(runId, selectionId, { question: request.question, columns: request.columns, cited: only !== undefined, off: request.scopeCheck === false });
   runJob(runId, (ledger) => read(ledger, analysisId, snapshot, wholeParts(parts)));
   return { ok: true, runId, analysisId };
 }

@@ -102,10 +102,15 @@ export async function scopeApp(): Promise<ScopeApp> {
     const answers = Object.fromEntries(opts.state.posts.map((p: any) => [`help_${p.id}`, { type: 'noul', noul: p.text.includes('[match]') ? 0.9 : 0.1 }]));
     return { answers, model: 'typesafe/jev-1.14', usage: { inputTokens: 400, outputTokens: 10, costUsd: 0.0001 } };
   });
-  vi.spyOn(llm, 'chat').mockImplementation(async () => {
-    gate.asks.push({ kind: 'chat', question: '', posts: [] });
-    await held;
-    return { content: '{"words":["harbour"]}', usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.0001 }, model: 'test/reader', finishReason: 'stop' } as never;
+  vi.spyOn(llm, 'chat').mockImplementation(async (opts: any) => {
+    // The readers of a question find nothing here; only the requests for search words are a check's.
+    const words = String(opts.system).includes('search words');
+    if (words) {
+      gate.asks.push({ kind: 'chat', question: '', posts: [] });
+      await held;
+    }
+    const content = words ? '{"words":["harbour"]}' : '{"findings":[]}';
+    return { text: content, usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.0001 }, model: 'test/reader' } as never;
   });
 
   const call: ScopeApp['call'] = async (method, url, payload) => {

@@ -1,3 +1,4 @@
+import { keepNoteOfRun } from '../scopeCheck/linked.js';
 import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
 import * as db from '../db.js';
 import { publish } from '../events.js';
@@ -135,6 +136,8 @@ function markInterrupted(runId: Id): void {
 }
 
 function publishEnd(runId: Id, status: keyof typeof END_EVENT, stats: RunStats, error: string | null, digestId: Id | null): void {
+  // What a question or a digest needs of its check stays with it (#148).
+  if (stats.scopeCheckId) keepNoteOfRun(runId);
   const end = END_EVENT[status];
   const kind = db.getRun(runId)?.kind ?? 'walk';
   publish(runId, { type: end.type, level: end.level, message: end.message(stats, error, kind), data: { digestId, stats } });

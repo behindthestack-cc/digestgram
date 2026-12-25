@@ -1,0 +1,30 @@
+// What a question or a digest says of its check (#148): the check as it is, and once it has ended what
+// was kept of it, so that it can still be told when the check is gone.
+
+import { checkOfRun, keepNote, runCheckOfAnalysis, runCheckOfDigest, type RunCheck } from '../db/runChecks.js';
+import type { CheckNote, LinkedCheck } from '../../shared/linkedCheck.js';
+import type { Id } from '../../shared/types.js';
+import { scopeView } from './view.js';
+
+export function noteOf(checkId: Id): CheckNote | null {
+  const view = scopeView(checkId);
+  if (!view) return null;
+  const { id, runId, status, error, postQuestion, ownQuestion, model, limits, costUsd, createdAt, measurement, smaller } = view;
+  return { id, runId, status, error, postQuestion, ownQuestion, model, limits, costUsd, createdAt, measurement, smaller };
+}
+
+/** When the run of a check has ended. */
+export function keepNoteOfRun(runId: Id): void {
+  const checkId = checkOfRun(runId);
+  const note = checkId && noteOf(checkId);
+  if (note) keepNote(note.id, note);
+}
+
+function linked(of: RunCheck | null): LinkedCheck {
+  if (!of) return { known: false, check: null, why: null };
+  const check = of.note ? (JSON.parse(of.note) as CheckNote) : of.checkId ? noteOf(of.checkId) : null;
+  return { known: true, check, why: of.why };
+}
+
+export const checkOfAnalysis = (analysisId: Id): LinkedCheck => linked(runCheckOfAnalysis(analysisId));
+export const checkOfDigest = (digestId: Id): LinkedCheck => linked(runCheckOfDigest(digestId));

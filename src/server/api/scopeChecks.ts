@@ -1,10 +1,9 @@
 // The routes of the scope check (#145).
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { getConfig } from '../config.js';
 import { askedPosts, checkRecord } from '../db/scopeChecks.js';
-import { jevPrice, priceOf } from '../selections/estimate.js';
-import { defaultReader } from '../questions/snapshotFor.js';
+import { checkOfAnalysis, checkOfDigest } from '../scopeCheck/linked.js';
+import { scopePrices as prices } from '../scopeCheck/prices.js';
 import { startByItself } from '../scopeCheck/auto.js';
 import { appScopeSettings, saveAppScopeSettings } from '../scopeCheck/switches.js';
 import { costOfLarger, estimateScopeCheck, findCheck, startScopeCheck, type Refusal } from '../scopeCheck/job.js';
@@ -15,9 +14,6 @@ import { isMatch, MATCHES_FROM, SCOPE_PAGE_SIZE, type ScopeCheckView, type Scope
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
-const price = () => jevPrice(getConfig().jev.model);
-/** Both prices a start needs: Jev's, and that of the model that suggests the search words. */
-const prices = () => Promise.all([price(), priceOf(defaultReader(), 'chat')]);
 const refused = (reply: FastifyReply, r: Refusal) => fail(reply, r.error, r.status);
 
 /** With the larger sample that would probably decide it, when it is done and undecided. */
@@ -70,6 +66,9 @@ export function registerScopeChecks(app: FastifyInstance): void {
     const view = found.check && scopeView(found.check.id);
     return reply.send({ check: view ? await withLarger(view) : null, matches: found.matches });
   });
+
+  app.get('/api/analyses/:id/scope-check', async (req, reply) => reply.send(checkOfAnalysis((req.params as { id: Id }).id)));
+  app.get('/api/digests/:id/scope-check', async (req, reply) => reply.send(checkOfDigest((req.params as { id: Id }).id)));
 
   app.get('/api/scope-checks/:id', async (req, reply) => {
     const view = scopeView((req.params as { id: Id }).id);
