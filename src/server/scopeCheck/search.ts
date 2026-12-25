@@ -48,6 +48,8 @@ export function sameWords(check: Pick<CheckRecord, 'search'>, request: Pick<Chec
 export interface SearchPlan {
   /** Null: the model is asked, or nobody is when it is too dear. */
   words: string[] | null;
+  /** The project's words, added to what the model suggests. */
+  always: string[];
   suggestions: string[];
   commonToo: string[];
   ask: { system: string; user: string } | null;
@@ -58,16 +60,19 @@ export interface SearchPlan {
 
 const allPosts = (groups: Groups): GroupablePost[] => [...groups.selected, ...groups.leftOut, ...groups.dropped];
 
-export function planSearch(earlier: CheckRecord[], request: CheckRequest, postQuestion: string, groups: Groups, seed: number, chatPrice: Price | null): SearchPlan {
+/** `always`: the project's own words, which count beside whatever else the check searches. */
+export function planSearch(earlier: CheckRecord[], request: CheckRequest, postQuestion: string, groups: Groups, seed: number, chatPrice: Price | null, always: string[] = []): SearchPlan {
   // Those of a finished check before those of one that was cancelled or failed.
   const searches = [...earlier.filter((c) => c.status === 'done'), ...earlier].map(storedSearch);
   const had = searches.find((s) => s?.answered) ?? null;
-  const words = request.words ? uniqueWords(request.words, MAX_OWN_WORDS) : (had?.words ?? null);
+  const given = request.words ?? had?.words;
+  const words = given ? uniqueWords([...always, ...given], MAX_OWN_WORDS) : null;
   const suggest = words === null ? suggestRequest(postQuestion, allPosts(groups), seed) : null;
   const usd = suggest ? suggestionUsd(suggest, chatPrice) : 0;
   // A suggestion that would take most of the limit would leave no sample to speak of.
   const tooDear = usd > JEV_LIMIT_USD / 2;
   return {
+    always,
     words,
     suggestions: had?.suggestions ?? [],
     commonToo: request.commonToo ?? had?.commonToo ?? [],
@@ -188,6 +193,7 @@ export async function runSearch(ledger: RunLedger, checkId: Id, collectionId: Id
   } else if (plan.words.length === 0) {
     stored.note = `There are no search words, ${GOES_WITHOUT}.`;
   }
+  stored.words = uniqueWords([...plan.always, ...stored.words], MAX_OWN_WORDS);
   const { counts, lists } = searched(collectionId, groups, stored.words, stored.suggestions, stored.commonToo);
   stored.counts = counts;
   stored.found = [...new Set(lists.flat())];

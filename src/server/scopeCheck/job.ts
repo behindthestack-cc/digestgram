@@ -15,10 +15,11 @@ import { costOfRequests, roughTokens, type Price } from '../selections/estimate.
 import { appVersion } from '../version.js';
 import { mapPool } from '../util.js';
 import { fromFindingsOf } from '../../shared/madeFrom.js';
-import { CHECK_LIMIT_USD, DEFAULT_LIMITS, type ScopeEstimate, type ScopeGroup } from '../../shared/scopeCheck.js';
+import { CHECK_LIMIT_USD, DEFAULT_LIMITS, type ScopeEstimate, type ScopeGroup, type ScopeLimits } from '../../shared/scopeCheck.js';
 import { MAX_MATCHES } from '../../shared/scopeSearch.js';
 import { MAX_DRAW } from '../../shared/trials.js';
 import { countWords } from '../../shared/words.js';
+import type { ProjectScopeSettings } from '../../shared/scopeSettings.js';
 import type { Id } from '../../shared/types.js';
 import { drawOrder, drawKey, type SampledGroup } from './draw.js';
 import { newMatches, planSearch, runSearch, sameWords, searchCosts, storedSearch, type SearchPlan } from './search.js';
@@ -91,6 +92,8 @@ function costFunction(collectionId: Id, ordered: Record<SampledGroup, GroupableP
 }
 
 interface Planned {
+  /** The borders between the results, the project's or the app's. */
+  limits: ScopeLimits;
   collectionId: Id;
   projectId: Id;
   columns: CheckRequest['columns'];
@@ -113,6 +116,12 @@ interface Planned {
   searchUsd: number | null;
 }
 
+const limitsOf = ({ fitsShare, mayMissShare, tooLittle }: ProjectScopeSettings): ScopeLimits => ({
+  fitsShare: fitsShare ?? DEFAULT_LIMITS.fitsShare,
+  mayMissShare: mayMissShare ?? DEFAULT_LIMITS.mayMissShare,
+  tooLittle: tooLittle ?? DEFAULT_LIMITS.tooLittle,
+});
+
 /** Of a sample whose check stopped at the limit before it asked them. */
 const NOT_ASKED = 'not_asked';
 
@@ -124,6 +133,7 @@ function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatP
   const postQuestion = request.postQuestion ?? madeQuestion;
   const key = pairKey(postQuestion, cfg.model);
   const groups = groupsOf(postsOfSelection(selectionId));
+  const own = db.getProject(selection.projectId)?.settings.scopeCheck ?? {};
   const earlier = checksOf(selectionId, key);
   const limited = request.selected === undefined && request.leftOut === undefined;
   // Other words for a measured check: its sample stays as it is, so that only new matches are asked.
@@ -139,11 +149,11 @@ function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatP
   );
   const settled = new Set([...known.keys(), ...lost.keys()]);
   const requests = costFunction(selection.collectionId, ordered, postQuestion, cfg, price, settled);
-  const search = planSearch(earlier, request, postQuestion, groups, seed, chatPrice);
+  const search = planSearch(earlier, request, postQuestion, groups, seed, chatPrice, own.words);
   const auto = sampleSizes(groups.selected.length, groups.leftOut.length, requests.cost, JEV_LIMIT_USD - search.suggestionUsd);
   const sizes = {
-    selected: Math.min(groups.selected.length, request.selected ?? base?.selectedSize ?? auto.selected),
-    leftOut: Math.min(groups.leftOut.length, request.leftOut ?? base?.leftOutSize ?? auto.leftOut),
+    selected: Math.min(groups.selected.length, request.selected ?? base?.selectedSize ?? own.selected ?? auto.selected),
+    leftOut: Math.min(groups.leftOut.length, request.leftOut ?? base?.leftOutSize ?? own.leftOut ?? auto.leftOut),
     smaller: limited && (base?.smaller ?? auto.smaller),
   };
   const sampled = new Set(ordered.left_out.slice(0, sizes.leftOut).map((p) => p.postId));
@@ -161,6 +171,7 @@ function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatP
     limited,
   });
   return {
+    limits: limitsOf(own),
     collectionId: selection.collectionId, projectId: selection.projectId, columns: request.columns, madeQuestion, postQuestion, key, cfg, groups, seed, ordered, sizes, limited, known, requests,
     search: { ...search, places: costs.places },
     lost,
@@ -234,7 +245,7 @@ export function startScopeCheck(selectionId: Id, request: CheckRequest, price: P
       smaller: p.sizes.smaller,
       model: cfg.model,
       wording: SCOPE_WORDING,
-      limits: DEFAULT_LIMITS,
+      limits: p.limits,
       groups: { selected: p.groups.selected.length, leftOut: p.groups.leftOut.length, notSampled: p.groups.notSampled },
       auto,
     },

@@ -133,3 +133,25 @@ describe('what the form is told about the check', () => {
     expect(await told(off.selectionId)).toMatchObject({ automatic: false });
   });
 });
+
+describe('a project’s own values', () => {
+  it('are kept with the check: the borders, the sizes of the samples and the words that always count', async () => {
+    const own = { fitsShare: 0.99, mayMissShare: 0.3, tooLittle: 5, selected: 10, leftOut: 12, words: ['lantern'] };
+    const { selectionId } = await t.walked({}, { scopeCheck: own });
+    const res = await auto(selectionId, 'Who?');
+    await t.settled();
+    const view = await checkView(res.body.checkId!);
+    expect(view.limits).toEqual({ fitsShare: 0.99, mayMissShare: 0.3, tooLittle: 5 });
+    expect(view.measurement.selected.asked).toBe(10);
+    expect(view.measurement.leftOut.asked).toBe(12);
+    expect(view.search.words.map((w: { word: string }) => w.word)).toEqual(expect.arrayContaining(['lantern', 'harbour']));
+  });
+
+  it('refuses borders that are upside down', async () => {
+    const { projectId } = await t.walked();
+    const { settings } = (await t.call('GET', `/api/projects/${projectId}`)).body.project;
+    const res = await t.call('PATCH', `/api/projects/${projectId}`, { settings: { ...settings, scopeCheck: { fitsShare: 0.4 } } });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('above');
+  });
+});
