@@ -30,16 +30,16 @@ export async function writeMerged({ projectId, runId, sources, merged, status, s
   const suffix = runId.replace(/\W/g, '');
   const [posts, origins, parts] = [`temp.merge_posts_${suffix}`, `temp.merge_origins_${suffix}`, `temp.merge_parts_${suffix}`];
   const d = getDb();
-  d.exec(`CREATE TABLE ${posts} (ord INTEGER PRIMARY KEY, source_post INTEGER, channel TEXT, msg INTEGER, version INTEGER, edited INTEGER);
+  d.exec(`CREATE TABLE ${posts} (ord INTEGER PRIMARY KEY, source_post INTEGER, version INTEGER, edited INTEGER);
     CREATE TABLE ${origins} (ord INTEGER, node INTEGER);
     CREATE TABLE ${parts} (node INTEGER PRIMARY KEY, part_id INTEGER)`);
   try {
-    const addPost = d.prepare(`INSERT INTO ${posts} VALUES (?, ?, ?, ?, ?, ?)`);
+    const addPost = d.prepare(`INSERT INTO ${posts} VALUES (?, ?, ?, ?)`);
     const addOrigin = d.prepare(`INSERT INTO ${origins} VALUES (?, ?)`);
     for (let at = 0; at < merged.posts.length; at += BATCH) {
       d.exec('BEGIN');
       merged.posts.slice(at, at + BATCH).forEach((p, i) => {
-        addPost.run(at + i, p.sourcePostId, p.channel, p.msgId, number.get(p.version)!, p.edited ? 1 : 0);
+        addPost.run(at + i, p.sourcePostId, number.get(p.version)!, p.edited ? 1 : 0);
         for (const origin of p.origins) addOrigin.run(at + i, number.get(origin)!);
       });
       d.exec('COMMIT');
@@ -60,17 +60,19 @@ export async function writeMerged({ projectId, runId, sources, merged, status, s
       );
       writeParts(id, sources.map((s) => s.node), null, number, parts);
       writeChannels(id, merged);
-      d.prepare(
-        `INSERT INTO collection_posts (collection_id, channel_tg_id, msg_id, date, text, views, forwards, is_forward, has_media, links_json, comments, reactions_json)
-         SELECT ?, p.channel_tg_id, p.msg_id, p.date, p.text, p.views, p.forwards, p.is_forward, p.has_media, p.links_json, p.comments, p.reactions_json
-         FROM ${posts} t JOIN collection_posts p ON p.id = t.source_post ORDER BY t.ord`,
-      ).run(id);
-      const written = `FROM ${posts} t JOIN collection_posts n ON n.collection_id = ? AND n.channel_tg_id = t.channel AND n.msg_id = t.msg`;
-      d.prepare(`INSERT INTO merged_posts (post_id, version_part_id, edited) SELECT n.id, m.part_id, t.edited ${written} JOIN ${parts} m ON m.node = t.version`).run(id);
-      d.prepare(`INSERT INTO post_origins (post_id, part_id) SELECT n.id, m.part_id ${written} JOIN ${origins} o ON o.ord = t.ord JOIN ${parts} m ON m.node = o.node`).run(id);
-      const kept = Number((d.prepare('SELECT count(*) AS n FROM collection_posts WHERE collection_id = ?').get(id) as { n: number }).n);
+      // The posts get the numbers from here on in their order, so that the rows about them need no look-up.
+      const first = Number((d.prepare('SELECT coalesce(max(id), 0) + 1 AS n FROM collection_posts').get() as { n: number }).n);
+      const { changes } = d
+        .prepare(
+          `INSERT INTO collection_posts (id, collection_id, channel_tg_id, msg_id, date, text, views, forwards, is_forward, has_media, links_json, comments, reactions_json)
+           SELECT ? + t.ord, ?, p.channel_tg_id, p.msg_id, p.date, p.text, p.views, p.forwards, p.is_forward, p.has_media, p.links_json, p.comments, p.reactions_json
+           FROM ${posts} t JOIN collection_posts p ON p.id = t.source_post ORDER BY t.ord`,
+        )
+        .run(first, id);
       // A post that went away with its source between the reading and now would be missing silently.
-      if (kept !== merged.posts.length) throw new DeletedMeanwhile('A collection that was being merged changed meanwhile. Nothing was made.');
+      if (Number(changes) !== merged.posts.length) throw new DeletedMeanwhile('A collection that was being merged changed meanwhile. Nothing was made.');
+      d.prepare(`INSERT INTO merged_posts (post_id, version_part_id, edited) SELECT ? + t.ord, m.part_id, t.edited FROM ${posts} t JOIN ${parts} m ON m.node = t.version`).run(first);
+      d.prepare(`INSERT INTO post_origins (post_id, part_id) SELECT ? + o.ord, m.part_id FROM ${origins} o JOIN ${parts} m ON m.node = o.node`).run(first);
       d.prepare('UPDATE runs SET collection_id = ?, updated_at = ? WHERE id = ?').run(id, nowIso(), runId);
       return id;
     });
