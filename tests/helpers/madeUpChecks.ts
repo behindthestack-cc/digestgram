@@ -102,3 +102,25 @@ export function seen(posts: [MadePost[], MadePost[]], sizes: [number, number], b
   }
   return groups;
 }
+
+/** The reader "as measured", by band, for a made-up world that draws its own posts. */
+export const MEASURED_READER = { finds: FINDS, falsely: FALSE };
+
+/**
+ * A group with a fixed number of posts in each band, as a real selection had them, of which `matching`
+ * match, spread over the bands by `like`; in a random order.
+ */
+export function bandedGroup(sizes: number[], matching: number, like: number[], finds: number[], falsely: number[], random: () => number): MadePost[] {
+  const inBand = like.map((weight, h) => Math.min(sizes[h]!, Math.round(weight * matching)));
+  const posts = sizes.flatMap((size, h) =>
+    Array.from({ length: size }, (_, i): MadePost => {
+      const truth = i < inBand[h]!;
+      return { band: h, truth, says: random() < (truth ? finds[h]! : falsely[h]!) };
+    }),
+  );
+  for (let i = posts.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [posts[i], posts[j]] = [posts[j]!, posts[i]!];
+  }
+  return posts;
+}

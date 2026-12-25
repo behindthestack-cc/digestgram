@@ -287,6 +287,11 @@ reads some of the posts that Jev is unsure about. From this, code works out how 
 you have and how many were left out. No model decides on the result. A digest's check asks Jev and searches
 nothing: it uses the answers Jev gave when the selection was made.
 
+**Expect it to leave questions open.** A check says which of these results are still possible, and often
+two or more are; with a rare subject it can't tell without you, and reading the left-out posts it shows
+helps most. On one real question with four selections, one clear result came in 8 of 100 checks of the
+largest and in none of the smaller ones.
+
 | Result | What it means |
 |---|---|
 | The question fits | The selection holds at least 80% of the posts that matter. It says so only if the whole range does. |
@@ -299,13 +304,15 @@ Beside a bad result stands one way out: lower thresholds, a wider or narrower se
 collection. It opens a filled-in form; opening it asks and costs nothing. Nothing is changed for you.
 
 **What a result can't tell you.** The numbers are estimates, so look at the range and not only at the
-number in front of it. A large selection with only a few posts that matter is the hardest case. A post
-that Jev is almost sure doesn't matter (under 5% likely) can be missed by the check: it counts as not
-matching unless the second model finds it, so there can be more than a range says. The second model is
-often wrong about a single post. The check knows only posts the walk collected, never comments, and it
-can't tell whether your question is a good one. Words of one language are sometimes not suggested when
-that language is only a very small share of the posts, so add names and local words yourself. How the
-check did on real posts is in [the measurement](docs/research/scope-check.md).
+number in front of it. A large selection with only a few posts that matter is the hardest case. If posts
+that matter get under 5% from Jev, the check misses them, and its range is then too favourable for the
+selection, in up to about a third of the checks, and in more than half where every post of such a
+selection was asked. This should be rare: two stronger models found no matching post among those they
+read there (156 and 201). No human has checked it. The second model is often wrong about a single post.
+The check knows only posts the walk collected, never comments, and it can't tell whether your question is
+a good one. Words of one language are sometimes not suggested when that language is only a very small
+share of the posts, so add names and local words yourself. How the check did on real posts is in [the
+measurement](docs/research/scope-check.md).
 
 **What it skips.** A selection you chose by hand from findings. A question that reads comments gets no
 check by itself, and a question of only the posts a result cites gets none at all. Where only the posts
