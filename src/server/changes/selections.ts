@@ -100,14 +100,14 @@ const OF_QUESTION = new Set<string>(QUESTION_FIELDS);
 
 /**
  * What differs between the settings of the two; nothing where one has no criteria to compare. A value of
- * the question that both didn't record differs for nobody: a stand-in of it is listed as not known.
+ * the question that not both recorded is listed as not known, whatever stands in for it.
  */
 function differences(first: Id, second: Id, same: boolean): SelectionChanges['differs'] {
   const [a, b] = [selectionSnapshot(first), selectionSnapshot(second)];
   if (hasNoCriteria(a) || hasNoCriteria(b)) return [];
   return compareSnapshots(a, b)
     .map((f) => {
-      if (f.status !== 'different' || !OF_QUESTION.has(f.key)) return f;
+      if (same || !OF_QUESTION.has(f.key)) return f;
       const key = f.key as (typeof QUESTION_FIELDS)[number];
       return recordedText(a, key) === undefined || recordedText(b, key) === undefined ? { ...f, status: 'unknown' as const } : f;
     })

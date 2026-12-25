@@ -134,6 +134,18 @@ describe('what two selections kept', () => {
     const open = (await call<{ selections: SelectionChanges }>('GET', `${url}/selections?first=${first}&second=${second}`)).body.selections;
     expect(open).toMatchObject({ asked: 'unknown', sameQuestion: false, groups: null });
     expect(open.differs.find((f) => f.key === 'criteria.topicStatement')?.status).toBe('unknown');
+
+    // Stand-ins that are equal prove nothing either: the page says that what isn't recorded is below, so it is.
+    const { snapshot: whole } = rows<{ snapshot: string }>('SELECT snapshot FROM selections WHERE id = ?', first)[0]!;
+    const topic = JSON.parse(whole).criteria.topicStatement;
+    for (const [id, base] of [[first, JSON.parse(whole)], [second, JSON.parse(snapshot)]] as const) {
+      base.criteria.topicStatement = { origin: 'reconstructed', reconstructed: topic.recorded, from: 'the project' };
+      getDb().prepare('UPDATE selections SET snapshot = ? WHERE id = ?').run(JSON.stringify(base), id);
+    }
+    const standIns = (await call<{ selections: SelectionChanges }>('GET', `${url}/selections?first=${first}&second=${second}`)).body.selections;
+    expect(standIns.asked).toBe('unknown');
+    expect(standIns.differs.map((f) => [f.key, f.status])).toEqual([['criteria.topicStatement', 'unknown']]);
+
     const refused = await call<{ error: string }>('GET', `${url}/posts?group=now-new&first=${first}&second=${second}`);
     expect(refused.body.error).toContain('It isn’t known whether the two asked the same');
   });
