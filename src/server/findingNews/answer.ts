@@ -6,7 +6,6 @@ import { getDb, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction } from '../db/parts.js';
 import { changeAnswers, saveChangeAnswer } from '../db/changeAnswers.js';
 import { evidenceOf } from '../db/questions.js';
-import { emptyStats } from '../db.js';
 import { collectionCalled as nameOfCollection } from '../combined/sides.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
@@ -16,39 +15,38 @@ import { chatJson, repairFor } from '../structuredChat.js';
 import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import { paidUsage, type Usage } from '../usage.js';
 import { errorMessage } from '../util.js';
-import { appVersion } from '../version.js';
 import { checkSchema, checkSections, writeSchema } from '../reconciler/check.js';
 import { CHECK_TEMPERATURE } from '../reconciler/prompt.js';
-import { CHECK_MAX_TOKENS } from '../reconciler/requests.js';
+import { CHECK_MAX_TOKENS, voiceOf } from '../reconciler/requests.js';
 import { pricesOf, requestsCost } from '../questions/estimate.js';
 import { toWriteWith } from '../questions/job.js';
 import { reconcilerSettings } from '../questions/task.js';
 import { namesTold } from '../snapshotOrigins.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { countWords } from '../../shared/words.js';
-import { isGone, isNew, type ChangeAnswer, type ChangeAnswerView, type Counted, type LeftOut } from '../../shared/findingNews.js';
+import { isGone, isNew, NOT_COMPARED, type ChangeAnswer, type ChangeAnswerView, type Counted, type LeftOut, type NewsUsed } from '../../shared/findingNews.js';
 import type { Id } from '../../shared/types.js';
-import { newsOf, type News } from './compare.js';
+import { newsOf, type Loaded, type News } from './compare.js';
 import { candidates, checksOf, writeRequest, type Input, type Sent, type Written } from './request.js';
 
 /** The verified, not excluded findings of both analyses, with what code found of each. */
 export function inputOf(news: News): Input {
   const { now, before, view } = news;
+  const { comments } = now.view.comments ? now.view : before.view;
   const { snapshot } = toWriteWith(now.view.id);
   const settings = reconcilerSettings(snapshot);
-  const labels = (of: News['now']) => {
+  const labels = (of: Loaded) => {
     // Hidden origins stay hidden here too.
     if (namesTold(of.snapshot.origins).length === 0) return new Map<number, string[]>();
     const names = of.view.origins!.names;
     return new Map(of.findings.map((f) => [f.number, (f.origins ?? []).map((i) => names[i]!)]));
   };
-  const side = (of: News['now']) => {
-    const rows = getDb().prepare(
-      'SELECT count(DISTINCT p.channel_tg_id) AS n FROM selection_posts s JOIN collection_posts p ON p.id = s.post_id WHERE s.selection_id = ?',
-    ).get(of.selectionId) as Row;
-    return { date: of.view.createdAt.slice(0, 10), postsRead: of.view.postsRead, channels: Number(rows.n) };
-  };
-  const sent = (of: News['now'], when: 'before' | 'now', group: (n: number) => Sent['group'], same: (n: number) => number | undefined): Omit<Sent, 'number'>[] => {
+  const side = (of: Loaded) => ({
+    date: of.view.createdAt.slice(0, 10),
+    postsRead: of.view.postsRead,
+    channels: new Set(of.read.map((p) => p.channelTgId)).size,
+  });
+  const sent = (of: Loaded, when: 'before' | 'now', group: (n: number) => Sent['group'], same: (n: number) => number | undefined): Omit<Sent, 'number'>[] => {
     const own = labels(of);
     return evidenceOf(of.view.id).map(({ number, ...f }) => ({ ...f, when, own: number, group: group(number), same: same(number), labels: own.get(number) }));
   };
@@ -58,6 +56,7 @@ export function inputOf(news: News): Input {
     ...sent(now, 'now', (n) => view.marks[n]!.group, (n) => view.marks[n]!.same),
   ].map((f, i): Sent => ({ ...f, number: i + 1 }));
   return {
+    ...(comments ? { comments } : {}),
     instructions: settings.instructions,
     inputChars: settings.inputChars,
     nearDistance: settings.nearDistance,
@@ -70,11 +69,9 @@ export function inputOf(news: News): Input {
   };
 }
 
-/** Why there is nothing to write; null where there is news. */
-function nothing(input: Input): string | null {
-  const news = input.findings.some((f) => (f.when === 'now' && isNew(f.group)) || (f.when === 'before' && isGone(f.group)));
-  return news ? null : 'Nothing is new or gone among the verified findings, so there is nothing to write.';
-}
+/** How many new and gone findings it may rest on. */
+const usedOf = ({ findings }: Input): NewsUsed => ({ new: findings.filter((f) => isNew(f.group)).length, gone: findings.filter((f) => isGone(f.group)).length });
+const NOTHING_TO_WRITE = 'Nothing is new or gone among the verified findings that aren’t excluded, so there is nothing to write.';
 
 /** The requests with every candidate taken for a repeat, which makes the writing request the longest. */
 function plan(input: Input) {
@@ -84,17 +81,18 @@ function plan(input: Input) {
   return { checks: checksOf(input, sets), longest: writeRequest(input, assumed) };
 }
 
-export type CostResult = { ok: true; costUsd: number | null; costHighUsd: number | null; left?: LeftOut } | { ok: false; error: string; status: number };
+export type CostResult = { ok: true; costUsd: number | null; costHighUsd: number | null; used: NewsUsed; left?: LeftOut } | { ok: false; error: string; status: number };
 
-async function loaded(analysisId: Id, since: Id | undefined): Promise<{ ok: true; news: News; input: Input } | { ok: false; error: string; status: number }> {
+async function loaded(analysisId: Id, since: Id | undefined): Promise<{ ok: true; news: News; input: Input; at: string } | { ok: false; error: string; status: number }> {
+  const at = nowIso();
   const result = await newsOf(analysisId, since);
   if (!result.ok) return result;
   const news = result.news;
   if (!news) return { ok: false, error: 'There is no earlier analysis of its line to compare it with.', status: 400 };
-  if (news.view.differs.length) return { ok: false, error: `The two didn’t ask the same: ${news.view.differs.join(', ')} differ.`, status: 400 };
+  if (news.view.differs.length) return { ok: false, error: `${NOT_COMPARED} What differs: ${news.view.differs.join(', ')}.`, status: 400 };
   const input = inputOf(news);
-  const why = nothing(input);
-  return why ? { ok: false, error: why, status: 400 } : { ok: true, news, input };
+  const used = usedOf(input);
+  return used.new + used.gone === 0 ? { ok: false, error: NOTHING_TO_WRITE, status: 400 } : { ok: true, news, input, at };
 }
 
 export async function changeCost(analysisId: Id, since?: Id): Promise<CostResult> {
@@ -104,7 +102,7 @@ export async function changeCost(analysisId: Id, since?: Id): Promise<CostResult
   const { reconciler } = await pricesOf({ reconciler: valueOf(snapshot.models.reconciler) });
   const { checks, longest } = plan(from.input);
   const { low, high } = requestsCost(snapshot, [...checks.map((c) => c.request), longest.request], longest.named.size, reconciler);
-  return { ok: true, costUsd: low, costHighUsd: high, ...(longest.left ? { left: longest.left } : {}) };
+  return { ok: true, costUsd: low, costHighUsd: high, used: usedOf(from.input), ...(longest.left ? { left: longest.left } : {}) };
 }
 
 export type StartResult = { ok: true; runId: Id } | { ok: false; error: string; status: number };
@@ -135,14 +133,11 @@ export async function startChangeAnswer(analysisId: Id, since?: Id): Promise<Sta
   const from = await loaded(analysisId, since);
   if (!from.ok) return from;
   if (!openRouterKey()) return { ok: false, error: 'No OpenRouter key is set, so no model can be asked. Add one on the Setup page.', status: 400 };
-  const { snapshot } = toWriteWith(analysisId);
-  const stats = emptyStats();
-  stats.appVersion = appVersion();
-  stats.models = { planner: '', filter: '', writer: '', jev: '', reconciler: valueOf(snapshot.models.reconciler) };
-  stats.writingOnly = true;
+  const { stats } = toWriteWith(analysisId);
+  stats.changeAnswer = true;
   const runId = createRun(analysisId, stats);
   if (!runId) return { ok: false, error: 'This question is being worked on right now.', status: 409 };
-  runJob(runId, (ledger) => write(ledger, analysisId, from.news, from.input));
+  runJob(runId, (ledger) => write(ledger, analysisId, from));
   return { ok: true, runId };
 }
 
@@ -195,13 +190,20 @@ function named(input: Input, numbers: number[]) {
       ...given.filter((f) => f.when === other && f.same !== undefined).map((f) => f.same!),
     ]);
     const found = input.findings.filter((f) => f.when === when && own.has(f.own));
-    const counted: Counted = { findings: found.length, posts: new Set(found.map((f) => f.postId)).size, channels: new Set(found.map((f) => f.channelId)).size };
+    const posts = found.filter((f) => !f.comment);
+    const comments = found.filter((f) => f.comment);
+    const counted: Counted = {
+      findings: posts.length,
+      posts: new Set(posts.map((f) => f.postId)).size,
+      channels: new Set(posts.map((f) => f.channelId)).size,
+      ...(comments.length ? { comments: { comments: new Set(comments.map(voiceOf)).size, underPosts: new Set(comments.map((f) => f.postId)).size } } : {}),
+    };
     return { numbers: [...own].sort((a, b) => a - b), counted };
   };
   return { now: of('now'), before: of('before') };
 }
 
-async function write(ledger: RunLedger, analysisId: Id, news: News, input: Input): Promise<void> {
+async function write(ledger: RunLedger, analysisId: Id, { news, input, at }: { news: News; input: Input; at: string }): Promise<void> {
   const settings = reconcilerSettings(toWriteWith(analysisId).snapshot);
   let costUsd = 0;
   const charge = (usage: Usage) => {
@@ -210,7 +212,7 @@ async function write(ledger: RunLedger, analysisId: Id, news: News, input: Input
     ledger.checkpoint();
   };
   ledger.phase('reconcile');
-  ledger.event('llm', 'info', `Writing what changed from ${countWords(input.findings.length, 'finding', 'findings')} of two analyses with ${settings.model}`);
+  ledger.event('llm', 'info', `Writing what changed from ${countWords(input.findings.length, 'finding')} of two analyses with ${settings.model}`);
   const { sameAs, unchecked } = await repeats(ledger, input, writeRequest(input), settings, charge);
   if (ledger.cancelRequested()) return ledger.cancelled();
   const asked = writeRequest(input, sameAs);
@@ -238,6 +240,7 @@ async function write(ledger: RunLedger, analysisId: Id, news: News, input: Input
     since: view.since,
     now: { id: analysisId, createdAt: news.now.view.createdAt, collection: nameOfCollection(news.now.view.collectionId) },
     writtenAt: nowIso(),
+    findingsAt: at,
     model: settings.model,
     costUsd,
     sections,
@@ -255,6 +258,6 @@ export function storedChangeAnswers(analysisId: Id): ChangeAnswerView[] {
   return changeAnswers(analysisId).map((a: ChangeAnswer) => ({
     ...a,
     sinceDeleted: exists.get(a.since.id) === undefined,
-    excludedSince: Number((excluded.get(analysisId, a.since.id, a.writtenAt) as Row).n),
+    excludedSince: Number((excluded.get(analysisId, a.since.id, a.findingsAt) as Row).n),
   }));
 }

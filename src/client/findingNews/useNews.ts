@@ -1,7 +1,7 @@
 // What the page of a repeated analysis knows about what is new (#164): asked for again whenever the
 // findings or their exclusions change, and while an answer to what changed is being written.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { newsApi, type ChangePrice, type NewsResponse } from './api';
 import type { AnalysisView } from '../../shared/questions';
@@ -18,14 +18,18 @@ export function useNews(a: AnalysisView): News | null {
   const [since, setSince] = useState<string>();
   const [shown, setShown] = useState<NewsResponse | null>(null);
   const [price, setPrice] = useState<ChangePrice | string>();
-  const [runId, setRunId] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The answer to an earlier question must not replace that to a later one. */
+  const asked = useRef(0);
 
   const load = useCallback(async () => {
+    const own = ++asked.current;
     try {
-      setShown(await newsApi.view(a.id, since));
+      const next = await newsApi.view(a.id, since);
+      if (own === asked.current) setShown(next);
     } catch (err) {
-      setError(loadFailure(err));
+      if (own === asked.current) setError(loadFailure(err));
     }
   }, [a.id, since]);
   useEffect(() => void load(), [load, a.status, a.findings, a.excluded]);
@@ -45,31 +49,38 @@ export function useNews(a: AnalysisView): News | null {
     };
   }, [a.id, compared, a.excluded]);
 
+  // The server says whether one is being written, so that a page opened meanwhile knows it too.
+  const runs = shown?.runs ?? null;
+  const writingRun = runs?.status === 'running' ? runs.id : null;
   useEffect(() => {
-    if (!runId) return;
-    const timer = setInterval(async () => {
-      const { run } = await api.run(runId);
-      if (run.status === 'running') return;
-      setRunId(null);
-      if (run.status !== 'done') setError(run.error ?? 'What changed couldn’t be written.');
-      void load();
+    if (!writingRun) return;
+    const timer = setInterval(() => {
+      api
+        .run(writingRun)
+        .then(({ run }) => {
+          if (run.status !== 'running') void load();
+        })
+        // Asked again in a moment.
+        .catch(() => {});
     }, 1500);
     return () => clearInterval(timer);
-  }, [runId, load]);
+  }, [writingRun, load]);
 
   if (!shown || (!shown.news && shown.answers.length === 0)) return null;
   return {
     ...shown,
     price,
-    writing: runId !== null,
-    error,
+    writing: starting || writingRun !== null,
+    error: error ?? (runs?.status === 'failed' ? (runs.error ?? 'What changed couldn’t be written.') : runs?.status === 'cancelled' ? 'Writing what changed was cancelled.' : null),
     onSince: setSince,
     onWrite: () => {
       setError(null);
+      setStarting(true);
       newsApi
         .write(a.id, compared!)
-        .then((r) => setRunId(r.runId))
-        .catch((err) => setError(loadFailure(err)));
+        .then(load)
+        .catch((err) => setError(loadFailure(err)))
+        .finally(() => setStarting(false));
     },
   };
 }

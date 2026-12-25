@@ -1,6 +1,6 @@
 // The written answers to what changed (#164). One is never overwritten: a newer one stands before it.
 
-import type { ChangeAnswer } from '../../shared/findingNews.js';
+import type { ChangeAnswer, ChangeRuns } from '../../shared/findingNews.js';
 import type { Id } from '../../shared/types.js';
 import { getDb, type Row } from '../sqlite.js';
 
@@ -16,4 +16,22 @@ export function changeAnswers(analysisId: Id): ChangeAnswer[] {
     .prepare('SELECT answer FROM change_answers WHERE id IN (SELECT max(id) FROM change_answers WHERE analysis_id = ? GROUP BY since_id) ORDER BY id DESC')
     .all(analysisId) as Row[];
   return rows.map((r) => JSON.parse(r.answer as string) as ChangeAnswer);
+}
+
+/** The runs that wrote, or tried to write, one of them; null where there was none. */
+export function changeRuns(analysisId: Id): ChangeRuns | null {
+  const rows = getDb()
+    .prepare(
+      `SELECT id, status, error, json_extract(stats_json, '$.cost.totalUsd') AS cost FROM runs
+       WHERE analysis_id = ? AND json_extract(stats_json, '$.changeAnswer') IS NOT NULL ORDER BY created_at DESC, rowid DESC`,
+    )
+    .all(analysisId) as Row[];
+  const latest = rows[0];
+  if (!latest) return null;
+  return {
+    id: latest.id as string,
+    status: latest.status as ChangeRuns['status'],
+    error: (latest.error as string | null) ?? null,
+    costUsd: rows.reduce((sum, r) => sum + Number(r.cost ?? 0), 0),
+  };
 }

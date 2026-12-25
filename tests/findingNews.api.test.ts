@@ -78,6 +78,15 @@ describe('what is new in the findings', () => {
     expect(view.readAgain).toEqual(['the reader model']);
   });
 
+  it('names what was other than two refreshes back, also where findings were taken over since', async () => {
+    const { first, collectionId } = await chain();
+    const db = await sql();
+    db.prepare("UPDATE analyses SET snapshot = json_set(snapshot, '$.temperature.recorded', 0.9) WHERE id = ?").run(first);
+    const third = madeOf(await refresh(collectionId), 'analysis');
+    expect((await news(third))!.readAgain).toEqual([]);
+    expect((await news(third, `?since=${first}`))!.readAgain).toEqual(['the temperature']);
+  });
+
   it('asks no model and no reader, and can compare with an earlier one of the line', async () => {
     const { first, second, collectionId } = await chain();
     const again = await refresh(collectionId);

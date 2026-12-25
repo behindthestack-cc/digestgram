@@ -2,7 +2,9 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { app, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
 import { unzip } from './helpers/unzip.js';
 import { ask, ended, forget, message, readers, remove, report, telegram, walk } from './helpers/refreshWorld.js';
-import type { ChangeAnswerView } from '../src/shared/findingNews.js';
+import { getDb } from '../src/server/sqlite.js';
+import type { AnalysisView } from '../src/shared/questions.js';
+import type { ChangeAnswerView, ChangeRuns } from '../src/shared/findingNews.js';
 
 /** The written answer to what changed (#164), over the HTTP API: the request is read by the test. */
 
@@ -10,6 +12,8 @@ const usage = { inputTokens: 100, outputTokens: 30, costUsd: 0.002 };
 type Sent = { finding: number; text: string; channel: string; sameAs?: number; quote: string; labels?: string[] };
 type Request = { groups: Record<'new' | 'gone', { why: string; count: number; findings: Sent[] }[]> & { known: { count: number; examples: Sent[] } }; origins: { origin: string; findings: number; postsRead: number }[]; question: string };
 const sent: { system: string; user: string }[] = [];
+/** What happens while the answer is on its way. */
+let during: (() => Promise<void> | void) | null = null;
 
 beforeAll(() => {
   const chat = vi.mocked(llm.chat).getMockImplementation()!;
@@ -22,6 +26,7 @@ beforeAll(() => {
     }
     if (o.system?.includes('Two readings of the same question')) {
       sent.push({ system: o.system, user: o.user });
+      await during?.();
       const { groups } = JSON.parse(o.user) as Request;
       const findings = [...groups.new, ...groups.gone].flatMap((g) => g.findings.map((f) => f.finding));
       return { model: o.model, usage, text: JSON.stringify({ sections: [{ title: 'News', statements: [{ text: 'Something changed.', findings: [...findings, 999] }] }] }) };
@@ -106,6 +111,41 @@ describe('the written answer to what changed', () => {
     expect((await call<{ news: unknown }>('GET', `/api/analyses/${second}/news`)).body.news).toBeNull();
   });
 
+  it('is no job of the analysis itself: while it runs and when it fails, state, answer, cost and log of the analysis stay', async () => {
+    const { second } = await chain(changes);
+    // An analysis that isn't finished would show any job of its own as its state.
+    getDb().prepare("UPDATE analyses SET status = 'unfinished' WHERE id = ?").run(second);
+    const own = async () => {
+      const { analysis } = (await call<{ analysis: AnalysisView }>('GET', `/api/analyses/${second}`)).body;
+      return { status: analysis.status, runId: analysis.runId, costUsd: analysis.costUsd, answer: analysis.answer };
+    };
+    const runs = async () => (await call<{ runs: ChangeRuns; news: unknown }>('GET', `/api/analyses/${second}/news`)).body;
+    const before = await own();
+    let meanwhile: { own: unknown; shown: Awaited<ReturnType<typeof runs>> } | null = null;
+    during = async () => {
+      meanwhile = { own: await own(), shown: await runs() };
+      // Its findings were taken already, so this one is in the answer.
+      await call('POST', `/api/analyses/${second}/findings/exclude`, { numbers: [1] });
+    };
+    await writeIt(second);
+    expect(meanwhile!.own).toEqual(before);
+    expect(meanwhile!.shown).toMatchObject({ runs: { status: 'running' }, news: { differs: [] } });
+    expect((await answers(second))[0]).toMatchObject({ excludedSince: 1 });
+
+    during = () => {
+      throw new Error('broken on purpose');
+    };
+    const res = await call<{ runId: string }>('POST', `/api/analyses/${second}/news/answer`, {});
+    await ended(res.body.runId);
+    during = null;
+    expect(await own()).toEqual(before);
+    const after = await runs();
+    expect(after.runs).toMatchObject({ id: res.body.runId, status: 'failed' });
+    expect(after.runs.error).toContain('broken on purpose');
+    expect(after.runs.costUsd).toBeGreaterThan(0);
+    expect(await answers(second)).toHaveLength(1);
+  });
+
   it('is refused where nothing is new or gone', async () => {
     const { second } = await chain(() => {});
     const res = await call('POST', `/api/analyses/${second}/news/answer`, {});
@@ -116,6 +156,15 @@ describe('the written answer to what changed', () => {
 });
 
 describe('the export of a repeated analysis', () => {
+  it('compares with the earlier analysis that the page was set to', async () => {
+    const { first, second } = await chain(changes);
+    const { collection_id } = getDb().prepare('SELECT s.collection_id FROM analyses a JOIN selections s ON s.id = a.selection_id WHERE a.id = ?').get(second) as { collection_id: string };
+    const third = madeOf(await refresh(collection_id), 'analysis');
+    const table = async (query: string) => unzip((await app.inject({ method: 'GET', url: `/api/analyses/${third}/export${query}` })).rawPayload)['findings.csv'];
+    expect(await table('')).not.toContain('new, from a new post');
+    expect(await table(`?since=${first}`)).toContain('new, from a new post');
+  });
+
   it('has the mark in the table, the gone ones in a second one, and the note says which two were compared', async () => {
     const { second } = await chain(changes);
     await writeIt(second);
@@ -127,6 +176,7 @@ describe('the export of a repeated analysis', () => {
     expect(files['only-before.csv']).toContain('gone, because its post is no longer returned by Telegram');
     expect(files['method.md']).toContain('Compared with the analysis of');
     expect(files['method.md']).toContain('gone, because its post is no longer returned by Telegram: 0 now, 1 before');
+    expect(files['method.md']).toContain('1 new finding, 1 finding gone.');
     expect(files['answer.md']).toContain('What changed since the earlier analysis');
   });
 });

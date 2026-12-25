@@ -4,8 +4,9 @@
 
 import React from 'react';
 import { PenLine } from 'lucide-react';
-import { Button, Callout, Card, CardHeader, formatDateTime, formatNumber, Select } from '../ui';
+import { Button, Callout, Card, CardHeader, formatDateTime, formatNumber, formatUsd, Select } from '../ui';
 import { expectedUsd } from '../questions/EstimateStart';
+import { References } from '../questions/Answer';
 import { Findings } from '../questions/Findings';
 import type { News } from './useNews';
 import {
@@ -13,38 +14,64 @@ import {
   countedWords,
   DIFFERENTLY_SENTENCE,
   excludedWords,
+  excludedSinceWords,
   GROUP_RULES,
   isGone,
+  KEPT_SENTENCE,
   leftOutWords,
-  markWords,
   NEWS_WORDS,
+  newsHeadline,
+  NO_FINDING_NAMED,
   NO_POST_READ,
   NOT_COMPARED,
   readAgainWords,
   SAME_RULE,
+  STILL_SAID,
+  takenOutWords,
+  UNCHECKED,
+  usedWords,
   type ChangeAnswerView,
   type NewsAnalysis,
   type NewsView,
 } from '../../shared/findingNews';
-import { countWords } from '../../shared/words';
 
 const named = (a: NewsAnalysis) => `${formatDateTime(a.createdAt)} · ${a.collection}`;
 
-export function NewsSection({ analysisId, news: { news, answers, price, writing, error, onSince, onWrite } }: { analysisId: string; news: News }) {
+export function NewsSection({
+  analysisId,
+  idPrefix = '',
+  stacked = false,
+  news: { news, answers, runs, price, writing, error, onSince, onWrite },
+}: {
+  analysisId: string;
+  /** Keeps two of these on one page apart. */
+  idPrefix?: string;
+  /** Beside another analysis: narrow, so cards. */
+  stacked?: boolean;
+  news: News;
+}) {
   return (
     <>
       <Card>
-        <CardHeader title="What is new" subtitle="Against an earlier analysis of the same line." />
+        <CardHeader title="What is new" subtitle="Compared with an earlier analysis of the same question." />
         <div className="space-y-3 p-5 text-[13.5px] text-ink">
-          {news ? <Comparison view={news} onSince={onSince} /> : <p className="text-muted">There is no earlier analysis of its line any more to compare it with.</p>}
-          {news && !news.differs.length ? <Ask price={price} writing={writing} onWrite={onWrite} /> : null}
+          {news ? <Comparison view={news} onSince={onSince} /> : <p className="text-muted">The earlier analyses it could be compared with were deleted.</p>}
+          {news && !news.differs.length ? <Ask counts={news.counts} price={price} writing={writing} onWrite={onWrite} /> : null}
           {error ? <Callout tone="warn">{error}</Callout> : null}
+          {runs ? (
+            <p className="text-[12.5px] text-muted">
+              {runs.costUsd > 0 ? `Writing what changed has cost ${formatUsd(runs.costUsd)} so far, apart from the cost of the analysis. ` : ''}
+              <a className="text-accent underline" href={`#/run/${runs.id}`}>
+                {writing ? 'Follow or cancel it' : 'Its run log'}
+              </a>
+            </p>
+          ) : null}
         </div>
       </Card>
       {answers.map((a) => (
         <Written key={a.since.id} analysisId={analysisId} answer={a} />
       ))}
-      {news && !news.differs.length ? <Earlier view={news} /> : null}
+      {news && !news.differs.length ? <Earlier view={news} stacked={stacked} idPrefix={`${idPrefix}earlier-`} /> : null}
     </>
   );
 }
@@ -76,6 +103,7 @@ function Comparison({ view, onSince }: { view: NewsView; onSince: (id: string) =
       ) : (
         <>
           {view.readAgain.length ? <Callout tone="warn">{readAgainWords(view.readAgain)}</Callout> : null}
+          <p className="text-[15px] font-semibold">{newsHeadline(view.counts)}</p>
           <div className="overflow-x-auto">
             <table className="w-full max-w-2xl">
               <thead>
@@ -99,6 +127,7 @@ function Comparison({ view, onSince }: { view: NewsView; onSince: (id: string) =
               </tbody>
             </table>
           </div>
+          {view.counts.some((c) => c.group === 'new_kept' || c.group === 'gone_not_kept') ? <p className="text-[12.5px] text-muted">{KEPT_SENTENCE}</p> : null}
           {view.counts.some((c) => c.group === 'differently') ? <p className="text-[12.5px] text-muted">{DIFFERENTLY_SENTENCE}</p> : null}
           {view.counts.some((c) => c.group === 'cant_comment') ? <p className="text-[12.5px] text-muted">{COMMENTS_SENTENCE}</p> : null}
           <details className="text-[12.5px] text-muted">
@@ -113,10 +142,11 @@ function Comparison({ view, onSince }: { view: NewsView; onSince: (id: string) =
   );
 }
 
-function Ask({ price, writing, onWrite }: Pick<News, 'price' | 'writing' | 'onWrite'>) {
+function Ask({ counts, price, writing, onWrite }: Pick<News, 'price' | 'writing' | 'onWrite'> & Pick<NewsView, 'counts'>) {
   if (price === undefined) return null;
   if (typeof price === 'string') return <p className="border-t border-rule pt-3 text-muted">{price}</p>;
   const cost = price.costUsd === null || price.costHighUsd === null ? 'Its price isn’t known.' : `It costs ${expectedUsd(price.costUsd, price.costHighUsd)}.`;
+  const used = usedWords(price.used, counts);
   return (
     <div className="space-y-2 border-t border-rule pt-3">
       <Button variant="primary" size="sm" onClick={onWrite} loading={writing} icon={<PenLine className="h-3.5 w-3.5" />}>
@@ -125,27 +155,18 @@ function Ask({ price, writing, onWrite }: Pick<News, 'price' | 'writing' | 'onWr
       <p className="text-[12.5px] text-muted">
         {cost} {NO_POST_READ}
       </p>
+      {used ? <p className="text-[12.5px] text-muted">{used}</p> : null}
       {price.left ? <p className="text-[12.5px] text-muted">{leftOutWords(price.left)}</p> : null}
     </div>
   );
 }
 
-function References({ analysisId, numbers, label }: { analysisId: string | null; numbers: number[]; label: string }) {
+/** The findings of one of the two analyses; null for one that was deleted, where no link leads anywhere. */
+function Named({ analysisId, numbers, label }: { analysisId: string | null; numbers: number[]; label: string }) {
   if (numbers.length === 0) return null;
   return (
     <span className="me-3">
-      {label}{' '}
-      {numbers.map((n) =>
-        analysisId ? (
-          <a key={n} className="me-1 text-accent underline tabular-nums" href={`#/analysis/${analysisId}/${n}`}>
-            [{n}]
-          </a>
-        ) : (
-          <span key={n} className="me-1 tabular-nums">
-            [{n}]
-          </span>
-        ),
-      )}
+      {label} {analysisId ? <References analysisId={analysisId} findings={numbers} /> : numbers.map((n) => `[${n}]`).join(' ')}
     </span>
   );
 }
@@ -156,16 +177,16 @@ export function Written({ analysisId, answer: a }: { analysisId: string; answer:
       <CardHeader title="What changed" subtitle="Written from the findings of two analyses. The numbers under each statement are the app’s." />
       <div className="space-y-4 p-5 text-[14px] leading-relaxed break-words text-ink [overflow-wrap:anywhere]">
         <p className="text-[12.5px] text-muted">
-          Compares the analysis of <bdi>{named(a.since)}</bdi> with that of <bdi>{named(a.now)}</bdi>, written {formatDateTime(a.writtenAt)}.
+          Compares the analysis of <bdi>{named(a.since)}</bdi> with that of <bdi>{named(a.now)}</bdi>, written {formatDateTime(a.writtenAt)} for {formatUsd(a.costUsd)}.
           {a.sinceDeleted ? ' The earlier one was deleted since, so its findings can’t be opened.' : ''}
         </p>
         {a.excludedSince > 0 ? (
           <Callout tone="warn">
-            {countWords(a.excludedSince, 'finding was', 'findings were')} excluded after this was written. It stays as it was; write it again for one without.
+            {excludedSinceWords(a.excludedSince)}{a.sinceDeleted ? '' : ' Write it again for one without.'}
           </Callout>
         ) : null}
         {a.left ? <p className="text-[12.5px] text-muted">{leftOutWords(a.left)}</p> : null}
-        {a.unchecked ? <p className="text-[12.5px] text-muted">The check of new findings against known ones got no usable answer, so a new finding may repeat a claim that was made before.</p> : null}
+        {a.unchecked ? <p className="text-[12.5px] text-muted">{UNCHECKED}</p> : null}
         {a.sections.map((section, i) => (
           <section key={i} className="space-y-3">
             {section.title ? (
@@ -176,12 +197,14 @@ export function Written({ analysisId, answer: a }: { analysisId: string; answer:
             {section.statements.map((s, j) => (
               <div key={j}>
                 <p dir="auto">{s.text}</p>
-                <p className="text-[12.5px] text-muted">{countedWords(s.counts)}</p>
-                <p className="text-[12px] text-muted">
-                  <References analysisId={analysisId} numbers={s.now} label="now" />
-                  <References analysisId={a.sinceDeleted ? null : a.since.id} numbers={s.before} label="before" />
-                  {s.takenOut > 0 ? `${countWords(s.takenOut, 'number that it wasn’t given was', 'numbers that it wasn’t given were')} taken out.` : ''}
+                <p className={s.now.length + s.before.length ? 'text-[12.5px] text-muted' : 'text-[12.5px] text-warn'}>
+                  {s.now.length + s.before.length ? countedWords(s.counts) : NO_FINDING_NAMED}
                 </p>
+                <div className="text-[12px] text-muted">
+                  <Named analysisId={analysisId} numbers={s.now} label="now" />
+                  <Named analysisId={a.sinceDeleted ? null : a.since.id} numbers={s.before} label="before" />
+                  {s.takenOut > 0 ? takenOutWords(s.takenOut) : ''}
+                </div>
               </div>
             ))}
           </section>
@@ -192,7 +215,7 @@ export function Written({ analysisId, answer: a }: { analysisId: string; answer:
 }
 
 /** The findings of the earlier analysis that have no counterpart, the gone ones first and apart. */
-function Earlier({ view }: { view: NewsView }) {
+function Earlier({ view, idPrefix, stacked }: { view: NewsView; idPrefix: string; stacked: boolean }) {
   const table = (title: string, note: string, of: NewsView['only']) =>
     of.length === 0 ? null : (
       <section className="space-y-2">
@@ -205,8 +228,9 @@ function Earlier({ view }: { view: NewsView }) {
           findings={of.map((o) => o.finding)}
           origins={view.origins}
           withComments={view.comments}
-          idPrefix="earlier-"
-          marks={Object.fromEntries(of.map((o) => [o.finding.number, { words: markWords({ group: o.group }), href: `#/analysis/${view.since.id}/${o.finding.number}` }]))}
+          stacked={stacked}
+          idPrefix={idPrefix}
+          marks={Object.fromEntries(of.map((o) => [o.finding.number, { words: o.group === 'known' ? STILL_SAID : NEWS_WORDS[o.group], href: `#/analysis/${view.since.id}/${o.finding.number}` }]))}
         />
       </section>
     );

@@ -15,7 +15,8 @@ import type { RunSummary } from '../../shared/types';
 /** More numbers than this are folded away. */
 const SHOWN_REFERENCES = 12;
 
-function References({ analysisId, findings }: { analysisId: string; findings: number[] }) {
+/** Links to findings of an analysis; many are folded. */
+export function References({ analysisId, findings }: { analysisId: string; findings: number[] }) {
   const link = (n: number) => (
     <a
       key={n}

@@ -1,6 +1,7 @@
-// The route that says what is new in the findings of a repeated analysis (#164).
+// The routes of what is new in the findings of a repeated analysis (#164), and of writing it down.
 
 import type { FastifyInstance } from 'fastify';
+import { changeRuns } from '../db/changeAnswers.js';
 import { nearestBefore } from '../db/refreshLine.js';
 import { getDb, type Row } from '../sqlite.js';
 import { changeCost, startChangeAnswer, storedChangeAnswers } from '../findingNews/answer.js';
@@ -11,9 +12,10 @@ import { fail } from './shared.js';
 export function registerFindingNews(app: FastifyInstance): void {
   app.get('/api/analyses/:id/news', async (req, reply) => {
     const { since } = req.query as { since?: string };
-    const result = await newsOf((req.params as { id: Id }).id, since);
+    const { id } = req.params as { id: Id };
+    const result = await newsOf(id, since);
     if (!result.ok) return fail(reply, result.error, result.status);
-    return reply.send({ news: result.news?.view ?? null, answers: storedChangeAnswers((req.params as { id: Id }).id) });
+    return reply.send({ news: result.news?.view ?? null, answers: storedChangeAnswers(id), runs: changeRuns(id) });
   });
 
   app.get('/api/analyses/:id/news/answer', async (req, reply) => {

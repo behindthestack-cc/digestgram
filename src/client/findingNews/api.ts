@@ -1,14 +1,16 @@
 import { request } from '../api';
-import type { ChangeAnswerView, LeftOut, NewsView } from '../../shared/findingNews';
+import type { ChangeAnswerView, ChangeRuns, LeftOut, NewsUsed, NewsView } from '../../shared/findingNews';
 
 export interface NewsResponse {
   news: NewsView | null;
   answers: ChangeAnswerView[];
+  runs: ChangeRuns | null;
 }
 
 export interface ChangePrice {
   costUsd: number | null;
   costHighUsd: number | null;
+  used: NewsUsed;
   left?: LeftOut;
 }
 

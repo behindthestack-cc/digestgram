@@ -153,7 +153,7 @@ Said of a repeated analysis: every finding of it and of an earlier one of its li
 _Avoid_: deleted finding, changed finding
 
 **Read differently**:
-Said of a finding on one side only, although its post has the same text and was read twice. A model reads otherwise each time, so it is never new or gone.
+Said of a finding on one side only, although its words were in the post both times and the post was read twice. A model reads otherwise each time, so it is never new or gone.
 _Avoid_: false news, lost finding
 
 **Change answer**:

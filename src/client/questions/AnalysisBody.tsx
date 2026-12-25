@@ -49,7 +49,7 @@ import { unverifiedWarning, type Warning } from '../../shared/warnings';
 import { Warnings } from '../warnings/Warnings';
 import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { AnalysisView, FindingView } from '../../shared/questions';
-import type { NewsGroup, NewsView } from '../../shared/findingNews';
+import type { NewsView } from '../../shared/findingNews';
 import type { RunEvent, RunSummary } from '../../shared/types';
 
 export function AnalysisBody({
@@ -175,7 +175,7 @@ export function AnalysisBody({
               Ask again with changes
             </a>
           </p>
-          <ExportButton of="analyses" id={a.id} />
+          <ExportButton of="analyses" id={a.id} since={news?.news?.since.id} />
           <SaveAsPrompt what={() => ({ fromAnalysis: a.id })} />
         </div>
       </header>
@@ -286,7 +286,7 @@ export function AnalysisBody({
 
       {daysMarked > 0 ? <Callout tone="warn">{dayMarkSentence(findings, a.answer?.daysChecked === true)}</Callout> : null}
 
-      {news ? <NewsSection analysisId={a.id} news={news} /> : null}
+      {news ? <NewsSection analysisId={a.id} idPrefix={idPrefix} stacked={stacked} news={news} /> : null}
 
       <OriginTable analysis={a} findings={findings} />
 
@@ -351,20 +351,19 @@ function Table({
   const view: FindingViewState = fromAddress ?? { filter: NO_FILTER, sort: NO_SORT, onChange: () => {} };
   const { filter, sort } = view;
   const names = a.answer?.names;
-  const [group, setGroup] = useState<NewsGroup | ''>('');
-  // A linked finding is shown, whatever was filtered before.
-  useEffect(() => setGroup(''), [focus]);
+  const group = view.news ?? '';
   // The filter is made anew at every render; what it says is what has to be computed again.
   const asked = JSON.stringify([filter, sort]);
   const among = useMemo(() => (news && group ? findings.filter((f) => news.marks[f.number]?.group === group) : findings), [findings, news, group]);
-  const { shown, facets } = useMemo(() => {
-    return { shown: sortFindings(filterFindings(among, filter, a.columns, names), sort), facets: facetsOf(among, filter, a.columns, names) };
-  }, [among, asked, a.columns, names]);
+  const { shown, facets } = useMemo(
+    () => ({ shown: sortFindings(filterFindings(among, filter, a.columns, names), sort), facets: facetsOf(among, filter, a.columns, names) }),
+    [among, asked, a.columns, names],
+  );
   const [columnView, setColumnView] = useState(() => readColumnView(a.id));
   const [open, setOpen] = useState<number | null>(null);
   /** The findings excluded together a moment ago, to take back. */
   const [bulk, setBulk] = useState<number[] | null>(null);
-  useEffect(() => setBulk(null), [asked]);
+  useEffect(() => setBulk(null), [asked, group]);
   const [marked, setMarked] = useState<ReadonlySet<number>>(new Set());
   const mark = (id: number, on: boolean) =>
     setMarked((old) => {
@@ -380,7 +379,7 @@ function Table({
   const opened = open === null ? undefined : findings.find((f) => f.number === open);
   return (
     <div className="space-y-3">
-      {news ? <NewsFilter view={news} value={group} onChange={setGroup} /> : null}
+      {news ? <NewsFilter view={news} value={group} onChange={(g) => view.onNews?.(g)} /> : null}
       <FindingFilters
         columns={a.columns}
         origins={a.origins?.names}
@@ -401,7 +400,7 @@ function Table({
               <span className="text-ink">
                 {formatNumber(shown.length)} of {countWords(findings.length, 'finding')}
               </span>
-              <button type="button" className="cursor-pointer text-accent underline" onClick={() => (setGroup(''), view.onChange(NO_FILTER, sort))}>
+              <button type="button" className="cursor-pointer text-accent underline" onClick={() => (view.onNews?.(''), view.onChange(NO_FILTER, sort))}>
                 Clear filters
               </button>
               {excludable.length > 0 ? (

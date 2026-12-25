@@ -32,7 +32,7 @@ interface Analysis {
 
 /** One reading of the world: which posts are kept and read, and what a reader finds in each. */
 function analyse(world: Map<string, Post>, next: (n: number) => number, asBefore?: Analysis): Analysis {
-  const facts: SideFacts = { read: new Set(), kept: new Set(), posts: new Map(), comments: new Map() };
+  const facts: SideFacts = { read: new Set(), kept: new Set(), unanswered: new Set(), posts: new Map(), comments: new Map() };
   const findings: NewsFinding[] = [];
   const add = (post: string, comment: number | null, quote: string, excluded: boolean) =>
     findings.push({ number: findings.length + 1, post, comment, place: placeOf(post, comment), fixed: '[]', quote, excluded });

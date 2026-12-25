@@ -2,7 +2,7 @@
 // post on both sides. Nothing is new or gone that a limit, another walk, a post that wasn't read or
 // a model's other reading could explain.
 
-import { matchFindings, type Matchable, type NewsGroup } from '../../shared/findingNews.js';
+import { matchFindings, SHARED_WORDS, wordsOf, type Matchable, type NewsGroup } from '../../shared/findingNews.js';
 import { normalise } from '../../shared/normalise.js';
 import type { Reason } from '../../shared/changes.js';
 
@@ -20,6 +20,8 @@ export interface NewsFinding extends Matchable {
 export interface SideFacts {
   read: Set<string>;
   kept: Set<string>;
+  /** Posts the filter got no answer about: nobody knows whether they would be kept. */
+  unanswered: Set<string>;
   posts: Map<string, string>;
   comments: Map<string, string>;
 }
@@ -32,7 +34,14 @@ export interface Mark {
 
 export const placeOf = (post: string | null, comment: number | null): string | null => (post === null || comment === null ? post : `${post}#${comment}`);
 
-/** Whether a quote stands in a text. A post's text is read once, however many findings it has. */
+/** Where a reader's quote may reach over from one sentence into the next. */
+const SENTENCE_END = /(?<=[.!?…؟۔])\s+|\n+/u;
+
+/**
+ * Whether a quote stands in a text. One that reaches from a sentence that stands there into one that
+ * doesn't is judged by the larger part: where a reader cut its quote says nothing about an edit.
+ * A post's text is read once, however many findings it has.
+ */
 function standing() {
   const read = new Map<string, string>();
   return (quote: string, text: string | undefined): boolean => {
@@ -40,7 +49,11 @@ function standing() {
     if (text.includes(quote)) return true;
     let as = read.get(text);
     if (as === undefined) read.set(text, (as = normalise(text)));
-    return as.includes(normalise(quote).trim());
+    const holds = (part: string) => as.includes(normalise(part).trim());
+    if (holds(quote)) return true;
+    const words = (parts: string[]) => parts.reduce((n, part) => n + wordsOf(part).length, 0);
+    const sentences = quote.split(SENTENCE_END);
+    return sentences.length > 1 && words(sentences.filter(holds)) >= SHARED_WORDS * words(sentences);
   };
 }
 
@@ -81,6 +94,7 @@ export function groupFindings(
     // An edited post that still says what was found: nothing about it changed.
     if (edited && side === 'before') return 'known';
     if (other.read.has(f.post)) return 'differently';
+    if (other.unanswered.has(f.post)) return 'cant_unread';
     if (!other.kept.has(f.post)) return side === 'now' ? 'new_kept' : 'gone_not_kept';
     return 'cant_unread';
   }

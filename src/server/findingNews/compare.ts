@@ -5,11 +5,11 @@ import { getDb, type Row } from '../sqlite.js';
 import { compareCollections } from '../changes/compare.js';
 import { loadSide } from '../changes/load.js';
 import { collectionCalled } from '../combined/sides.js';
-import { keyOf, sidePosts } from '../db/combined.js';
+import { keyOf, sidePosts, type SidePost } from '../db/combined.js';
 import { lineBefore } from '../db/refreshLine.js';
-import { takenPosts } from '../db/takenOver.js';
 import { analysisView, findingsOf } from '../db/questions.js';
 import { NAMES } from '../refresh/takeover.js';
+import type { ReaderPost } from '../readers/split.js';
 import { postsRead } from '../questions/origins.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { valueOf } from '../../shared/snapshotValue.js';
@@ -18,12 +18,13 @@ import type { AnalysisView, FindingView } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
 import { groupFindings, placeOf, type Fate, type NewsFinding, type SideFacts } from './group.js';
 
-/** The earlier analyses of its line that are still there. An answer written again stands in the line of what it was written from. */
+/** The earlier analyses of its line that are still there and not being read right now. An answer written again stands in the line of what it was written from. */
 function earlierOf(analysisId: Id): Id[] {
   const exists = getDb().prepare('SELECT made_from_id FROM analyses WHERE id = ?');
+  const canBe = (b: Id) => (analysisView(b)?.status ?? 'running') !== 'running';
   for (let id: Id | null = analysisId; id; ) {
     const before = lineBefore('analysis', id).before;
-    if (before) return before.filter((b) => exists.get(b) !== undefined);
+    if (before) return before.filter(canBe);
     id = ((exists.get(id) as Row | undefined)?.made_from_id as Id | null) ?? null;
   }
   return [];
@@ -40,7 +41,11 @@ const ASKED: [string, (s: QuestionSnapshot) => unknown][] = [
   ['the columns', (s) => (valueOf(s.columns) ?? []).map((c) => [c.name, c.type, c.type === 'list' ? c.values : []])],
   ['the language of the values', (s) => valueOf(s.language)],
 ];
-const ALSO_ASKED = new Set(['the question', 'the columns', 'the language']);
+/** Of what must be as it was for findings to be taken over, all that still lets the two be compared. */
+const READ_WITH: [string, (s: QuestionSnapshot) => unknown][] = [
+  ...NAMES.filter(([what]) => !['the question', 'the columns', 'the language'].includes(what)),
+  ['the descriptions of the columns', (s) => (valueOf(s.columns) ?? []).map((c) => c.description)],
+];
 
 const differing = (of: [string, (s: QuestionSnapshot) => unknown][], a: QuestionSnapshot, b: QuestionSnapshot): string[] =>
   of.filter(([, value]) => JSON.stringify(value(a)) !== JSON.stringify(value(b))).map(([what]) => what);
@@ -64,8 +69,10 @@ function comments(setId: Id | undefined): Map<string, string> {
   return new Map(rows.map((r) => [placeOf(keyOf(r.channel_tg_id as string, Number(r.post)), Number(r.msg_id))!, r.text as string]));
 }
 
-interface Loaded {
+export interface Loaded {
   view: AnalysisView;
+  /** The posts that were read. */
+  read: ReaderPost[];
   snapshot: QuestionSnapshot;
   selectionId: Id;
   findings: FindingView[];
@@ -83,15 +90,15 @@ function load(id: Id): Loaded {
     const comment = f.comment?.msgId ?? null;
     return { number: f.number, post, comment, place: placeOf(post, comment), fixed: JSON.stringify(lists.map((i) => f.values[i]?.value ?? '')), quote: f.quote, excluded: f.excluded };
   });
-  return { view, snapshot, selectionId, findings, items };
+  return { view, read: postsRead(id, snapshot), snapshot, selectionId, findings, items };
 }
 
 /** The posts and comments of one side, and what became of each post between the two collections. */
 function facts(of: Loaded, texts: Map<string, string>): SideFacts {
-  const read = postsRead(of.view.id, of.snapshot);
-  const keys = keysOf(read.map((p) => p.postId));
-  const kept = [...sidePosts(of.selectionId)].filter(([, p]) => p.state === 'kept').map(([key]) => key);
-  return { posts: texts, read: new Set(keys.values()), kept: new Set(kept), comments: comments(of.snapshot.comments?.setId) };
+  const keys = keysOf(of.read.map((p) => p.postId));
+  const judged = [...sidePosts(of.selectionId)];
+  const being = (state: SidePost['state']) => new Set(judged.filter(([, p]) => p.state === state).map(([key]) => key));
+  return { posts: texts, read: new Set(keys.values()), kept: being('kept'), unanswered: being('unanswered'), comments: comments(of.snapshot.comments?.setId) };
 }
 
 type Posts = { channel: string; msgId: number; id: number; text: string }[];
@@ -128,7 +135,7 @@ export interface News {
 
 export type NewsResult = { ok: true; news: News | null } | { ok: false; error: string; status: number };
 
-/** Null where the analysis has no line, or one of the two is still being worked on. */
+/** Null where the analysis has no line, or is still being read. */
 export async function newsOf(analysisId: Id, since?: Id): Promise<NewsResult> {
   const view = analysisView(analysisId);
   if (!view) return { ok: false, error: 'Analysis not found.', status: 404 };
@@ -157,8 +164,8 @@ export async function newsOf(analysisId: Id, since?: Id): Promise<NewsResult> {
   if (!posts) return none(['the collections, which aren’t of one line']);
   const marks = groupFindings(before.items, now.items, { before: facts(before, posts.before), now: facts(now, posts.now) }, posts.fates);
   const excluded = new Map(before.items.map((f) => [f.number, f.excluded]));
-  const taken = takenPosts(analysisId);
-  const readAgain = taken.size > 0 ? [] : differing(NAMES.filter(([what]) => !ALSO_ASKED.has(what)), before.snapshot, now.snapshot);
+  // Findings of posts with comments are never taken over, so there everything was read again too.
+  const readAgain = [...differing(READ_WITH, before.snapshot, now.snapshot), ...(base.comments ? ['the comments that are read with them'] : [])];
 
   const nowMarks: Record<number, NewsMark> = {};
   for (const f of now.items) {

@@ -2,7 +2,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { NewsSection } from '../src/client/findingNews/NewsSection.js';
 import type { News } from '../src/client/findingNews/useNews.js';
-import type { NewsView } from '../src/shared/findingNews.js';
+import { countedWords, newsHeadline, type NewsGroup, type NewsView } from '../src/shared/findingNews.js';
+import { addressWith, addressWithNews } from '../src/client/questions/useFindingView.js';
+import { NO_FILTER, NO_SORT } from '../src/shared/findingFilter.js';
 import type { FindingView } from '../src/shared/questions.js';
 
 /** What the page of a repeated analysis says of what is new (#164). */
@@ -25,7 +27,7 @@ const view = (more: Partial<NewsView> = {}): NewsView => ({
   ...more,
 });
 const page = (news: Partial<News>) =>
-  renderToStaticMarkup(<NewsSection analysisId="a" news={{ news: view(), answers: [], price: { costUsd: 0.01, costHighUsd: 0.03 }, writing: false, error: null, onSince() {}, onWrite() {}, ...news }} />);
+  renderToStaticMarkup(<NewsSection analysisId="a" news={{ news: view(), answers: [], runs: null, price: { costUsd: 0.01, costHighUsd: 0.03, used: { new: 0, gone: 1 } }, writing: false, error: null, onSince() {}, onWrite() {}, ...news }} />);
 
 describe('what is new, on the page', () => {
   it('shows the numbers, the gone ones apart with why, and the price of writing it', () => {
@@ -41,6 +43,30 @@ describe('what is new, on the page', () => {
     expect(html).not.toContain('deleted');
   });
 
+  it('says in one sentence what is new, and apart what only the filter or the window did', () => {
+    const counts = (group: NewsGroup, now: number, before = 0) => ({ group, now, before, excludedNow: 0, excludedBefore: 0 });
+    expect(newsHeadline([counts('known', 3, 3)])).toBe('Nothing is new or gone.');
+    expect(newsHeadline([counts('known', 3, 3), counts('differently', 1, 2)])).toBe('Nothing is new or gone in what could be compared.');
+    const mixed = [counts('new_post', 2), counts('new_edited', 1), counts('new_kept', 4), counts('gone_edited', 0, 1), counts('gone_window', 0, 9)];
+    expect(newsHeadline(mixed)).toBe('3 new findings, 4 findings of posts kept only now, 1 finding gone, 9 findings of posts outside the new window.');
+    const html = page({ news: view({ counts: mixed }), price: { costUsd: 0.01, costHighUsd: 0.03, used: { new: 6, gone: 10 } } });
+    expect(html).toContain('nobody said anything new');
+    expect(html).toContain('6 of the 7 new and 10 of the 10 gone findings');
+    expect(page({ news: view({ counts: mixed }), price: { costUsd: 0.01, costHighUsd: 0.03, used: { new: 7, gone: 10 } } })).not.toContain('The table counts all');
+  });
+
+  it('counts comments apart from posts', () => {
+    const none = { findings: 0, posts: 0, channels: 0 };
+    expect(countedWords({ before: { findings: 1, posts: 1, channels: 1 }, now: { ...none, comments: { comments: 3, underPosts: 2 } } })).toBe('before: 1 finding, 1 post, 1 channel · now: 3 comments under 2 posts');
+  });
+
+  it('keeps the filter of what is new in the address, beside the other filters and those of a second table', () => {
+    const address = addressWithNews('#/analyses/x/y?a.q=quay&b.news=known', 'new_post', 'a.');
+    expect(address).toBe('#/analyses/x/y?a.q=quay&b.news=known&a.news=new_post');
+    expect(addressWith(address, NO_FILTER, NO_SORT, 'a.')).toBe('#/analyses/x/y?b.news=known&a.news=new_post');
+    expect(addressWithNews(address, '', 'a.')).toBe('#/analyses/x/y?a.q=quay&b.news=known');
+  });
+
   it('compares nothing where the question differs, and offers nothing to write', () => {
     const html = page({ news: view({ differs: ['the question'], counts: [], only: [] }), price: undefined });
     expect(html).toContain('What differs: the question');
@@ -51,13 +77,14 @@ describe('what is new, on the page', () => {
     const html = page({
       news: null,
       answers: [{
-        since, now: { ...since, id: 'a' }, writtenAt: '2026-04-01T10:00:00.000Z', model: 'm', costUsd: 0, counts: [], sinceDeleted: true, excludedSince: 2,
-        sections: [{ title: '', statements: [{ text: 'A <b>claim</b>.', now: [1], before: [2], takenOut: 0, counts: { now: { findings: 1, posts: 1, channels: 1 }, before: { findings: 1, posts: 1, channels: 1 } } }] }],
+        since, now: { ...since, id: 'a' }, writtenAt: '2026-04-01T10:00:00.000Z', findingsAt: '2026-04-01T09:59:00.000Z', model: 'm', costUsd: 0, counts: [], sinceDeleted: true, excludedSince: 2,
+        sections: [{ title: '', statements: [{ text: 'A <b>claim</b>.', now: [1], before: [2], takenOut: 0, counts: { now: { findings: 1, posts: 1, channels: 1 }, before: { findings: 1, posts: 1, channels: 1 } } }, { text: 'B.', now: [], before: [], takenOut: 1, counts: { now: { findings: 0, posts: 0, channels: 0 }, before: { findings: 0, posts: 0, channels: 0 } } }] }],
       }],
     });
     expect(html).toContain('was deleted since');
     expect(html).toContain('2 findings were excluded after this was written');
     expect(html).toContain('before: 1 finding, 1 post, 1 channel · now: 1 finding, 1 post, 1 channel');
+    expect(html).toContain('It names no finding.');
     expect(html).toContain('A &lt;b&gt;claim&lt;/b&gt;.');
     expect(html).not.toContain('href="#/analysis/old/2"');
   });

@@ -11,14 +11,22 @@ import {
   countedWords,
   countLine,
   DIFFERENTLY_SENTENCE,
+  excludedSinceWords,
   GROUP_RULES,
+  KEPT_SENTENCE,
   leftOutWords,
   markWords,
   NEWS_WORDS,
+  newsHeadline,
+  NO_FINDING_NAMED,
   NOT_COMPARED,
   readAgainWords,
   SAME_RULE,
+  STILL_SAID,
+  takenOutWords,
+  UNCHECKED,
   type ChangeAnswerView,
+  type ChangeStatement,
 } from '../../shared/findingNews.js';
 
 export const NEWS_HEADER = 'compared with the earlier analysis';
@@ -31,11 +39,13 @@ export const newsCell = (news: News, number: number): string => {
 /** The findings of the earlier analysis that have no counterpart in this one. */
 export function onlyEarlierCsv({ view }: News): string {
   const { origins } = view;
+  // Only where comments were read: a comment's words aren't the channel's.
+  const saidIn = (cell: string) => (view.comments ? [cell] : []);
   return csv([
-    ['number in the earlier analysis', 'group', 'quote', 'translation', ...view.columns.map((c) => c.name), ...(origins ? ['origin then'] : []), 'channel', 'date (UTC)', 'link', 'verified', 'excluded'],
+    ['number in the earlier analysis', 'group', 'quote', 'translation', ...view.columns.map((c) => c.name), ...(origins ? ['origin then'] : []), 'channel', 'date (UTC)', 'link', ...saidIn('said in'), 'verified', 'excluded'],
     ...view.only.map(({ finding: f, group }) => [
       String(f.number),
-      NEWS_WORDS[group],
+      group === 'known' ? STILL_SAID : NEWS_WORDS[group],
       f.quote,
       f.translation,
       ...view.columns.map((_, i) => f.values[i]?.value ?? ''),
@@ -43,6 +53,7 @@ export function onlyEarlierCsv({ view }: News): string {
       f.channel ?? '',
       f.date === null ? '' : isoDate(f.date),
       f.url ?? '',
+      ...saidIn(f.comment ? 'comment' : 'post'),
       f.verified ? 'yes' : 'no',
       f.excluded ? 'yes' : 'no',
     ]),
@@ -57,25 +68,32 @@ export function newsNote({ view }: News): Block[] {
       ? [{ p: `${NOT_COMPARED} What differs: ${view.differs.join(', ')}.` }]
       : [
           ...(view.readAgain.length ? [{ p: readAgainWords(view.readAgain) }] : []),
-          { p: `${SAME_RULE} ${GROUP_RULES} ${DIFFERENTLY_SENTENCE}${view.comments ? ` ${COMMENTS_SENTENCE}` : ''}` },
+          { p: newsHeadline(view.counts) },
+          { p: `${SAME_RULE} ${GROUP_RULES} ${KEPT_SENTENCE} ${DIFFERENTLY_SENTENCE}${view.comments ? ` ${COMMENTS_SENTENCE}` : ''}` },
           { list: view.counts.map(countLine) },
           { p: 'The mark of every finding is in findings.csv; only-before.csv lists those of the earlier analysis that have no counterpart here, with their group.', quiet: true as const },
         ]),
   ];
 }
 
+const numbered = (words: string, numbers: number[]) => (numbers.length ? [`${words}: ${numbers.map((n) => `#${n}`).join(', ')}`] : []);
+const restsOn = (s: ChangeStatement): string =>
+  [
+    ...(s.now.length + s.before.length === 0 ? [NO_FINDING_NAMED] : [countedWords(s.counts), ...numbered('findings here', s.now), ...numbered('findings there', s.before)]),
+    ...(s.takenOut > 0 ? [takenOutWords(s.takenOut)] : []),
+  ].join(' · ');
+
 /** The written answers, each with the two analyses it compared. */
 export function changeAnswerBlocks(answers: ChangeAnswerView[]): Block[] {
   return answers.flatMap((a): Block[] => [
     { h: 2, text: 'What changed since the earlier analysis' },
     { p: `Written ${at(a.writtenAt)} by ${a.model}, comparing the analysis of ${at(a.since.createdAt)} on “${a.since.collection}”${a.sinceDeleted ? ', which was deleted since' : ''} with this one. The numbers are the app’s.`, quiet: true as const },
+    ...(a.excludedSince > 0 ? [{ p: excludedSinceWords(a.excludedSince) }] : []),
     ...(a.left ? [{ p: leftOutWords(a.left), quiet: true as const }] : []),
+    ...(a.unchecked ? [{ p: UNCHECKED, quiet: true as const }] : []),
     ...a.sections.flatMap((section): Block[] => [
       ...(section.title ? [{ h: 3 as const, text: section.title }] : []),
-      ...section.statements.flatMap((s): Block[] => [
-        { p: s.text },
-        { p: `${countedWords(s.counts)}${s.now.length ? ` · findings here: ${s.now.map((n) => `#${n}`).join(', ')}` : ''}${s.before.length ? ` · findings there: ${s.before.map((n) => `#${n}`).join(', ')}` : ''}`, quiet: true as const },
-      ]),
+      ...section.statements.flatMap((s): Block[] => [{ p: s.text }, { p: restsOn(s), quiet: true }]),
     ]),
   ]);
 }

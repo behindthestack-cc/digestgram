@@ -17,7 +17,6 @@ import { MadeFromItList } from '../madeFrom/MadeFromIt';
 import { QuestionBox } from '../questions/QuestionBox';
 import { Warnings } from '../warnings/Warnings';
 import { useIncompleteInput } from '../warnings/useIncompleteInput';
-
 import { DigestChanges } from '../findingNews/DigestChanges';
 
 export function DigestPage({ id }: { id: string }) {

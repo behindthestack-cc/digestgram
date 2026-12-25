@@ -29,7 +29,7 @@ export function ChooseBar({
   columns: Column[];
   names?: UnifiedName[];
   busy?: boolean;
-  /** Where a filter that isn't kept in the address narrows the findings (#164): those it leaves. */
+  /** Where the filter of what is new narrows the findings (#164), which the server doesn't know: those it leaves. */
   among?: FindingView[];
   onChoose: (request: ChoiceRequest) => void;
   onClear: () => void;

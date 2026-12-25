@@ -7,10 +7,11 @@ const NEW = 'The quay opens in spring. The pier is closed.';
 const f = (number: number, post: string | null, quote: string, comment: number | null = null): NewsFinding => ({
   number, post, comment, place: placeOf(post, comment), fixed: '[]', quote, excluded: false,
 });
-const side = (posts: Record<string, string>, more: Partial<{ read: string[]; kept: string[]; comments: Record<string, string> }> = {}): SideFacts => ({
+const side = (posts: Record<string, string>, more: Partial<{ read: string[]; kept: string[]; unanswered: string[]; comments: Record<string, string> }> = {}): SideFacts => ({
   posts: new Map(Object.entries(posts)),
   read: new Set(more.read ?? Object.keys(posts)),
   kept: new Set(more.kept ?? Object.keys(posts)),
+  unanswered: new Set(more.unanswered ?? []),
   comments: new Map(Object.entries(more.comments ?? {})),
 });
 const groups = (before: NewsFinding[], now: NewsFinding[], a: SideFacts, b: SideFacts, fates: Record<string, Fate>) => {
@@ -46,6 +47,23 @@ describe('the group of a finding without a counterpart', () => {
     expect(got).toEqual({ before: ['gone_edited', 'known'], now: ['new_edited'] });
     // A passage that stood in the post before and was only now taken up is no news.
     expect(groups([], [f(1, 'c:1', 'quay opens')], side({ 'c:1': OLD }), side({ 'c:1': NEW }), { 'c:1': 'edited' }).now).toEqual(['differently']);
+  });
+
+  it('doesn’t take a quote that a reader cut over the end of its sentence for an edit of the post', () => {
+    const got = groups([f(1, 'c:1', 'in spring. The quay opens to every boat')], [], side({ 'c:1': `Come in spring. ${OLD.replace('in spring', 'to every boat')}` }), side({ 'c:1': OLD.replace('in spring', 'to every boat') }), { 'c:1': 'edited' });
+    expect(got.before).toEqual(['known']);
+    // The larger part is what the edit put in.
+    expect(groups([], [f(1, 'c:1', 'in spring. The pier is closed')], side({ 'c:1': OLD }), side({ 'c:1': NEW }), { 'c:1': 'edited' }).now).toEqual(['new_edited']);
+    // One changed word within a sentence is an edit, however few it is.
+    expect(groups([], [f(1, 'c:1', 'The gate stays open')], side({ 'c:1': OLD }), side({ 'c:1': 'The gate stays open.' }), { 'c:1': 'edited' }).now).toEqual(['new_edited']);
+  });
+
+  it('knows nothing of a post that the filter got no answer about on the other side', () => {
+    const text = { 'c:1': OLD };
+    const no = side(text, { read: [], kept: [], unanswered: ['c:1'] });
+    const one = [f(1, 'c:1', 'gate')];
+    expect(groups([], one, no, side(text), { 'c:1': 'same' }).now).toEqual(['cant_unread']);
+    expect(groups(one, [], side(text), no, { 'c:1': 'same' }).before).toEqual(['cant_unread']);
   });
 
   it('tells a post that isn’t kept on the other side from one that wasn’t read there', () => {

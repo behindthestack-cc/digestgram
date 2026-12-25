@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { candidates, CHANGE_RULES, CHANGE_WORDING, KNOWN_EXAMPLES, writeRequest, type Input, type Sent } from '../src/server/findingNews/request.js';
+import { candidates, CHANGE_COMMENTS_RULE, CHANGE_RULES, CHANGE_WORDING, KNOWN_EXAMPLES, writeRequest, type Input, type Sent } from '../src/server/findingNews/request.js';
 import type { NewsGroup } from '../src/shared/findingNews.js';
 
 const sent = (number: number, when: 'before' | 'now', group: NewsGroup, text = `word${number} harbour claim`, more: Partial<Sent> = {}): Sent => ({
@@ -41,6 +41,34 @@ describe('the request of the written answer', () => {
     expect(named.has(1)).toBe(false);
   });
 
+  it('leaves at least one of the smaller side, and still says how many there are of each reason', () => {
+    const { request, left } = writeRequest(input([...many(1, 400, 'now', 'new_post'), ...many(1000, 2, 'before', 'gone_window')], 2_500));
+    const { groups } = parsed(request);
+    expect(left).toMatchObject({ ofNew: 400, ofGone: 2, gone: 1 });
+    expect(groups.gone[0]).toMatchObject({ count: 2 });
+    expect(groups.gone[0]!.findings).toHaveLength(1);
+    expect(groups.new[0]).toMatchObject({ count: 400 });
+    expect(groups.new[0]!.findings).toHaveLength(400 - left!.new);
+  });
+
+  it('tells a comment from what its channel says, and only then has a rule about comments', () => {
+    const comment = { comment: { msgId: 7, by: 'commenter' as const, commenter: 3 } };
+    const { request } = writeRequest(input([sent(1, 'now', 'new_edited', 'x harbour', comment), sent(2, 'now', 'new_post')]));
+    const { groups, origins } = JSON.parse(request.user) as { groups: Groups; origins: object[] };
+    expect(groups.new[0]!.findings[0]).toMatchObject({ commentBy: 'commenter', underPostOf: 'Channel 1' });
+    expect(groups.new[0]!.findings[0]).not.toHaveProperty('channel');
+    expect(origins[1]).toMatchObject({ findings: 1, commentFindings: 1 });
+    // Nobody can be followed by a number (ADR 0004).
+    expect(request.user).not.toContain('"commenter":');
+    expect(request.system).toContain(CHANGE_COMMENTS_RULE);
+    expect(writeRequest(input([sent(2, 'now', 'new_post')])).request.system).not.toContain('commentBy');
+  });
+
+  it('counts a known finding once, also where its pair is excluded on one side', () => {
+    const { groups } = parsed(writeRequest(input([sent(1, 'before', 'known', 'a', { same: 9 }), sent(2, 'before', 'known', 'b', { same: 3 }), sent(3, 'now', 'known', 'b', { same: 2 }), sent(4, 'now', 'new_post')])).request);
+    expect(groups.known.count).toBe(2);
+  });
+
   it('keeps the user’s labels apart from the time of a reading', () => {
     const { request } = writeRequest(input([sent(1, 'now', 'new_post', 'x harbour', { labels: ['before', 'now'] })]));
     expect(parsed(request).groups.new[0]!.findings[0]).toMatchObject({ labels: ['before', 'now'] });
@@ -58,6 +86,6 @@ describe('the request of the written answer', () => {
   });
 
   it('has a number for its wording', () => {
-    expect([CHANGE_WORDING, createHash('sha256').update(CHANGE_RULES).digest('hex').slice(0, 12)]).toMatchSnapshot();
+    expect([CHANGE_WORDING, createHash('sha256').update(`${CHANGE_RULES}\n${CHANGE_COMMENTS_RULE}`).digest('hex').slice(0, 12)]).toMatchSnapshot();
   });
 });

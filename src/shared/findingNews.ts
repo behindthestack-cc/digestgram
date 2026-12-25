@@ -34,15 +34,37 @@ export const NEWS_WORDS: Record<NewsGroup, string> = {
   differently: 'the model read this post differently',
   cant_unread: 'can’t be known: the post wasn’t read on the other side',
   cant_post: 'can’t be compared: its post wasn’t comparable',
-  cant_comment: 'can’t be compared: the comment wasn’t in the other set',
+  cant_comment: 'can’t be compared: the comment isn’t in the other set',
 };
+/** Of a finding of the earlier analysis that no reader found again. */
+export const STILL_SAID = 'known: its post was edited and still says it';
+
 
 export const isNew = (g: NewsGroup): boolean => g.startsWith('new_');
 export const isGone = (g: NewsGroup): boolean => g.startsWith('gone_');
 
 export const DIFFERENTLY_SENTENCE =
-  'A model reads a post otherwise each time, so a finding on one side only, of a text that didn’t change and was read twice, is no news: it is neither new nor gone.';
-export const COMMENTS_SENTENCE = 'The two comment sets are mostly of other comments, so many findings of comments can’t be compared: a comment that is missing may only not have been chosen.';
+  'A model reads a post otherwise each time, so a finding on one side only, of words that stood in the post both times, is no news: it is neither new nor gone.';
+export const KEPT_SENTENCE =
+  'Where a post is among the kept ones only now, or isn’t kept any more, the words were in the post both times. The filter decided otherwise about it, so nobody said anything new or took anything back.';
+export const COMMENTS_SENTENCE =
+  'The two comment sets are mostly of other comments, so many findings of comments can’t be compared: a comment that only one set has may not have been chosen for the other, or its post wasn’t in it.';
+
+/** The numbers in one sentence, those apart that say nothing about what was written on Telegram. */
+export function newsHeadline(counts: NewsCounts[]): string {
+  const of = (...groups: NewsGroup[]) => counts.filter((c) => groups.includes(c.group)).reduce((n, c) => n + (isNew(c.group) ? c.now : c.before), 0);
+  const parts = (
+    [
+      [of('new_post', 'new_edited'), (n) => countWords(n, 'new finding')],
+      [of('new_kept'), (n) => `${countWords(n, 'finding')} of posts kept only now`],
+      [of('gone_not_returned', 'gone_edited'), (n) => `${countWords(n, 'finding')} gone`],
+      [of('gone_window'), (n) => `${countWords(n, 'finding')} of posts outside the new window`],
+      [of('gone_not_kept'), (n) => `${countWords(n, 'finding')} of posts not kept any more`],
+    ] satisfies [number, (n: number) => string][]
+  ).flatMap(([n, words]) => (n > 0 ? [words(n)] : []));
+  if (parts.length) return `${parts.join(', ')}.`;
+  return counts.every((c) => c.group === 'known') ? 'Nothing is new or gone.' : 'Nothing is new or gone in what could be compared.';
+}
 
 // ---------------------------------------------------------------- the same finding
 
@@ -59,7 +81,7 @@ export interface Matchable {
   excluded: boolean;
 }
 
-const wordsOf = (quote: string): string[] => normalise(quote).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+export const wordsOf = (quote: string): string[] => normalise(quote).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 
 interface Read {
   text: string;
@@ -178,15 +200,18 @@ export const excludedWords = (c: NewsCounts): string =>
 
 export const NOT_COMPARED = 'Nothing is compared: the two analyses didn’t ask the same.';
 export const readAgainWords = (differs: string[]): string =>
-  `Every post was read again, because ${differs.join(', ')} ${differs.length === 1 ? 'differs' : 'differ'}. Most of the differences below are likely the model’s own.`;
+  `Every post was read again, because this isn’t as it was then: ${differs.join(', ')}. So more findings than usual are only read differently.`;
 
 // ---------------------------------------------------------------- the written answer
 
 /** Counted by code of the findings a statement names, of one of the two analyses. */
 export interface Counted {
+  /** Of posts, and how many posts and channels they are of. */
   findings: number;
   posts: number;
   channels: number;
+  /** Only where some are of comments: how many comments under how many posts. They are said by no channel. */
+  comments?: { comments: number; underPosts: number };
 }
 
 export interface ChangeStatement {
@@ -211,6 +236,8 @@ export interface ChangeAnswer {
   since: NewsAnalysis;
   now: NewsAnalysis;
   writtenAt: string;
+  /** When its findings were taken: what was excluded later is still in it. */
+  findingsAt: string;
   model: string;
   costUsd: number;
   sections: { title: string; statements: ChangeStatement[] }[];
@@ -227,8 +254,40 @@ export interface ChangeAnswerView extends ChangeAnswer {
   excludedSince: number;
 }
 
+/** What the runs that wrote, or tried to write, what changed did: none of them is a run of the analysis itself. */
+export interface ChangeRuns {
+  /** The latest one. */
+  id: string;
+  status: 'running' | 'done' | 'failed' | 'cancelled';
+  error: string | null;
+  /** Of all of them together. */
+  costUsd: number;
+}
+
+/** Where the answer rests on fewer findings than the table counts: the verified ones that aren't excluded. */
+export interface NewsUsed {
+  new: number;
+  gone: number;
+}
+export const usedWords = (used: NewsUsed, counts: NewsCounts[]): string | null => {
+  const all = { new: 0, gone: 0 };
+  for (const c of counts) {
+    if (isNew(c.group)) all.new += c.now;
+    if (isGone(c.group)) all.gone += c.before;
+  }
+  return all.new === used.new && all.gone === used.gone
+    ? null
+    : `It is written from ${used.new} of the ${all.new} new and ${used.gone} of the ${all.gone} gone findings: only from verified ones that aren’t excluded. The table counts all.`;
+};
+
+export const NO_FINDING_NAMED = 'It names no finding. Don’t rely on it.';
+export const takenOutWords = (n: number): string => `${countWords(n, 'number that it wasn’t given was', 'numbers that it wasn’t given were')} taken out.`;
+export const UNCHECKED = 'The check of new findings against known ones got no usable answer, so a new finding may repeat a claim that was made before.';
+export const excludedSinceWords = (n: number): string =>
+  `${countWords(n, 'finding was', 'findings were')} excluded after this was written, so it may still rest on ${n === 1 ? 'it' : 'them'}.`;
+
 export const leftOutWords = (l: LeftOut): string =>
-  `Left out, because the request has a size limit: ${l.new} of ${l.ofNew} new and ${l.gone} of ${l.ofGone} gone findings. The same share of each side is left out, those of the oldest posts first.`;
+  `Left out, because the request has a size limit: ${l.new} of ${l.ofNew} new and ${l.gone} of ${l.ofGone} gone findings. The same share of both is left out, those of the oldest posts first.`;
 
 export const NO_POST_READ = 'One request writes it from the stored findings of both analyses. No post is read again. A check of new findings against known ones, a few small requests, is part of the price.';
 
@@ -237,7 +296,7 @@ export const NO_POST_READ = 'One request writes it from the stored findings of b
 export const SAME_RULE = `Two findings are the same where they are of the same post (channel and number) or comment, have the same values in the columns with a fixed list, and their quotes overlap: one holds the other, or ${SHARED_WORDS * 100} % of the words of the longer one are in the other. Free text columns don’t count. Each finding is matched once, the closest first, excluded ones among themselves.`;
 
 export const GROUP_RULES =
-  'Code, not a model, put every finding of both analyses into one group. A post that is “no longer returned by Telegram” was in time and channels that both readings covered; the app can’t know why. A comment is matched by its post and its number under it, never by who wrote it.';
+  'Code, not a model, put every finding of both analyses into one group. In an edited post a finding is new or gone only where its quote, or the larger part of it by whole sentences, stands in one version and not in the other. A post that is “no longer returned by Telegram” was in time and channels that both readings covered; the app can’t know why. A comment is matched by its post and its number under it, never by who wrote it.';
 
 export const markWords = (m: NewsMark): string => (m.excludedBefore ? `${NEWS_WORDS[m.group]}; excluded before` : NEWS_WORDS[m.group]);
 
@@ -248,7 +307,11 @@ export const countLine = (c: NewsCounts): string => {
 
 /** “before: 2 findings, 2 posts, 1 channel · now: …” */
 export const countedWords = ({ before, now }: ChangeStatement['counts']): string => {
-  const of = (c: Counted) => `${countWords(c.findings, 'finding')}, ${countWords(c.posts, 'post')}, ${countWords(c.channels, 'channel')}`;
+  const of = ({ findings, posts, channels, comments }: Counted) =>
+    [
+      ...(findings > 0 || !comments ? [`${countWords(findings, 'finding')}, ${countWords(posts, 'post')}, ${countWords(channels, 'channel')}`] : []),
+      ...(comments ? [`${countWords(comments.comments, 'comment')} under ${countWords(comments.underPosts, 'post')}`] : []),
+    ].join(' and ');
   return `before: ${of(before)} · now: ${of(now)}`;
 };
 
