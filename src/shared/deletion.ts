@@ -30,7 +30,7 @@ export interface DeletionList {
   commentSets?: { id: Id; createdAt: string; comments: number }[];
   /** For an analysis: how many others were written from its findings. They stay. */
   writtenFromIt?: number;
-  /** How many refreshes of what is deleted stay, each in its line (#161). */
+  /** How many refreshes of what is deleted stay, also one of a deleted refresh between the two (#161). */
   refreshes?: number;
   /** How many analyses that stay took findings over from what goes (#161). */
   tookOver?: number;

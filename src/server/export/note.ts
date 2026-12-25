@@ -4,8 +4,9 @@
 import { deletedWords, fromChangesWords, GONE_WORDS } from '../../shared/changes.js';
 import { CHANGES_STAGE_WORDS } from '../../shared/postPages.js';
 import { collectionDetail, selectionDetail } from '../db/overview.js';
-import { refreshOfCollection } from '../db/refreshLine.js';
+import { refreshOf } from '../db/refreshLine.js';
 import type { CollectionDetail, SelectionDetail } from '../../shared/collections.js';
+import type { RefreshOf } from '../../shared/refresh.js';
 import type { Id } from '../../shared/types.js';
 import {
   collectionFields,
@@ -179,8 +180,11 @@ function combinedBlocks(s: SelectionDetail, c: NonNullable<SelectionDetail['comb
   ];
 }
 
+const refreshFact = (of: RefreshOf | null): [string, string][] =>
+  of ? [['Refresh of', `the collection ${of.name ? `“\u2068${of.name}\u2069” ` : ''}of ${at(of.createdAt)}${of.there ? '' : DELETED_WORDS}`]] : [];
+
 /** A merged collection walked nowhere: what it was made from stands in the walk's place (#159). */
-function mergedBlocks(c: CollectionDetail, merged: NonNullable<CollectionDetail['merged']>): Block[] {
+function mergedBlocks(c: CollectionDetail, merged: NonNullable<CollectionDetail['merged']>, of: RefreshOf | null): Block[] {
   return [
     { h: 3, text: 'The collection, merged from others' },
     { p: 'Nothing was walked for it: it holds the posts of its parts, each once. A post in several parts has the later reading of it.' },
@@ -188,6 +192,7 @@ function mergedBlocks(c: CollectionDetail, merged: NonNullable<CollectionDetail[
       facts: [
         ['State', PART_STATE_WORDS[c.status]],
         ['Merged', at(c.createdAt)],
+        ...refreshFact(of),
         ...merged.parts.map((p): [string, string] => [
           isolated(p.shortName),
           `${countWords(p.posts, 'post')}, ${countWords(p.channels, 'channel')}, ${p.from === null ? 'window unknown, read' : `from ${at(new Date(p.from * 1000).toISOString())} to`} ${at(new Date(p.to * 1000).toISOString())}`,
@@ -205,16 +210,16 @@ const SAME_CHANNELS_WORDS =
   'No walk: it read the same channels as the collection it is a refresh of. Their depth and how they were found are those of that collection’s walk.';
 
 function collectionBlocks(c: CollectionDetail): Block[] {
-  if (c.merged) return mergedBlocks(c, c.merged);
-  const of = refreshOfCollection(c.id);
+  const of = refreshOf('collection', c.id);
+  if (c.merged) return mergedBlocks(c, c.merged, of);
   const blocks: Block[] = [
-    { h: 3, text: 'The collection and its walk' },
+    { h: 3, text: of?.sameChannels ? 'The collection' : 'The collection and its walk' },
     { p: of?.sameChannels ? SAME_CHANNELS_WORDS : WALK_WORDS },
     {
       facts: [
         ['State', PART_STATE_WORDS[c.status]],
         ['Read', at(c.createdAt)],
-        ...(of ? [['Refresh of', `the collection of ${at(of.createdAt)}`] as [string, string]] : []),
+        ...refreshFact(of),
         ['Without text', formatNumber(c.counts.withoutText)],
         ['Channels reached', countWords(c.channelCount, 'channel')],
       ],

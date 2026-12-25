@@ -6,6 +6,7 @@ import type { CombineOperation } from './combine.js';
 import type { PartState } from './collections.js';
 import { formatNumber } from './format.js';
 import type { Id } from './types.js';
+import { SHARE_FROM } from './origin.js';
 import { QUIETER_WORDS } from './originWords.js';
 import { LIMITS } from './warnings.js';
 import { countWords } from './words.js';
@@ -19,10 +20,12 @@ export interface Notice {
   link?: { href: string; label: string };
 }
 
-const quoted = (name: string) => `“${name}”`;
+const SHARES_NOT_COUNTS = 'Compare shares, not counts.';
+/** Apart from its sentence, or a number after a name that runs from the right would stand before it. */
+const quoted = (name: string) => `“\u2068${name}\u2069”`;
 const toProject = (projectId: Id) => ({ href: `#/project/${projectId}`, label: 'Open the project' });
 
-/** `shared` is how much of the time that any of them covers all cover; null where a window is unknown. */
+/** `shared` is how much of the time that any of them covers all cover; null where a window is unknown. A file has no project to lead to. */
 export function unevenTime(shared: number | null, projectId?: Id): Notice | null {
   if (shared === null || shared >= LIMITS.sharedTimeShare) return null;
   return {
@@ -30,8 +33,9 @@ export function unevenTime(shared: number | null, projectId?: Id): Notice | null
     title: 'The collections cover different times',
     unusual: `Of the time that any of them covers, only ${Math.floor(shared * 100)} % is covered by all.`,
     meaning: `${QUIETER_WORDS} A difference between them can then be one of time and not of sources.`,
-    tryThis: 'Compare shares, not counts. To compare counts, walk again from the project with the same window and merge that collection instead.',
-    ...(projectId ? { link: toProject(projectId) } : {}),
+    ...(projectId
+      ? { tryThis: `${SHARES_NOT_COUNTS} To compare counts, walk again from the project with the same window and merge that collection instead.`, link: toProject(projectId) }
+      : { tryThis: SHARES_NOT_COUNTS }),
   };
 }
 
@@ -43,9 +47,9 @@ export function unevenSize(sides: readonly { name: string; posts: number }[]): N
   return {
     kind: 'uneven_size',
     title: 'One is far larger than the other',
-    unusual: `${quoted(most.name)} has ${countWords(most.posts, 'post')} and ${quoted(least.name)} ${formatNumber(least.posts)}: more than ten times as many.`,
+    unusual: `${quoted(most.name)} has ${countWords(most.posts, 'post')} and ${quoted(least.name)} ${formatNumber(least.posts)}: more than ${LIMITS.sizeTimes} times as many.`,
     meaning: 'The larger one has more of almost everything for that reason alone.',
-    tryThis: 'Compare shares, not counts.',
+    tryThis: least.posts < SHARE_FROM ? `The smaller one has too few posts for a share (under ${SHARE_FROM}): read them instead of comparing.` : SHARES_NOT_COUNTS,
   };
 }
 
@@ -87,15 +91,15 @@ export function nearlySame(operation: CombineOperation, size: number, originals:
   };
 }
 
-/** Before a refresh of a collection whose walk, or a part's, didn't finish. */
+/** Before a refresh of a collection whose reading, or a part's, didn't finish. */
 export function incompleteOld(status: PartState, projectId: Id): Notice | null {
   if (status !== 'incomplete') return null;
   return {
     kind: 'incomplete',
     title: 'This collection is incomplete',
-    unusual: 'Its walk ended before it was done: it was cancelled, failed or interrupted.',
+    unusual: 'Not everything was read for it: a reading was cancelled, failed or was interrupted.',
     meaning: 'What it never read can’t be compared, so what changed there stays unknown.',
-    tryThis: 'Refresh it as it is, or first walk again from the project and refresh that collection later.',
+    tryThis: 'Refresh it all the same, or walk again from the project and refresh that collection later.',
     link: toProject(projectId),
   };
 }
@@ -108,15 +112,15 @@ interface Reading {
 /** Beside what changed between two collections. */
 export function incompleteChanges(earlier: Reading, later: Reading, projectId: Id): Notice[] {
   if (!earlier.incomplete && !later.incomplete) return [];
-  const which = earlier.incomplete && later.incomplete ? 'Both collections are' : `The ${earlier.incomplete ? 'earlier' : 'later'} collection is`;
+  const both = earlier.incomplete && later.incomplete;
   return [
     {
       kind: 'incomplete',
-      title: `${which} incomplete`,
-      unusual: `${later.incomplete ? 'A walk broke off' : 'The earlier walk broke off'} before it had read everything.`,
+      title: both ? 'Both collections are incomplete' : `The ${earlier.incomplete ? 'earlier' : 'later'} collection is incomplete`,
+      unusual: `Not everything was read for ${both ? 'them' : 'it'}.`,
       meaning: 'Posts of channels that weren’t read aren’t counted as missing or new, so there may be changes that this page can’t show.',
       ...(earlier.incomplete
-        ? { tryThis: 'Walk again from the project, and refresh that collection to have a full comparison.', link: toProject(projectId) }
+        ? { tryThis: 'For a full comparison, walk again from the project and refresh that collection later.', link: toProject(projectId) }
         : { tryThis: 'Refresh the earlier collection again for a full comparison.', link: { href: `#/collection/${earlier.id}/refresh`, label: 'Refresh the earlier one again' } }),
     },
   ];

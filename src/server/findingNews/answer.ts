@@ -27,7 +27,7 @@ import { normalise } from '../../shared/normalise.js';
 import { countWords } from '../../shared/words.js';
 import { isGone, isNew, type ChangeAnswer, type ChangeAnswerView, type Counted, type LeftOut, type NewsUsed } from '../../shared/findingNews.js';
 import type { Id } from '../../shared/types.js';
-import { newsOf, type Loaded, type News } from './compare.js';
+import { amountsOf, newsOf, readOn, type Loaded, type News } from './compare.js';
 import { candidates, checksOf, writeRequest, type Input, type Sent, type Written } from './request.js';
 
 /** The verified, not excluded findings of both analyses, with what code found of each. */
@@ -43,9 +43,8 @@ export function inputOf(news: News): Input {
     return new Map(of.findings.map((f) => [f.number, (f.origins ?? []).map((i) => names[i]!)]));
   };
   const side = (of: Loaded) => ({
-    date: of.view.createdAt.slice(0, 10),
-    postsRead: of.view.postsRead,
-    channels: new Set(of.read.map((p) => p.channelTgId)).size,
+    date: readOn(of.view.collectionId),
+    ...amountsOf(of),
   });
   const sent = (of: Loaded, when: 'before' | 'now', group: (n: number) => Sent['group'], same: (n: number) => number | undefined): Omit<Sent, 'number'>[] => {
     const own = labels(of);
@@ -70,6 +69,7 @@ export function inputOf(news: News): Input {
     columns: now.view.columns,
     before: side(before),
     now: side(now),
+    ...(view.oneReading ? { oneReading: true as const } : {}),
     findings,
   };
 }
@@ -245,7 +245,8 @@ async function write(ledger: RunLedger, analysisId: Id, { news, input, at }: { n
   const { view } = news;
   saveChangeAnswer(analysisId, {
     since: view.since,
-    now: { id: analysisId, createdAt: news.now.view.createdAt, collection: nameOfCollection(news.now.view.collectionId) },
+    now: { id: analysisId, createdAt: news.now.view.createdAt, collection: nameOfCollection(news.now.view.collectionId), readOn: input.now.date },
+    ...(input.oneReading ? { oneReading: true as const } : {}),
     writtenAt: nowIso(),
     findingsAt: at,
     model: settings.model,
