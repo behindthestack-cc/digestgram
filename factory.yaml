@@ -4,6 +4,6 @@ merge: ask
 commands:
   setup: npm ci
   heavy: default
-  handoff: npm run typecheck && npm test && npm run build
+  handoff: npm run typecheck && npm run build
   verify: npm run typecheck && npm test && npm run build
-full_run_minutes: 1
+full_run_minutes: 11
