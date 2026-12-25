@@ -1,10 +1,10 @@
 // The page of a comment set: what was asked for, how much was read, and the posts with their comments.
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { loadFailure } from '../api';
 import { navigate } from '../App';
 import { AddQuestionCard } from '../comments/AddQuestionCard';
-import { commentsApi } from '../comments/api';
+import { commentsApi, type HeldSet } from '../comments/api';
 import { HowToRead } from '../comments/HowToRead';
 import { JudgeCard } from '../comments/JudgeCard';
 import { SetPost } from '../comments/SetPost';
@@ -29,9 +29,11 @@ export function CommentsPage({ id }: { id: string }) {
   const [set, setSet] = useState<CommentSetView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { find, onFind } = useFind();
+  const held = useRef<HeldSet | null>(null);
   const load = useCallback(() => {
-    commentsApi.set(id).then(
+    commentsApi.set(id, held.current).then(
       (r) => {
+        held.current = r;
         setSet(r.set);
         setError(null);
       },
@@ -52,21 +54,36 @@ export function CommentsPage({ id }: { id: string }) {
   return <CommentSetPage set={set} gap={gap} onAsked={load} find={find} onFind={onFind} />;
 }
 
-/** How many comments the set holds, of how many its posts have. */
+/** How many comments the set holds, of how many its listed posts have; parts of albums have a sentence of their own. */
 function SetSize({ set, listed }: { set: CommentSetView; listed: CommentSetView['posts'] }) {
-  const posts = countWords(listed.filter((p) => p.state !== 'none').length, 'post');
-  if (set.exist === 0 && !set.existOpen) return <>None of these posts has a comment.</>;
-  if (set.comments === set.exist && !set.existOpen) {
+  const withComments = listed.filter((p) => p.state !== 'none');
+  const one = withComments.length === 1;
+  const posts = countWords(withComments.length, 'post');
+  const unknown = withComments.some((p) => p.total === null);
+  const comments = (
+    <>
+      <strong>{formatNumber(set.comments)}</strong> {set.comments === 1 ? 'comment' : 'comments'}
+    </>
+  );
+  if (listed.length === 0) return <>This set has {comments}.</>;
+  if (set.exist === 0) {
+    if (!unknown) return <>None of these posts has a comment.</>;
     return (
       <>
-        This set has {set.comments === 1 ? 'the' : 'all'} <strong>{formatNumber(set.comments)}</strong> {set.comments === 1 ? 'comment' : 'comments'} under {posts}.
+        This set has {comments}. How many {one ? 'the post has' : `the ${posts} have`} isn’t known.
+      </>
+    );
+  }
+  if (set.comments === set.exist && !unknown) {
+    return (
+      <>
+        This set has {set.comments === 1 ? 'the' : 'all'} {comments} under {posts}.
       </>
     );
   }
   return (
     <>
-      This set has <strong>{formatNumber(set.comments)}</strong> {set.comments === 1 ? 'comment' : 'comments'}. The {posts} with comments{' '}
-      {listed.filter((p) => p.state !== 'none').length === 1 ? 'has' : 'have'} {set.existOpen ? 'at least ' : ''}
+      This set has {comments}. The {posts} with comments {one ? 'has' : 'have'} {unknown ? 'at least ' : ''}
       {formatNumber(set.exist)} in all.
     </>
   );
@@ -119,7 +136,8 @@ export function CommentSetPage({
           {set.extraRequests > 0 ? ` It took ${countWords(set.extraRequests, 'request')} more than planned.` : ''}
         </p>
         <p className="mt-2 text-[14px] text-ink">
-          <SetSize set={set} listed={listed} /> These are the commenters under these posts, not people in general.
+          <SetSize set={set} listed={listed} />
+          {set.comments > 0 ? ' These are the commenters under these posts, not people in general.' : ''}
         </p>
         {judged || set.questions.length > 0 ? <HowToRead set={set} /> : null}
         <div className="mt-3">

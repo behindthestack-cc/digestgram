@@ -23,7 +23,6 @@ function takes(kept: PostToRead[], choice: CommentChoice): { read: PostTakes[]; 
   const byId = new Map(kept.map((p) => [p.postId, p]));
   const posts = planned(kept, choice).map((p) => ({ ...p, post: byId.get(p.postId)! }));
   const asked = posts.filter((p) => p.state === 'not_reached');
-  const atMost = asked.some((p) => p.number === null);
   // A post whose channel has no public name is listed and needs no request.
   const readable = asked.filter((p) => p.post.username);
   const known = readable.filter((p) => p.number !== null);
@@ -42,11 +41,11 @@ function takes(kept: PostToRead[], choice: CommentChoice): { read: PostTakes[]; 
   if (unknown.length > 0) read = [...read, ...atMostOf(unknown.map((p) => p.postId), choice)];
   let count = posts.length;
   // Without every number it isn't known which posts have the most, so the dearest ones stand for them.
-  if (choice.posts === 'most' && atMost) {
+  if (choice.posts === 'most' && asked.some((p) => p.number === null)) {
     count = Math.min(posts.length, choice.most!);
     read = read.sort((a, b) => b.requests - a.requests || b.comments - a.comments).slice(0, count);
   }
-  return { read, before: channels.size + unknown.length, posts: count, atMost, unnamed: asked.length - readable.length };
+  return { read, before: channels.size + unknown.length, posts: count, atMost: unknown.length > 0, unnamed: asked.length - readable.length };
 }
 
 /**

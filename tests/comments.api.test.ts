@@ -45,8 +45,6 @@ describe('the view of a set, which its page asks for every two seconds while a r
     const first = await t.app.inject({ url });
     const tag = first.headers.etag as string;
     expect(tag).toMatch(/^W\/"[\w-]+"$/);
-    // The browser asks whether what it holds still stands, and takes its own copy where it does.
-    expect(first.headers['cache-control']).toBe('no-cache');
     const again = await t.app.inject({ url, headers: { 'if-none-match': tag } });
     expect(again.statusCode).toBe(304);
     expect(again.body).toBe('');
@@ -55,6 +53,20 @@ describe('the view of a set, which its page asks for every two seconds while a r
     const changed = await t.app.inject({ url, headers: { 'if-none-match': tag } });
     expect(changed.statusCode).toBe(200);
     expect(changed.json().set.status).toBe('incomplete');
+  });
+});
+
+describe('what an answer of the API tells the browser about storing', () => {
+  it('is never to keep it on the disk, where comments would outlast their deletion', async () => {
+    const { selectionId, postId } = await selection([{ msgId: 3, comments: 4, thread: { size: 4 } }]);
+    const { setId } = await t.fetchComments(selectionId);
+    const post = postId(`harbour${next}/3`);
+    for (const url of ['', `/posts/${post}`, '/examples', '/export'].map((path) => `/api/comments/${setId}${path}`)) {
+      const { statusCode, headers } = await t.app.inject({ url });
+      expect({ url, statusCode, store: headers['cache-control'] }).toEqual({ url, statusCode: 200, store: 'no-store' });
+    }
+    const { headers } = await t.app.inject({ url: '/api/comments/cms_none' });
+    expect(headers['cache-control']).toBe('no-store');
   });
 });
 

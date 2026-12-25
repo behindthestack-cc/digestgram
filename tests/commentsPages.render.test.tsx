@@ -66,11 +66,28 @@ describe('the page of a comment set', () => {
     expect(page()).toContain('This set has 103 comments. The 2 posts with comments have 260 in all.');
     // A post without comments has none under it.
     expect(page({ posts: [...set().posts, post(4, { state: 'none', read: 0, total: 0 })] })).toContain('The 2 posts with comments have 260 in all.');
-    expect(page({ existOpen: true })).toContain('have at least 260 in all.');
+    const unknown = post(5, { state: 'private', read: 0, total: null });
+    expect(page({ existOpen: true, posts: [...set().posts, unknown] })).toContain('The 3 posts with comments have at least 260 in all.');
     expect(page({ comments: 260 })).toContain('This set has all 260 comments under 2 posts.');
     expect(page({ comments: 0, exist: 0, posts: [post(1, { state: 'none', read: 0, total: 0 })] })).toContain('None of these posts has a comment.');
     expect(page()).toContain('commenters under these posts');
     expect(page()).not.toContain('public opinion');
+  });
+
+  it('says that nobody knows how many there are where no post has a number, and speaks of no commenters where there are none', () => {
+    const unknown = { comments: 0, exist: 0, existOpen: true, posts: [post(1, { state: 'private', read: 0, total: null })] };
+    expect(page(unknown)).toContain('This set has 0 comments. How many the post has isn’t known.');
+    expect(page({ ...unknown, posts: [...unknown.posts, post(2, { state: 'not_reached', read: 0, total: null })] })).toContain('How many the 2 posts have isn’t known.');
+    expect(page(unknown)).not.toContain('at least 0');
+    expect(page(unknown)).not.toContain('These are the commenters');
+  });
+
+  it('has all comments also where parts of albums, which it says it didn’t ask about, carry no number', () => {
+    expect(page({ comments: 260, existOpen: true })).toContain('This set has all 260 comments under 2 posts.');
+    const albumOnly = page({ comments: 0, exist: 0, existOpen: true, posts: [post(3, { state: 'no_number', read: 0, total: null })] });
+    expect(albumOnly).not.toContain('at least');
+    expect(albumOnly).not.toContain('0 posts');
+    expect(albumOnly).not.toContain('None of these posts has a comment');
   });
 
   it('offers no filter and no sorting where the set holds no comment', () => {
