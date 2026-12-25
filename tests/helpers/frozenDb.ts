@@ -12,6 +12,9 @@ export const FROZEN_040_SQL = path.join(process.cwd(), 'tests', 'fixtures', 'fro
 /** The database as 0.5.0 left it, version 2; see scripts/make-frozen-db-0.5.0.ts. */
 export const FROZEN_050_SQL = path.join(process.cwd(), 'tests', 'fixtures', 'frozen', 'database-0.5.0.sql');
 
+/** The database as 0.6.0 left it, version 3; see scripts/make-frozen-db-0.6.0.ts. */
+export const FROZEN_060_SQL = path.join(process.cwd(), 'tests', 'fixtures', 'frozen', 'database-0.6.0.sql');
+
 /**
  * Builds the frozen database in `dir`. The writer stays open until `close` is called, so that
  * rows are still in the -wal file, as they are beside a server that is running.

@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { conversionComments } from '../src/server/conversionComments.js';
 import { conversionTo3 } from '../src/server/conversionTo3.js';
 import { openUpToDate } from '../src/server/upgrade.js';
-import { buildFrozenDb, FROZEN_040_SQL, FROZEN_050_SQL, FROZEN_SQL } from './helpers/frozenDb.js';
+import { buildFrozenDb, FROZEN_040_SQL, FROZEN_050_SQL, FROZEN_060_SQL, FROZEN_SQL } from './helpers/frozenDb.js';
 
 /** The conversion that brings the comments (#119), from each version before it. */
 
@@ -61,6 +61,7 @@ const SOURCES: [string, (name: string) => string][] = [
   ['0.4.0', (name) => frozen(name, FROZEN_040_SQL)],
   ['0.5.0', (name) => frozen(name, FROZEN_050_SQL)],
   ['version 3', versionThree],
+  ['0.6.0', (name) => frozen(name, FROZEN_060_SQL)],
 ];
 
 describe('the conversion that brings the comments', () => {
@@ -78,6 +79,21 @@ describe('the conversion that brings the comments', () => {
     expect(look(file, (d) => d.prepare('PRAGMA foreign_key_check').all())).toEqual(
       look(make(`fk-${name}`), (d) => d.prepare('PRAGMA foreign_key_check').all()),
     );
+  });
+
+  it('takes what 0.6.0 stored of questions, trials and digests, with its backup named after version 3', () => {
+    const file = frozen('stored-0.6.0', FROZEN_060_SQL);
+    const count = (table: string) => look(file, (d) => Number(d.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n));
+    expect(look(file, (d) => d.prepare('PRAGMA user_version').get()!.user_version)).toBe(3);
+    const stored = ['analyses', 'findings', 'trials', 'digests'].map(count);
+    expect(stored.every((n) => n > 0)).toBe(true);
+    expect(look(file, (d) => d.prepare("SELECT count(*) AS n FROM analyses WHERE kind = 'question' AND answer IS NOT NULL").get()!.n)).toBe(2);
+    expect(look(file, (d) => d.prepare('SELECT count(*) AS n FROM findings WHERE excluded = 1').get()!.n)).toBe(1);
+    openUpToDate(file).close();
+    expect(look(file, (d) => d.prepare('PRAGMA user_version').get()!.user_version)).toBe(4);
+    expect(['analyses', 'findings', 'trials', 'digests'].map(count)).toEqual(stored);
+    const [backup] = fs.readdirSync(path.dirname(file)).filter((f) => f.includes('.backup'));
+    expect(backup).toMatch(/\.v3-\d{8}T\d{6}Z\.backup\.sqlite$/);
   });
 
   it('works as well after a conversion of another spec that changed the runs', () => {
