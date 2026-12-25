@@ -1,6 +1,7 @@
 import { keepNoteOfRun } from '../scopeCheck/linked.js';
 import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
 import * as db from '../db.js';
+import { namedJob } from '../db/runChecks.js';
 import { publish } from '../events.js';
 import { formatUsd } from '../util.js';
 import { appVersion } from '../version.js';
@@ -103,7 +104,7 @@ const going = new Set<Id>();
 export function jobGoingIn(projectId: Id): UsingJob | null {
   for (const runId of going) {
     const run = db.getRun(runId);
-    if (run?.projectId === projectId && run.status === 'running') return { runId, kind: run.kind };
+    if (run?.projectId === projectId && run.status === 'running') return namedJob({ runId, kind: run.kind });
   }
   return null;
 }

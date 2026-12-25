@@ -3,6 +3,7 @@
 // check once that has ended.
 
 import { getDb, type Row } from '../sqlite.js';
+import type { UsingJob } from '../../shared/deletion.js';
 import type { Id } from '../../shared/types.js';
 
 export interface RunCheck {
@@ -65,4 +66,10 @@ export function forgetChecksOfRuns(of: { analysisId: Id } | { selectionIds: Id[]
 export function checkOfRun(runId: Id): Id | null {
   const row = getDb().prepare('SELECT id FROM scope_checks WHERE run_id = ?').get(runId) as Row | undefined;
   return (row?.id as string | undefined) ?? null;
+}
+
+/** A running job as a refusal names it: a check says when it started by itself. */
+export function namedJob(job: UsingJob): UsingJob {
+  const own = job.kind === 'scope_check' && getDb().prepare('SELECT 1 FROM scope_checks WHERE run_id = ? AND auto = 1').get(job.runId);
+  return own ? { ...job, byItself: true } : job;
 }

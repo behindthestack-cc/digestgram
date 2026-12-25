@@ -7,7 +7,7 @@ import { forgetDays } from '../days/findings.js';
 import { getDb, type Row } from '../sqlite.js';
 import { inTransaction } from './parts.js';
 import { madeBy, WALK_SELECTION } from './runs.js';
-import { forgetChecksOfRuns } from './runChecks.js';
+import { forgetChecksOfRuns, namedJob } from './runChecks.js';
 import { forgetSelectionCounts } from './postPages.js';
 import { forgetSearchTexts } from './postSearch.js';
 import { chosenFromSelections, madeFromResult } from './madeFrom.js';
@@ -185,7 +185,7 @@ function jobUsing(list: DeletionList): UsingJob | null {
        ORDER BY created_at, id LIMIT 1`,
     )
     .get(...(collection ? [list.id] : []), ...ids, ...ids) as Row | undefined;
-  return row ? { runId: row.id as string, kind: row.kind as UsingJob['kind'] } : null;
+  return row ? namedJob({ runId: row.id as string, kind: row.kind as UsingJob['kind'] }) : null;
 }
 
 const tokenOf = (list: DeletionList) => createHash('sha256').update(JSON.stringify(list)).digest('hex');

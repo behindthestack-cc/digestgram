@@ -173,3 +173,24 @@ describe('a project’s stronger model and limit', () => {
     expect(t.gate.asks.filter((a) => a.kind === 'reader')).toEqual([]);
   });
 });
+
+describe('a selection that a running check keeps from being deleted', () => {
+  const refused = async (path: string, question: string) => {
+    const { selectionId } = await t.walked();
+    const release = t.gate.hold();
+    await t.call('POST', `/api/selections/${selectionId}/${path}`, { question, columns: [] });
+    const { token } = (await t.call('GET', `/api/selections/${selectionId}/deletion`)).body;
+    const res = await t.call('DELETE', `/api/selections/${selectionId}`, { token });
+    release();
+    await t.settled();
+    expect(res.status).toBe(409);
+    return res.body.error;
+  };
+
+  it('says so where that check started by itself, how long it takes and how to end it', async () => {
+    expect(await refused('scope-checks/auto', 'Who speaks of the wall?')).toBe(
+      'A scope check that started by itself is using it. It ends in about a minute: wait for it, or open the job and cancel it, and delete then.',
+    );
+    expect(await refused('scope-checks', 'Who speaks of the pier?')).toBe('A scope check is using it. Wait until it is done, or cancel it, and delete then.');
+  });
+});
