@@ -32,7 +32,9 @@ export function measurementOf(check: CheckRecord, draws?: number): ScopeMeasurem
   if (check.result) return JSON.parse(check.result) as ScopeMeasurement;
   const c = countsOf(check);
   const rows = checkPosts(check.id);
-  const m = estimateStages(c.selected, c.leftOut, check.limits, draws, c.known, { again: c.again, byJev: check.about === 'criteria' });
+  // With every left-out post in the sample nothing is known that it didn’t hold: the estimate has it all (#151).
+  const beside = c.leftOut.asked < c.leftOut.posts ? c.known : undefined;
+  const m = estimateStages(c.selected, c.leftOut, check.limits, draws, beside, { again: c.again, byJev: check.about === 'criteria' });
   const a = m.selected.point;
   const b = m.leftOut.point;
   const point = a !== null && b !== null && a + b > 0 ? a / (a + b) : null;

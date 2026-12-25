@@ -11,10 +11,14 @@ const NO_VERSION = 'No check was made: the version of the app that made this res
 const STILL_RUNNING = 'The check was still running when this was exported.';
 
 /** What the check found, as sentences; empty unless it is done. */
-export function foundSentences({ status, about, measurement: m }: CheckNote): string[] {
+export function foundSentences({ status, about, measurement: m, toRead }: CheckNote): string[] {
   if (status !== 'done') return [];
-  return [resultSentence(m, about), numbersSentence(m), wideSentence(m), rareSentence(m)].filter((s): s is string => Boolean(s));
+  return [resultSentence(m, about), toRead ? `${toReadWords(toRead).join('')}.` : null, numbersSentence(m), wideSentence(m), rareSentence(m)].filter((s): s is string => Boolean(s));
 }
+
+/** Where a check can’t tell, what it has all the same: the posts to read, and where they are, which a page makes a link. */
+export const toReadWords = (posts: number): [string, string] =>
+  posts === 1 ? ['1 left-out post looks as if it matters; ', 'read it on the check’s page'] : [`${formatNumber(posts)} left-out posts look as if they matter; `, 'read them on the check’s page'];
 
 const ofPosts = ({ answered, posts }: GroupView, what: string): string =>
   `${posts === 0 ? 'none' : answered === posts ? `all ${formatNumber(posts)}` : `${formatNumber(answered)} of ${formatNumber(posts)}`} ${posts === 0 ? 'of the ' : ''}${what} posts`;
@@ -39,6 +43,8 @@ export const readsOnlyCommented = ({ posts, onlyCommented }: { posts: number; on
 /** Beside the button of a digest’s check (#151): what it can tell. */
 export const DIGEST_CHECK_CAN_TELL =
   'It reads some of the kept and left-out posts and says roughly how many that matter the filter left out; often it can only give a wide range.';
+/** The same where no second model reads: nothing is asked then, and nothing paid. */
+export const DIGEST_CHECK_UNREAD = 'It only counts what Jev said when the selection was made, because the second model is switched off, so it can only give a wide range.';
 
 export const OWN_WRITER = 'This check is about the selection’s criteria, not about the instructions you gave the writer.';
 

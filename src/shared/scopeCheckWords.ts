@@ -90,14 +90,19 @@ export function resultSentence(m: ScopeMeasurement, about: CheckAbout = 'questio
   return `${part} of the posts that matter are in the selection. ${options}`;
 }
 
-/** What a check that can’t tell still gives (#151): the left-out posts the second model calls matching, to be read. */
-export const readThemWords = (m: ScopeMeasurement, examples: Pick<ScopeExample, 'second'>[]): string | null =>
-  cantTell(m) && examples.some((e) => e.second) ? 'These left-out posts look as if they matter; read them yourself.' : null;
+/** What a check that can’t tell still gives (#151): of its examples only the posts the second model calls matching, where there are any. */
+export function shownExamples<T extends Pick<ScopeExample, 'second'>>(m: ScopeMeasurement, examples: T[]): T[] {
+  const second = cantTell(m) ? examples.filter((e) => e.second) : [];
+  return second.length > 0 ? second : examples;
+}
+
+/** How many posts a check that can’t tell leads to; null where it does tell or has none. */
+export const postsToRead = (m: ScopeMeasurement, examples: Pick<ScopeExample, 'second'>[]): number | null => (cantTell(m) && examples.filter((e) => e.second).length) || null;
 
 const nothingFound = (m: ScopeMeasurement): boolean => m.results.length > 1 && m.selected.matching === 0 && m.leftOut.matching === 0 && !m.leftOut.known;
 
-/** Whether what is known to match says more about the left-out posts than the sample's own number. */
-export const knownLeads = ({ known = 0, missed, point }: GroupView): boolean => known > 0 && (missed === true || known > (point ?? 0));
+/** Whether what is known to match says more about the left-out posts than the sample's own number; never where the sample is all of them. */
+export const knownLeads = ({ known = 0, missed, point, asked, posts }: GroupView): boolean => asked < posts && known > 0 && (missed === true || known > (point ?? 0));
 
 /** Where the search knows of matching posts and the random sample held none, or too few for them; null otherwise. */
 export function rareSentence(m: ScopeMeasurement): string | null {
@@ -147,7 +152,7 @@ export function numbersSentence(m: ScopeMeasurement): string | null {
 export function wideSentence(m: ScopeMeasurement): string | null {
   // Where the check can’t tell, no range of the share stands for it to explain.
   if (m.state !== 'measured' || m.results.length < 2 || cantTell(m) || nothingFound(m) || !m.share || m.selected.high >= 100) return null;
-  return `The range is wide because the selection has few posts that matter (${amount(m.selected)}): a few more found outside it change the share a lot.`;
+  return 'The range is wide because the selection has few posts that matter: a few more found outside it change the share a lot.';
 }
 
 /** What the ranges mean; null where every number is exact. */
@@ -166,8 +171,7 @@ export function rangeMeans(m: ScopeMeasurement): string | null {
 }
 
 /** Why no larger sample is offered to a check that isn’t sure (#151). */
-export const wontSettleWords = (read: boolean): string =>
-  read ? 'Reading more posts wouldn’t settle it: the second model is too often wrong about posts like these.' : 'Reading more posts wouldn’t settle it.';
+export const WONT_SETTLE_WORDS = 'Reading more posts wouldn’t settle it: the second model is too often wrong about posts like these.';
 
 export const SMALLER_WORDS = 'The samples are smaller than usual, to keep the check under the most it may cost.';
 
@@ -213,8 +217,14 @@ export function readingSentence(reading: ScopeReading | null, state?: ScopeMeasu
 }
 
 /** What stands above the left-out posts that are shown: whose word it is that they match. */
-export function exampleHeading(examples: Pick<ScopeExample, 'second'>[]): { title: string; note: string | null } {
+export function exampleHeading(examples: Pick<ScopeExample, 'second'>[], m?: ScopeMeasurement): { title: string; note: string | null } {
   const second = examples.filter((e) => e.second).length;
+  if (m && cantTell(m) && second === examples.length && second > 0) {
+    return {
+      title: second === 1 ? 'This left-out post looks as if it matters; read it yourself' : 'These left-out posts look as if they matter; read them yourself',
+      note: 'A second model says so, and it is often wrong about a single post.',
+    };
+  }
   if (second === 0) return { title: 'Left out, and Jev says these match', note: 'It can be wrong about a single post, so look for yourself.' };
   if (second === examples.length) {
     return { title: 'Left out, and a second model says these match', note: 'It is often wrong about a single post, so look for yourself.' };

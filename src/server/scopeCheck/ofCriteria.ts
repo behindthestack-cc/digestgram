@@ -22,7 +22,7 @@ import type { Id } from '../../shared/types.js';
 import { beside, OFF, use } from './attach.js';
 import { drawOrder } from './draw.js';
 import { factsOf, warm } from './facts.js';
-import { unfit, NO_KEY, type Refusal } from './job.js';
+import { unfit, type Refusal } from './job.js';
 import { SCOPE_WORDING } from './question.js';
 import { readUnclear, type StoredReading } from './reading.js';
 import { digestStartsByItself, switchedOff } from './switches.js';
@@ -30,6 +30,8 @@ import { scopeValues, type ScopeValues } from './values.js';
 import { measurementOf } from './view.js';
 
 const UNKNOWN_CRITERIA = 'This selection doesn’t say by which criteria Jev judged it, so there is nothing to check it against.';
+const NO_SELECTION = 'The selection of this digest isn’t there any more, so there is nothing to check.';
+const NO_KEY = 'No OpenRouter key is set, so the second model can’t be asked. Add one in Setup.';
 const NOT_BY_ITSELF = 'A digest’s check is started by hand, and none was started.';
 const WITHOUT_JEV = 'Jev was switched off when this selection was made, so no criteria decided what it keeps.';
 
@@ -111,32 +113,43 @@ async function readerPrice(selectionId: Id, values: ScopeValues): Promise<Price 
   return price;
 }
 
-/** Whether the button for a digest’s check is there, and with what limit; null where none is possible or one is there. */
-export function offerOfDigest(digestId: Id): { limitUsd: number } | null {
+/** What a digest’s check is made from, or why none can be. */
+function checkable(digestId: Id): { ok: true; selectionId: Id; projectId: Id; criteria: Criteria } | Refusal {
   const selectionId = selectionOfDigest(digestId);
-  const selection = selectionId ? db.selectionRecord(selectionId) : null;
-  if (!selection) return null;
-  const criteria = criteriaOf(selectionId!);
-  if (typeof criteria === 'string' || !openRouterKey()) return null;
-  const linked = runCheckOfDigest(digestId)?.checkId;
-  const shown = linked ? checkRecord(linked) : null;
-  if (shown && (shown.status === 'running' || shown.status === 'done')) return null;
-  return { limitUsd: scopeValues(selection.projectId).limitUsd };
+  const selection = selectionId && db.selectionRecord(selectionId);
+  if (!selection) return { ok: false, error: NO_SELECTION, status: 404 };
+  const criteria = criteriaOf(selectionId);
+  if (typeof criteria === 'string') return { ok: false, error: criteria, status: 400 };
+  if (!openRouterKey()) return { ok: false, error: NO_KEY, status: 400 };
+  return { ok: true, selectionId, projectId: selection.projectId, criteria };
+}
+
+/**
+ * The button of a digest’s check: with what limit it is there, or why no check can be made. Neither
+ * where one is running or done; one whose second model couldn’t be asked can be made again.
+ */
+export function buttonOfDigest(digestId: Id): { offer?: { limitUsd: number }; why?: string } {
+  const linked = runCheckOfDigest(digestId);
+  // One is about to start by itself.
+  if (linked && !linked.checkId && !linked.why) return {};
+  const shown = linked?.checkId ? checkRecord(linked.checkId) : null;
+  const of = checkable(digestId);
+  if (!of.ok) return linked?.checkId ? {} : { why: of.error };
+  const { reader, limitUsd } = scopeValues(of.projectId);
+  if (shown?.status === 'running' || (shown?.status === 'done' && !(reader && unread(shown)))) return {};
+  return { offer: { limitUsd: reader ? limitUsd : 0 } };
 }
 
 /** The button of a digest: the check of its selection, which every digest of the selection then shows. */
 export async function startForDigest(digestId: Id): Promise<{ ok: true; checkId: Id } | Refusal> {
-  const selectionId = selectionOfDigest(digestId);
-  const selection = selectionId ? db.selectionRecord(selectionId) : null;
-  if (!selection) return { ok: false, error: 'Digest not found.', status: 404 };
-  const criteria = criteriaOf(selectionId!);
-  if (typeof criteria === 'string') return { ok: false, error: criteria, status: 400 };
-  if (!openRouterKey()) return { ok: false, error: NO_KEY, status: 400 };
-  const values = scopeValues(selection.projectId);
-  const price = await readerPrice(selectionId!, values);
+  const of = checkable(digestId);
+  if (!of.ok) return of;
+  const { selectionId, criteria } = of;
+  const values = scopeValues(of.projectId);
+  const price = await readerPrice(selectionId, values);
   // Pressed twice, or from two digests, it is one check.
-  const checkId = standing(selectionId!, criteria, values.reader !== null)?.id ?? start(selectionId!, criteria, values, price, false);
-  for (const runId of digestRuns(selectionId!)) {
+  const checkId = standing(selectionId, criteria, values.reader !== null)?.id ?? start(selectionId, criteria, values, price, false);
+  for (const runId of digestRuns(selectionId)) {
     insertRunCheck(runId);
     use(runId, checkId);
   }

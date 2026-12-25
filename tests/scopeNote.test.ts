@@ -79,6 +79,13 @@ describe('the note’s paragraph', () => {
     expect(said(of)).toContain(words);
   });
 
+  it('leads from a check that can’t tell to the posts it found, and gives no share', () => {
+    const text = said({ check: check(['fits', 'may_miss', 'other'], { about: 'criteria', toRead: 4 }) });
+    expect(text).toMatch(/^This check can’t tell whether the filter kept the posts that matter\. 4 left-out posts look as if they matter; read them on the check’s page\. /);
+    expect(text).not.toContain('% of the posts that matter are in the selection');
+    expect(said({ check: check(['fits', 'may_miss', 'other'], { toRead: 1 }) })).toContain('1 left-out post looks as if it matters; read it on the check’s page.');
+  });
+
   it('never says confirmed', () => {
     const of = check(['fits']);
     expect(said({ check: { ...of, reading, measurement: { ...of.measurement, read: 9 } } })).not.toMatch(/confirm/i);

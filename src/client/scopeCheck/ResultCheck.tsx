@@ -5,9 +5,9 @@
 import React, { useEffect, useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { Button, Callout, formatUsd } from '../ui';
-import { ABOUT_ALL_POSTS, numbersSentence, resultSentence } from '../../shared/scopeCheckWords';
+import { ABOUT_ALL_POSTS, numbersSentence, readingSentence, resultSentence } from '../../shared/scopeCheckWords';
 import { scopeWarning } from '../../shared/warnings';
-import { costSentence, DIGEST_CHECK_CAN_TELL, OWN_WRITER } from '../../shared/checkWords';
+import { costSentence, DIGEST_CHECK_CAN_TELL, DIGEST_CHECK_UNREAD, OWN_WRITER, toReadWords } from '../../shared/checkWords';
 import type { LinkedCheck } from '../../shared/linkedCheck';
 import { scopeApi } from './api';
 
@@ -26,9 +26,9 @@ function Offer({ limitUsd, busy, error, onStart }: { limitUsd: number; busy?: bo
   return (
     <div className="space-y-1">
       <Button type="button" className="max-w-full text-left whitespace-normal!" loading={busy} onClick={onStart}>
-        Check what the filter left out · at most {formatUsd(limitUsd)}
+        Check what the filter left out · {limitUsd > 0 ? `at most ${formatUsd(limitUsd)}` : 'free'}
       </Button>
-      <p className="text-[12.5px] text-muted">{DIGEST_CHECK_CAN_TELL}</p>
+      <p className="text-[12.5px] text-muted">{limitUsd > 0 ? DIGEST_CHECK_CAN_TELL : DIGEST_CHECK_UNREAD}</p>
       {error ? <p className="text-[12.5px] break-words text-muted">{error}</p> : null}
     </div>
   );
@@ -48,8 +48,8 @@ export function ResultCheckView({ of, linked, onlyCommented, busy, error, onStar
   const button = offer ? <Offer limitUsd={offer.limitUsd} busy={busy} error={error} onStart={onStart} /> : null;
   // Where the button is, the reason that none was made goes without saying.
   if (offer && !check) return button;
-  if (!known) return null;
   if (why) return <p className="text-[13px] text-muted">No scope check was made. {why}</p>;
+  if (!known) return null;
   if (!check || check.status === 'running') {
     return (
       <p role="status" className="text-[13px] text-muted">
@@ -85,12 +85,33 @@ export function ResultCheckView({ of, linked, onlyCommented, busy, error, onStar
       </Callout>
     );
   }
-  return (
+  const [posts, there] = check.toRead ? toReadWords(check.toRead) : [];
+  const line = (
     <p className="text-[13px] break-words text-muted">
-      {resultSentence(check.measurement, check.about)} {numbers} {ownWriter ? `${OWN_WRITER} ` : ''}
+      {resultSentence(check.measurement, check.about)}{' '}
+      {posts ? (
+        <>
+          {posts}
+          <a className="text-accent underline" href={`#/scope-check/${check.id}?posts`}>
+            {there}
+          </a>
+          .{' '}
+        </>
+      ) : null}
+      {numbers} {ownWriter ? `${OWN_WRITER} ` : ''}
       {onlyCommented ? `${ABOUT_ALL_POSTS} ` : ''}
       {costSentence(check.costUsd)} {linkTo(check.id)}
     </p>
+  );
+  // One whose second model couldn’t be asked can be made again: that is said right above the button.
+  return button ? (
+    <div className="space-y-2">
+      {line}
+      <p className="text-[13px] break-words text-muted">{readingSentence(check.reading)}</p>
+      {button}
+    </div>
+  ) : (
+    line
   );
 }
 

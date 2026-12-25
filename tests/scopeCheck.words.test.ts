@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { measure } from '../src/server/scopeCheck/estimate.js';
 import { measurementOf } from '../src/server/scopeCheck/view.js';
-import { exampleHeading, numbersSentence, rangeMeans, rareSentence, readThemWords, readingSentence, resultSentence, wideSentence } from '../src/shared/scopeCheckWords.js';
+import { exampleHeading, numbersSentence, rangeMeans, postsToRead, rareSentence, readingSentence, resultSentence, shownExamples, wideSentence } from '../src/shared/scopeCheckWords.js';
 import { DEFAULT_LIMITS, type GroupView, type ScopeMeasurement, type ScopeReading } from '../src/shared/scopeCheck.js';
 
 /** What a check says (#145), from its numbers. */
@@ -43,13 +43,22 @@ describe('the words of a check', () => {
     expect(resultSentence(poor, 'criteria')).toBe('This check can’t tell which it is: the filter left out posts that matter, or the collection has too few of them.');
   });
 
-  it('leads to the left-out posts the second model calls matching, only where it can’t tell and there are some', () => {
+  it('shows only the left-out posts the second model calls matching where it can’t tell, under one sentence that leads to them', () => {
     const m = measurement([360, 300, 180], [5000, 1200, 50]);
     const open: ScopeMeasurement = { ...m, results: ['fits', 'may_miss', 'other'] };
-    expect(readThemWords(open, [{ second: true }, { second: false }])).toBe('These left-out posts look as if they matter; read them yourself.');
-    expect(readThemWords(open, [{ second: false }])).toBeNull();
-    expect(readThemWords(open, [])).toBeNull();
-    expect(readThemWords({ ...open, results: ['may_miss', 'other'] }, [{ second: true }])).toBeNull();
+    const [yes, no] = [{ second: true }, { second: false }];
+    expect(shownExamples(open, [yes, no])).toEqual([yes]);
+    expect(exampleHeading([yes, yes], open).title).toBe('These left-out posts look as if they matter; read them yourself');
+    expect(exampleHeading([yes], open).title).toBe('This left-out post looks as if it matters; read it yourself');
+    expect(postsToRead(open, [yes, yes, no])).toBe(2);
+    // Jev’s word alone is headed as Jev’s.
+    expect(shownExamples(open, [no])).toEqual([no]);
+    expect(exampleHeading([no], open).title).toBe('Left out, and Jev says these match');
+    expect(postsToRead(open, [no])).toBeNull();
+    const two: ScopeMeasurement = { ...open, results: ['may_miss', 'other'] };
+    expect(shownExamples(two, [yes, no])).toEqual([yes, no]);
+    expect(exampleHeading([yes], two).title).toBe('Left out, and a second model says these match');
+    expect(postsToRead(two, [yes])).toBeNull();
   });
 
   it('says what is sure when nothing was found anywhere', () => {
@@ -106,7 +115,7 @@ describe('the words of a check', () => {
   });
 
   it('says why the range is wide for a small selection', () => {
-    expect(wideSentence(measurement([74, 74, 40], [5000, 1200, 3]))).toContain('because the selection has few posts that matter (40)');
+    expect(wideSentence(measurement([74, 74, 40], [5000, 1200, 3]))).toContain('because the selection has few posts that matter: a few more');
     expect(wideSentence(measurement([20, 20, 18], [40, 40, 2]))).toBeNull();
   });
 
