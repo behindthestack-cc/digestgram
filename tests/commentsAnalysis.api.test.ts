@@ -244,6 +244,10 @@ describe('a question that reads comments', () => {
     expect(run.status, run.error).toBe('done');
     expectComplete(answered, made.asked);
     expect(await view(id)).toMatchObject({ status: 'finished', posts: 3, postsRead: 3, findings: 3 + made.asked.length });
+    // Two halves of one post with several entries never give two findings the same place in the table.
+    const db = (await import('../src/server/db.js')).getDb();
+    const places = db.prepare('SELECT part, position FROM findings WHERE analysis_id = ?').all(id) as { part: number; position: number }[];
+    expect(new Set(places.map((p) => `${p.part} ${p.position}`)).size).toBe(places.length);
   });
 
   it('counts a post as read only when all its entries were, and reads what is missing', async () => {
@@ -440,6 +444,45 @@ describe('the export of a question that read comments', () => {
     expect(note).toContain('Comments read too: 133 under 2 posts, all that these posts have but for 2 without words.');
     expect(files['answer.md']).toContain('Comment under a post of');
     for (const [name, text] of Object.entries(files)) expect(text, name).not.toMatch(/commenter [1-9]\b|commenter \d\d/i);
+  });
+
+  it('notes what the comment set was fetched with, what a commenter is and whose work is what', async () => {
+    const made = await commented();
+    const { id } = await ask(made.selectionId, { comments: { set: made.setId } });
+    const note = (await exportOf(id))['method.md']!.replaceAll('\\', '');
+    expect(note).toMatch(/The comment set was fetched on \d{4}-\d{2}-\d{2} \d\d:\d\d UTC/);
+    expect(note).toContain('spread from the first to the last under each post, at most 1,000 a post and 1,000 in all, from every kept post.');
+    expect(note).toContain('a stance with a confidence under 60 % counts as unsure');
+    expect(note).toContain('a comment counts as hostile from 50 % on');
+    expect(note).toContain('where that one wasn’t fetched, neither they nor Jev had it');
+    expect(note).toContain('are no commenters');
+    expect(note).toContain('add nobody up over posts');
+    expect(note).toContain('They give no commenter a number.');
+    expect(note).toContain('not to one argument');
+    expect(note).toContain('counted by the app; the statement itself is a model’s');
+    expect(note).toContain('a comment, not known which');
+    // Once each.
+    for (const once of [/counted by the app/g, /hint and not a result/g, /neither they nor Jev/g, /one argument/g]) expect(note.match(once), String(once)).toHaveLength(1);
+  });
+
+  it('says nothing of statements and sides where no answer was written and no comment was read', async () => {
+    const made = await commented();
+    models.instead = () => 'broken';
+    const { id } = await ask(made.selectionId, { comments: { set: made.setId } });
+    const note = (await exportOf(id))['method.md']!.replaceAll('\\', '');
+    expect(note).toContain('Comments read too: none, of ');
+    expect(note).not.toMatch(/Behind a statement|stand to their posts|gave each side/);
+  });
+
+  it('still notes how the set was chosen when the set was deleted', async () => {
+    const made = await commented();
+    const { id } = await ask(made.selectionId, { comments: { set: made.setId } });
+    const { body } = await t.json('GET', `/api/comments/${made.setId}/deletion`);
+    await t.json('DELETE', `/api/comments/${made.setId}`, { token: body.token });
+    const note = (await exportOf(id))['method.md']!.replaceAll('\\', '');
+    expect(note).toContain('at most 1,000 a post and 1,000 in all');
+    expect(note).toContain('The comments were deleted.');
+    expect(note).not.toContain('counts as hostile');
   });
 
   it('leaves the files of a question without comments as they were', async () => {

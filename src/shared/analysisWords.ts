@@ -78,18 +78,26 @@ export const WAY_WORDS: Record<CommentWay, string> = {
 
 const FETCHED_WORDS = { all: '', most: 'only from the posts with the most comments, ', marked: 'only from marked posts, ' } as const;
 
+/** Whether every comment the posts have is among those read, the wordless ones apart. */
+export const allThereAre = (c: AnalysisComments): boolean => !c.existOpen && c.chosen === c.read && c.read + c.withoutWords === c.exist;
+
+/** The settings a set was chosen with, as one phrase. */
+export const howChosen = (c: AnalysisComments): string => {
+  const share = c.share === null ? '' : `, ${c.share}% of a post’s comments`;
+  return `${FETCHED_WORDS[c.posts]}${WAY_WORDS[c.way]}${share}, at most ${formatNumber(c.perPost)} a post and ${formatNumber(c.total)} in all`;
+};
+
 /** Which comments were read: how many, under how many posts, of how many, and how they were chosen. */
 export function commentsSentence(c: AnalysisComments): string {
-  const share = c.share === null ? '' : `, ${c.share}% of a post’s comments`;
   const missing = c.chosen - c.read;
   // Where all are here, how they were chosen says nothing.
-  if (!c.existOpen && missing === 0 && c.read + c.withoutWords === c.exist) {
+  if (allThereAre(c)) {
     return `Comments read too: ${formatNumber(c.read)} under ${countWords(c.postsWithComments, 'post')}, all that these posts have${c.withoutWords > 0 ? ` but for ${formatNumber(c.withoutWords)} without words` : ''}.`;
   }
   const read = c.read === 0 ? 'none,' : `${formatNumber(c.read)} under ${countWords(c.postsWithComments, 'post')},`;
   return [
     `Comments read too: ${read} of ${c.existOpen ? 'at least ' : ''}${formatNumber(c.exist)} that these posts have:`,
-    `${FETCHED_WORDS[c.posts]}${WAY_WORDS[c.way]}${share}, at most ${formatNumber(c.perPost)} a post and ${formatNumber(c.total)} in all.`,
+    `${howChosen(c)}.`,
     missing > 0 ? `${formatNumber(missing)}${c.read > 0 ? ' more' : ''} ${missing === 1 ? 'was' : 'were'} chosen and not read.` : '',
     c.withoutWords > 0 ? `${formatNumber(c.withoutWords)} more ${c.withoutWords === 1 ? 'has' : 'have'} no words and ${c.withoutWords === 1 ? 'wasn’t' : 'weren’t'} asked about.` : '',
   ]

@@ -13,6 +13,7 @@ import { SetReaction } from '../comments/SetReaction';
 import { useFind } from '../comments/useFind';
 import { askedWords, leftWords } from '../comments/words';
 import { DeleteButton } from '../deletion/DeleteButton';
+import { ExportButton } from '../export/ExportButton';
 import { Button, Callout, Card, Spinner, formatDateTime, formatNumber } from '../ui';
 import { useIncompleteInput } from '../warnings/useIncompleteInput';
 import { Warnings } from '../warnings/Warnings';
@@ -121,6 +122,9 @@ export function CommentSetPage({
           <SetSize set={set} listed={listed} /> These are the commenters under these posts, not people in general.
         </p>
         {judged || set.questions.length > 0 ? <HowToRead set={set} /> : null}
+        <div className="mt-3">
+          <ExportButton of="comments" id={set.id} />
+        </div>
       </header>
 
       <Warnings warnings={gap ? [gap] : []} selectionId={set.selectionId} />

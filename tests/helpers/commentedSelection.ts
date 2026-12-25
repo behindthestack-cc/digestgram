@@ -22,6 +22,8 @@ export interface SeedPost {
 export interface SeedChannel {
   username: string | null;
   tgId: string;
+  /** Made from the name when nothing is said. */
+  title?: string;
   posts: SeedPost[];
   /** The number the fake gives the name today; the stored one when nothing is said. */
   fakeTgId?: string;
@@ -48,7 +50,7 @@ export async function seedSelection(fake: FakeTelegram, channels: SeedChannel[],
   const collectionId = db.collectionOfRun(runId);
   const selectionId = db.selectionOfRun(runId);
   for (const channel of channels) {
-    const title = `Channel ${channel.username ?? channel.tgId}`;
+    const title = channel.title ?? `Channel ${channel.username ?? channel.tgId}`;
     db.upsertChannel(collectionId, {
       tgId: channel.tgId, username: channel.username, title, about: null, participants: 100,
       depth: 0, discoveredVia: null, status: 'fetched', score: 1, reason: null, stats: db.emptyChannelStats(),

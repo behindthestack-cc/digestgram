@@ -239,6 +239,12 @@ export function startRunOfSet(setId: Id, stats: RunStats): Id {
   });
 }
 
+/** What a set was fetched with; null when there is none. */
+export function commentSettingsOf(setId: Id): CommentSettings | null {
+  const row = getDb().prepare('SELECT settings FROM comment_sets WHERE id = ?').get(setId) as Row | undefined;
+  return row ? json<CommentSettings>(row.settings, {} as CommentSettings) : null;
+}
+
 /** A set as a job or a route needs to know it; null when there is none. */
 export function commentSetRecord(setId: Id): { id: Id; status: CommentSetStatus; selectionId: Id; collectionId: Id; running: boolean } | null {
   const row = getDb()
