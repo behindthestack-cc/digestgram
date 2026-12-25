@@ -106,7 +106,8 @@ export function rareSentence(m: ScopeMeasurement): string | null {
   if (matching === 0) {
     return `This subject is rare: the random sample of the left-out posts held none of it, and only the search found ${known === 1 ? 'this one' : `these ${formatNumber(known)}`}. The estimate can’t say exactly how many there are.`;
   }
-  return missed ? `The random sample of the left-out posts held only ${formatNumber(matching)} of them, so the estimate is too low: the search found more than it allows for.` : null;
+  // “Only” so many where more are known: with every post asked the two can be the same number.
+  return missed && known > matching ? `The random sample of the left-out posts held only ${formatNumber(matching)} of them, so the estimate is too low: the search found more than it allows for.` : null;
 }
 
 const exact = (g: GroupView): boolean => g.low === g.high;

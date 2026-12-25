@@ -129,6 +129,10 @@ describe('the words about what the search knows (#146)', () => {
     expect(resultSentence(m)).not.toContain('Jev found no post');
   });
 
+  it('doesn’t say the sample held “only” as many as are known', () => {
+    expect(rareSentence(known([74, 74, 2], [700, 700, 6], 6, true))).toBeNull();
+  });
+
   it('doesn’t call a subject rare where no left-out post of the sample got an answer', () => {
     expect(rareSentence(known([74, 74, 2], [5500, 0, 0], 6, false, [6, 5500]))).toBeNull();
   });
