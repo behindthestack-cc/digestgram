@@ -37,6 +37,8 @@ export interface QuestionBody {
   comments?: { set: string; onlyPosts?: boolean };
   /** The prompt the form was filled from, or the earlier analysis whose prompt it keeps. */
   basedOn?: BasedOn;
+  /** False switches the scope check off for this one question (#148). */
+  scopeCheck?: boolean;
 }
 
 /** The posts a result cites, as the form offers them beside all the posts of the selection. */

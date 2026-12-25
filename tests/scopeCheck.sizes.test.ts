@@ -27,4 +27,14 @@ describe('the size of the samples', () => {
     const dear = sampleSizes(1000, 8000, each(0.0004));
     expect(dear).toMatchObject({ selected: 50, leftOut: 0, smaller: true });
   });
+
+  it('takes a project’s own sizes, which shrink to the limit in the same way', () => {
+    const own = { selected: 1000, leftOut: 4000 };
+    expect(sampleSizes(5000, 8000, each(0.000001), 0.02, own)).toMatchObject({ ...own, smaller: false });
+    expect(sampleSizes(5000, 8000, unknown, 0.02, { selected: 1000 })).toMatchObject({ selected: 1000, leftOut: 1200 });
+    const got = sampleSizes(5000, 8000, each(0.000025), 0.02, own);
+    expect(got.smaller).toBe(true);
+    expect((got.selected + got.leftOut) * 0.000025).toBeLessThanOrEqual(0.02);
+    expect(got.leftOut / got.selected).toBeCloseTo(4, 1);
+  });
 });

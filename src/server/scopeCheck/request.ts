@@ -8,14 +8,14 @@ import { MAX_POST_QUESTION, MAX_SAMPLE } from '../../shared/scopeCheck.js';
 import { MAX_DRAW } from '../../shared/trials.js';
 import { MAX_OWN_WORDS, MAX_WORD_LENGTH } from '../../shared/scopeSearch.js';
 
-const whole = (what: string, min: number, max: number) =>
+export const whole = (what: string, min: number, max: number) =>
   z
     .number({ error: `${what} is a whole number.` })
     .int(`${what} is a whole number.`)
     .min(min, `${what} is a whole number between ${min} and ${max.toLocaleString('en-US')}.`)
     .max(max, `${what} is a whole number between ${min} and ${max.toLocaleString('en-US')}.`);
 
-const words = z
+export const words = z
   .array(z.string({ error: 'A search word is text.' }).max(MAX_WORD_LENGTH, `A search word has at most ${MAX_WORD_LENGTH} characters.`))
   .max(MAX_OWN_WORDS, `At most ${MAX_OWN_WORDS} search words.`);
 

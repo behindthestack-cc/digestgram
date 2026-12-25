@@ -447,6 +447,8 @@ describe('deleting an analysis', () => {
       analyses: before.analyses! - 1,
       analysis_parts: before.analysis_parts! - first.parts.length,
       findings: before.findings! - first.findings,
+      // What the question kept of its scope check (#148).
+      checks_of_runs: before.checks_of_runs! - 1,
     });
     expect((await call<{ run: { deleted: string[] } }>('GET', `/api/runs/${runId}`)).body.run.deleted).toEqual(['analysis']);
 

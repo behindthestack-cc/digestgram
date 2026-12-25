@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { LinkedCheck } from '../src/shared/linkedCheck.js';
+import type { PromptEntry } from '../src/shared/prompts.js';
 import type { ScopeCheckView, ScopeEstimate } from '../src/shared/scopeCheck.js';
+import { unzip } from './helpers/unzip.js';
 import { commentsApp } from './helpers/commentsApp.js';
 import { seedSelection } from './helpers/commentedSelection.js';
 
@@ -51,11 +54,11 @@ const POSTS = [
   'Ferry tickets cost more this spring.',
 ];
 
-async function selection() {
+async function selection(username = 'quay_notes', tgId = '9100') {
   return seedSelection(t.fake, [
     {
-      username: 'quay_notes',
-      tgId: '9100',
+      username,
+      tgId,
       posts: POSTS.map((text, i) => ({
         msgId: i + 1,
         text,
@@ -121,6 +124,78 @@ describe('a scope check of a selection whose posts have comments', () => {
     expect(all.list).toMatchObject({ scopeChecks: 1, commentSets: [expect.anything()] });
     expect((await t.json('DELETE', `/api/selections/${selectionId}`, { token: all.token })).status).toBe(200);
     for (const table of ['scope_checks', 'scope_check_posts', 'comment_sets', 'comments'])
+      expect(db.getDb().prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n, table).toBe(0);
+  });
+});
+
+const NONE_BY_ITSELF = 'This question is about the comments, and a check looks only at the posts, so none starts by itself.';
+const ABOUT_ALL = 'This is about all posts of the selection, also where a question reads only those with comments.';
+
+describe('the check that starts by itself beside a question with comments (#148)', { timeout: 30_000 }, () => {
+  let selectionId: string;
+  let setId: string;
+  beforeAll(async () => {
+    (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+    ({ selectionId } = await selection('pier_notes', '9200'));
+    ({ setId } = await t.fetchComments(selectionId));
+    await t.json('POST', '/api/scope-check/settings', { automatic: true });
+  });
+
+  /** A question that reads the comments, once it and whatever started beside it have ended. */
+  async function ask(body: object, onlyPosts = false) {
+    const res = await t.json<{ runId: string; analysisId: string }>('POST', `/api/selections/${selectionId}/analyses`, { columns: [], ...body, comments: { set: setId, ...(onlyPosts ? { onlyPosts } : {}) } });
+    expect(res.status, JSON.stringify(res.body)).toBe(202);
+    await t.ended(res.body.runId);
+    const linked = () => t.json<LinkedCheck>('GET', `/api/analyses/${res.body.analysisId}/scope-check`).then((r) => r.body);
+    await vi.waitFor(async () => {
+      const { why, check } = await linked();
+      expect(why !== null || (check !== null && check.status !== 'running')).toBe(true);
+    });
+    return { analysisId: res.body.analysisId, linked: await linked() };
+  }
+  const note = async (analysisId: string) => unzip((await t.app.inject({ method: 'GET', url: `/api/analyses/${analysisId}/export` })).rawPayload)['method.md']!.replaceAll('\\', '');
+  /** Jev and the second model are asked by checks only, never by a question's readers. */
+  const ofChecks = () => sent.filter((s) => s.what === 'decide' || s.body.includes('a first filter was not sure about') || s.body.includes('You suggest search words'));
+
+  it('reads the selection’s posts, one post once however many comments it has, and no word of a comment', async () => {
+    sent.length = 0;
+    const { linked, analysisId } = await ask({ question: 'What changes for the ferry?' }, true);
+    expect(linked.check).toMatchObject({ status: 'done', measurement: { selected: { posts: 4 }, leftOut: { posts: 4 } } });
+    expect(ofChecks().length).toBeGreaterThan(0);
+    const all = ofChecks().map((s) => s.body).join('\n');
+    expect(all).not.toContain('COMMENTSECRET');
+    for (const words of LANGUAGES) expect(all).not.toContain(words);
+    expect(await note(analysisId)).toContain(ABOUT_ALL);
+  });
+
+  it('isn’t started for a question that needs comments, supplied or a copy of the user’s own, and says why', async () => {
+    const { prompts } = (await t.json<{ prompts: PromptEntry[] }>('GET', '/api/prompts')).body;
+    const reaction = prompts.find((p) => p.id === 'reaction')!;
+    const copy = await t.json<{ prompt: PromptEntry }>('POST', '/api/prompts', { name: 'My reactions', copyOf: 'reaction' });
+    for (const id of ['reaction', copy.body.prompt.id]) {
+      sent.length = 0;
+      const { linked, analysisId } = await ask({ question: reaction.values.question, columns: reaction.values.columns, basedOn: { prompt: id } });
+      expect(linked).toMatchObject({ known: true, check: null, why: NONE_BY_ITSELF });
+      expect(ofChecks()).toEqual([]);
+      expect(await note(analysisId)).toContain(NONE_BY_ITSELF);
+    }
+  });
+
+  it('takes the check that the user started by hand for such a question', async () => {
+    const { prompts } = (await t.json<{ prompts: PromptEntry[] }>('GET', '/api/prompts')).body;
+    const { values } = prompts.find((p) => p.id === 'reaction')!;
+    const hand = await t.json<{ runId: string; checkId: string }>('POST', `/api/selections/${selectionId}/scope-checks`, { question: values.question, columns: values.columns });
+    expect(hand.status).toBe(202);
+    await t.ended(hand.body.runId);
+    const { linked } = await ask({ question: values.question, columns: values.columns, basedOn: { prompt: 'reaction' } });
+    expect(linked.check).toMatchObject({ id: hand.body.checkId, status: 'done' });
+  });
+
+  it('goes with the selection, its comments and its questions', async () => {
+    const { list: _, token } = (await t.json<{ list: object; token: string }>('GET', `/api/selections/${selectionId}/deletion`)).body;
+    expect((await t.json('DELETE', `/api/selections/${selectionId}`, { token })).status).toBe(200);
+    const db = await import('../src/server/db.js');
+    for (const table of ['scope_checks', 'checks_of_runs', 'comment_sets', 'analyses'])
       expect(db.getDb().prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n, table).toBe(0);
   });
 });

@@ -1,5 +1,5 @@
-// The second stage of a scope check (#147): the stronger model reads a random draw of each band of
-// Jev's probability, within what is left of the check's 0.03 USD. What it says is stored beside Jev's
+// The second stage of a scope check (#147): the second model reads a random draw of each band of
+// Jev's probability, within what is left of the check's limit. What it says is stored beside Jev's
 // answer on the post. Without it the check ends with what Jev said.
 
 import { hash } from 'node:crypto';
@@ -38,13 +38,16 @@ export interface StoredReading {
   limited: boolean;
   costKnown: boolean;
   note: 'off' | 'failed' | null;
+  /** Why a request of it failed; the last one's words. */
+  why?: string;
 }
 
-/** The model that reads and how; null when none does. */
-export function readerSettings(): ReaderSettings | null {
+/** The model that reads and how, `own` being a project's model; null when none does. */
+export function readerSettings(own?: string): ReaderSettings | null {
   const cfg = getConfig().scopeCheck;
-  if (!cfg.secondReader || cfg.readerModel.trim() === '') return null;
-  return { model: cfg.readerModel.trim(), effort: cfg.readerEffort, postsPerRequest: cfg.postsPerRequest, concurrency: Math.max(1, getConfig().llm.maxConcurrency) };
+  const model = (own || cfg.readerModel).trim();
+  if (!cfg.secondReader || model === '') return null;
+  return { model, effort: cfg.readerEffort, postsPerRequest: cfg.postsPerRequest, concurrency: Math.max(1, getConfig().llm.maxConcurrency) };
 }
 
 const usdOf = (inputTokens: number, posts: number, price: Price, effort: ReaderSettings['effort']): number => {
@@ -52,17 +55,28 @@ const usdOf = (inputTokens: number, posts: number, price: Price, effort: ReaderS
   return (BILLED_OVER_LISTED * (inputTokens * price.prompt + posts * output * price.completion)) / 1_000_000;
 };
 
+/** A post in a request, which holds no words of the question. Kept, for the form asks at each pause (#148). */
+const counted = new WeakMap<object, number>();
+export function postTokens(post: Pick<GroupablePost, 'channel' | 'text'>): number {
+  let n = counted.get(post);
+  if (n === undefined) {
+    n = roughTokens(readerPrompt([{ key: '', channel: post.channel, text: post.text }], readerQuestion('')).user);
+    counted.set(post, n);
+  }
+  return n;
+}
+
 /** What reading these posts is expected to cost. */
 export function readingUsd(posts: Pick<GroupablePost, 'channel' | 'text'>[], postQuestion: string, price: Price, postsPerRequest: number, effort: ReaderSettings['effort']): number {
   const overhead = roughTokens(readerPrompt([], readerQuestion(postQuestion)).system);
-  const tokens = posts.reduce((n, p) => n + roughTokens(readerPrompt([{ key: '', ...p }], readerQuestion(postQuestion)).user), 0);
+  const tokens = posts.reduce((n, p) => n + postTokens(p), 0);
   const input = tokens + overhead * Math.ceil(posts.length / postsPerRequest);
   return usdOf(input, posts.length, price, effort);
 }
 
 /** What is left of a check's limit for the reading; a sample the user asked for still keeps the third. */
-export const readingBudget = (spentUsd: number, limited: boolean): number =>
-  Math.max(0, CHECK_LIMIT_USD - spentUsd, limited ? 0 : CHECK_LIMIT_USD / 3);
+export const readingBudget = (spentUsd: number, limited: boolean, limitUsd: number = CHECK_LIMIT_USD): number =>
+  Math.max(0, limitUsd - spentUsd, limited ? 0 : limitUsd / 3);
 
 /** A group as the estimate sees it: the sample's answers by band of Jev's probability, and the reader's. */
 export function stageGroup(rows: PostRow[], group: 'selected' | 'left_out', posts: number, asked: number): StageGroup {
@@ -163,15 +177,17 @@ export interface Asking {
  * Asks about the posts, and after each request compares what was really charged with what is left.
  * The first request goes alone: nothing is charged before it, so nothing says what one costs.
  */
-export async function askReader(posts: ReaderPost[], { question, settings, budgetUsd, cancelled, onRequest }: Asking): Promise<{ answered: number; stopped: boolean }> {
+export async function askReader(posts: ReaderPost[], { question, settings, budgetUsd, cancelled, onRequest }: Asking): Promise<{ answered: number; stopped: boolean; why?: string }> {
   const batches = chunk(posts, settings.postsPerRequest);
   let spent = 0;
   let underWay = 0;
   let dearest = 0;
   let answered = 0;
   let stopped = false;
+  let refused = false;
+  let why: string | undefined;
   const ask = async (batch: ReaderPost[], i: number) => {
-    if (cancelled()) return;
+    if (cancelled() || refused) return;
     stopped ||= budgetUsd <= 0 || spent + (underWay + 1) * dearest > budgetUsd;
     if (stopped) return;
     underWay++;
@@ -181,21 +197,23 @@ export async function askReader(posts: ReaderPost[], { question, settings, budge
     spent += outcome.usage.costUsd || (outcome.requests[0]?.error ? dearest : 0);
     dearest = Math.max(dearest, outcome.usage.costUsd);
     answered += outcome.verdicts.size;
+    why = outcome.requests[0]?.why ?? why;
+    refused ||= outcome.requests[0]?.stopsAll === true;
     onRequest(outcome, i + 1, batches.length);
   };
   if (batches.length > 0) await ask(batches[0]!, 0);
   await mapPool(batches.slice(1), settings.concurrency, (batch, i) => ask(batch, i + 1));
-  return { answered, stopped };
+  return { answered, stopped, why };
 }
 
 /** About how many posts the reading of a check may hold, at the price of an average post of it. */
-export function readingPosts(check: CheckRecord, price: Price | null): number {
-  if (!readerSettings()) return 0;
+export function readingPosts(check: CheckRecord, price: Price | null, settings: ReaderSettings | null, limitUsd: number): number {
+  if (!settings) return 0;
   const reading = check.reading ? (JSON.parse(check.reading) as StoredReading) : null;
   if (!price) return UNPRICED_POSTS;
   // A third of the limit is what a larger sample has at the least; an average post of 600 characters.
-  const perPost = usdOf(300, 1, price, getConfig().scopeCheck.readerEffort);
-  return Math.max(reading?.planned ?? 0, Math.floor((readingBudget(0, false) * SAFETY) / perPost));
+  const perPost = usdOf(300, 1, price, settings.effort);
+  return Math.max(reading?.planned ?? 0, Math.floor((readingBudget(0, false, limitUsd) * SAFETY) / perPost));
 }
 
 export interface ReadingJob {
@@ -205,6 +223,11 @@ export interface ReadingJob {
   /** What the check cost so far, and whether the app chose its sizes. */
   spentUsd: number;
   limited: boolean;
+  /** The most it may cost, and the stronger model; null when none reads. */
+  limitUsd: number;
+  settings: ReaderSettings | null;
+  /** What it is asked about each post; that of the check's question where not said. */
+  question?: ReaderQuestion;
   /**
    * What the reader said of posts an earlier check read because the search found them. They match more
    * often than others, so in a sample they only count when the draw chooses them; then they are free.
@@ -213,13 +236,12 @@ export interface ReadingJob {
 }
 
 export async function readUnclear(ledger: RunLedger, job: ReadingJob): Promise<void> {
-  const { checkId, price } = job;
+  const { checkId, price, settings, limitUsd } = job;
   const check = checkRecord(checkId);
   if (!check) return;
-  const settings = readerSettings();
   if (!settings) return saveReading(checkId, { planned: 0, limited: false, costKnown: true, note: 'off' } satisfies StoredReading);
   const byId = new Map(job.posts.map((p) => [p.postId, p]));
-  const budgetUsd = readingBudget(job.spentUsd, job.limited);
+  const budgetUsd = readingBudget(job.spentUsd, job.limited, limitUsd);
   const rows = checkPosts(checkId);
   const before = rows.filter((r) => r.reader !== null).length;
   const choice = choosePosts(check, rows, byId, { budgetUsd, price, perRequest: settings.postsPerRequest, effort: settings.effort });
@@ -230,8 +252,8 @@ export async function readUnclear(ledger: RunLedger, job: ReadingJob): Promise<v
   if (open.length === 0) return;
   const posts: ReaderPost[] = open.map((r) => ({ key: String(r.postId), channel: byId.get(r.postId)!.channel, text: byId.get(r.postId)!.text }));
   ledger.event('log', 'info', `A second model reads ${countWords(posts.length, 'post')}.`);
-  const { answered, stopped } = await askReader(posts, {
-    question: readerQuestion(check.postQuestion),
+  const { answered, stopped, why } = await askReader(posts, {
+    question: job.question ?? readerQuestion(check.postQuestion),
     settings,
     budgetUsd,
     cancelled: ledger.cancelRequested,
@@ -243,6 +265,6 @@ export async function readUnclear(ledger: RunLedger, job: ReadingJob): Promise<v
       ledger.checkpoint();
     },
   });
-  if (stopped) ledger.event('jev', 'warn', 'The second model stopped reading at the limit of what the check may cost.');
-  if (stopped || answered === 0) saveReading(checkId, { ...stored, limited: stored.limited || stopped, note: !stopped && answered === 0 ? 'failed' : null } satisfies StoredReading);
+  if (stopped) ledger.event('jev', 'warn', `The second model stopped reading before the check cost more than ${limitUsd} USD.`);
+  if (stopped || why) saveReading(checkId, { ...stored, limited: stored.limited || stopped, note: !stopped && answered === 0 ? 'failed' : null, ...(why ? { why } : {}) } satisfies StoredReading);
 }

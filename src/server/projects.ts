@@ -4,6 +4,7 @@ import type { Id, Project, ProjectBrief, ProjectSettings, ProjectSummary } from 
 import { NOTHING, UNSET_CHOICE } from '../shared/thenRun.js';
 import { DEFAULT_LENGTH, MAX_DIGEST_INSTRUCTIONS, type DigestLength } from '../shared/digestLength.js';
 import { ownInstructions } from './pipeline/digestPrompt.js';
+import { scopeSettingsSchema } from './scopeCheck/projectSettings.js';
 import { walkTopicToSave, type WalkTopic } from '../shared/walkTopic.js';
 import { getDb, json, newId, nowIso, type Row } from './sqlite.js';
 
@@ -65,6 +66,7 @@ const createSchema = z.object({
     reasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).optional(),
     thenRun: z.string().min(1).max(80).optional(),
     digestLength: z.enum(['short', 'medium', 'long']).optional(),
+    scopeCheck: scopeSettingsSchema.optional(),
     digestInstructions: z
       .string()
       .max(MAX_DIGEST_INSTRUCTIONS, `The instructions for the digest have at most ${MAX_DIGEST_INSTRUCTIONS.toLocaleString('en-US')} characters.`)

@@ -3,11 +3,13 @@
 // analysis, changes nothing and holds nothing up.
 
 import { createHash, randomInt } from 'node:crypto';
+import { setImmediate as turn } from 'node:timers/promises';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
-import { addMatchPosts, answersOfPair, checkPosts, checkRecord, checksOf, createCheckRun, postsOfSelection, readerAnswersOfPair, REFUSED, saveAnswers, saveResult, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
-import { decide } from '../llm.js';
-import { buildBatches, failureWords, jevSettings, sentText, type JevInput, type JevSettings } from '../pipeline/jev.js';
+import { addMatchPosts, answersOfPair, checkPosts, checkRecord, checksOf, createCheckRun, postsOfSelection, readerAnswersOfPair, REFUSED, saveAnswers, saveResult, stands, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
+import { stopsAll } from '../failureWords.js';
+import { decide, type LlmError } from '../llm.js';
+import { buildBatches, failureWords, jevSettings, type JevInput, type JevSettings } from '../pipeline/jev.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { openRouterKey } from '../secrets.js';
@@ -15,19 +17,23 @@ import { costOfRequests, roughTokens, type Price } from '../selections/estimate.
 import { appVersion } from '../version.js';
 import { mapPool } from '../util.js';
 import { fromFindingsOf } from '../../shared/madeFrom.js';
-import { CHECK_LIMIT_USD, DEFAULT_LIMITS, type ScopeEstimate, type ScopeGroup } from '../../shared/scopeCheck.js';
+import { type ScopeEstimate, type ScopeGroup, type ScopeLimits } from '../../shared/scopeCheck.js';
 import { MAX_MATCHES } from '../../shared/scopeSearch.js';
 import { MAX_DRAW } from '../../shared/trials.js';
 import { countWords } from '../../shared/words.js';
 import type { Id } from '../../shared/types.js';
 import { drawOrder, drawKey, type SampledGroup } from './draw.js';
 import { newMatches, planSearch, runSearch, sameWords, searchCosts, storedSearch, type SearchPlan } from './search.js';
-import { groupsOf, type Groups } from './groups.js';
+import { type Groups } from './groups.js';
+import { factsOf } from './facts.js';
+import { postCost } from './postCost.js';
 import { buildCheckRequest, makePostQuestion, parseCheckAnswers, SCOPE_WORDING } from './question.js';
 import type { CheckRequest } from './request.js';
-import { JEV_LIMIT_USD, sampleSizes } from './sizes.js';
+import { jevLimit, sampleSizes } from './sizes.js';
 import { measurementOf } from './view.js';
-import { readerSettings, readingBudget, readingUsd, readUnclear, UNPRICED_POSTS, type StoredReading } from './reading.js';
+import { readingBudget, readingUsd, readUnclear, UNPRICED_POSTS, type StoredReading } from './reading.js';
+import type { ReaderSettings } from '../pipeline/secondReader.js';
+import { scopeValues } from './values.js';
 
 export const NO_KEY = 'No OpenRouter key is set, so Jev can’t be asked. Add one in Setup.';
 const BY_HAND = 'This selection was chosen from findings, so it left nothing out by Jev that a check could ask about. Make a check of the selection the findings came from.';
@@ -39,7 +45,7 @@ export type Refusal = { ok: false; error: string; status: number };
 const refuse = (error: string, status = 400): Refusal => ({ ok: false, error, status });
 
 /** What of a selection a check can't be made of; null when it can. */
-function unfit(selectionId: Id): Refusal | null {
+export function unfit(selectionId: Id): Refusal | null {
   const selection = db.selectionRecord(selectionId);
   if (!selection) return refuse('Selection not found.', 404);
   if (selection.status === 'being_made') return refuse('This selection is still being made. Try again when it is done.');
@@ -62,9 +68,9 @@ function costFunction(collectionId: Id, ordered: Record<SampledGroup, GroupableP
     const asked = [0];
     for (const p of posts) {
       const ask = !settled.has(p.postId);
-      const one = buildCheckRequest([input(p)], postQuestion, cfg);
-      tokens.push(tokens.at(-1)! + (ask ? roughTokens(JSON.stringify(one.state.posts) + JSON.stringify(one.questions)) : 0));
-      chars.push(chars.at(-1)! + (ask ? sentText(p.text, cfg.maxCharsPerPost).length : 0));
+      const one = ask ? postCost(p, cfg) : null;
+      tokens.push(tokens.at(-1)! + (one?.tokens ?? 0));
+      chars.push(chars.at(-1)! + (one?.chars ?? 0));
       asked.push(asked.at(-1)! + (ask ? 1 : 0));
     }
     return { tokens, chars, asked };
@@ -88,6 +94,10 @@ function costFunction(collectionId: Id, ordered: Record<SampledGroup, GroupableP
 }
 
 interface Planned {
+  /** The borders between the results, the most it may cost and the stronger model: the project's or the app's. */
+  limits: ScopeLimits;
+  limitUsd: number;
+  reader: ReaderSettings | null;
   collectionId: Id;
   projectId: Id;
   columns: CheckRequest['columns'];
@@ -118,19 +128,21 @@ interface Planned {
 const NOT_ASKED = 'not_asked';
 
 /** Everything a start and an estimate share. `seed` is that of the request or of the last check of the pair. */
-function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatPrice: Price | null, readerPrice: Price | null): Planned {
+function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatPrice: Price | null, readerPrice: Price | null, estimate = false): Planned {
   const selection = db.selectionRecord(selectionId)!;
   const cfg = jevSettings(getConfig());
   const madeQuestion = makePostQuestion(request.question, request.columns);
   const postQuestion = request.postQuestion ?? madeQuestion;
   const key = pairKey(postQuestion, cfg.model);
-  const groups = groupsOf(postsOfSelection(selectionId));
+  const facts = factsOf(selectionId);
+  const { groups } = facts;
+  const { own, limits, limitUsd, reader } = scopeValues(selection.projectId);
   const earlier = checksOf(selectionId, key);
   const limited = request.selected === undefined && request.leftOut === undefined;
   // Other words for a measured check: its sample stays as it is, so that only new matches are asked.
   const otherWords = limited && (request.words !== undefined || request.commonToo !== undefined);
   const base = earlier.find((c) => otherWords && c.status === 'done' && measurementOf(c).state === 'measured' && (request.seed ?? c.seed) === c.seed);
-  const seed = request.seed ?? (base ?? earlier[0])?.seed ?? randomInt(1, MAX_DRAW);
+  const seed = request.seed ?? (base ?? earlier[0])?.seed ?? (estimate ? facts.seed : randomInt(1, MAX_DRAW));
   const ordered = { selected: drawOrder(groups.selected, seed, 'selected'), left_out: drawOrder(groups.leftOut, seed, 'left_out') };
   const known = answersOfPair(selectionId, key);
   const lost = new Map(
@@ -140,8 +152,9 @@ function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatP
   );
   const settled = new Set([...known.keys(), ...lost.keys()]);
   const requests = costFunction(selection.collectionId, ordered, postQuestion, cfg, price, settled);
-  const search = planSearch(earlier, request, postQuestion, groups, seed, chatPrice);
-  const auto = sampleSizes(groups.selected.length, groups.leftOut.length, requests.cost, JEV_LIMIT_USD - search.suggestionUsd);
+  const jevUsd = jevLimit(limitUsd);
+  const search = planSearch(earlier, request, postQuestion, groups, seed, chatPrice, jevUsd, own.words);
+  const auto = sampleSizes(groups.selected.length, groups.leftOut.length, requests.cost, jevUsd - search.suggestionUsd, own);
   const sizes = {
     selected: Math.min(groups.selected.length, request.selected ?? base?.selectedSize ?? auto.selected),
     leftOut: Math.min(groups.leftOut.length, request.leftOut ?? base?.leftOutSize ?? auto.leftOut),
@@ -159,22 +172,27 @@ function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatP
     unsampled: groups.leftOut.length - sizes.leftOut,
     perPost: (n) => alike.cost(0, n),
     sampleUsd: requests.cost(sizes.selected, sizes.leftOut),
+    jevUsd,
     limited,
   });
   return {
+    limits,
+    limitUsd,
+    reader,
     collectionId: selection.collectionId, projectId: selection.projectId, columns: request.columns, madeQuestion, postQuestion, key, cfg, groups, seed, ordered, sizes, limited, known, requests,
     search: { ...search, places: costs.places },
     lost,
     searchUsd: costs.usd,
-    readerModel: readerSettings()?.model ?? '',
-    read: readerAnswersOfPair(selectionId, key, readerSettings()?.model ?? ''),
+    readerModel: reader?.model ?? '',
+    read: readerAnswersOfPair(selectionId, key, reader?.model ?? ''),
     readerPrice,
   };
 }
 
 /** A check that is there and answers the request: a running one, or a finished one that is large enough. */
 function there(selectionId: Id, key: string, request: CheckRequest): CheckRecord | null {
-  const checks = checksOf(selectionId, key);
+  const checks = checksOf(selectionId, key).filter(stands);
+  const reader = () => scopeValues(db.selectionRecord(selectionId)!.projectId).reader;
   const running = checks.find((c) => c.status === 'running');
   if (running) return running;
   return (
@@ -182,7 +200,7 @@ function there(selectionId: Id, key: string, request: CheckRequest): CheckRecord
       (c) =>
         sameWords(c, request) &&
         // One whose stronger model couldn't be asked is made again; Jev's answers are there already.
-        !(c.reading && (JSON.parse(c.reading) as StoredReading).note === 'failed' && readerSettings()) &&
+        !(c.reading && (JSON.parse(c.reading) as StoredReading).note === 'failed' && reader()) &&
         c.status === 'done' &&
         measurementOf(c).state === 'measured' &&
         (request.seed === undefined || request.seed === c.seed) &&
@@ -194,7 +212,7 @@ function there(selectionId: Id, key: string, request: CheckRequest): CheckRecord
 
 export type StartResult = { ok: true; runId: Id; checkId: Id; existing: boolean } | Refusal;
 
-export function startScopeCheck(selectionId: Id, request: CheckRequest, price: Price | null, chatPrice: Price | null, readerPrice: Price | null = null): StartResult {
+export function startScopeCheck(selectionId: Id, request: CheckRequest, price: Price | null, chatPrice: Price | null, readerPrice: Price | null = null, auto = false): StartResult {
   const bad = unfit(selectionId);
   if (bad) return bad;
   const cfg = jevSettings(getConfig());
@@ -242,12 +260,13 @@ export function startScopeCheck(selectionId: Id, request: CheckRequest, price: P
       model: cfg.model,
       wording: SCOPE_WORDING,
       readerModel: p.readerModel,
-      limits: DEFAULT_LIMITS,
+      limits: p.limits,
       groups: { selected: p.groups.selected.length, leftOut: p.groups.leftOut.length, notSampled: p.groups.notSampled },
+      auto,
     },
     posts,
   });
-  runJob(runId, (ledger) => ask(ledger, checkId, p));
+  runJob(runId, (ledger) => ask(ledger, checkId, p, auto));
   return { ok: true, runId, checkId, existing: false };
 }
 
@@ -256,7 +275,7 @@ export function startScopeCheck(selectionId: Id, request: CheckRequest, price: P
  * Jev has answered, so as many as fit into what is left, and no more than the samples hold.
  */
 function readingAtMost(p: Planned, spentUsd: number): { posts: number; usd: number | null } {
-  const settings = readerSettings();
+  const settings = p.reader;
   // Neither what it read before nor what Jev refused is read.
   const sampled = [...p.ordered.selected.slice(0, p.sizes.selected), ...p.ordered.left_out.slice(0, p.sizes.leftOut)].filter(
     ({ postId }) => !p.read.drawn.has(postId) && !p.read.searched.has(postId) && !p.lost.has(postId),
@@ -264,14 +283,14 @@ function readingAtMost(p: Planned, spentUsd: number): { posts: number; usd: numb
   if (!settings || sampled.length === 0) return { posts: 0, usd: 0 };
   if (!p.readerPrice) return { posts: Math.min(sampled.length, UNPRICED_POSTS), usd: null };
   const all = readingUsd(sampled, p.postQuestion, p.readerPrice, settings.postsPerRequest, settings.effort);
-  const usd = Math.min(all, readingBudget(spentUsd, p.limited));
+  const usd = Math.min(all, readingBudget(spentUsd, p.limited, p.limitUsd));
   return { posts: Math.floor((sampled.length * usd) / all), usd };
 }
 
 export function estimateScopeCheck(selectionId: Id, request: CheckRequest, price: Price | null, chatPrice: Price | null, readerPrice: Price | null = null): { ok: true; estimate: ScopeEstimate } | Refusal {
   const bad = unfit(selectionId);
   if (bad) return bad;
-  const p = plan(selectionId, request, price, chatPrice, readerPrice);
+  const p = plan(selectionId, request, price, chatPrice, readerPrice, true);
   const asked = p.requests.requests(p.sizes.selected, p.sizes.leftOut);
   const sampleUsd = asked.count === 0 ? 0 : p.requests.cost(p.sizes.selected, p.sizes.leftOut);
   const jevUsd = sampleUsd === null ? null : sampleUsd + (p.searchUsd ?? 0);
@@ -309,19 +328,27 @@ export function costOfLarger(check: CheckRecord, size: { selected: number; leftO
 const toShow = (checks: CheckRecord[]): CheckRecord | null =>
   checks.find((c) => c.status === 'running') ?? checks.find((c) => c.status === 'done' && measurementOf(c).state === 'measured') ?? checks[0] ?? null;
 
+// A check of the selection's criteria is of a digest, never of a question however close.
+const ofQuestions = (selectionId: Id): CheckRecord[] => checksOf(selectionId).filter((c) => c.about === 'question' && stands(c));
+
+/** The check of a selection that asked this question, also with a sentence the user wrote for it. */
+export function checkFor(selectionId: Id, request: CheckRequest): CheckRecord | null {
+  const made = makePostQuestion(request.question, request.columns);
+  return toShow(ofQuestions(selectionId).filter((c) => (request.postQuestion ? c.postQuestion === request.postQuestion : c.postQuestion === made || c.madeQuestion === made)));
+}
+
 /** The check of a selection to show beside a question: one that asked this, or one of an earlier question. */
 export function findCheck(selectionId: Id, request: CheckRequest): { ok: true; check: CheckRecord | null; matches: boolean } | Refusal {
   if (!db.selectionRecord(selectionId)) return refuse('Selection not found.', 404);
-  const made = makePostQuestion(request.question, request.columns);
-  const all = checksOf(selectionId);
-  const own = all.filter((c) => (request.postQuestion ? c.postQuestion === request.postQuestion : c.postQuestion === made || c.madeQuestion === made));
-  return { ok: true, check: toShow(own) ?? toShow(all), matches: own.length > 0 };
+  const own = checkFor(selectionId, request);
+  return { ok: true, check: own ?? toShow(ofQuestions(selectionId)), matches: own !== null };
 }
 
-async function ask(ledger: RunLedger, checkId: Id, p: Planned): Promise<void> {
+async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): Promise<void> {
   ledger.phase('jev');
   // The words first: what they cost counts towards the limit, and their matches are asked with the sample.
   const search = await runSearch(ledger, checkId, p.collectionId, p.search, p.groups, p.seed);
+  await turn();
   if (ledger.cancelRequested()) return ledger.cancelled();
   const sampled = new Set(checkPosts(checkId).map((r) => r.postId));
   const matches = newMatches(search.found, p.seed, p.groups, new Set([...sampled, ...p.known.keys(), ...p.lost.keys()]), p.search.places);
@@ -331,7 +358,9 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned): Promise<void> {
     ...earlier.map(({ postId }) => ({ postId, probability: p.known.get(postId) ?? null, failure: p.lost.get(postId) ?? null, reader: p.read.drawn.get(postId) ?? p.read.searched.get(postId) ?? null })),
     ...matches.map((postId) => ({ postId, probability: null, failure: null, reader: null })),
   ]);
+  await turn();
   const byPost = new Map([...p.groups.selected, ...p.groups.leftOut].map((post) => [post.postId, post]));
+  await turn();
   // In the order of the draw, so that a request that fails takes away a random part.
   const open = checkPosts(checkId)
     .filter((row) => row.probability === null && row.failure === null)
@@ -339,6 +368,7 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned): Promise<void> {
     .sort((a, b) => (a.key < b.key ? -1 : 1));
   // The matches in requests of their own, after the sample: at the limit they give way first.
   const batches = [false, true].flatMap((match) => buildBatches(open.filter((o) => o.match === match).map((o) => input(o.post)), p.cfg));
+  await turn();
   ledger.event('log', 'info', `Asking Jev about ${countWords(open.length, 'post')} in ${countWords(batches.length, 'request')}.`);
   let calls = 0;
   let failures = 0;
@@ -347,10 +377,11 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned): Promise<void> {
   let spentUsd = search.costUsd;
   let dearestUsd = 0;
   let limitReached = false;
-  await mapPool(batches, Math.max(1, getConfig().llm.maxConcurrency), async (batch, i) => {
-    if (ledger.cancelRequested()) return;
+  let refused = false;
+  const askBatch = async (batch: JevInput[], i: number) => {
+    if (ledger.cancelRequested() || refused) return;
     // The sizes keep to the limit by the listed price; what is charged may be more.
-    limitReached ||= p.limited && spentUsd + (underWay + 1) * dearestUsd > CHECK_LIMIT_USD;
+    limitReached ||= p.limited && spentUsd + (underWay + 1) * dearestUsd > p.limitUsd;
     if (limitReached) return;
     const req = buildCheckRequest(batch, p.postQuestion, p.cfg);
     let res: Awaited<ReturnType<typeof decide>>;
@@ -360,6 +391,7 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned): Promise<void> {
     } catch (err) {
       failures++;
       why = failureWords(err);
+      refused ||= stopsAll((err as LlmError).status);
       saveAnswers(checkId, batch.map((b) => ({ postId: Number(b.key), probability: null, failure: 'jev_error' })));
       ledger.event('jev', 'warn', `Jev batch ${i + 1}/${batches.length} failed: ${why}.`);
       ledger.checkpoint();
@@ -381,18 +413,29 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned): Promise<void> {
     );
     ledger.event('jev', 'info', `Jev batch ${i + 1}/${batches.length}: ${batch.length} posts answered`);
     ledger.checkpoint();
-  });
+  };
+  // A check that started by itself sends one request first: the others go only when it is still
+  // wanted once that one is back. Where words were asked for, that was the first request.
+  const alone = auto && !p.search.ask ? Math.min(1, batches.length) : 0;
+  for (let i = 0; i < alone; i++) await askBatch(batches[i]!, i);
+  // One nobody asked for takes half of the app's requests at once, so that readers aren't slowed by it.
+  const atOnce = Math.max(1, Math.floor(getConfig().llm.maxConcurrency / (auto ? 2 : 1)));
+  await mapPool(batches.slice(alone), atOnce, (batch, i) => askBatch(batch, i + alone));
   if (ledger.cancelRequested()) return ledger.cancelled();
   if (limitReached) {
-    ledger.event('jev', 'warn', `The check stopped asking before it cost more than ${CHECK_LIMIT_USD} USD. The other posts are without an answer.`);
+    ledger.event('jev', 'warn', `The check stopped asking before it cost more than ${p.limitUsd} USD. The other posts are without an answer.`);
   }
   if (calls === 0 && failures > 0) {
     return ledger.fail(`Jev couldn’t be asked: every request failed, because ${why}. Check the key and the credit in Setup.`);
   }
-  await readUnclear(ledger, { checkId, posts: [...byPost.values()], price: p.readerPrice, spentUsd, limited: p.limited, searched: p.read.searched });
+  // As Jev's requests: one nobody asked for takes half of them.
+  const reader = p.reader && { ...p.reader, concurrency: Math.max(1, Math.floor(p.reader.concurrency / (auto ? 2 : 1))) };
+  await readUnclear(ledger, { checkId, posts: [...byPost.values()], price: p.readerPrice, spentUsd, limited: p.limited, limitUsd: p.limitUsd, settings: reader, searched: p.read.searched });
   if (ledger.cancelRequested()) return ledger.cancelled();
   const check = checkRecord(checkId);
   if (!check) return ledger.fail('The selection was deleted while it was checked.');
+  await turn();
   saveResult(checkId, measurementOf({ ...check, result: null }));
+  await turn();
   ledger.done(null);
 }

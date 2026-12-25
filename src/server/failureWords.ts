@@ -25,6 +25,9 @@ function refusal(status: number, model?: string): { what: string; todo: string }
   return { what: 'OpenRouter refused the request', todo: 'check the model’s name and llm.baseUrl in config.yaml' };
 }
 
+/** A key that is refused or an account without credit fails every further request too. */
+export const stopsAll = (status: unknown): boolean => status === 401 || status === 402;
+
 /** The message of a refused chat request. */
 export function refusedRequest(status: number, model?: string): string {
   const { what, todo } = refusal(status, model);

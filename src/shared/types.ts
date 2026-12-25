@@ -1,5 +1,6 @@
 // Shared domain types (server + client). No runtime imports here.
 
+import type { ProjectScopeSettings } from './scopeSettings.js';
 import type { DigestLength } from './digestLength.js';
 import type { CommentCount, Reactions } from './postCounts.js';
 import type { ThresholdOrigin } from './selectionThresholds.js';
@@ -57,6 +58,8 @@ export interface PublicConfig {
     minSignal: number;
     maxPostsPerRequest: number;
   };
+  /** The second model of the scope check. */
+  scopeCheck: { readerModel: string };
   /** The thresholds of a new selection, and where each comes from; `jev` holds the walk's. */
   selection: {
     relevanceThreshold: number;
@@ -284,6 +287,8 @@ export interface ProjectSettings {
   digestLength?: DigestLength;
   /** The project's own instructions for the digest. Absent is the app's, which may be improved. */
   digestInstructions?: string;
+  /** The scope check's own values of this project (#148). */
+  scopeCheck?: ProjectScopeSettings;
 }
 
 // ---------------------------------------------------------------- runs
@@ -349,6 +354,8 @@ export interface WalkTopicStats {
 export interface RunStats {
   /** The scope check that a run of that kind made. */
   scopeCheckId?: Id;
+  /** Of a scope check of a selection's criteria (#148). */
+  scopeCheckAbout?: 'criteria';
   funnel: RunFunnel;
   cost: RunCost;
   depthReached: number;

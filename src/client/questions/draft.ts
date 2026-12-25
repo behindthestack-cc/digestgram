@@ -148,8 +148,13 @@ export function changedUnderMore(state: FormState, { defaults }: QuestionFormDat
 const aboutComments = (promptId: string | undefined, prompts: PromptEntry[] = []): boolean => prompts.some((p) => p.id === promptId && p.needsComments);
 
 /** Whether only the posts with the comments are read: the user's click, else whether the prompt, or that of the earlier question, is about comments. */
-export function onlyPostsOf({ onlyPosts, basedOn }: FormState, { prompts, from }: QuestionFormData): boolean {
-  return onlyPosts ?? (basedOn !== undefined && aboutComments('prompt' in basedOn ? basedOn.prompt : from?.prompt?.id, prompts));
+export function onlyPostsOf(state: FormState, data: QuestionFormData): boolean {
+  return state.onlyPosts ?? needsComments(state, data);
+}
+
+/** Whether the prompt the question is based on, or that of the earlier question, needs comments. */
+export function needsComments({ basedOn }: FormState, { prompts, from }: QuestionFormData): boolean {
+  return basedOn !== undefined && aboutComments('prompt' in basedOn ? basedOn.prompt : from?.prompt?.id, prompts);
 }
 
 /** What is sent: only what differs from the defaults, besides the question and the columns. */
