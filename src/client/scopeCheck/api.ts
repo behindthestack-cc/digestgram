@@ -26,7 +26,7 @@ export const scopeApi = {
   prefill: (checkId: string) => request<{ prefill: SelectionPrefill | NewCollectionPrefill }>(`/api/scope-checks/${checkId}/prefill`),
   criteria: (checkId: string) => request<{ suggestion: CriteriaSuggestion }>(`/api/scope-checks/${checkId}/criteria`, { method: 'POST' }),
   madeFor: (selectionId: string) => request<{ madeFor: MadeFor | null }>(`/api/selections/${selectionId}/made-for`),
-  posts: (id: string, filter: { group?: ScopeGroup; match?: 'yes' | 'no' | 'none'; page: number }) => {
+  posts: (id: string, filter: { group?: ScopeGroup; match?: 'yes' | 'no' | 'none' | 'differ'; page: number }) => {
     const query = new URLSearchParams({ page: String(filter.page), ...(filter.group ? { group: filter.group } : {}), ...(filter.match ? { match: filter.match } : {}) });
     return request<ScopePostPage>(`/api/scope-checks/${id}/posts?${query}`);
   },

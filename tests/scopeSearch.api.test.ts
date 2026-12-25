@@ -1,3 +1,4 @@
+import { fakeReader, READER, type FakeReader } from './helpers/fakeReader.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
@@ -11,6 +12,9 @@ import { CHECK_LIMIT_USD, type ScopeCheckView, type ScopeEstimate, type ScopePos
  * The search of a scope check (#146): a fake model suggests words, the search counts them, and Jev is
  * asked about the left-out posts that hold one.
  */
+
+// A check now simulates its estimate and larger sample: on a busy machine that takes seconds.
+vi.setConfig({ testTimeout: 60_000 });
 
 fs.writeFileSync(
   process.env.CONFIG_PATH!,
@@ -63,14 +67,16 @@ function world(list: Post[]): World {
   return { channels: { alpha: channel(`${seed}`, 'alpha', 'Alpha') }, similar: { alpha: [] }, posts: { alpha: posts } };
 }
 
+let reader: FakeReader;
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
   app = (await import('../src/server/api.js')).buildApp();
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockImplementation(async () => ({
-    chat: ['test/reader', 'test/reconciler'].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: chatPrice, completionPrice: chatPrice * 4, description: '' })),
+    chat: ['test/reader', 'test/reconciler', READER].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: chatPrice, completionPrice: chatPrice * 4, description: '' })),
     decisions: [{ id: 'typesafe/jev-1.14', name: 'jev', contextLength: 100_000, promptPrice: jevPrice, completionPrice: 0, description: '' }],
   }));
+  reader = fakeReader(llm);
   const walking = vi.mocked(llm.decide).getMockImplementation()!;
   vi.mocked(llm.decide).mockImplementation(async (opts: any) => {
     if (!Object.keys(opts.questions).some((k) => k.startsWith('help_'))) return walking(opts);
@@ -79,7 +85,7 @@ beforeAll(async () => {
     const { posts } = (opts as Ask).state;
     if (breaks && posts.some((p) => p.text.includes(breaks!))) throw new Error('the request failed');
     const answers = Object.fromEntries(
-      posts.map((p) => [`help_${p.id}`, refuses && p.text.includes(refuses) ? { type: 'refusal', refusal: 'no' } : { type: 'noul', noul: p.text.includes('[match]') ? 0.9 : 0.1 }]),
+      posts.map((p) => [`help_${p.id}`, refuses && p.text.includes(refuses) ? { type: 'refusal', refusal: 'no' } : { type: 'noul', noul: p.text.includes('[unsure]') ? 0.3 : p.text.includes('[match]') ? 0.9 : 0.1 }]),
     );
     return { answers, model: 'typesafe/jev-1.14', usage: { inputTokens: 400, outputTokens: 10, costUsd: jevCharge } };
   });
@@ -94,6 +100,7 @@ beforeAll(async () => {
 const suggesting = (...words: string[]) => (suggest = () => JSON.stringify({ words }));
 
 beforeEach(() => {
+  reader.reset();
   asks = [];
   suggestions = [];
   suggesting('kestrel');
@@ -179,7 +186,9 @@ describe('the search of a scope check', () => {
     expect(word(check, 'kestrel')).toMatchObject({ suggested: false, selected: 0, leftOut: 6, dropped: 0, tooCommon: false });
     const [a, b] = [without.measurement.leftOut, check.measurement.leftOut];
     expect(b).toMatchObject({ asked: a.asked, answered: a.answered, matching: a.matching, point: a.point, high: a.high, known: 6 });
-    expect(b.low).toBe(Math.max(a.low, 6));
+    // Not up to six: a model's yes about a single post may be wrong.
+    expect(b.low).toBeGreaterThan(a.low);
+    expect(b.low).toBeLessThanOrEqual(6);
     expect(check.measurement.selected).toEqual(without.measurement.selected);
   });
 
@@ -195,10 +204,36 @@ describe('the search of a scope check', () => {
     expect(sent().filter((t) => t.includes('Kestrel'))).toHaveLength(6);
     // The sample holds every left-out post here (the walk takes a few for near-duplicates).
     expect(check.asked).toBe(check.measurement.selected.posts + check.measurement.leftOut.posts);
-    expect(check.measurement.leftOut).toMatchObject({ matching: 6, known: 6, low: 6, high: 6 });
+    expect(check.measurement.leftOut).toMatchObject({ matching: 6, known: 6, point: 6 });
     expect(check.search!.found).toBe(6);
     const page = (await call<ScopePostPage>('GET', `/api/scope-checks/${check.id}/posts?group=left_out&match=yes`)).body;
     expect(page.total).toBe(6);
+  });
+});
+
+describe('what the second model read because the search found it', () => {
+  it('counts in a larger sample only when the draw chooses it, and is not paid twice', async () => {
+    // Jev is unsure of the rare posts, so the second model reads those that the search found.
+    const selectionId = await walked([...many(20, { kept: true }), ...many(6, { match: true, says: '[unsure] A Kestrel above the pier.' }), ...many(294)]);
+    const small = (await checked(selectionId, SMALL)).check;
+    expect(small.reading!.read).toBe(small.reading!.planned);
+    let free = () => {};
+    holds = new Promise<void>((resolve) => (free = resolve));
+    const larger = await start(selectionId, { selected: 20, leftOut: 300 });
+    const { checkPosts } = await import('../src/server/db/scopeChecks.js');
+    const sample = (id: string) => checkPosts(id).filter((r) => r.place !== null);
+    const found = new Set(checkPosts(small.id).filter((r) => r.place === null && r.reader !== null).map((r) => r.postId));
+    expect(found.size).toBeGreaterThan(0);
+    // Before anything is drawn for the reading, only what an earlier draw chose counts as read.
+    expect(sample(larger.body.checkId).filter((r) => found.has(r.postId)).map((r) => r.reader)).toEqual([...found].map(() => null));
+    expect(sample(larger.body.checkId).some((r) => r.reader !== null)).toBe(true);
+    free();
+    await waitForRun(db, larger.body.runId);
+    const { measurement, reading } = await view(larger.body.checkId);
+    expect(measurement.leftOut).toMatchObject({ matching: 6, point: 6 });
+    expect(reading!.read).toBe(reading!.planned);
+    const texts = reader.asks.flat().map((p) => p.text);
+    expect(new Set(texts).size).toBe(texts.length);
   });
 });
 
@@ -343,9 +378,12 @@ describe('changing only the words of a small sample', () => {
 
   it('asks no match again that Jev refused, and names no cost for it', async () => {
     refuses = 'osprey';
+    // Few posts are left out, so the sample holds the refused ones too.
+    const selectionId = await walked([...many(20, { kept: true }), ...many(6), ...many(3, { match: true, says: 'An osprey too.' })]);
     const p = pair();
     const first = (await checked(selectionId, { ...SMALL, ...p, words: ['osprey'] })).check;
     expect(first.search).toMatchObject({ found: 3, answered: 0 });
+    expect(first.measurement.leftOut.refused).toBe(3);
     asks = [];
     const other = { ...p, words: ['osprey', 'zeppelin'] };
     const { body } = await call<{ estimate: ScopeEstimate }>('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...QUESTION, ...other });
@@ -449,7 +487,7 @@ describe('the limit of a check', () => {
   it('lets the matches give way before the sample is smaller', async () => {
     const selectionId = await walked([...many(10, { kept: true }), ...many(40, { says: 'A kestrel flew.' }), ...many(600)]);
     jevPrice = 1;
-    const { check } = await checked(selectionId, { postQuestion: 'Would this post help to answer the dear one?' });
+    const { check } = await checked(selectionId, { postQuestion: 'Would this post help to answer the dear one?', seed: 7 });
     expect(check.smaller).toBe(true);
     expect(check.search!.found).toBe(40);
     expect(sent()).toHaveLength(check.measurement.selected.asked + check.measurement.leftOut.asked);

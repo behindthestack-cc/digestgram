@@ -3,12 +3,16 @@ import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import { fakeReader, READER, type FakeReader } from './helpers/fakeReader.js';
 import { CHECK_LIMIT_USD, type ScopeCheckView, type ScopeEstimate, type ScopePostPage } from '../src/shared/scopeCheck.js';
 
 /**
  * The scope check (#145). The main seam is the HTTP API with a fake model gateway: a made-up
  * collection in which it is known which posts match, and a Jev that answers from that knowledge.
  */
+
+// A check now simulates its estimate and larger sample: on a busy machine that takes seconds.
+vi.setConfig({ testTimeout: 60_000 });
 
 fs.writeFileSync(
   process.env.CONFIG_PATH!,
@@ -26,6 +30,7 @@ let secrets: typeof import('../src/server/secrets.js');
 
 type Ask = { model: string; state: { post_question?: string; posts: { id: string; text: string }[] }; questions: Record<string, { type: string; criteria: unknown }> };
 let asks: Ask[] = [];
+let reader: FakeReader;
 /** A request whose posts hold this is refused by the endpoint. */
 let breaks: ((ask: Ask) => boolean) | null = null;
 let holds: Promise<void> | null = null;
@@ -44,6 +49,8 @@ interface Mix {
   matching: number;
   dropped: number;
   missed: number;
+  /** Further left-out posts that match and that Jev isn’t sure of. */
+  unsure?: number;
 }
 
 let worlds = 0;
@@ -51,8 +58,9 @@ function world(mix: Mix): World {
   const seed = ++worlds;
   const posts = Array.from({ length: mix.kept + mix.dropped }, (_, i) => {
     const kept = i < mix.kept;
-    const match = kept ? i < mix.matching : i - mix.kept < mix.missed;
-    return { text: `${kept ? '' : '[rel=0.05] '}${match ? '[match] ' : ''}Statement ${seed}-${i}: ${words(seed * 1000 + i)}.`, views: 1000 };
+    const match = kept ? i < mix.matching : i - mix.kept < mix.missed + (mix.unsure ?? 0);
+    const unsure = !kept && match && i - mix.kept >= mix.missed;
+    return { text: `${kept ? '' : '[rel=0.05] '}${match ? '[match] ' : ''}${unsure ? '[unsure] ' : ''}Statement ${seed}-${i}: ${words(seed * 1000 + i)}.`, views: 1000 };
   });
   return { channels: { alpha: channel(`${seed}`, 'alpha', 'Alpha') }, similar: { alpha: [] }, posts: { alpha: posts } };
 }
@@ -63,9 +71,10 @@ beforeAll(async () => {
   secrets = await import('../src/server/secrets.js');
   secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockResolvedValue({
-    chat: ['test/reader', 'test/reconciler'].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.1, completionPrice: 0.4, description: '' })),
+    chat: ['test/reader', 'test/reconciler', READER].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.02, completionPrice: 0.1, description: '' })),
     decisions: [{ id: 'typesafe/jev-1.14', name: 'jev', contextLength: 100_000, promptPrice: 0.02, completionPrice: 0, description: '' }],
   });
+  reader = fakeReader(llm);
   const walking = vi.mocked(llm.decide).getMockImplementation()!;
   vi.mocked(llm.decide).mockImplementation(async (opts: any) => {
     if (!Object.keys(opts.questions).some((k) => k.startsWith('help_'))) return walking(opts);
@@ -73,13 +82,14 @@ beforeAll(async () => {
     await holds;
     if (breaks?.(opts)) throw new Error('refused on purpose');
     const answers = Object.fromEntries(
-      (opts as Ask).state.posts.map((p) => [`help_${p.id}`, p.text.includes('[refused]') ? { type: 'refusal' } : { type: 'noul', noul: p.text.includes('[match]') ? 0.9 : 0.1 }]),
+      (opts as Ask).state.posts.map((p) => [`help_${p.id}`, p.text.includes('[refused]') ? { type: 'refusal' } : { type: 'noul', noul: p.text.includes('[unsure]') ? 0.3 : p.text.includes('[match]') ? 0.9 : 0.1 }]),
     );
     return { answers, model: 'typesafe/jev-1.14', usage: { inputTokens: 400, outputTokens: 10, costUsd: charge } };
   });
 });
 
 beforeEach(() => {
+  reader.reset();
   asks = [];
   breaks = null;
   holds = null;
@@ -128,7 +138,7 @@ describe('a scope check', () => {
   let selectionId: string;
   let projectId: string;
   beforeAll(async () => {
-    ({ selectionId, projectId } = await walked({ kept: 30, matching: 26, dropped: 40, missed: 2 }));
+    ({ selectionId, projectId } = await walked({ kept: 40, matching: 36, dropped: 40, missed: 2 }));
   });
 
   it('asks one yes-or-no question about every post of small groups and says that the question fits', async () => {
@@ -143,17 +153,19 @@ describe('a scope check', () => {
       costUsd: run.stats.cost.totalUsd,
       postQuestion: 'Would this post help to answer the question “Who speaks about the wall?”? The answer should also note: Who speaks.',
       ownQuestion: false,
-      asked: 70,
-      answered: 70,
+      asked: 80,
+      answered: 80,
       smaller: false,
       notSampled: { total: 0, nearDuplicates: 0, noText: 0, other: 0 },
       measurement: {
         state: 'measured',
         results: ['fits'],
-        selected: { posts: 30, asked: 30, answered: 30, matching: 26, point: 26, low: 26, high: 26 },
-        leftOut: { posts: 40, asked: 40, answered: 40, matching: 2, point: 2, low: 2, high: 2 },
-        share: { low: 26 / 28, high: 26 / 28, point: 26 / 28 },
+        // Every post was asked, and the reader read some of each band: the point is what matches.
+        selected: { posts: 40, asked: 40, answered: 40, matching: 36, point: 36 },
+        leftOut: { posts: 40, asked: 40, answered: 40, matching: 2, point: 2 },
+        share: { point: 36 / 38 },
       },
+      reading: { model: READER, note: null },
       larger: null,
     });
     for (const ask of asks) {
@@ -162,6 +174,12 @@ describe('a scope check', () => {
       expect(Object.keys(ask.questions)).toHaveLength(ask.state.posts.length);
       expect(Object.values(ask.questions)[0]!.type).toBe('noul');
     }
+    // The reader's range is around the point: it can be wrong itself.
+    const { selected, share } = check.measurement;
+    expect(selected.low).toBeLessThan(36);
+    expect(selected.high).toBeGreaterThanOrEqual(36);
+    expect(share!.low).toBeGreaterThanOrEqual(0.8);
+    expect(reader.asks.length).toBeGreaterThan(0);
     // It changes nothing and is no analysis.
     expect((await call<{ analyses: unknown[] }>('GET', `/api/selections/${selectionId}/analyses`)).body.analyses).toEqual([]);
   });
@@ -192,12 +210,12 @@ describe('a scope check', () => {
     const found = (await call<{ check: ScopeCheckView }>('POST', `/api/selections/${selectionId}/scope-checks/find`, QUESTION)).body.check;
     const page = async (query: string) => (await call<ScopePostPage>('GET', `/api/scope-checks/${found.id}/posts${query}`)).body;
     const all = await page('');
-    expect(all.total).toBe(70);
+    expect(all.total).toBe(80);
     expect(all.posts).toHaveLength(50);
     expect(all.posts[0]).toMatchObject({ probability: 0.9, matches: true, channel: 'Alpha', url: expect.stringContaining('t.me'), date: expect.any(Number), text: expect.stringContaining('[match]') });
     expect((await page('?group=left_out&match=yes')).total).toBe(2);
     expect((await page('?group=selected&match=no')).total).toBe(4);
-    expect((await page('?page=2')).posts).toHaveLength(20);
+    expect((await page('?page=2')).posts).toHaveLength(30);
   });
 
   it('keeps its run in the lists, with what it cost, and the selection is not one it made', async () => {
@@ -211,7 +229,7 @@ describe('a scope check', () => {
 
 describe('the four results and the one that isn’t sure', () => {
   it.each([
-    ['may miss some', { kept: 30, matching: 20, dropped: 30, missed: 10 }, ['may_miss']],
+    ['may miss some', { kept: 60, matching: 40, dropped: 60, missed: 20 }, ['may_miss']],
     ['made for something else', { kept: 30, matching: 5, dropped: 40, missed: 30 }, ['other']],
     ['too little in the collection', { kept: 30, matching: 3, dropped: 30, missed: 4 }, ['too_little']],
   ] as const)('says %s when every post was asked', async (_, mix, results) => {
@@ -220,22 +238,25 @@ describe('the four results and the one that isn’t sure', () => {
   });
 
   it('does not know when the range crosses a border, offers a larger sample and takes over the answers', async () => {
-    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 200, missed: 8 });
-    const small = await checked(selectionId, { selected: 40, leftOut: 30, seed: 7 });
+    const { selectionId } = await walked({ kept: 60, matching: 50, dropped: 200, missed: 2 });
+    const small = await checked(selectionId, { selected: 20, leftOut: 20, seed: 7 });
     expect(small.check.measurement.results.length).toBeGreaterThan(1);
     expect(small.check.larger).toMatchObject({ leftOut: expect.any(Number), costUsd: expect.any(Number) });
-    expect(small.check.larger!.leftOut).toBeGreaterThan(30);
+    expect(small.check.larger!.leftOut).toBeGreaterThan(20);
     asks = [];
-    const larger = await checked(selectionId, { selected: 40, leftOut: 200 });
+    const larger = await checked(selectionId, { selected: 60, leftOut: 200 });
     expect(larger.check.seed).toBe(7);
-    expect(asks.flatMap((a) => a.state.posts)).toHaveLength(170);
-    expect(larger.run.stats.estimate).toMatchObject({ posts: 170, reused: 70 });
-    expect(larger.check.measurement.results).toEqual(['may_miss']);
+    // Only the posts that the smaller one didn't have.
+    const further = larger.check.asked - small.check.asked;
+    expect(further).toBeGreaterThan(60);
+    expect(asks.flatMap((a) => a.state.posts)).toHaveLength(further);
+    expect(larger.run.stats.estimate).toMatchObject({ posts: further, reused: small.check.asked });
+    expect(larger.check.measurement.results).toEqual(['fits']);
     // The finished smaller one didn't change.
     expect((await view(small.checkId)).measurement).toEqual(small.check.measurement);
     // The same small sizes are now answered by the larger one.
     asks = [];
-    expect((await start(selectionId, { leftOut: 30 })).status).toBe(200);
+    expect((await start(selectionId, { leftOut: 15 })).status).toBe(200);
     expect(asks).toEqual([]);
   });
 
@@ -264,6 +285,109 @@ describe('the four results and the one that isn’t sure', () => {
   });
 });
 
+describe('the stronger model that reads after Jev', () => {
+  const postsOf = (selectionId: string, query = '') =>
+    checked(selectionId).then(async ({ check }) => ({ check, page: (await call<ScopePostPage>('GET', `/api/scope-checks/${check.id}/posts${query}`)).body }));
+  const read = () => reader.asks.flat().map((p) => p.text);
+
+  it('confirms what Jev wasn’t sure of, so that it counts', async () => {
+    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 60, missed: 0, unsure: 20 });
+    const { check, page } = await postsOf(selectionId, '?group=left_out&match=differ');
+    // Jev’s own threshold would call none of the twenty matching.
+    expect(check.measurement.leftOut.point).toBe(20);
+    expect(check.reading).toMatchObject({ model: READER, note: null, limited: false });
+    expect(check.reading!.read).toBe(read().length);
+    expect(page.total).toBe(20);
+    expect(page.posts[0]).toMatchObject({ probability: 0.3, reader: true, matches: true });
+    // Each is read once, and asked the question Jev was asked.
+    expect(new Set(read()).size).toBe(read().length);
+  });
+
+  it('gives the ways out the same verdict, each post standing for its band', async () => {
+    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 60, missed: 0, unsure: 20 });
+    reader.says = (text) => text.includes('[unsure]');
+    const { check } = await checked(selectionId);
+    const { foundPosts } = await import('../src/server/scopeCheck/found.js');
+    const { checkRecord } = await import('../src/server/db/scopeChecks.js');
+    const found = foundPosts(checkRecord(check.id)!);
+    // Jev’s own threshold would find none of the twenty, and the second model refuses what Jev was sure of.
+    expect(found.filter((f) => f.group === 'left_out')).toHaveLength(20);
+    const stands = (group: string) => found.filter((f) => f.group === group).reduce((n, f) => n + f.stands, 0);
+    expect(stands('left_out')).toBeCloseTo(check.measurement.leftOut.point!, 5);
+    expect(stands('selected')).toBe(0);
+  });
+
+  it('reads fewer when it is dear, and never goes over the limit of a check', async () => {
+    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 200, missed: 0, unsure: 60 });
+    reader.charge = 0.012;
+    const { run, check } = await checked(selectionId);
+    expect(run.status).toBe('done');
+    expect(run.stats.cost.totalUsd).toBeLessThanOrEqual(CHECK_LIMIT_USD);
+    expect(check.reading).toMatchObject({ limited: true });
+    expect(check.reading!.read).toBeGreaterThan(0);
+    expect(check.reading!.read).toBeLessThan(check.reading!.planned);
+  });
+
+  it('ends with what Jev said and a wider range when the model is down, and reads alone the next time', async () => {
+    const mix = { kept: 40, matching: 30, dropped: 60, missed: 0, unsure: 20 };
+    const { selectionId } = await walked(mix);
+    reader.down = true;
+    const down = await checked(selectionId);
+    expect(down.run.status).toBe('done');
+    expect(down.check.reading).toMatchObject({ read: 0, note: 'failed' });
+    const without = down.check.measurement;
+    // Only what the measured shares allow for stands there, not the twenty.
+    expect(without.leftOut.point).toBeLessThan(10);
+    reader.down = false;
+    asks = [];
+    reader.asks = [];
+    const again = await checked(selectionId);
+    expect(again.checkId).not.toBe(down.checkId);
+    expect(asks).toEqual([]);
+    const withIt = again.check.measurement;
+    expect(withIt.leftOut.point).toBe(20);
+    expect(without.share!.high - without.share!.low).toBeGreaterThan(withIt.share!.high - withIt.share!.low);
+  });
+
+  it('keeps what was read when half of its requests fail, and says how many got no answer', async () => {
+    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 200, missed: 0, unsure: 60 });
+    let requests = 0;
+    reader.fails = () => ++requests % 2 === 0;
+    const { run, check } = await checked(selectionId);
+    expect(run.status).toBe('done');
+    expect(check.reading).toMatchObject({ note: null, limited: false });
+    expect(check.reading!.read).toBeGreaterThan(0);
+    expect(check.reading!.read).toBeLessThan(check.reading!.planned);
+    // A larger sample or the same again asks only about what has no answer.
+    const had = new Set(reader.asks.flat().map((p) => p.text));
+    expect(had.size).toBe(check.reading!.planned);
+  });
+
+  it('says why no second model read when Jev alone took all of the limit', async () => {
+    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 200, missed: 0 });
+    charge = CHECK_LIMIT_USD;
+    const { check } = await checked(selectionId);
+    expect(reader.asks).toEqual([]);
+    expect(check.reading).toMatchObject({ read: 0, limited: true, note: null });
+  });
+
+  it('is left out when it is switched off', async () => {
+    const before = fs.readFileSync(process.env.CONFIG_PATH!, 'utf8');
+    const { loadConfig } = await import('../src/server/config.js');
+    fs.writeFileSync(process.env.CONFIG_PATH!, before.replace('secondReader: true', 'secondReader: false'));
+    loadConfig();
+    try {
+      const { selectionId } = await walked({ kept: 20, matching: 18, dropped: 20, missed: 1 });
+      const { check } = await checked(selectionId);
+      expect(reader.asks).toEqual([]);
+      expect(check.reading).toMatchObject({ read: 0, note: 'off' });
+    } finally {
+      fs.writeFileSync(process.env.CONFIG_PATH!, before);
+      loadConfig();
+    }
+  });
+});
+
 describe('when requests fail', () => {
   it('makes the sample smaller and the range knows it', async () => {
     const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 100, missed: 10 });
@@ -287,7 +411,7 @@ describe('when requests fail', () => {
     breaks = null;
     asks = [];
     const good = await checked(selectionId);
-    expect(asks.flatMap((a) => a.state.posts)).toHaveLength(140 - answered);
+    expect(asks.flatMap((a) => a.state.posts)).toHaveLength(good.check.asked - answered);
     expect(good.check.measurement.state).toBe('measured');
   });
 
@@ -409,7 +533,7 @@ describe('starting', () => {
   });
 
   it('works for a selection that left nothing out, and names what is not sampled', async () => {
-    const { selectionId } = await walked({ kept: 30, matching: 26, dropped: 0, missed: 0 });
+    const { selectionId } = await walked({ kept: 40, matching: 36, dropped: 0, missed: 0 });
     const { check } = await checked(selectionId);
     expect(check.measurement).toMatchObject({ results: ['fits'], leftOut: { posts: 0, asked: 0 } });
   });

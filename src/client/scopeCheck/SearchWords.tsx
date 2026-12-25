@@ -69,7 +69,7 @@ export function SearchWords({ check, busy, onStart }: { check: ScopeCheckView; b
             </ul>
             <p className="text-[12.5px] text-muted">
               {search.found > 0
-                ? `${countWords(search.found, 'left-out post holds', 'left-out posts hold')} a word; Jev read ${formatNumber(search.answered)} of them. In all, ${countWords(known, 'left-out post is', 'left-out posts are')} known to answer the question. `
+                ? `${countWords(search.found, 'left-out post holds', 'left-out posts hold')} a word; Jev read ${formatNumber(search.answered)} of them. In all, the models say that ${countWords(known, 'left-out post matches', 'left-out posts match')}. `
                 : ''}
               “Dropped” posts were removed before Jev, by the rules for short posts, advertising and the like; they are counted and not asked.
             </p>

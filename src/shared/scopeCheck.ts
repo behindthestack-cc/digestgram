@@ -59,8 +59,27 @@ export interface GroupView {
   missed?: boolean;
 }
 
+/** What the second model did in a check (#147). */
+export interface ScopeReading {
+  model: string;
+  /** The posts it read, and those it was to read; fewer of the first when requests failed. */
+  read: number;
+  planned: number;
+  /** Why it read nothing: it is switched off, or it couldn't be asked. */
+  note: 'off' | 'failed' | null;
+  /** Fewer than it would have read, because of the cost. */
+  limited: boolean;
+  /** False when its price isn't known, so that only a few were read. */
+  costKnown: boolean;
+  /** Of the sample's posts that Jev called under 5%: how many there are and how many it looked at. */
+  underPosts: number;
+  underRead: number;
+}
+
 export interface ScopeMeasurement {
   state: 'measured' | 'not_measured';
+  /** The posts of the samples that a second model read; absent or 0 where the numbers rest on Jev alone. */
+  read?: number;
   selected: GroupView;
   leftOut: GroupView;
   share: { low: number; high: number; point: number | null } | null;
@@ -104,6 +123,8 @@ export interface ScopeCheckView {
   larger: LargerSample | null;
   /** The search words and what they found; null while there are none yet. */
   search: SearchView | null;
+  /** What the second model did; null before it starts. */
+  reading: ScopeReading | null;
   /** Left-out posts that match, the best first; empty until the check is done. */
   examples: ScopeExample[];
 }
@@ -120,13 +141,18 @@ export interface ScopeEstimate {
   smaller: boolean;
   /** Why it can't be started; null when it can. */
   blocked: string | null;
+  /** How many posts the second model reads at most afterwards; 0 when none does. `costUsd` includes it. */
+  readsUpTo: number;
 }
 
 export interface ScopeAskedPost {
   postId: number;
   group: ScopeGroup;
   probability: number | null;
+  /** The second model's answer where it read the post, else whether Jev's probability says so. */
   matches: boolean | null;
+  /** What the second model says of it; null when it didn't read it. */
+  reader: boolean | null;
   channel: string;
   /** Unix seconds. */
   date: number;

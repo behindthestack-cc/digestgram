@@ -13,7 +13,7 @@ export function ScopeCheckRun(props: JobProps) {
     <JobPage
       {...props}
       title={{ running: 'Checking a question', done: 'Question checked' }}
-      about="It asks Jev about a sample of the posts of a selection and changes nothing."
+      about="It asks Jev about a sample of the posts of a selection, lets a second model read the unclear ones, and changes nothing."
       step="Jev reads the sample."
       result={
         checkId && run.selectionId ? (
@@ -25,7 +25,7 @@ export function ScopeCheckRun(props: JobProps) {
       stats={
         <>
           <Stat label="Posts to ask" value={formatNumber(estimate?.posts)} />
-          <Stat label="Requests" value={formatNumber(run.stats.cost.jevCalls)} />
+          <Stat label="Requests" value={formatNumber(run.stats.cost.jevCalls + run.stats.cost.chatCalls)} />
           <Stat label="Cost" value={formatUsd(run.stats.cost.totalUsd)} hint="For this check only." />
         </>
       }

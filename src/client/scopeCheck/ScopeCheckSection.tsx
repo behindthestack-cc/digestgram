@@ -4,7 +4,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Scale } from 'lucide-react';
 import { api } from '../api';
-import { Button, Callout } from '../ui';
+import { Button, Callout, formatNumber } from '../ui';
 import { latestOnly } from '../selection/latestOnly';
 import type { Column } from '../../shared/questions';
 import type { ScopeCheckView, ScopeEstimate } from '../../shared/scopeCheck';
@@ -32,6 +32,9 @@ export function StartButton({ estimate, again, busy, onStart }: { estimate: Scop
       <Button type="button" className="max-w-full text-left whitespace-normal!" loading={busy} icon={<Scale className="h-4 w-4" />} onClick={onStart}>
         {again ? 'Check this question' : 'Check whether this question fits the selection'} · {costWords(estimate)}
       </Button>
+      {estimate?.readsUpTo ? (
+        <p className="text-[12.5px] text-muted">A second model then reads up to {formatNumber(estimate.readsUpTo)} of them.</p>
+      ) : null}
       {estimate?.blocked ? <p className="text-[12.5px] text-warn">{estimate.blocked}</p> : null}
     </div>
   );

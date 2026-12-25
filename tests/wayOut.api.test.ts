@@ -4,9 +4,13 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
 import type { ScopeCheckView } from '../src/shared/scopeCheck.js';
+import { fakeReader, READER } from './helpers/fakeReader.js';
 import type { NewCollectionPrefill, SelectionPrefill, WayOut } from '../src/shared/wayOut.js';
 
 /** The way out of a bad result (#149), over the HTTP API with a fake model gateway. */
+
+// A check now simulates its estimate and larger sample: on a busy machine that takes seconds.
+vi.setConfig({ testTimeout: 60_000 });
 
 fs.writeFileSync(
   process.env.CONFIG_PATH!,
@@ -65,9 +69,10 @@ beforeAll(async () => {
   sqlite = await import('../src/server/sqlite.js');
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockImplementation(async () => ({
-    chat: ['test/reader', 'test/reconciler'].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: chatPrice, completionPrice: 4 * chatPrice, description: '' })),
+    chat: ['test/reader', 'test/reconciler', READER].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: chatPrice, completionPrice: 4 * chatPrice, description: '' })),
     decisions: [{ id: 'typesafe/jev-1.14', name: 'jev', contextLength: 100_000, promptPrice: jevPrice, completionPrice: 0, description: '' }],
   }));
+  fakeReader(llm);
   const walking = vi.mocked(llm.decide).getMockImplementation()!;
   vi.mocked(llm.decide).mockImplementation(async (opts: any) => {
     decides++;
@@ -141,7 +146,7 @@ const everything = () => {
 
 describe('a question that fits a small selection', () => {
   it('has no way out, and no sentence', async () => {
-    const { selectionId } = await walked([...many(26, { match: true }), ...many(4), ...many(38, LEFT), ...many(2, { ...LEFT, match: true })]);
+    const { selectionId } = await walked([...many(36, { match: true }), ...many(4), ...many(38, LEFT), ...many(2, { ...LEFT, match: true })]);
     const { checkId, check } = await checked(selectionId);
     expect(check.measurement.results).toEqual(['fits']);
     expect(await wayOut(checkId)).toMatchObject({ way: null, quiet: false, sentence: null });
@@ -331,15 +336,15 @@ describe('a collection with too little on the question', () => {
 describe('a question that fits, about a few posts of a large selection', () => {
   let checkId: string;
   beforeAll(async () => {
-    const { selectionId } = await walked([...many(25, { match: true }), ...many(375), ...many(20, LEFT)]);
-    ({ checkId } = await checked(selectionId, { selected: 400, leftOut: 20 }));
+    const { selectionId } = await walked([...many(40, { match: true }), ...many(660), ...many(20, LEFT)]);
+    ({ checkId } = await checked(selectionId, { selected: 700, leftOut: 20 }));
   });
 
   it('says that a narrower selection would cost less, with the number of posts that seem to be about it', async () => {
     expect(await wayOut(checkId)).toMatchObject({
       way: 'narrower',
       quiet: false,
-      sentence: 'It fits, but only 25 of its 400 posts seem to be about your question. A narrower selection would cost less.',
+      sentence: 'It fits, but only about 40 of its 696 posts seem to be about your question. A narrower selection would cost less.',
     });
     const filled = await prefill(checkId);
     expect(filled.settings.criteria).toEqual({ topicStatement: QUESTION.question, coverage: [], filterRules: [] });
@@ -354,7 +359,7 @@ describe('a question that fits, about a few posts of a large selection', () => {
 describe('a check that isn’t sure', () => {
   it('offers the way out of the worse result quietly', async () => {
     const { selectionId } = await walked([...many(30, { match: true }), ...many(20), ...many(30, { ...LEFT, match: true }), ...many(90, LEFT)]);
-    const { checkId, check } = await checked(selectionId, { selected: 20, leftOut: 30 });
+    const { checkId, check } = await checked(selectionId, { selected: 20, leftOut: 30, seed: 7 });
     expect(check.measurement.results.length).toBeGreaterThan(1);
     expect(await wayOut(checkId)).toMatchObject({ way: 'wider', quiet: true });
   });
