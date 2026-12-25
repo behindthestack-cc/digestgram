@@ -39,7 +39,7 @@ export function SeedEditor({ saved, earlier, ready, hasWalkTopic, description, t
         <p>“Run now” and new collections start from these channels.</p>
         <p className="text-muted">
           Collections, digests and answers already there stay as they are, and a refresh of a collection uses the channels it began with.
-          {hasWalkTopic ? 'The brief and the walk topic stay as they are too: look them over if they were written for other' : 'The brief stays as it is too: look it over if it was written for other'}
+          {hasWalkTopic ? 'The brief and the walk topic stay as they are too: look them over if they were written for other' : 'The brief stays as it is too: look it over if it was written for other'}{' '}
           channels. To study two sides: collect one, change the seed channels, collect the other, then merge them.
         </p>
       </div>

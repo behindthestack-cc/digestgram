@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SeedChips } from '../src/client/seeds/SeedPicker.js';
 import { SeedEditor } from '../src/client/seeds/ProjectSeeds.js';
 import { SeedLine } from '../src/client/seeds/SeedLine.js';
+import { ProjectCollectionsView } from '../src/client/collections/ProjectCollections.js';
 import { earlierSeeds, searchTerm, type Seed } from '../src/shared/seeds.js';
 
 /** Changing the seed channels of a project (#165), and saying which each collection began with. */
@@ -100,5 +101,19 @@ describe('what was typed to search for', () => {
 describe('the channels of earlier collections', () => {
   it('lists each once', () => {
     expect(earlierSeeds([[saved[0]!], undefined, [persian, saved[0]!]]).map((s) => s.tgId)).toEqual(['1', '7']);
+  });
+});
+
+describe('the sentences of the editor', () => {
+  it.each([false, true])('keep the space between their words (walk topic: %s)', (hasWalkTopic) => {
+    expect(editor({ hasWalkTopic }).replace(/<[^>]+>/g, '')).toContain('other channels. To study two sides');
+  });
+});
+
+describe('the collections of a project', () => {
+  it('each say which seed channels they began with', () => {
+    const one = { id: 'col_1', name: null, status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', runId: 'run_1', posts: 3, channelCount: 1, window: null, selections: [], seeds: [saved[0]!] } as const;
+    const html = renderToStaticMarkup(<ProjectCollectionsView runs={[]} data={{ collections: [{ ...one, seeds: [saved[0]!], selections: [] }], digestsWithoutSelection: [] }} />);
+    expect(html.replace(/<[^>]+>/g, '')).toContain('Seed channels: @alpha');
   });
 });

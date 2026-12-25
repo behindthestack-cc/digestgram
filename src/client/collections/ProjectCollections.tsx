@@ -1,6 +1,7 @@
 // What a project holds: runs that are going, its collections with their selections and digests, and every run.
 
 import React from 'react';
+import { SeedLine } from '../seeds/SeedLine';
 import { ArrowRight, RefreshCw } from 'lucide-react';
 import { Button, Card, CardHeader, Pill, formatDateTime, formatDuration, formatNumber, formatUsd } from '../ui';
 import { RunStatus } from '../pages/Project';
@@ -86,6 +87,7 @@ export function ProjectCollectionsView({
                     <span className="block text-[12.5px] text-muted">
                       {countWords(c.posts, 'post')} · {countWords(c.channelCount, 'channel')} reached
                     </span>
+                    <SeedLine seeds={c.seeds} />
                   </span>
                   <ArrowRight className="h-4 w-4 shrink-0 text-muted" />
                 </a>
