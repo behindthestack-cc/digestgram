@@ -15,6 +15,7 @@ import { resolveOnly } from '../questions/only.js';
 import { NO_SUCH_SET } from '../questions/commentsAsked.js';
 import { readableSet, readableSets } from '../db/commentEntries.js';
 import { afterOf } from '../questions/after.js';
+import { originsOfASelection } from '../db/origins.js';
 import { MAX_QUESTION_LENGTH } from '../../shared/questions.js';
 import type { Id, Project } from '../../shared/types.js';
 import { SOMETHING_TO_SEE } from '../../shared/columnCheck.js';
@@ -39,6 +40,7 @@ export function registerQuestionForm(app: FastifyInstance): void {
     const after = afterOf(id, (req.query as { after?: string }).after, fromId);
     if (after && !after.ok) return fail(reply, after.error);
     const commentSets = readableSets(id);
+    const origins = originsOfASelection(id)?.names;
     return reply.send({
       form: {
         ...(after ? { after: after.after } : {}),
@@ -46,6 +48,7 @@ export function registerQuestionForm(app: FastifyInstance): void {
         from: made ?? from,
         prompts: allPrompts(),
         ...(commentSets.length > 0 ? { commentSets } : {}),
+        ...(origins ? { origins } : {}),
       },
     });
   });

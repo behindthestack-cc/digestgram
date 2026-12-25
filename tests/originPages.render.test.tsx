@@ -9,6 +9,9 @@ import { OriginTable } from '../src/client/questions/OriginTable.js';
 import { Findings } from '../src/client/questions/Findings.js';
 import { facetsOf, filterFindings, filterToParams, paramsToFilter, NO_FILTER, NO_SORT } from '../src/shared/findingFilter.js';
 import { filterWords } from '../src/shared/findingChoice.js';
+import { OriginChoice } from '../src/client/questions/OriginChoice.js';
+import { bodyOf, startingState, trialKey } from '../src/client/questions/draft.js';
+import type { QuestionFormData } from '../src/shared/questionForm.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 
 /** What the pages show of the origin of a post (#162). */
@@ -122,5 +125,28 @@ describe('an answer on posts with origins', () => {
     const params = filterToParams(filter, NO_SORT);
     expect(paramsToFilter(params).filter.origin).toBe('1');
     expect(filterWords(filter, [], findings, analysis.origins!.names)).toBe('origin: <i>South</i>');
+  });
+});
+
+describe('the form of a question on posts with origins', () => {
+  const data = {
+    defaults: { instructions: { reader: 'r', reconciler: 'w' }, fixed: {} as never, models: { reader: 'a', reconciler: 'b' }, partChars: 1000, projectLanguage: 'en' },
+    from: null,
+    origins: ['شمال', 'South'],
+  } as unknown as QuestionFormData;
+
+  it('offers to hide the origins from the models, off at first, and says what that can’t do', () => {
+    const state = startingState(data);
+    expect(bodyOf(state, data).hideOrigin).toBeUndefined();
+    expect(bodyOf({ ...state, hideOrigin: true }, data).hideOrigin).toBe(true);
+    expect(trialKey({ ...state, hideOrigin: true })).not.toBe(trialKey(state));
+    const html = text(renderToStaticMarkup(<OriginChoice names={data.origins!} hidden={false} onChange={() => {}} />));
+    expect(html).toContain('Channel names are still sent, so a model may still know which side a post is from.');
+  });
+
+  it('takes the choice of an earlier question, and sends nothing of it where posts have no origin', () => {
+    const state = startingState({ ...data, from: { columns: [], instructions: data.defaults.instructions, models: data.defaults.models, partChars: 1000, question: 'q', hideOrigin: true } as never });
+    expect(state.hideOrigin).toBe(true);
+    expect(bodyOf(state, { ...data, origins: undefined }).hideOrigin).toBeUndefined();
   });
 });

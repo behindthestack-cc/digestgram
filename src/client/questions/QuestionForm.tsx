@@ -34,6 +34,7 @@ import {
 import { costLabel, EstimateStart, type EstimateShown } from './EstimateStart';
 import { TrialSection } from './Trial';
 import { ScopeCheckSection } from '../scopeCheck/ScopeCheckSection';
+import { OriginChoice } from './OriginChoice';
 import { WhichPosts } from './WhichPosts';
 import { MoreSettings, missingModels, type ModelList } from './MoreSettings';
 import { PromptChoice } from './PromptChoice';
@@ -330,6 +331,7 @@ export function QuestionForm({
         onOnly={(onlyPosts) => change({ onlyPosts })}
         goneOnly={from?.onlyCommented}
       />
+      {data.origins ? <OriginChoice names={data.origins} hidden={state.hideOrigin ?? false} onChange={(hideOrigin) => change({ hideOrigin })} /> : null}
       <ScopeCheckSection
         selectionId={selectionId}
         question={state.question}

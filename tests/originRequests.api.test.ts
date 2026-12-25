@@ -149,6 +149,14 @@ describe('the analysis', () => {
     expect((await found(id)).map((f: any) => f.origins)).toEqual([[0], [0, 1], [0], [1]]);
   });
 
+  it('gives the form the names, and an analysis asked again the choice to hide them', async () => {
+    const selection = await combined();
+    const form = async (query = '') => (await w.call('GET', `/api/selections/${selection}/question-form${query}`)).body.form;
+    expect((await form()).origins).toEqual(NAMES);
+    const id = await ask(selection, { hideOrigin: true });
+    expect((await form(`?from=${id}`)).from.hideOrigin).toBe(true);
+  });
+
   it('says of a merged collection how much of their time the parts share', async () => {
     const project = w.project();
     const north = w.collection(project, { posts: posts('1', 1) });
