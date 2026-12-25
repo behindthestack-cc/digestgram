@@ -12,6 +12,8 @@ export interface Judged {
   brokeOff?: boolean;
   ofWalkTopic?: true;
   stages: StageCounts;
+  /** Of a selection of a merged collection (#159). */
+  collection?: { incompleteParts?: string[] };
 }
 
 const brokeOffOf = (s: Judged) => s.brokeOff ?? s.status === 'incomplete';
@@ -24,6 +26,7 @@ export function selectionWarnings(s: Judged & { snapshot?: SelectionSnapshot | n
     ...s.stages,
     brokeOff: brokeOffOf(s),
     collectionIncomplete: collection === 'incomplete',
+    incompleteParts: s.collection?.incompleteParts,
     jevOff: jevWasOff(s.snapshot ?? null),
     relevanceThreshold: valueOf(s.snapshot?.thresholds.relevanceThreshold),
   });
@@ -40,7 +43,7 @@ export function incompleteWarning(s: Judged & { snapshot?: SelectionSnapshot | n
   const gaps = selectionWarnings(s, collection)
     // One that broke off after every post was judged lacks none.
     .filter((w) => w.kind !== 'broke_off' || s.stages.withoutAnswer > 0)
-    .flatMap((w) => GAP_WORDS[w.kind] ?? []);
+    .flatMap((w) => (w.kind === 'incomplete_collection' && s.collection?.incompleteParts?.length ? 'a part that was merged was incomplete' : (GAP_WORDS[w.kind] ?? [])));
   if (gaps.length === 0) return null;
   return {
     kind: 'incomplete_input',

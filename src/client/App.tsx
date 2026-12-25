@@ -24,6 +24,8 @@ import { ProjectsPage } from './pages/Projects';
 import { ProjectPage } from './pages/Project';
 import { RunPage } from './pages/Run';
 import { CollectionPage } from './pages/Collection';
+import { MergePage } from './merge/MergePage';
+import { FirstSelectionPage } from './merge/FirstSelection';
 import { SelectionPage } from './pages/Selection';
 import { LibraryPage } from './pages/Library';
 
@@ -53,6 +55,8 @@ export type Route =
   | { name: 'run'; id: string }
   | { name: 'digest'; id: string }
   | { name: 'collection'; id: string }
+  | { name: 'firstSelection'; id: string }
+  | { name: 'merge'; id: string }
   | { name: 'selection'; id: string }
   | { name: 'askQuestion'; id: string; from: string | null; after: string | null; question: string; made: boolean }
   | { name: 'analysis'; id: string; finding?: number }
@@ -79,10 +83,12 @@ function parseHash(hash: string): Route {
     case 'new':
       return { name: 'new', check: query.get('check') ?? undefined };
     case 'project':
+      if (id && sub === 'merge') return { name: 'merge', id };
       return id ? { name: 'project', id } : { name: 'projects' };
     case 'run':
       return id ? { name: 'run', id } : { name: 'projects' };
     case 'collection':
+      if (id && sub === 'new') return { name: 'firstSelection', id };
       return id ? { name: 'collection', id } : { name: 'projects' };
     case 'selection':
       if (!id) return { name: 'projects' };
@@ -160,7 +166,7 @@ const NAV: NavItem[] = [
     to: 'projects',
     label: 'Projects',
     icon: <FolderKanban className="h-4 w-4 shrink-0" />,
-    active: (r) => ['projects', 'project', 'collection', 'selection', 'newSelection', 'askQuestion', 'analysis', 'scopeCheck', 'sideBySide', 'compare', 'commentFetch', 'comments'].includes(r.name),
+    active: (r) => ['projects', 'project', 'merge', 'collection', 'firstSelection', 'selection', 'newSelection', 'askQuestion', 'analysis', 'scopeCheck', 'sideBySide', 'compare', 'commentFetch', 'comments'].includes(r.name),
   },
   { to: 'new', label: 'New project', icon: <Plus className="h-4 w-4 shrink-0" />, active: (r) => r.name === 'new' },
   {
@@ -527,6 +533,8 @@ export function App() {
               {route.name === 'project' ? <ProjectPage id={route.id} /> : null}
               {route.name === 'run' ? <RunPage id={route.id} /> : null}
               {route.name === 'collection' ? <CollectionPage id={route.id} /> : null}
+              {route.name === 'merge' ? <MergePage key={route.id} projectId={route.id} /> : null}
+              {route.name === 'firstSelection' ? <FirstSelectionPage key={route.id} collectionId={route.id} /> : null}
               {route.name === 'selection' ? <SelectionPage id={route.id} /> : null}
               {route.name === 'newSelection' ? <NewSelectionPage key={`${route.id} ${route.askAgain} ${route.step} ${route.check}`} id={route.id} askAgain={route.askAgain} step={route.step} check={route.check} /> : null}
               {route.name === 'askQuestion' ? <AskQuestionPage

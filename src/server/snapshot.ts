@@ -105,6 +105,13 @@ export const collectionV2 = collectionV1.extend({
   walkThresholds: z.strictObject({ relevanceThreshold: number, minSignal: number }),
 });
 
+/**
+ * Version 3 of a collection's snapshot, release 0.9.0: only a merged collection (#159) has it. It
+ * covers the time of its parts, and everything about a walk is unknown, because there was none.
+ * **Open until 0.9.0 is released.**
+ */
+export const collectionV3 = collectionV2.extend({ version: z.literal(3) });
+
 export const selectionV2 = selectionV1.extend({
   version: z.literal(2),
   /** The number of the wording of Jev's questions (JEV_WORDING in pipeline/jev.ts). */
@@ -380,7 +387,7 @@ export type SelectionV1 = z.infer<typeof selectionV1>;
 export type CollectionV2 = z.infer<typeof collectionV2>;
 export type SelectionV2 = z.infer<typeof selectionV2>;
 
-export type CollectionSnapshot = CollectionV2;
+export type CollectionSnapshot = Omit<CollectionV2, 'version'> & { version: 2 | 3 };
 export type SelectionV3 = z.infer<typeof selectionV3>;
 /** A document of version 2 or 3; a reader of version 1 gives the form of version 2. */
 export type SelectionSnapshot = Omit<SelectionV2, 'version' | 'startedFrom'> & { version: 2 | 3; startedFrom: SelectionV3['startedFrom'] };
@@ -405,7 +412,7 @@ const fromV1Selection = (v1: SelectionV1): SelectionV2 => ({
   startedFrom: recorded(null),
 });
 
-const anyCollection = z.discriminatedUnion('version', [collectionV1, collectionV2]);
+const anyCollection = z.discriminatedUnion('version', [collectionV1, collectionV2, collectionV3]);
 const anySelection = z.discriminatedUnion('version', [selectionV1, selectionV2, selectionV3]);
 
 /** Throws when the document is not a snapshot. */

@@ -34,7 +34,7 @@ function copiedSnapshot(source: Source, settings: SelectionSettings, rules: Pref
   return {
     ...snapshot,
     version: 2,
-    startedFrom: recorded(source.selectionId),
+    startedFrom: recorded(source.selectionId || null),
     thresholds: {
       relevanceThreshold: applied('relevanceThreshold', snapshot.thresholds.relevanceThreshold, settings.relevanceThreshold),
       minSignal: applied('minSignal', snapshot.thresholds.minSignal, settings.minSignal),
@@ -92,7 +92,7 @@ export function askedSnapshot(source: Source, settings: SelectionSettings, plan:
     thresholds: { relevanceThreshold: recorded(settings.relevanceThreshold), minSignal: recorded(settings.minSignal) },
     dropKinds: recorded([...settings.dropKinds]),
     wording: recorded(JEV_WORDING),
-    startedFrom: recorded(source.selectionId),
+    startedFrom: recorded(source.selectionId || null),
     prefilter: plan.rules ? appliedSnapshot(source, settings, plan.rules) : (source.snapshot?.prefilter ?? UNKNOWN_PREFILTER),
     jev: {
       enabled: recorded(jev.enabled),
@@ -114,6 +114,15 @@ export function startSelectionJob(
 ): StartResult {
   const source = readSource(sourceId);
   if (!source) return { ok: false, error: 'Selection not found.' };
+  return startSelection(source, settings, options);
+}
+
+/** Starts the job from a source that was read already, or from a merged collection's template (#159). */
+export function startSelection(
+  source: Source,
+  settings: SelectionSettings,
+  options: Parameters<typeof startSelectionJob>[2] & object = {},
+): StartResult {
   if (options.apply) source.apply = true;
   if (source.status === 'being_made') return { ok: false, error: 'This selection is still being made. Try again when it is done.' };
   const plan = planSelection(source, settings, options.askAgain);
@@ -143,7 +152,7 @@ export function startSelectionJob(
     snapshot: plan.asks ? askedSnapshot(source, settings, plan) : copiedSnapshot(source, settings, plan.rules),
     name: options.name?.trim() || madeName,
     madeName,
-    fromSelectionId: sourceId,
+    fromSelectionId: source.selectionId || null,
   });
   runJob(runId, (ledger) => makeSelection(ledger, selectionId, settings, plan));
   return { ok: true, runId, selectionId };

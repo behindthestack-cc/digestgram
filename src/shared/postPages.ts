@@ -121,6 +121,10 @@ export interface PagePost {
   comments: CommentCount;
   reactions: Reactions;
   url: string;
+  /** Of a post of a merged collection: the parts that had it (#159). */
+  origins?: string[];
+  /** Of such a post: the texts that were read of it differ. */
+  edited?: true;
   /** Null in a collection's list, and where two selections are compared. */
   verdict: PostVerdict | null;
   /** Only where two selections are compared. */

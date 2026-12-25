@@ -11,11 +11,13 @@ import type { Movable, PreviewPost, SelectionPreview } from '../../shared/newSel
 export function PreviewCounts({
   preview: p,
   fromName,
+  fromParts,
   stale,
   onAskAgain,
 }: {
   preview: SelectionPreview;
   fromName: string;
+  fromParts?: boolean;
   stale: boolean;
   onAskAgain?: () => void;
 }) {
@@ -33,12 +35,14 @@ export function PreviewCounts({
             {countWords(p.rules.wouldAsk, 'more post')} would be asked, so the number kept can grow.
           </p>
         ) : null}
-        <p className="text-[13px] break-words text-muted">
-          Compared with “<span dir="auto">{fromName}</span>” ({countWords(p.before.posts, 'post')}):{' '}
-          {p.added === 0 && p.removed === 0
-            ? 'the same posts.'
-            : `${formatNumber(p.added)} more, ${formatNumber(p.removed)} fewer.`}
-        </p>
+        {fromParts ? null : (
+          <p className="text-[13px] break-words text-muted">
+            Compared with “<span dir="auto">{fromName}</span>” ({countWords(p.before.posts, 'post')}):{' '}
+            {p.added === 0 && p.removed === 0
+              ? 'the same posts.'
+              : `${formatNumber(p.added)} more, ${formatNumber(p.removed)} fewer.`}
+          </p>
+        )}
         {/* Where they are many, the warning below says it. */}
         {p.posts.withoutAnswer > 0 && !manyUnanswered ? (
           <p className="text-[13px] text-warn">
@@ -59,7 +63,7 @@ export function PreviewCounts({
                   {c.title}
                 </span>
                 <span className="shrink-0 text-muted tabular-nums">
-                  {formatNumber(c.kept)} <span className="text-[12px]">(was {formatNumber(c.before)})</span>
+                  {formatNumber(c.kept)} {fromParts ? null : <span className="text-[12px]">(was {formatNumber(c.before)})</span>}
                 </span>
               </li>
             ))}
@@ -71,13 +75,13 @@ export function PreviewCounts({
 }
 
 /** On a phone the counts are below the thresholds, so the result also stays in sight at the bottom while one is moved. */
-export function PreviewLine({ preview: p, stale }: { preview: SelectionPreview; stale: boolean }) {
+export function PreviewLine({ preview: p, fromParts, stale }: { preview: SelectionPreview; fromParts?: boolean; stale: boolean }) {
   return (
     <p aria-hidden className="sticky bottom-0 -mx-1 rounded-t-lg border border-rule bg-card px-4 py-2.5 text-[13px] text-ink shadow-md sm:hidden">
       <span className="font-semibold tabular-nums">{formatNumber(p.posts.kept)}</span> of {countWords(p.posts.total, 'post')} kept
       <span className="text-muted">
         {' '}
-        · {stale ? 'counting again…' : `${formatNumber(p.added)} more, ${formatNumber(p.removed)} fewer`}
+        {stale ? ' · counting again…' : fromParts ? '' : ` · ${formatNumber(p.added)} more, ${formatNumber(p.removed)} fewer`}
       </span>
     </p>
   );

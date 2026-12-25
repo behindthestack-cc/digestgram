@@ -56,6 +56,10 @@ _Avoid_: time window (it is never part of the brief), period
 The channels a walk reached and every post it read there, kept or not, frozen as they were read. One collection can have many selections.
 _Avoid_: dataset (alone, it is ambiguous with a selection), crawl, corpus
 
+**Merged collection**:
+A collection made from two or more collections of one project, its parts, and not by a walk. It holds each post once, with the later reading of it, and remembers which parts had it. The parts stay as they are, and can be deleted without changing it.
+_Avoid_: combined collection, union, combined selection (that is made of selections)
+
 **Walk topic**:
 The broad topic that decides which channels a walk explores: a topic statement and coverage, without filter rules. It shapes the collection, not which of its posts are used. A project has one of its own only where it asks Jev something else than the brief does; otherwise the criteria are used for both.
 _Avoid_: selection criteria (those are narrower and can change without a new walk)
@@ -105,7 +109,7 @@ A kind of analysis that sums up a selection as a readable document with its sour
 _Avoid_: report, summary
 
 **Origin**:
-The collection or selection a post came from, kept as a label on the post when several are combined, so an analysis can compare them.
+The collection or selection a post came from, kept as a label on the post when several are combined, so an analysis can compare them. In a merged collection it is the short name of each part that had the post; an origin belongs to a post and never to a commenter.
 _Avoid_: source (that is the post a finding or digest cites), made from (that is said of results, not of posts)
 
 **Made from**:

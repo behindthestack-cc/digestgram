@@ -2,6 +2,7 @@
 
 import type { Id, RunSummary } from './types.js';
 import type { MadeFromIt } from './madeFrom.js';
+import type { MadeMerged } from './merge.js';
 
 export type DeletableKind = 'project' | 'collection' | 'selection' | 'analysis' | 'comment_set';
 
@@ -29,6 +30,8 @@ export interface DeletionList {
   commentSets?: { id: Id; createdAt: string; comments: number }[];
   /** For an analysis: how many others were written from its findings. They stay. */
   writtenFromIt?: number;
+  /** Merged collections that were made from what goes and stay (#159). */
+  mergedInto?: MadeMerged[];
   /** Later selections and questions that were made from what goes and stay (#113). */
   builtOn?: MadeFromIt[];
   /** Set for a selection chosen from findings, which holds no answers of Jev (#113). */
@@ -68,6 +71,7 @@ const JOBS: Record<UsingJob['kind'], string> = {
   comments: 'A job that fetches or judges comments',
   trial: 'A trial of a question',
   scope_check: 'A scope check',
+  merge: 'A merge of collections',
 };
 
 /** Why nothing is deleted while this job runs, and what to do. */

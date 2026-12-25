@@ -174,6 +174,10 @@ export function SelectionView({
                 <>
                   the collection “<bdi>{s.collection.name}</bdi>”
                 </>
+              ) : s.collection.mergedOf ? (
+                <>
+                  the merged collection of <bdi>{s.collection.mergedOf.join(' + ')}</bdi>
+                </>
               ) : (
                 <>the collection of {collectionName(s.collection)}</>
               )}
@@ -192,6 +196,15 @@ export function SelectionView({
               )
             ) : s.madeFromDeleted ? (
               <> It was made from a selection that was deleted.</>
+            ) : madeFrom && s.startedElsewhere ? (
+              <>
+                {' '}
+                It started with the settings of{' '}
+                <a className="text-accent underline" href={`#/selection/${madeFrom}`}>
+                  a selection of one of the parts
+                </a>
+                .
+              </>
             ) : madeFrom ? (
               <>
                 {' '}

@@ -4,6 +4,7 @@ import React from 'react';
 import { Callout, formatDateTime, formatNumber } from '../ui';
 import { selectionName } from '../names';
 import { countWords, shortened } from '../../shared/words';
+import { mergedName } from '../../shared/merge';
 import { NAME_CHARS } from '../madeFrom/ResultName';
 import { InUse } from './InUse';
 import type { Deletion } from '../../shared/deletion';
@@ -164,6 +165,12 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
       ) : null}
       {list.trials ? <TrialsGo trials={list.trials} /> : null}
       {list.scopeChecks ? <p>{list.scopeChecks === 1 ? '1 scope check is' : `${formatNumber(list.scopeChecks)} scope checks are`} deleted too.</p> : null}
+      {list.mergedInto?.length ? (
+        <div>
+          <p>Merged collections were made from it. They stay whole, and will say that it was deleted:</p>
+          <Items items={list.mergedInto.map((m) => ({ key: m.id, name: shortened(mergedName(m.names), NAME_CHARS) }))} />
+        </div>
+      ) : null}
       <BuiltOn items={list.builtOn} />
       {list.kind === 'project' ? (
         <p className="text-muted">

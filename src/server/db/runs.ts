@@ -36,7 +36,7 @@ export const WALK_SELECTION = "json_extract(stats_json, '$.walkTopic.selectionId
  * one it points at, or the walk's where it has a walk topic of its own.
  */
 export const madeBy = (id: string): string =>
-  `kind NOT IN ('digest', 'question', 'trial', 'comments', 'scope_check') AND (selection_id = ${id} OR ${WALK_SELECTION} = ${id})`;
+  `kind NOT IN ('digest', 'question', 'trial', 'comments', 'scope_check', 'merge') AND (selection_id = ${id} OR ${WALK_SELECTION} = ${id})`;
 
 /** The name of the selection that holds a walk's own answers, beside the one made with the criteria. */
 export const WALK_SELECTION_NAME = 'Walk topic';
@@ -92,12 +92,13 @@ export function createSelectionRun(job: {
   name: string;
   /** The name the app made, where `name` is the user's own. */
   madeName?: string;
-  fromSelectionId: Id;
+  /** Null for the first selection of a merged collection that starts from no selection (#159). */
+  fromSelectionId: Id | null;
 }): { runId: Id; selectionId: Id } {
   const runId = newId('run');
   const ts = nowIso();
   return inTransaction(() => {
-    mustStillExist('selection', job.fromSelectionId);
+    if (job.fromSelectionId) mustStillExist('selection', job.fromSelectionId);
     const selectionId = createSelection(job.collectionId, job.snapshot, job.name, job.madeName);
     getDb()
       .prepare(
@@ -232,6 +233,8 @@ const RUNS = `SELECT r.*, p.name AS project_name, EXISTS (SELECT 1 FROM digests 
  * digest's id stays with the run, so it was deleted when no digest has it any more.
  */
 function deletedOf(row: Row, { walkTopic }: RunStats): RunResult[] {
+  // A merge makes no selection, and names its collection only once it has made it.
+  if (row.kind === 'merge') return row.status === 'done' && !row.collection_id ? ['collection'] : [];
   return [
     ...(row.collection_id ? [] : (['collection'] as const)),
     ...(row.selection_id ? [] : (['selection'] as const)),
