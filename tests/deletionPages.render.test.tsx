@@ -56,6 +56,30 @@ describe('the dialog', () => {
     expect(body(deletion({ kind: 'selection', posts: 0, otherSelections: 2 }))).not.toContain('the only selection');
   });
 
+  it('counts what was made from it and stays, with one sentence each', () => {
+    const made = (kind: 'selection' | 'analysis', id: string) => ({ kind, id, name: id });
+    const merged = { id: 'col_9', names: ['Spring', 'Summer'] };
+    const one = body(deletion({ builtOn: [made('selection', 'sel_9')], mergedInto: [merged], refreshes: 1, tookOver: 1 }));
+    expect(one).toContain('1 selection was made from it. It stays, and will say that it was deleted:');
+    expect(one).toContain('1 merged collection was made from it. It stays whole, and will say that it was deleted:');
+    expect(one).toContain('1 refresh of it stays, and its line goes on. It keeps this one’s name and says that it was deleted.');
+    expect(one).toContain('1 analysis took findings over from its questions. It keeps them, with their quotes.');
+    const more = body(deletion({ builtOn: [made('selection', 'sel_9'), made('analysis', 'a'), made('analysis', 'b')], mergedInto: [merged, { ...merged, id: 'col_8' }], refreshes: 2, tookOver: 2 }));
+    expect(more).toContain('1 selection and 2 questions were made from it. They stay, and will say that it was deleted:');
+    expect(more).toContain('2 merged collections were made from it. They stay whole');
+    expect(more).toContain('2 refreshes of it stay, and their line goes on. They keep this one’s name and say that it was deleted.');
+    expect(more).toContain('2 analyses took findings over from its questions. They keep them, with their quotes.');
+    const none = body(deletion());
+    expect(none).not.toMatch(/refresh|took findings|made from it/);
+  });
+
+  it('says the same of a question and of a selection that a refresh continued', () => {
+    const question = body(deletion({ kind: 'analysis', selections: [], digests: [], refreshes: 1, tookOver: 1 }));
+    expect(question).toContain('1 refresh of it stays in its line.');
+    expect(question).toContain('1 analysis took findings over from it. It keeps them, with their quotes.');
+    expect(body(deletion({ kind: 'selection', refreshes: 2 }))).toContain('2 refreshes of it stay in their line.');
+  });
+
   it('counts one post as one', () => {
     expect(body(deletion({ posts: 1 }))).toContain('1 post and');
   });

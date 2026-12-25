@@ -59,3 +59,16 @@ export function combinedFromSelections(selectionIds: Id[]): MadeFromIt[] {
       .all(list) as Row[]
   ).map((s) => ({ kind: 'selection', id: s.id as string, name: (s.name as string | null) ?? 'Selection' }));
 }
+
+/** The selections made of a comparison (#163) with one of the collections on a side, without those named. */
+export function chosenFromComparisons(collectionId: Id, without: Id[]): MadeFromIt[] {
+  const side = (name: 'earlier' | 'later') => `json_extract(snapshot, '$.startedFrom.recorded.${name}.id') = ?1`;
+  return (
+    getDb()
+      .prepare(
+        `SELECT id, name FROM selections WHERE json_extract(snapshot, '$.startedFrom.recorded.kind') = 'changes'
+           AND (${side('earlier')} OR ${side('later')}) AND id NOT IN (SELECT value FROM json_each(?2)) ORDER BY created_at, rowid`,
+      )
+      .all(collectionId, JSON.stringify(without)) as Row[]
+  ).map((s) => ({ kind: 'selection', id: s.id as string, name: (s.name as string | null) ?? 'Selection' }));
+}

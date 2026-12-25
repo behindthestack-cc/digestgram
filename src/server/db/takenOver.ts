@@ -59,3 +59,15 @@ export function takeOver(analysisId: Id, fromAnalysisId: Id, posts: TakenPost[],
     }
   });
 }
+
+/** How many analyses hold findings taken over from these and aren't among them. */
+export function tookOverFrom(analysisIds: Id[]): number {
+  const list = JSON.stringify(analysisIds);
+  const row = getDb()
+    .prepare(
+      `SELECT count(DISTINCT analysis_id) AS n FROM taken_over_posts
+       WHERE from_analysis_id IN (SELECT value FROM json_each(?1)) AND analysis_id NOT IN (SELECT value FROM json_each(?1))`,
+    )
+    .get(list) as Row;
+  return Number(row.n);
+}
