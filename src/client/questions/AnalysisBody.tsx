@@ -66,9 +66,12 @@ export function AnalysisBody({
   choosing = false,
   onChoose = () => {},
   gap = null,
+  check = null,
 }: {
   /** Why posts may be missing from what it was made from (#116). */
   gap?: Warning | null;
+  /** What the scope check of the question says, under the header. */
+  check?: React.ReactNode;
   /** Set while a selection is being made from findings. */
   choosing?: boolean;
   onChoose?: (request: ChoiceRequest) => void;
@@ -165,6 +168,7 @@ export function AnalysisBody({
       </header>
 
       <Warnings warnings={gap ? [gap] : []} selectionId={a.selectionId} />
+      {check}
 
       <Unread analysis={a} busy={reading} cost={readingCost} onRead={onReadMissing} />
 

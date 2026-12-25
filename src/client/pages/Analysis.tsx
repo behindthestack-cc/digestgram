@@ -196,8 +196,8 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
   return (
     <>
       {error ? <Callout tone="bad">{error}</Callout> : null}
-      <ResultCheck of="analyses" id={id} />
       <AnalysisBody
+        check={<ResultCheck of="analyses" id={id} />}
         gap={gap}
         {...shown}
         events={events}
