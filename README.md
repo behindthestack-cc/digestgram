@@ -673,7 +673,7 @@ cp config.yaml.mine config/config.yaml
 npm start
 ```
 
-With Docker, build the image from that source and start it the way you did before. Without git, download the source code of [release v0.9.0](https://github.com/behindthestack-cc/digestgram/releases/tag/v0.9.0) copy your `data/` folder, `config/config.yaml` and, if you have one, `.env` into it, and run `npm ci`, `npm run build` and `npm start` there.
+With Docker, build the image from that source and start it the way you did before. Without git, download the source code of [release v0.9.0](https://github.com/behindthestack-cc/digestgram/releases/tag/v0.9.0), copy your `data/` folder, `config/config.yaml` and, if you have one, `.env` into it, and run `npm ci`, `npm run build` and `npm start` there.
 
 **Further back than 0.9.0**, you need a backup, because those versions stored data differently: see [Going back to the version before in 0.9.0](https://github.com/behindthestack-cc/digestgram/blob/v0.9.0/README.md#going-back-to-the-version-before).
 
