@@ -11,6 +11,9 @@ import { CHECK_LIMIT_USD, type ScopeCheckView, type ScopeEstimate, type ScopePos
  * collection in which it is known which posts match, and a Jev that answers from that knowledge.
  */
 
+// A check now simulates its estimate and larger sample: on a busy machine that takes seconds.
+vi.setConfig({ testTimeout: 60_000 });
+
 fs.writeFileSync(
   process.env.CONFIG_PATH!,
   patchedConfig([
