@@ -1,6 +1,7 @@
 // The scope check (#145): what the server and the pages share. No model decides on a result: it is
 // worked out from numbers.
 
+import type { CheckAbout } from './wayOut.js';
 import type { ScopeExample, SearchView } from './scopeSearch.js';
 
 /** A post matches when Jev's probability is at least this. */
@@ -67,6 +68,8 @@ export interface ScopeReading {
   planned: number;
   /** Why it read nothing: it is switched off, or it couldn't be asked. */
   note: 'off' | 'failed' | null;
+  /** Why a request of it failed, where one did. */
+  why?: string;
   /** Fewer than it would have read, because of the cost. */
   limited: boolean;
   /** False when its price isn't known, so that only a few were read. */
@@ -100,6 +103,8 @@ export interface ScopeCheckView {
   runId: string;
   selectionId: string;
   status: ScopeStatus;
+  /** A question of the user's, or the selection's own criteria, which a digest's check is of (#148). */
+  about: CheckAbout;
   /** Why it failed; null otherwise. */
   error: string | null;
   question: string;

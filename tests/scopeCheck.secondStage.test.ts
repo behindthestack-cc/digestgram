@@ -12,7 +12,7 @@ const group = (posts: number, answered: number[], read: number[] = [], confirmed
   bands: answered.map((n, h) => ({ answered: n, read: read[h] ?? 0, confirmed: confirmed[h] ?? 0 })),
 });
 const unread = (g: StageGroup, ...bands: number[]): StageGroup => ({ ...g, bands: g.bands.map((b, h) => (bands.includes(h) ? { ...b, read: 0, confirmed: 0 } : b)) });
-const estimate = (a: StageGroup, b: StageGroup, again = false) => estimateStages(a, b, DEFAULT_LIMITS, 2000, undefined, again);
+const estimate = (a: StageGroup, b: StageGroup, again = false) => estimateStages(a, b, DEFAULT_LIMITS, 2000, undefined, { again });
 
 // A noisy subject: many left-out posts look as if they might match, and none does.
 const SELECTED = group(360, [45, 30, 45, 50, 40, 40, 50], [10, 30, 45, 50, 40, 40, 20], [0, 5, 25, 35, 32, 33, 19]);

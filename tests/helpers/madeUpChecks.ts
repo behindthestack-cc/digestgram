@@ -47,6 +47,8 @@ export interface MadeGroup {
   matching: number;
   /** How the posts that don't match are spread over the bands. */
   other: number[];
+  /** How those that match are; as `MATCHING` where not said. */
+  like?: number[];
 }
 
 function pick(weights: number[], u: number): number {
@@ -63,7 +65,7 @@ export function madeGroup(spec: MadeGroup, reader: Reader, random: () => number)
   const { finds, falsely } = READERS[reader];
   const posts = Array.from({ length: spec.posts }, (_, i): MadePost => {
     const truth = i < spec.matching;
-    const band = pick(truth ? MATCHING : spec.other, random());
+    const band = pick(truth ? (spec.like ?? MATCHING) : spec.other, random());
     return { band, truth, says: random() < (truth ? finds(band) : falsely(band)) };
   });
   for (let i = posts.length - 1; i > 0; i--) {

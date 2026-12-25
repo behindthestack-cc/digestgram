@@ -56,6 +56,8 @@ export interface DeletionList {
 export interface UsingJob {
   runId: Id;
   kind: RunSummary['kind'];
+  /** A scope check that nobody started (#148). */
+  byItself?: true;
 }
 
 const JOBS: Record<UsingJob['kind'], string> = {
@@ -69,7 +71,10 @@ const JOBS: Record<UsingJob['kind'], string> = {
 };
 
 /** Why nothing is deleted while this job runs, and what to do. */
-export const inUseWords = (job: UsingJob): string => `${JOBS[job.kind]} is using it. Wait until it is done, or cancel it, and delete then.`;
+export const inUseWords = (job: UsingJob): string =>
+  job.byItself
+    ? 'A scope check that started by itself is using it. It ends in about a minute: wait for it, or open the job and cancel it, and delete then.'
+    : `${JOBS[job.kind]} is using it. Wait until it is done, or cancel it, and delete then.`;
 
 export interface Deletion {
   list: DeletionList;

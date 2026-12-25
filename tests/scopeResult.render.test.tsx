@@ -1,0 +1,64 @@
+// The one line above an answer or a digest about its scope check (#148).
+
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { ResultCheckView } from '../src/client/scopeCheck/ResultCheck.js';
+import type { CheckNote, LinkedCheck } from '../src/shared/linkedCheck.js';
+import type { ScopeResult } from '../src/shared/scopeCheck.js';
+
+const group = (matching: number, posts: number) => ({ posts, asked: posts, answered: posts, matching, refused: 0, point: matching, low: matching, high: matching });
+const check = (results: ScopeResult[], over: Partial<CheckNote> = {}) =>
+  ({
+    id: 'chk_1',
+    status: 'done',
+    about: 'question',
+    error: null,
+    measurement: { state: 'measured', selected: group(5, 100), leftOut: group(80, 500), share: { low: 0.05, high: 0.07, point: 0.06 }, results },
+    ...over,
+  }) as CheckNote;
+
+const html = (of: Partial<LinkedCheck>, on: 'analyses' | 'digests' = 'analyses') => renderToStaticMarkup(<ResultCheckView of={on} linked={{ known: true, check: null, why: null, ...of }} />);
+
+describe('above a result', () => {
+  it('says that the check is still running', () => {
+    expect(html({ check: check(['fits'], { status: 'running' }) })).toContain('Still checking whether the question fits the selection');
+    expect(html({})).toContain('Still checking whether the question fits');
+    expect(html({}, 'digests')).toContain('Still checking whether the filter kept what its criteria ask for');
+  });
+
+  it('says a good result quietly, with its number and a link to the check', () => {
+    const out = html({ check: check(['fits']) });
+    expect(out).toContain('The question fits this selection.');
+    expect(out).toContain('80 posts that matter were left out');
+    expect(out).toContain('href="#/scope-check/chk_1"');
+    expect(out).not.toContain('data-warning');
+  });
+
+  it('shows a bad result as a warning', () => {
+    const out = html({ check: check(['other']) });
+    expect(out).toContain('doesn’t fit the selection well');
+    expect(out).toContain('made for something else');
+    expect(out).toContain('href="#/scope-check/chk_1"');
+  });
+
+  it('says that the check is about all posts beside a result of only the commented ones', () => {
+    for (const results of [['fits'], ['other']] as ScopeResult[][]) {
+      const linked: LinkedCheck = { known: true, why: null, check: check(results) };
+      const out = renderToStaticMarkup(<ResultCheckView of="analyses" linked={linked} onlyCommented />);
+      expect(out.split('This is about all posts of the selection')).toHaveLength(2);
+      expect(html(linked)).not.toContain('This is about all posts');
+    }
+  });
+
+  it('says in one quiet sentence why there is none, and nothing for an old result', () => {
+    expect(html({ why: 'The check is switched off in the app.' })).toContain('The check is switched off in the app.');
+    expect(html({ check: check(['fits'], { status: 'failed', error: 'No credit.' }) })).toContain('The check failed: No credit.');
+    expect(html({ known: false })).toBe('');
+  });
+
+  it('says what a check without a result cost', () => {
+    expect(html({ check: check([], { status: 'cancelled', costUsd: 0.02 }) })).toContain('The check cost $0.02.');
+    expect(html({ check: check([], { status: 'cancelled', costUsd: 0 }) })).not.toContain('cost');
+  });
+});

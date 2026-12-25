@@ -1,4 +1,5 @@
 import { request } from '../api';
+import type { CheckSwitch, LinkedCheck } from '../../shared/linkedCheck';
 import type { Column } from '../../shared/questions';
 import type { ScopeCheckView, ScopeEstimate, ScopeGroup, ScopePostPage } from '../../shared/scopeCheck';
 import type { CriteriaSuggestion, MadeFor, NewCollectionPrefill, SelectionPrefill, WayOut } from '../../shared/wayOut';
@@ -21,6 +22,9 @@ export const scopeApi = {
   estimate: (selectionId: string, body: CheckBody) => post<{ estimate: ScopeEstimate }>(`/api/selections/${selectionId}/scope-checks/estimate`, body),
   find: (selectionId: string, body: CheckBody) =>
     post<{ check: ScopeCheckView | null; matches: boolean }>(`/api/selections/${selectionId}/scope-checks/find`, body),
+  switch: (selectionId: string) => request<CheckSwitch>(`/api/selections/${selectionId}/scope-check-switch`),
+  auto: (selectionId: string, body: CheckBody) => post<{ state: string; checkId: string | null }>(`/api/selections/${selectionId}/scope-checks/auto`, body),
+  linked: (of: 'analyses' | 'digests', id: string) => request<LinkedCheck>(`/api/${of}/${id}/scope-check`),
   check: (id: string) => request<{ check: ScopeCheckView }>(`/api/scope-checks/${id}`),
   wayOut: (checkId: string) => request<{ wayOut: WayOut }>(`/api/scope-checks/${checkId}/way-out`),
   prefill: (checkId: string) => request<{ prefill: SelectionPrefill | NewCollectionPrefill }>(`/api/scope-checks/${checkId}/prefill`),

@@ -109,4 +109,6 @@ export interface MadeFor {
   postQuestion?: string;
   language?: string;
   models?: Partial<ByRole>;
+  /** Made from the way out of a check of criteria (#148): there is no question to ask. */
+  about?: 'criteria';
 }

@@ -45,6 +45,9 @@ import type { AnalysisState, AnalysisView, FindingView, UnverifiedReason } from 
 import { csv, CSV_RULE, isoDate } from './csv.js';
 import { commentBlocks, HOW_COMMENTS_WERE_READ } from './analysisComments.js';
 import { toMarkdown, htmlPage, type Block, type Inline, type Text } from './doc.js';
+import { checkOfAnalysis } from '../scopeCheck/linked.js';
+import { checkBlocks } from './checkNote.js';
+import { readsOnlyCommented } from '../../shared/checkWords.js';
 import { at, isolated, originBlocks } from './note.js';
 
 const NOT_VERIFIED: Record<UnverifiedReason, string> = {
@@ -301,6 +304,7 @@ export function questionNote(a: AnalysisView, findings: FindingView[]): Block[] 
       : []),
     ...findingBlocks(a, findings),
     ...settingsBlocks(a, snapshot),
+    ...checkBlocks(checkOfAnalysis(a.id), 'question', readsOnlyCommented(a)),
     ...originBlocks(a.selectionId),
   ];
 }

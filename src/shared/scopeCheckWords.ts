@@ -2,8 +2,9 @@
 
 import { formatNumber } from './format.js';
 import { countWords } from './words.js';
-import { CHECK_LIMIT_USD, type GroupView, type ScopeCheckView, type ScopeMeasurement, type ScopeReading, type ScopeResult } from './scopeCheck.js';
+import { type GroupView, type ScopeCheckView, type ScopeMeasurement, type ScopeReading, type ScopeResult } from './scopeCheck.js';
 import type { ScopeExample } from './scopeSearch.js';
+import type { CheckAbout } from './wayOut.js';
 
 const HEADLINES: Record<ScopeResult, string> = {
   fits: 'The question fits this selection.',
@@ -20,6 +21,21 @@ const POSSIBLE: Record<ScopeResult, string> = {
   too_little: 'the collection has too little on this',
 };
 
+/** The same results of a selection's own criteria, which a digest's check is of (#148). */
+const CRITERIA_HEADLINES: Record<ScopeResult, string> = {
+  fits: 'The filter kept what its criteria ask for.',
+  may_miss: 'The filter may have left out some posts that its criteria ask for.',
+  other: 'The filter left out most of the posts that its criteria ask for.',
+  too_little: 'The collection has too little that the criteria ask for. A filter can’t help, but another walk might.',
+};
+
+const CRITERIA_POSSIBLE: Record<ScopeResult, string> = {
+  fits: 'the filter kept them',
+  may_miss: 'the filter may have left out some of them',
+  other: 'the filter left out most of them',
+  too_little: 'the collection has too few of them',
+};
+
 const listed = (words: string[]): string => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`);
 
 /** Rounded so that the range never looks narrower than it is. */
@@ -29,10 +45,12 @@ const percentTo = (share: number) => Math.ceil(share * 100 - 1e-9);
 const found = (g: GroupView, what: string): string => `${formatNumber(g.matching)} among ${formatNumber(g.answered)} ${what} ${g.answered === 1 ? 'post' : 'posts'}`;
 
 /** The result in one plain sentence; when the check isn't sure, the range first and then what is left. */
-export function resultSentence(m: ScopeMeasurement): string {
+export function resultSentence(m: ScopeMeasurement, about: CheckAbout = 'question'): string {
+  const headlines = about === 'criteria' ? CRITERIA_HEADLINES : HEADLINES;
+  const possible = about === 'criteria' ? CRITERIA_POSSIBLE : POSSIBLE;
   if (m.state === 'not_measured') return 'Not measured: too few of the asked posts got an answer from Jev.';
-  if (m.results.length === 1) return HEADLINES[m.results[0]!];
-  const options = `So either ${listed(m.results.map((r) => POSSIBLE[r]))}.`;
+  if (m.results.length === 1) return headlines[m.results[0]!];
+  const options = `So either ${listed(m.results.map((r) => possible[r]))}.`;
   if (nothingFound(m)) {
     const groups = [
       { group: m.selected, what: 'selected' },
@@ -112,7 +130,7 @@ export function rangeMeans(m: ScopeMeasurement): string | null {
   return words.length > 0 ? words.join(' ') : null;
 }
 
-export const SMALLER_WORDS = `The samples are smaller than usual, to keep the check under ${CHECK_LIMIT_USD} USD.`;
+export const SMALLER_WORDS = 'The samples are smaller than usual, to keep the check under the most it may cost.';
 
 export const notSampledWords = ({ notSampled }: Pick<ScopeCheckView, 'notSampled'>): string => {
   const parts = [
@@ -135,7 +153,9 @@ const underWords = ({ underPosts, underRead }: ScopeReading): string => {
 export function readingSentence(reading: ScopeReading | null): string | null {
   if (!reading) return null;
   if (reading.note === 'off') return 'No second model reads after Jev here (it is switched off), so the ranges are wide.';
-  if (reading.note === 'failed' && reading.read === 0) return 'The second model couldn’t be asked, so the numbers rest on Jev’s answers alone and the ranges are wide.';
+  if (reading.note === 'failed' && reading.read === 0) {
+    return `The second model couldn’t be asked${reading.why ? ` (${reading.why})` : ''}, so the numbers rest on Jev’s answers alone and the ranges are wide.`;
+  }
   if (reading.read === 0) {
     return reading.limited ? 'The check reached the limit of what it may cost before a second model could read, so the numbers rest on Jev’s answers alone and the ranges are wide.' : null;
   }
@@ -144,7 +164,7 @@ export function readingSentence(reading: ScopeReading | null): string | null {
     `A second model read ${formatNumber(reading.read)} of the posts that were asked. The counts are what it says match: it is often wrong about a single post, and a count can be a third too high or too low.`,
     reading.limited && reading.costKnown ? 'It read fewer than it would have, because of the cost.' : '',
     reading.costKnown ? '' : 'Its price isn’t known, so it read only a few, and the cost shown may be too low.',
-    unanswered > 0 && !reading.limited ? `${countWords(unanswered, 'post')} it was to read got no answer.` : '',
+    unanswered > 0 && !reading.limited ? `${countWords(unanswered, 'post')} it was to read got no answer${reading.why ? ` (${reading.why})` : ''}.` : '',
     underWords(reading),
   ]
     .filter(Boolean)

@@ -72,7 +72,13 @@ function everything(): Record<string, Record<string, unknown>[]> {
 function without(before: ReturnType<typeof everything>, selectionIds: string[], collectionId?: string) {
   const selections = new Set(selectionIds);
   const analyses = new Set(before.analyses!.filter((a) => selections.has(a.selection_id as string)).map((a) => a.id));
+  // What a run kept of its scope check (#148) goes with its question or digest.
+  const ofRuns = new Set([
+    ...before.runs!.filter((r) => selections.has(r.selection_id as string) || analyses.has(r.analysis_id as string)).map((r) => r.id),
+    ...before.digests!.filter((g) => analyses.has(g.analysis_id as string)).map((g) => g.run_id),
+  ]);
   const gone: Record<string, (row: Record<string, unknown>) => boolean> = {
+    checks_of_runs: (r) => ofRuns.has(r.run_id as string),
     collections: (r) => r.id === collectionId,
     collection_channels: (r) => r.collection_id === collectionId,
     collection_edges: (r) => r.collection_id === collectionId,

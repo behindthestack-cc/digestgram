@@ -3,7 +3,7 @@
 // estimate; they only raise the lower end of what was left out.
 
 import { askedPosts, REFUSED, saveSearch, type CheckRecord, type GroupablePost, type PostRow } from '../db/scopeChecks.js';
-import { foundByEach } from '../db/postSearch.js';
+import { foundByEach, foundByEachInTurns } from '../db/postSearch.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import type { Price } from '../selections/estimate.js';
 import { isMatch, MATCHES_FROM } from '../../shared/scopeCheck.js';
@@ -15,7 +15,6 @@ import { examplesOf } from './examples.js';
 import type { Groups } from './groups.js';
 import type { CheckRequest } from './request.js';
 import { BANDS, bandOf, surelyMatching, type SaidBand } from './secondStage.js';
-import { JEV_LIMIT_USD } from './sizes.js';
 import { askForWords, suggestionUsd, suggestRequest } from './suggest.js';
 import { searchTerm, uniqueWords } from './words.js';
 
@@ -49,6 +48,8 @@ export function sameWords(check: Pick<CheckRecord, 'search'>, request: Pick<Chec
 export interface SearchPlan {
   /** Null: the model is asked, or nobody is when it is too dear. */
   words: string[] | null;
+  /** The project's words, added to what the model suggests. */
+  always: string[];
   suggestions: string[];
   commonToo: string[];
   ask: { system: string; user: string } | null;
@@ -57,18 +58,27 @@ export interface SearchPlan {
   places: number;
 }
 
-const allPosts = (groups: Groups): GroupablePost[] => [...groups.selected, ...groups.leftOut, ...groups.dropped];
+const all = new WeakMap<Groups, GroupablePost[]>();
+/** One list for each groups, so that its draws are kept with it. */
+export const allPosts = (groups: Groups): GroupablePost[] => {
+  let posts = all.get(groups);
+  if (!posts) all.set(groups, (posts = [...groups.selected, ...groups.leftOut, ...groups.dropped]));
+  return posts;
+};
 
-export function planSearch(earlier: CheckRecord[], request: CheckRequest, postQuestion: string, groups: Groups, seed: number, chatPrice: Price | null): SearchPlan {
+/** `jevUsd`: what Jev and the words may cost. `always`: the project's own words, which count beside whatever else the check searches. */
+export function planSearch(earlier: CheckRecord[], request: CheckRequest, postQuestion: string, groups: Groups, seed: number, chatPrice: Price | null, jevUsd: number, always: string[] = []): SearchPlan {
   // Those of a finished check before those of one that was cancelled or failed.
   const searches = [...earlier.filter((c) => c.status === 'done'), ...earlier].map(storedSearch);
   const had = searches.find((s) => s?.answered) ?? null;
-  const words = request.words ? uniqueWords(request.words, MAX_OWN_WORDS) : (had?.words ?? null);
+  const given = request.words ?? had?.words;
+  const words = given ? uniqueWords([...always, ...given], MAX_OWN_WORDS) : null;
   const suggest = words === null ? suggestRequest(postQuestion, allPosts(groups), seed) : null;
   const usd = suggest ? suggestionUsd(suggest, chatPrice) : 0;
   // A suggestion that would take most of the limit would leave no sample to speak of.
-  const tooDear = usd > JEV_LIMIT_USD / 2;
+  const tooDear = usd > jevUsd / 2;
   return {
+    always,
     words,
     suggestions: had?.suggestions ?? [],
     commonToo: request.commonToo ?? had?.commonToo ?? [],
@@ -79,8 +89,7 @@ export function planSearch(earlier: CheckRecord[], request: CheckRequest, postQu
 }
 
 /** How often each word is found in each group, and the left-out posts of those that are asked about. */
-function searched(collectionId: Id, groups: Groups, words: string[], suggestions: string[], commonToo: string[]) {
-  const found = foundByEach(collectionId, words.map(searchTerm));
+function searched(collectionId: Id, groups: Groups, words: string[], suggestions: string[], commonToo: string[], found = foundByEach(collectionId, words.map(searchTerm))) {
   const inGroup = (posts: GroupablePost[]) => new Set(posts.map((p) => p.postId));
   const [selected, leftOut, dropped] = [inGroup(groups.selected), inGroup(groups.leftOut), inGroup(groups.dropped)];
   const all = selected.size + leftOut.size + dropped.size;
@@ -141,6 +150,7 @@ export function searchCosts(plan: {
   unsampled: number;
   perPost: (posts: number) => number | null;
   sampleUsd: number | null;
+  jevUsd: number;
   limited: boolean;
 }): { places: number; usd: number | null } {
   const { groups, search, unsampled, sampleUsd } = plan;
@@ -148,7 +158,7 @@ export function searchCosts(plan: {
   const cost = some === 0 ? 0 : plan.perPost(some);
   if (cost === null || sampleUsd === null) return { places: MAX_MATCHES, usd: null };
   const each = some === 0 ? 0 : cost / some;
-  const left = JEV_LIMIT_USD - search.suggestionUsd - sampleUsd;
+  const left = plan.jevUsd - search.suggestionUsd - sampleUsd;
   const places = !plan.limited || each === 0 ? MAX_MATCHES : Math.max(0, Math.min(MAX_MATCHES, Math.floor(left / each)));
   const expected = search.words
     ? newMatches(searched(plan.collectionId, groups, search.words, search.suggestions, search.commonToo).lists, plan.seed, groups, plan.taken, places).length
@@ -172,6 +182,7 @@ export async function runSearch(ledger: RunLedger, checkId: Id, collectionId: Id
     found: [],
   };
   let costUsd = 0;
+  const goesOn = plan.always.length > 0 ? 'so only the project’s own words were searched' : GOES_WITHOUT;
   if (plan.words === null && plan.ask) {
     ledger.event('log', 'info', 'Asking for search words.');
     const answer = await askForWords(plan.ask);
@@ -179,17 +190,19 @@ export async function runSearch(ledger: RunLedger, checkId: Id, collectionId: Id
     ledger.chargeChat(1, answer.usage);
     stored.words = stored.suggestions = answer.words ?? [];
     stored.answered = answer.paid;
-    if (answer.words === null) stored.note = `The model gave no search words (${answer.why}), ${GOES_WITHOUT}. You can write your own.`;
-    else if (answer.words.length === 0) stored.note = `The model suggested no usable search words, ${GOES_WITHOUT}.`;
+    if (answer.words === null) stored.note = `The model gave no search words (${answer.why}), ${goesOn}. You can write your own.`;
+    else if (answer.words.length === 0) stored.note = `The model suggested no usable search words, ${goesOn}.`;
     // Kept at once: a cancelled check doesn't pay for them a second time.
     saveSearch(checkId, stored);
     ledger.checkpoint();
   } else if (plan.words === null) {
-    stored.note = `The reader model is too dear to suggest words within the limit of a check, ${GOES_WITHOUT}. You can write your own.`;
+    stored.note = `The reader model is too dear to suggest words within the limit of a check, ${goesOn}. You can write your own.`;
   } else if (plan.words.length === 0) {
     stored.note = `There are no search words, ${GOES_WITHOUT}.`;
   }
-  const { counts, lists } = searched(collectionId, groups, stored.words, stored.suggestions, stored.commonToo);
+  stored.words = uniqueWords([...plan.always, ...stored.words], MAX_OWN_WORDS);
+  const found = await foundByEachInTurns(collectionId, stored.words.map(searchTerm));
+  const { counts, lists } = searched(collectionId, groups, stored.words, stored.suggestions, stored.commonToo, found);
   stored.counts = counts;
   stored.found = [...new Set(lists.flat())];
   if (stored.note === null && counts.every((c) => c.selected + c.leftOut + c.dropped === 0)) {

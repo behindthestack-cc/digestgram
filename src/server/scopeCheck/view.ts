@@ -32,7 +32,7 @@ export function measurementOf(check: CheckRecord, draws?: number): ScopeMeasurem
   if (check.result) return JSON.parse(check.result) as ScopeMeasurement;
   const c = countsOf(check);
   const rows = checkPosts(check.id);
-  const m = estimateStages(c.selected, c.leftOut, check.limits, draws, c.known, c.again);
+  const m = estimateStages(c.selected, c.leftOut, check.limits, draws, c.known, { again: c.again, byJev: check.about === 'criteria' });
   const a = m.selected.point;
   const b = m.leftOut.point;
   const point = a !== null && b !== null && a + b > 0 ? a / (a + b) : null;
@@ -50,13 +50,14 @@ export function measurementOf(check: CheckRecord, draws?: number): ScopeMeasurem
 /** What the stronger model did, from what was stored and the answers on the posts. */
 function readingOf(check: CheckRecord, rows: PostRow[]): ScopeReading | null {
   if (!check.reading) return null;
-  const { planned, limited, costKnown, note } = JSON.parse(check.reading) as StoredReading;
+  const { planned, limited, costKnown, note, why } = JSON.parse(check.reading) as StoredReading;
   const under = rows.filter((r) => r.place !== null && r.probability !== null && bandOf(r.probability) === 0);
   return {
     model: check.readerModel,
     read: rows.filter((r) => r.reader !== null).length,
     planned,
     note,
+    ...(why ? { why } : {}),
     limited,
     costKnown,
     underPosts: under.length,
@@ -66,9 +67,23 @@ function readingOf(check: CheckRecord, rows: PostRow[]): ScopeReading | null {
 
 /** While a check runs its numbers aren't shown, so they are worked out roughly and quickly. */
 const ROUGH_DRAWS = 200;
+/** A finished check never changes, and the form asks for it at each pause: its view is kept. */
+const finished = new Map<Id, Omit<ScopeCheckView, 'larger'>>();
+const VIEWS = 8;
 
 export function scopeView(id: Id): Omit<ScopeCheckView, 'larger'> | null {
   const check = checkRecord(id);
+  const has = check && finished.get(id);
+  if (has && check.status === 'done') return has;
+  const view = buildView(id, check);
+  if (view?.status === 'done') {
+    finished.set(id, view);
+    if (finished.size > VIEWS) finished.delete(finished.keys().next().value!);
+  }
+  return view;
+}
+
+function buildView(id: Id, check: CheckRecord | null): Omit<ScopeCheckView, 'larger'> | null {
   const run = check && db.getRun(check.runId);
   if (!check || !run) return null;
   const rows = checkPosts(id);
@@ -77,6 +92,7 @@ export function scopeView(id: Id): Omit<ScopeCheckView, 'larger'> | null {
     runId: check.runId,
     selectionId: check.selectionId,
     status: check.status,
+    about: check.about,
     error: run.error,
     question: check.question,
     columns: check.columns,

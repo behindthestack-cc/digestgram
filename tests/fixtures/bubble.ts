@@ -19,6 +19,9 @@ export function patchedConfig(extra: [string, string][] = []): string {
     ['lookbackHours: 168', 'lookbackHours: 720'],
     ['filterModel: minimax/minimax-m3.1-flash', 'filterModel: test/filter'],
     ['writerModel: minimax/minimax-m4', 'writerModel: test/writer'],
+    // A question would start a scope check beside itself (#148), with requests of its own. The tests of
+    // the check switch it on again.
+    ['automatic: true', 'automatic: false'],
     ...extra,
   ];
   let out = real;

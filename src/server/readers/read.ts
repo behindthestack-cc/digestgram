@@ -4,6 +4,7 @@
 // trial read alike (#104). It knows no run, page or database.
 
 import { z } from 'zod';
+import { stopsAll } from '../failureWords.js';
 import { GivenUp, type ChatOptions, type LlmError, type Patience } from '../llm.js';
 import { moreRoom, tooLong } from '../outputLimit.js';
 import { chatJson, repairFor } from '../structuredChat.js';
@@ -117,9 +118,6 @@ export const readerRequest = <Row>(task: ReaderTask<Row>, part: ReaderPost[]): O
 
 /** How many rows the text of a broken answer had begun; every row starts with its post. */
 const begunIn = (text: string): number => text.match(/"post"\s*:/g)?.length ?? 0;
-
-/** A key that is refused or an account without credit fails every further request too. */
-const stopsAll = (status: unknown): boolean => status === 401 || status === 402;
 
 /** What OpenRouter says about one model or request. A model that is gone is a 404 or a 400. */
 const refusesRequest = (status: unknown): boolean => [400, 403, 404, 413].includes(status as number);

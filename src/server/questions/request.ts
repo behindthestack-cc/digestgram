@@ -74,6 +74,8 @@ const request = z.strictObject({
     .max(MAX_PART_CHARS, `The part size is a whole number between 1 and ${MAX_PART_CHARS.toLocaleString('en-US')} characters.`)
     .optional(),
   basedOn: z.union([z.strictObject({ prompt: z.string() }), z.strictObject({ analysis: z.string() })]).optional(),
+  /** False switches the scope check off for this one question (#148); it is kept nowhere else. */
+  scopeCheck: z.boolean().optional(),
 });
 
 export type QuestionRequest = z.infer<typeof request>;
