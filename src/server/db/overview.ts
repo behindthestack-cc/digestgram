@@ -226,6 +226,7 @@ export function selectionDetail(id: Id): SelectionDetail | null {
     snapshot: selectionSnapshot(id),
     madeFromDeleted: sourceWasDeleted(selectionSnapshot(id)),
     changed: changedFromSource(selectionSnapshot(id)),
+    ...(startedElsewhere(selectionSnapshot(id), collection.id as string) ? { startedElsewhere: true as const } : {}),
   };
 }
 
@@ -238,6 +239,14 @@ function changedFromSource(snapshot: SelectionSnapshot | null): FieldComparison[
 function sourceWasDeleted(snapshot: SelectionSnapshot | null): boolean {
   const from = sourceSelectionId(snapshot);
   return from !== null && !selectionExists(from);
+}
+
+/** Whether it started with the settings of a selection of another collection, as a merged one's first does (#159). */
+function startedElsewhere(snapshot: SelectionSnapshot | null, collectionId: Id): boolean {
+  const from = sourceSelectionId(snapshot);
+  if (from === null) return false;
+  const of = getDb().prepare('SELECT collection_id FROM selections WHERE id = ?').get(from) as { collection_id: Id } | undefined;
+  return of !== undefined && of.collection_id !== collectionId;
 }
 
 export function collectionExists(id: Id): boolean {

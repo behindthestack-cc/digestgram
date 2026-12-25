@@ -200,7 +200,8 @@ export function NewSelectionForm({
         error={error?.startsWith('Advert pattern') ? error : null}
         onChange={(prefilter) => onChange({ ...settings, prefilter }, moved)}
       />
-      {preview.rules ? <RuleEffectsCard effects={preview.rules} stale={stale} /> : null}
+      {/* Of a first selection (#159) there are no old rules that let anything in or drop it. */}
+      {preview.rules && !fromParts ? <RuleEffectsCard effects={preview.rules} stale={stale} /> : null}
 
       {preview.ask ? <EstimateCard ask={preview.ask} stale={stale} /> : null}
       {toAsk > 0 && !preview.rules ? null : <PreviewCounts preview={preview} fromName={fromName} fromParts={fromParts} stale={stale} onAskAgain={onAskAgain} />}

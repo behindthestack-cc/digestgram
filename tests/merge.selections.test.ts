@@ -101,6 +101,8 @@ describe('the first selection of a merged collection', () => {
     expect(selection.stages).toMatchObject({ read: 7, kept: 7 });
     expect(selection.collection.mergedOf).toEqual(['east', 'west']);
     expect(selection.snapshot.startedFrom.recorded).toBe(a.selectionId);
+    // That one filtered other posts, so the pages offer no comparison of the two.
+    expect(selection.startedElsewhere).toBe(true);
 
     // A file exported from it says what the collection was made from, and nothing of a walk that wasn't.
     const note = JSON.stringify(originBlocks(selection.id));

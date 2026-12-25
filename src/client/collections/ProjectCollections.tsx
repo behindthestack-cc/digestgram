@@ -55,18 +55,11 @@ export function ProjectCollectionsView({
           title="Collections"
           subtitle="A collection is what one walk read, or several of those merged. Each selection filters it; digests are written from a selection and questions asked of it."
           action={
-            <span className="flex flex-wrap justify-end gap-2">
-              {onMerge && mergeable(shown).length >= 2 ? (
-                <Button size="sm" onClick={onMerge}>
-                  Merge collections
-                </Button>
-              ) : null}
-              {onRefresh ? (
-                <Button size="sm" variant="ghost" onClick={onRefresh} icon={<RefreshCw className="h-3.5 w-3.5" />}>
-                  Refresh
-                </Button>
-              ) : null}
-            </span>
+            onRefresh ? (
+              <Button size="sm" variant="ghost" onClick={onRefresh} icon={<RefreshCw className="h-3.5 w-3.5" />}>
+                Refresh
+              </Button>
+            ) : null
           }
         />
         {shown.length === 0 ? (
@@ -100,6 +93,14 @@ export function ProjectCollectionsView({
             ))}
           </div>
         )}
+        {onMerge && mergeable(shown).length >= 2 ? (
+          <div className="flex flex-wrap items-center gap-3 border-t border-rule px-5 py-3">
+            <Button size="sm" onClick={onMerge}>
+              Merge collections
+            </Button>
+            <span className="text-[12.5px] text-muted">Puts two or more into a new one, each post once. It costs nothing.</span>
+          </div>
+        ) : null}
         {!all && shown.length > FIRST ? (
           <div className="px-5 py-3">
             <Button size="sm" onClick={() => setAll(true)}>

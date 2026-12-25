@@ -100,6 +100,8 @@ export interface SelectionDetail extends SelectionSummary {
   snapshot: SelectionSnapshot | null;
   /** The snapshot names the selection this one was made from, and that one was deleted. */
   madeFromDeleted: boolean;
+  /** It started with the settings of a selection of another collection (#159), so the two can't be compared. */
+  startedElsewhere?: true;
   /** What it asked otherwise than the selection it was made from; none when that one isn't there. */
   changed?: FieldComparison[];
 }
