@@ -332,6 +332,7 @@ export function QuestionForm({
         question={state.question}
         columns={estimateBody.columns}
         postQuestion={data.from?.postQuestion && data.from.question === state.question ? data.from.postQuestion : undefined}
+        onlyCommented={commentSet !== undefined && onlyPosts}
       />
       {selected === 0 ? null : (
         <TrialSection

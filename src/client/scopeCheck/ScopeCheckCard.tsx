@@ -4,7 +4,7 @@
 import React from 'react';
 import { Ban } from 'lucide-react';
 import { Button, Callout } from '../ui';
-import { exampleHeading, numbersSentence, rareSentence, readingSentence, resultSentence, wideSentence } from '../../shared/scopeCheckWords';
+import { exampleHeading, numbersSentence, rareSentence, readingSentence, resultSentence, wideSentence, checkHref, ONLY_COMMENTED_WORDS } from '../../shared/scopeCheckWords';
 import type { ScopeCheckView } from '../../shared/scopeCheck';
 import { CARD_EXAMPLES } from '../../shared/scopeSearch';
 import { Examples } from './Examples';
@@ -16,12 +16,15 @@ export function ScopeCheckCard({
   matches,
   cancelling,
   onCancel,
+  onlyCommented,
 }: {
   check: ScopeCheckView;
   /** False when the question changed after the check. */
   matches: boolean;
   cancelling: boolean;
   onCancel: () => void;
+  /** The question reads only the posts with the chosen comments. */
+  onlyCommented?: boolean;
 }) {
   if (check.status === 'running') {
     return (
@@ -41,7 +44,7 @@ export function ScopeCheckCard({
       <Callout tone="warn">
         <p data-scope-card>
           The last check was of an earlier question.{' '}
-          <a className="text-accent underline" href={`#/scope-check/${check.id}`}>
+          <a className="text-accent underline" href={checkHref(check.id, onlyCommented)}>
             Its result
           </a>
         </p>
@@ -64,6 +67,7 @@ export function ScopeCheckCard({
         ) : (
           <p>{check.status === 'cancelled' ? 'The check was cancelled.' : `The check failed: ${check.error ?? 'no reason was recorded.'}`} Your question can be asked as before.</p>
         )}
+        {onlyCommented && check.status === 'done' ? <p>{ONLY_COMMENTED_WORDS}</p> : null}
         {numbers ? <p>{numbers}</p> : null}
         {wide ? <p>{wide}</p> : null}
         {rare ? <p>{rare}</p> : null}
@@ -83,7 +87,7 @@ export function ScopeCheckCard({
         ) : null}
         {check.status === 'done' ? <WayOut checkId={check.id} /> : null}
         <p>
-          <a className="text-accent underline" href={`#/scope-check/${check.id}`}>
+          <a className="text-accent underline" href={checkHref(check.id, onlyCommented)}>
             Details of the check{check.larger ? ', and a larger sample' : ''}
           </a>
         </p>

@@ -45,12 +45,15 @@ export function ScopeCheckSection({
   question,
   columns,
   postQuestion,
+  onlyCommented,
 }: {
   selectionId: string;
   question: string;
   columns: Column[];
   /** A sentence the user wrote for an earlier check of this question (#149). */
   postQuestion?: string;
+  /** The question reads only the posts with the chosen comments. */
+  onlyCommented?: boolean;
 }) {
   const body: CheckBody = { question, columns, ...(postQuestion ? { postQuestion } : {}) };
   const key = JSON.stringify(body);
@@ -116,7 +119,7 @@ export function ScopeCheckSection({
   const offer = !(matches && (running || (check?.status === 'done' && check.measurement.state === 'measured')));
   return (
     <div className="space-y-2" data-scope-check>
-      {check ? <ScopeCheckCard check={check} matches={matches} cancelling={cancelling} onCancel={cancel} /> : null}
+      {check ? <ScopeCheckCard check={check} matches={matches} cancelling={cancelling} onCancel={cancel} onlyCommented={onlyCommented} /> : null}
       {offer && found ? <StartButton estimate={current ? found.estimate : null} again={check !== null} busy={busy} onStart={() => void start()} /> : null}
       {error ? <Callout tone="bad">{error}</Callout> : null}
     </div>
