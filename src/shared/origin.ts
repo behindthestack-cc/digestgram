@@ -20,7 +20,14 @@ export const hasOrigin = (places: readonly number[], value: string): boolean =>
 /** A share of an origin's own posts is shown from this many of them on; below it the counts stand alone. */
 export const SHARE_FROM = 20;
 export const TOO_FEW = 'too few to compare';
-export const shareWords = (part: number, whole: number): string => (whole < SHARE_FROM ? TOO_FEW : `${Math.round((part / whole) * 100)} %`);
+export function shareWords(part: number, whole: number): string {
+  if (whole < SHARE_FROM) return TOO_FEW;
+  const percent = (part / whole) * 100;
+  // Rounded to 0 or 100 it would say none or all.
+  if (part > 0 && percent < 1) return 'under 1 %';
+  if (part < whole && percent > 99) return 'over 99 %';
+  return `${Math.round(percent)} %`;
+}
 
 /** What one origin had of the posts a question asked. */
 export interface OriginAsked {
@@ -48,7 +55,11 @@ export interface OriginsView {
   /** What was asked of each origin, and how many of those posts were read. */
   asked: OriginAsked[];
   read: number[];
-  /** Of a merged collection: how much of their time all parts cover, and whether that is little (#159). */
+  /** Posts asked that are of none; absent where there are none. */
+  none?: number;
+  /** The places of those that are incomplete: posts of them may be missing. */
+  incomplete?: number[];
+  /** Of merged collections: how much of their time all of them cover, and whether that is little (#159). */
   sharedTime?: number | null;
   uneven?: boolean;
   repeats?: OriginRepeats;

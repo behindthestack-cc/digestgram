@@ -1,9 +1,10 @@
 // The origin of a post in an export (#162): its column in the tables, the numbers beside the answer as
 // the analysis's page has them, and what the method note says of both.
 
-import { originColumnName, type OriginsView } from '../../shared/origin.js';
-import { NOT_TOLD_WORDS, originRowWords, QUIETER_WORDS, repeatLines, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS, statementWords } from '../../shared/originWords.js';
+import { NO_ORIGIN, originColumnName, type OriginsView } from '../../shared/origin.js';
+import { noneWords, NOT_TOLD_WORDS, originRowWords, placesAsked, QUIETER_WORDS, repeatLines, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS, statementWords } from '../../shared/originWords.js';
 import type { AnalysisView, FindingView } from '../../shared/questions.js';
+import { SHARED_TIME_UNKNOWN } from '../../shared/merge.js';
 import { neutralised } from './csv.js';
 import type { Block, Text } from './doc.js';
 import { isolated } from './note.js';
@@ -12,17 +13,18 @@ import { isolated } from './note.js';
  * Several origins in one cell, one per line, which no name holds. The cell as a whole is kept from
  * being read as a formula like every other; here each later line is too, for a spreadsheet that splits.
  */
-export const originCell = (names: string[]): string => names.map((name, i) => (i === 0 ? name : neutralised(name))).join('\n');
+export const originCell = (names: string[]): string =>
+  names.length === 0 ? NO_ORIGIN : names.map((name, i) => (i === 0 ? name : neutralised(name))).join('\n');
 
 export const CELL_RULE = 'A cell of several origins has one origin per line, so that a spreadsheet can split it at the line break.';
 
 /** Under a statement: a line for each origin; nothing for one of counts alone. */
 export function statementOrigins(a: AnalysisView, findings: FindingView[], cited: number[]): Block[] {
-  if (!a.origins || cited.length === 0) return [];
+  if (!a.origins || cited.length === 0 || placesAsked(a.origins).length === 0) return [];
   const numbers = new Set(cited);
   const of = findings.filter((f) => numbers.has(f.number));
   const origins = a.origins;
-  return [{ list: origins.names.map((name, place): Text => [isolated(name), `: ${statementWords(origins, of, place)}`]) }];
+  return [{ list: placesAsked(origins).map((place): Text => [isolated(origins.names[place]!), `: ${statementWords(origins, of, place)}`]) }];
 }
 
 const unevenWords = ({ sharedTime }: OriginsView): string =>
@@ -41,7 +43,9 @@ export function originSection(a: AnalysisView, findings: FindingView[]): Block[]
     { h: 2, text: originColumnName(a.columns) },
     ...(origins.hidden ? [{ p: NOT_TOLD_WORDS }] : []),
     ...(origins.uneven ? [{ p: unevenWords(origins) }] : []),
+    ...(origins.sharedTime === null ? [{ p: SHARED_TIME_UNKNOWN }] : []),
     { facts: origins.names.map((name, place): [string, string] => [isolated(name), originRowWords(origins, findings, place)]) },
+    ...(origins.none ? [{ p: noneWords(origins.none) }] : []),
     ...repeatBlocks(origins),
     { p: `${SHARE_RULE_WORDS}${severalIn(origins) ? ` ${SEVERAL_WORDS}` : ''}`, quiet: true },
   ];

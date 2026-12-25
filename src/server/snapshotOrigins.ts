@@ -19,3 +19,7 @@ export const originsAsked = z.strictObject({
 });
 
 export type OriginsSnapshot = z.infer<typeof originsAsked>;
+
+/** The names that the models are told: none where they are hidden, and none that no asked post has. */
+export const namesTold = (origins: OriginsSnapshot | undefined): string[] =>
+  !origins || origins.hidden ? [] : origins.names.filter((_, place) => origins.asked[place]!.posts > 0);

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Callout, formatDateTime } from '../ui';
+import { SHARED_TIME_UNKNOWN } from '../../shared/merge';
 
 const at = (unix: number) => formatDateTime(new Date(unix * 1000).toISOString());
 
@@ -21,7 +22,7 @@ export function SharedTime({ sharedTime, uneven }: { sharedTime: number | null; 
     );
   }
   if (sharedTime === null) {
-    return <p className="text-[12.5px] text-muted">The window of one of them wasn’t recorded, so whether they cover the same time can’t be checked.</p>;
+    return <p className="text-[12.5px] text-muted">{SHARED_TIME_UNKNOWN}</p>;
   }
   return null;
 }

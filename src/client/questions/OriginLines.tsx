@@ -2,20 +2,20 @@
 // that excluding one changes it at once.
 
 import React from 'react';
-import { statementWords } from '../../shared/originWords';
+import { placesAsked, statementWords } from '../../shared/originWords';
 import type { OriginsView } from '../../shared/origin';
 import type { FindingView } from '../../shared/questions';
 
 export function OriginLines({ origins, findings, cited }: { origins: OriginsView; findings: FindingView[]; cited: number[] }) {
   // A statement of counts alone names no finding.
-  if (cited.length === 0) return null;
+  if (cited.length === 0 || placesAsked(origins).length === 0) return null;
   const numbers = new Set(cited);
   const of = findings.filter((f) => numbers.has(f.number));
   return (
     <ul dir="ltr" className="text-[12.5px] text-muted">
-      {origins.names.map((name, place) => (
+      {placesAsked(origins).map((place) => (
         <li key={place}>
-          <bdi>{name}</bdi>: {statementWords(origins, of, place)}
+          <bdi>{origins.names[place]}</bdi>: {statementWords(origins, of, place)}
         </li>
       ))}
     </ul>

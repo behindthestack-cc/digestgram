@@ -86,7 +86,7 @@ export function findingsCsv(a: AnalysisView, findings: FindingView[]): string {
       f.quote,
       f.translation,
       ...a.columns.map((_, i) => f.values[i]?.value ?? ''),
-      ...(origin ? [originCell((f.origins ?? []).map((place) => origin[place]!))] : []),
+      ...(origin ? [f.origins ? originCell(f.origins.map((place) => origin[place]!)) : ''] : []),
       f.channel ?? '',
       f.date === null ? '' : isoDate(f.date),
       f.url ?? '',

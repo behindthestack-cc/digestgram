@@ -16,7 +16,7 @@ export function OriginSamplesNote({ origins }: { origins: OriginSamples | undefi
         </React.Fragment>
       ))}
       .{origins.both > 0 ? ` ${formatNumber(origins.both)} of them are of several origins and count under each.` : ''}
-      {origins.leftOut > 0 ? ` The ${formatNumber(origins.leftOut)} left-out posts that were asked have the origin none: no side kept them.` : ''}
+      {origins.leftOut > 0 ? ` The ${formatNumber(origins.leftOut)} left-out posts that were asked have the origin none: only posts that the combination holds have one.` : ''}
     </p>
   );
 }

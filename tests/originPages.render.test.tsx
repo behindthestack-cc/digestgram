@@ -10,6 +10,7 @@ import { Findings } from '../src/client/questions/Findings.js';
 import { facetsOf, filterFindings, filterToParams, paramsToFilter, NO_FILTER, NO_SORT } from '../src/shared/findingFilter.js';
 import { filterWords } from '../src/shared/findingChoice.js';
 import { OriginSamplesNote } from '../src/client/scopeCheck/OriginSamplesNote.js';
+import { shareWords } from '../src/shared/origin.js';
 import { OriginChoice } from '../src/client/questions/OriginChoice.js';
 import { bodyOf, startingState, trialKey } from '../src/client/questions/draft.js';
 import type { QuestionFormData } from '../src/shared/questionForm.js';
@@ -38,7 +39,7 @@ describe('the list of posts', () => {
     expect(html).toContain('⁨شمال⁩ (3)');
     expect(html).toContain('&lt;b&gt;South&lt;/b&gt;');
     expect(html).toContain('none (1)');
-    expect(html).toContain('A post of several origins counts under each, so these add up to more than the whole.');
+    expect(html).toContain('A post of several origins counts under each, so these can add up to more than the whole.');
   });
 
   it('says under the filter what the removal of repeats took from each part, where it took something', () => {
@@ -110,14 +111,45 @@ describe('an answer on posts with origins', () => {
     const html = text(renderToStaticMarkup(<OriginTable analysis={analysis} findings={findings} />));
     expect(html).toContain('40 posts asked · 3 channels · 2 posts with findings · share 5 %');
     expect(html).toContain('8 posts asked · 2 channels · 2 posts with findings · too few to compare');
-    expect(html).toContain('A post of several origins counts under each, so these add up to more than the whole.');
+    expect(html).toContain('A post of several origins counts under each, so these can add up to more than the whole.');
+  });
+
+  it('writes a share as none or all only where it is', () => {
+    expect([[0, 300], [1, 300], [6, 300], [299, 300], [300, 300], [3, 19]].map(([part, whole]) => shareWords(part!, whole!))).toEqual(['0 %', 'under 1 %', '2 %', 'over 99 %', '100 %', 'too few to compare']);
+  });
+
+  it('compares nothing with an origin that no asked post has, and says which posts are of none', () => {
+    const one = { ...analysis, origins: { ...analysis.origins!, asked: [{ posts: 40, channels: 3, shared: 0 }, { posts: 0, channels: 0, shared: 0 }], read: [40, 0], none: 3 } };
+    const table = text(renderToStaticMarkup(<OriginTable analysis={one} findings={findings} />));
+    expect(table).toContain('&lt;i&gt;South&lt;/i&gt; none of the posts asked');
+    expect(table).toContain('3 posts asked are of neither: the origin is “none”.');
+    expect(table.split('too few to compare')).toHaveLength(1);
+    expect(renderToStaticMarkup(<AnswerCard analysis={one} findings={findings} />)).not.toContain('South');
+  });
+
+  it('names an incomplete one beside its numbers, and says where the time can’t be compared', () => {
+    const lacking = { ...analysis, origins: { ...analysis.origins!, incomplete: [1], sharedTime: null, uneven: false } };
+    const html = text(renderToStaticMarkup(<OriginTable analysis={lacking} findings={findings} />));
+    expect(html).toContain('too few to compare · incomplete, so some of its posts may be missing');
+    expect(html.split('incomplete')).toHaveLength(2);
+    expect(html).toContain('whether they cover the same time can’t be checked');
+  });
+
+  it('has a value for findings of posts without an origin, in the column, the filter and the address', () => {
+    const some = [...findings, finding(6, 6, '3', []), finding(7, 7, '3', [], { postId: null, origins: undefined })];
+    const filter = { ...NO_FILTER, origin: 'none' };
+    expect(filterFindings(some, filter, []).map((f) => f.number)).toEqual([6]);
+    expect(facetsOf(some, filter, []).origins).toEqual([{ value: '0', count: 2 }, { value: '1', count: 4 }, { value: 'none', count: 1 }]);
+    expect(paramsToFilter(filterToParams(filter, NO_SORT)).filter.origin).toBe('none');
+    expect(filterWords(filter, [], some, analysis.origins!.names)).toBe('origin: none');
+    expect(text(renderToStaticMarkup(<Findings columns={[]} findings={some} origins={analysis.origins!.names} />))).toMatch(/Origin\s+none/);
   });
 
   it('says what a side that covers less time isn’t, and that the models weren’t told', () => {
     const uneven = { ...analysis, origins: { ...analysis.origins!, of: 'parts' as const, hidden: true, sharedTime: 0.4, uneven: true, read: [30, 8] } };
     const html = text(renderToStaticMarkup(<OriginTable analysis={uneven} findings={findings} />));
     expect(html).toContain('only 40 %');
-    expect(html).toContain('A side that covers less time isn’t quieter for it.');
+    expect(html).toContain('One that covers less time has fewer posts for that reason alone.');
     expect(html).toContain('The models weren’t told where the posts came from.');
     expect(html).toContain('40 posts asked, 30 read');
     expect(html).toContain('share 7 %');
@@ -163,7 +195,7 @@ describe('the page of a check of a combined selection', () => {
   it('says how many posts of each sample are of which origin', () => {
     const html = text(renderToStaticMarkup(<OriginSamplesNote origins={{ names: ['شمال', 'South'], selected: [8, 4], both: 2, leftOut: 5 }} />));
     expect(html).toContain('Of the selected posts that were asked: شمال 8, South 4. 2 of them are of several origins and count under each.');
-    expect(html).toContain('The 5 left-out posts that were asked have the origin none: no side kept them.');
+    expect(html).toContain('The 5 left-out posts that were asked have the origin none: only posts that the combination holds have one.');
     expect(renderToStaticMarkup(<OriginSamplesNote origins={undefined} />)).toBe('');
   });
 });

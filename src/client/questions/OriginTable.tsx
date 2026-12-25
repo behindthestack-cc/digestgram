@@ -3,7 +3,8 @@
 
 import React from 'react';
 import { Card, CardHeader } from '../ui';
-import { NOT_TOLD_WORDS, originRowWords, QUIETER_WORDS, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS } from '../../shared/originWords';
+import { originColumnName } from '../../shared/origin';
+import { noneWords, NOT_TOLD_WORDS, originRowWords, QUIETER_WORDS, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS } from '../../shared/originWords';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import { SharedTime } from '../merge/words';
 import { RepeatLines } from '../posts/RepeatLines';
@@ -13,15 +14,11 @@ export function OriginTable({ analysis, findings }: { analysis: AnalysisView; fi
   if (!origins) return null;
   return (
     <Card>
-      <CardHeader title="Origin" subtitle={origins.of === 'sides' ? 'The two selections that were combined, side by side.' : 'The collections that were merged, side by side.'} />
+      <CardHeader title={originColumnName(analysis.columns)} subtitle={origins.of === 'sides' ? 'The two selections that were combined, side by side.' : 'The collections that were merged, side by side.'} />
       <div className="space-y-3 p-5 text-[13.5px] break-words text-ink [overflow-wrap:anywhere]">
         {origins.hidden ? <p className="text-[12.5px] text-muted">{NOT_TOLD_WORDS}</p> : null}
-        {origins.uneven ? (
-          <>
-            <SharedTime sharedTime={origins.sharedTime ?? null} uneven />
-            <p className="text-[13px]">{QUIETER_WORDS}</p>
-          </>
-        ) : null}
+        {origins.sharedTime !== undefined ? <SharedTime sharedTime={origins.sharedTime} uneven={origins.uneven ?? false} /> : null}
+        {origins.uneven ? <p className="text-[13px]">{QUIETER_WORDS}</p> : null}
         <ul className="space-y-2">
           {origins.names.map((name, place) => (
             <li key={place}>
@@ -30,6 +27,7 @@ export function OriginTable({ analysis, findings }: { analysis: AnalysisView; fi
             </li>
           ))}
         </ul>
+        {origins.none ? <p>{noneWords(origins.none)}</p> : null}
         <RepeatLines names={origins.names} repeats={origins.repeats} />
         <p className="text-[12.5px] text-muted">
           {SHARE_RULE_WORDS}

@@ -421,10 +421,11 @@ export function analysisView(analysisId: Id): AnalysisView | null {
   const first = getDb()
     .prepare("SELECT json_extract(stats_json, '$.estimate') AS estimate FROM runs WHERE analysis_id = ? ORDER BY created_at, rowid LIMIT 1")
     .get(analysisId) as Row | undefined;
+  const summary = summaryOf(row);
   return {
-    ...summaryOf(row),
+    ...summary,
     ...commentsView(analysisId, snapshot),
-    ...originsView(analysisId, snapshot, row.status === 'done'),
+    ...originsView(analysisId, snapshot, { complete: row.status === 'done', posts: summary.posts }),
     estimate: json<AnalysisView['estimate']>(first?.estimate ?? null, null),
     projectId: row.project_id as string,
     projectName: row.project_name as string,

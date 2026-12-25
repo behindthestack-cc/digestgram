@@ -5,10 +5,15 @@ import { originNumbers, shareWords, TOO_FEW, type Counted, type DigestOriginCoun
 import { countWords } from './words.js';
 
 export const NOT_TOLD_WORDS = 'The models weren’t told where the posts came from. The counts are made by the app.';
-export const QUIETER_WORDS = 'A side that covers less time isn’t quieter for it.';
+export const QUIETER_WORDS = 'One that covers less time has fewer posts for that reason alone.';
 
-export const SHARE_RULE_WORDS = 'The share is of the origin’s own posts that were read. A share is shown from 20 posts on.';
-export const SEVERAL_WORDS = 'A post of several origins counts under each, so these add up to more than the whole.';
+export const SHARE_RULE_WORDS = 'The share is how many of an origin’s own posts that were read have findings. It is shown from 20 posts on.';
+export const SEVERAL_WORDS = 'A post of several origins counts under each, so these can add up to more than the whole.';
+
+/** The places that a comparison has something of: those with a post among those asked. */
+export const placesAsked = ({ names, asked }: OriginsView): number[] => names.flatMap((_, place) => (asked[place]!.posts > 0 ? [place] : []));
+
+export const noneWords = (posts: number): string => `${countWords(posts, 'post')} asked ${posts === 1 ? 'is' : 'are'} of neither: the origin is “none”.`;
 
 export const severalIn = (origins: OriginsView): boolean => origins.asked.some((a) => a.shared > 0);
 
@@ -36,15 +41,16 @@ export function repeatLines(names: readonly string[], repeats: OriginRepeats): {
 export function statementWords(origins: OriginsView, cited: readonly Counted[], place: number): string {
   const n = originNumbers(cited, place);
   const parts = [
-    ...(n.findings > 0 || n.comments === 0 ? [`${countWords(n.findings, 'finding')} in ${countWords(n.posts, 'post')} of ${countWords(n.channels, 'channel')}`] : []),
+    ...(n.findings > 0 ? [`${countWords(n.findings, 'finding')} in ${countWords(n.posts, 'post')} of ${countWords(n.channels, 'channel')}`] : []),
     ...(n.comments > 0 ? [`${countWords(n.comments, 'comment')} under ${countWords(n.underPosts, 'post')}`] : []),
   ];
-  return `${parts.join(' and ')}, of ${countWords(origins.read[place]!, 'post')} read`;
+  return `${n.findings + n.comments === 0 ? 'no finding' : parts.join(' and ')}, of ${countWords(origins.read[place]!, 'post')} read`;
 }
 
 /** Beside the answer: what was asked of one origin and what has findings. */
 export function originRowWords(origins: OriginsView, findings: readonly Counted[], place: number): string {
   const asked = origins.asked[place]!;
+  if (asked.posts === 0) return 'none of the posts asked';
   const read = origins.read[place]!;
   const n = originNumbers(findings, place);
   const share = shareWords(n.posts, read);
@@ -54,6 +60,7 @@ export function originRowWords(origins: OriginsView, findings: readonly Counted[
     `${countWords(n.posts, 'post')} with findings`,
     share === TOO_FEW ? share : `share ${share}`,
     ...(n.comments > 0 ? [`${countWords(n.comments, 'comment')} with findings under ${countWords(n.underPosts, 'post')}`] : []),
+    ...(origins.incomplete?.includes(place) ? ['incomplete, so some of its posts may be missing'] : []),
   ].join(' · ');
 }
 

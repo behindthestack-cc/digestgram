@@ -290,7 +290,7 @@ export function QuestionForm({
             onChange={(e) => change({ question: e.target.value })}
           />
         </Field>
-        <SuggestColumns selectionId={selectionId} question={state.question} columns={state.columns} onChange={(columns) => change({ columns })} onBusy={setSuggesting} />
+        <SuggestColumns selectionId={selectionId} question={state.question} hideOrigin={state.hideOrigin} columns={state.columns} onChange={(columns) => change({ columns })} onBusy={setSuggesting} />
       </div>
       <div>
         <p className="text-[13px] font-medium text-ink">Columns (optional)</p>

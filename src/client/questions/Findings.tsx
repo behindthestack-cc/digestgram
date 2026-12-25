@@ -6,7 +6,7 @@ import { Button, InfoTip, Input, Pill, cx, formatDay, formatNumber } from '../ui
 import { MAX_REASON_LENGTH, type Column, type FindingView } from '../../shared/questions';
 import type { UnifiedName } from '../../shared/answers';
 import { DayMarkCell } from './DayMarkText';
-import { originColumnName } from '../../shared/origin';
+import { NO_ORIGIN, originColumnName } from '../../shared/origin';
 import { OriginNames } from '../posts/OriginNames';
 import { SIDE_HINT, sideWords } from '../../shared/commentSide';
 import { saidInWords } from '../../shared/analysisWords';
@@ -189,6 +189,8 @@ export function Findings({
                           {f.comment ? 'under a post of ' : null}
                           <OriginNames names={f.origins.map((place) => origins[place]!)} />
                         </>
+                      ) : f.origins ? (
+                        NO_ORIGIN
                       ) : (
                         '—'
                       )}

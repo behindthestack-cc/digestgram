@@ -6,7 +6,8 @@ import { systemPrompt, userPrompt } from './prompt.js';
 import { COMMENT_FIXED } from './commentPrompt.js';
 import { entriesFor } from './posts.js';
 import { beforeLastLine, withoutLastLine } from '../readers/beforeLastLine.js';
-import { ORIGIN_FIXED } from './originPrompt.js';
+import { ORIGIN_COMMENTS_FIXED, ORIGIN_FIXED } from './originPrompt.js';
+import { namesTold } from '../snapshotOrigins.js';
 import { READER_MAX_TOKENS } from '../readers/limits.js';
 import { readerRequest, type ReaderTask } from '../readers/read.js';
 import { splitParts, type ReaderPost } from '../readers/split.js';
@@ -21,7 +22,8 @@ export const must = <T>(value: T | undefined): T => {
   return value;
 };
 
-const withOriginRule = ({ origins }: QuestionSnapshot, system: string): string => (origins && !origins.hidden ? beforeLastLine(system, ORIGIN_FIXED) : system);
+const withOriginRule = ({ origins, comments }: QuestionSnapshot, system: string): string =>
+  namesTold(origins).length > 0 ? beforeLastLine(system, comments ? `${ORIGIN_FIXED} ${ORIGIN_COMMENTS_FIXED}` : ORIGIN_FIXED) : system;
 
 export function questionTask(snapshot: QuestionSnapshot): ReaderTask<FindingRow> {
   const columns = must(valueOf(snapshot.columns));

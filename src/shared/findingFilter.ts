@@ -7,7 +7,7 @@ import type { UnifiedName } from './answers.js';
 import { isDayMarked } from './dayMark.js';
 import { dayOf } from './findingCounts.js';
 import { normalise } from './normalise.js';
-import { hasOrigin } from './origin.js';
+import { hasOrigin, NO_ORIGIN, originValue } from './origin.js';
 import { UNCLEAR, type Column, type FindingView } from './questions.js';
 import { matches, readQuery } from './searchQuery.js';
 
@@ -98,7 +98,7 @@ function testsOf(filter: FindingFilter, shownAs: ShownAs): Test[] {
   if (filter.day !== null) add('day', (f) => isDayMarked(f) === filter.day);
   if (filter.kind) add('kind', (f) => kindOf(f) === filter.kind);
   if (filter.side) add('side', (f) => sideOf(f) === filter.side);
-  if (filter.origin !== undefined) add('origin', (f) => hasOrigin(f.origins ?? [], filter.origin!));
+  if (filter.origin !== undefined) add('origin', (f) => f.origins !== undefined && hasOrigin(f.origins, filter.origin!));
   for (const [key, value] of Object.entries(filter.values)) {
     const i = Number(key);
     add(`c${i}`, (f) => shownAs(i, f.values[i]?.value ?? '') === value);
@@ -163,7 +163,7 @@ export function facetsOf(findings: FindingView[], filter: FindingFilter, columns
   const day = { marked: 0, unmarked: 0 };
   const kinds = filter.kind || findings.some((f) => f.comment) ? { post: 0, comment: 0 } : undefined;
   const sides = new Map<string, number>();
-  const origins = new Map<number, number>();
+  const origins = new Map<string, number>();
   const count = (map: Map<string, number>, value: string) => map.set(value, (map.get(value) ?? 0) + 1);
 
   for (const f of findings) {
@@ -186,7 +186,7 @@ export function facetsOf(findings: FindingView[], filter: FindingFilter, columns
     if (counts('excluded')) excluded[f.excluded ? 'yes' : 'no']++;
     if (counts('day')) day[isDayMarked(f) ? 'marked' : 'unmarked']++;
     if (kinds && counts('kind')) kinds[kindOf(f)]++;
-    for (const place of f.origins ?? []) origins.set(place, (origins.get(place) ?? 0) + (counts('origin') ? 1 : 0));
+    for (const value of f.origins?.length === 0 ? [NO_ORIGIN] : (f.origins ?? []).map(originValue)) origins.set(value, (origins.get(value) ?? 0) + (counts('origin') ? 1 : 0));
     const side = sideOf(f);
     if (side && counts('side')) count(sides, side);
     for (let i = 0; i < columns.length; i++) {
@@ -200,6 +200,7 @@ export function facetsOf(findings: FindingView[], filter: FindingFilter, columns
     const values = perColumn[Number(key)];
     if (values && !values.has(value)) values.set(value, 0);
   }
+  if (filter.origin !== undefined && !origins.has(filter.origin)) origins.set(filter.origin, 0);
   if (filter.channel !== null && !channels.has(filter.channel)) {
     const label = findings.find((f) => f.channelId === filter.channel)?.channel ?? filter.channel;
     channels.set(filter.channel, { label, count: 0 });
@@ -218,7 +219,7 @@ export function facetsOf(findings: FindingView[], filter: FindingFilter, columns
     verified,
     excluded,
     day,
-    ...(origins.size > 0 || filter.origin !== undefined ? { origins: [...origins].sort(([a], [b]) => a - b).map(([place, count]) => ({ value: String(place), count })) } : {}),
+    ...(origins.size > 0 ? { origins: [...origins].sort(([a], [b]) => (a === NO_ORIGIN ? 1 : b === NO_ORIGIN ? -1 : Number(a) - Number(b))).map(([value, count]) => ({ value, count })) } : {}),
     ...(kinds && { kinds }),
     ...(kinds && { sides: [...SIDES, 'unrecorded' as const].filter((s) => sides.has(s) || filter.side === s).map((value) => ({ value, count: sides.get(value) ?? 0 })) }),
   };
@@ -328,7 +329,7 @@ export function paramsToFilter(params: URLSearchParams, prefix = ''): { filter: 
   const side = [...SIDES, 'unrecorded' as const].find((s) => s === get('side'));
   const origin = get('or');
   return {
-    filter: { q: get('q') ?? '', channel: get('ch'), from: day('from'), to: day('to'), verified: yesNo('v'), excluded: yesNo('x'), day: yesNo('d'), ...(kind === 'post' || kind === 'comment' ? { kind } : {}), ...(side ? { side } : {}), ...(origin !== null && /^\d{1,3}$/.test(origin) ? { origin } : {}), values, texts },
+    filter: { q: get('q') ?? '', channel: get('ch'), from: day('from'), to: day('to'), verified: yesNo('v'), excluded: yesNo('x'), day: yesNo('d'), ...(kind === 'post' || kind === 'comment' ? { kind } : {}), ...(side ? { side } : {}), ...(origin !== null && /^(none|\d{1,3})$/.test(origin) ? { origin } : {}), values, texts },
     sort: { key: key !== null && SORT_KEYS.test(key) ? (key as SortKey) : NO_SORT.key, desc: get('dir') === 'desc' },
   };
 }

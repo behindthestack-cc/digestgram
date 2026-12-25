@@ -69,12 +69,13 @@ export function registerQuestionForm(app: FastifyInstance): void {
   app.post('/api/selections/:id/column-suggestion', async (req, reply) => {
     const { id } = req.params as { id: Id };
     if (!selectionExists(id)) return fail(reply, 'Selection not found.', 404);
-    const question = String((req.body as { question?: unknown } | null)?.question ?? '').trim();
+    const body = req.body as { question?: unknown; hideOrigin?: unknown } | null;
+    const question = String(body?.question ?? '').trim();
     if (!SOMETHING_TO_SEE.test(question) || question.length > MAX_QUESTION_LENGTH) {
       return fail(reply, 'Write your question first: the columns are suggested for it.');
     }
     try {
-      return reply.send({ suggestion: await suggestColumns(id, question) });
+      return reply.send({ suggestion: await suggestColumns(id, question, body?.hideOrigin === true) });
     } catch (err) {
       return fail(reply, err, 502);
     }

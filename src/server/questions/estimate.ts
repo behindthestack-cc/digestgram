@@ -3,7 +3,7 @@
 // of the chosen models. What the readers will find isn't known before: made-up findings stand for it, and
 // what the models write rests on the constants below, a low and a high one of each.
 
-import { mixingOf } from './origins.js';
+import { materialOf, mixingOf } from './origins.js';
 import { getConfig } from '../config.js';
 import { readersAtOnce } from '../readers/limits.js';
 import { MOST_HALVINGS, readerRequest } from '../readers/read.js';
@@ -11,6 +11,7 @@ import type { EntryComment, ReaderPost } from '../readers/split.js';
 import { amongAsked, entriesFor, withComments } from './posts.js';
 import { saidIn, type Stage } from '../reconciler/prompt.js';
 import { CHECK_MAX_TOKENS, checkRequests, MOST_CHECKED_SETS, requestsAtMost, type Evidence, type Material, type Request } from '../reconciler/requests.js';
+import type { OriginMaterial } from '../reconciler/origins.js';
 import { priceOf, type Price } from '../selections/estimate.js';
 import { moreRoom } from '../outputLimit.js';
 import { LANGUAGES } from '../../shared/languages.js';
@@ -251,9 +252,9 @@ function commentsOf({ comments }: QuestionSnapshot): Pick<Material, 'comments'> 
 }
 
 /** All requests that the reconciler is expected to send for these findings; a check only where some may be put together. */
-export const expectedRequests = (snapshot: QuestionSnapshot, findings: Evidence[], read: number): Request[] => {
+export const expectedRequests = (snapshot: QuestionSnapshot, findings: Evidence[], read: number, origins?: OriginMaterial): Request[] => {
   if (findings.length === 0) return [];
-  const from: Material = { asking: asking(snapshot), findings, read, settings: reconcilerSettings(snapshot), ...commentsOf(snapshot) };
+  const from: Material = { asking: asking(snapshot), findings, read, settings: reconcilerSettings(snapshot), ...commentsOf(snapshot), origins };
   const unchecked = requestsAtMost(from);
   return unchecked.some((r) => r.stage === 'group' || r.stage === 'merge') ? [...unchecked, ...assumedChecks(from)] : unchecked;
 };
@@ -261,7 +262,7 @@ export const expectedRequests = (snapshot: QuestionSnapshot, findings: Evidence[
 /** The reconciler's requests for the assumed findings, if no two of them say the same. */
 export function answerRequests(snapshot: QuestionSnapshot, posts: ReaderPost[], each: number = FINDINGS_PER_POST.low): Request[] {
   const findings = assumedEvidence(snapshot, posts, each, perComment('low', null));
-  return findings.length === 0 ? [] : requestsAtMost({ asking: asking(snapshot), findings, read: posts.length, settings: reconcilerSettings(snapshot), ...commentsOf(snapshot) });
+  return findings.length === 0 ? [] : requestsAtMost({ asking: asking(snapshot), findings, read: posts.length, settings: reconcilerSettings(snapshot), ...commentsOf(snapshot), origins: materialOf(snapshot, posts) });
 }
 
 /** `grouped` is how many findings one request that groups has at most. */
@@ -293,10 +294,10 @@ function answerSizesOf(requests: Request[], findings: number, snapshot: Question
 }
 
 /** What asking the reconciler about these findings costs; nothing without a finding, unknown without a price. */
-export function answerCost(snapshot: QuestionSnapshot, findings: Evidence[], read: number, price: Price | null): Range {
+export function answerCost(snapshot: QuestionSnapshot, findings: Evidence[], read: number, price: Price | null, origins?: OriginMaterial): Range {
   if (findings.length === 0) return { low: 0, high: 0 };
   if (!price) return { low: null, high: null };
-  const requests = expectedRequests(snapshot, findings, read);
+  const requests = expectedRequests(snapshot, findings, read, origins);
   const at = (end: End) => costOf(answerSizesOf(requests, findings.length, snapshot, end).map((a) => a.size), price);
   return { low: at('low'), high: at('high') };
 }
@@ -328,7 +329,7 @@ export interface Answered {
 /** What the reconciler would get and write. */
 function answerSizesAt(snapshot: QuestionSnapshot, posts: ReaderPost[], end: End, measured: Measured | null): Answered[] {
   const findings = assumedEvidence(snapshot, posts, perPost(end, measured), perComment(end, measured));
-  return answerSizesOf(expectedRequests(snapshot, findings, posts.length), findings.length, snapshot, end);
+  return answerSizesOf(expectedRequests(snapshot, findings, posts.length, materialOf(snapshot, posts)), findings.length, snapshot, end);
 }
 
 export type AnswerSizes = Record<End, Answered[]>;

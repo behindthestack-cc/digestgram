@@ -9,6 +9,7 @@ import { withSides } from './sides.js';
 import { withOrigins } from './origins.js';
 import { setComments } from '../db/commentEntries.js';
 import type { QuestionSnapshot } from '../snapshot.js';
+import { namesTold } from '../snapshotOrigins.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id } from '../../shared/types.js';
 
@@ -36,7 +37,7 @@ export const postsAsked = (snapshot: Narrowing, selectionId: Id): ReaderPost[] =
 /** These posts as the readers get them: with comments, each in one entry or several (#125). */
 export function entriesFor({ comments, limits, origins }: Pick<QuestionSnapshot, 'comments' | 'limits' | 'origins'>, all: ReaderPost[]): ReaderPost[] {
   // An origin goes to a model only where the snapshot says so.
-  const posts = origins && !origins.hidden ? all : all.map(({ origin: _, ...post }) => post);
+  const posts = namesTold(origins).length > 0 ? all : all.map(({ origin: _, ...post }) => post);
   if (!comments) return posts;
   const stored = setComments(comments.setId);
   const entries = entriesOf(posts, stored, {

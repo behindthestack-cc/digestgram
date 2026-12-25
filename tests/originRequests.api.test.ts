@@ -128,6 +128,60 @@ describe('a question on a combined selection', () => {
     expect(await snapshotOf(id)).toMatchObject({ version: 5, origins: { hidden: true, names: NAMES } });
   });
 
+  it('says nothing of a side that no post is of, and nothing at all where no post has a side', async () => {
+    const project = w.project();
+    const collection = w.collection(project, { posts: posts('1', 1, 2, 3) });
+    const [first, second] = [w.select(collection, 'fuel', { kept: ['1:1', '1:2'] }), w.select(collection, 'ships', { kept: ['1:2'] })];
+    const make = async (operation: string) => (await w.combine(first, second, operation, { names: NAMES })).id;
+    await ask(await make('first_not_second'));
+    expect(writer().user.origins.map((o: any) => o.origin)).toEqual([NAMES[0]]);
+    models.calls.length = 0;
+    const id = await ask(await make('neither'));
+    expect(sent().length).toBeGreaterThan(0);
+    for (const c of sent()) expect(JSON.stringify(c)).not.toMatch(/origin|label the user gave/i);
+    expect((await w.call('GET', `/api/analyses/${id}`)).body.analysis.origins).toMatchObject({ asked: [{ posts: 0 }, { posts: 0 }], none: 1 });
+    expect((await w.call('GET', `/api/analyses/${id}/findings`)).body.findings[0].origins).toEqual([]);
+  });
+
+  it('is estimated with what it adds to the requests, and without where they are hidden', async () => {
+    const { answerRequests } = await import('../src/server/questions/estimate.js');
+    const { parseQuestionSnapshot } = await import('../src/server/snapshot.js');
+    const { postsAsked } = await import('../src/server/questions/posts.js');
+    const selection = await combined();
+    const estimated = async (more: object) => {
+      const snapshot = parseQuestionSnapshot(JSON.stringify(await snapshotOf(await ask(selection, more))));
+      return answerRequests(snapshot, postsAsked(snapshot, selection), 1).at(-1)!;
+    };
+    const told = await estimated({});
+    // One finding of every post is what the fake model finds: the counts of the whole are those of the request.
+    expect(JSON.parse(told.user).origins).toEqual(writer().user.origins);
+    expect(told.system).toMatch(RULE);
+    expect(JSON.stringify(await estimated({ hideOrigin: true }))).not.toMatch(/origin/i);
+  });
+
+  it('estimates writing again with them too', async () => {
+    const estimate = await import('../src/server/questions/estimate.js');
+    const { rewriteCost } = await import('../src/server/questions/rewrite.js');
+    const price = { prompt: 1, completion: 1 };
+    const prices = vi.spyOn(estimate, 'pricesOf').mockResolvedValue({ reader: price, reconciler: price });
+    const selection = await combined();
+    const [told, hidden] = [await rewriteCost(await ask(selection)), await rewriteCost(await ask(selection, { hideOrigin: true }))] as { costUsd: number }[];
+    prices.mockRestore();
+    // The rules alone have over a thousand letters.
+    expect(told!.costUsd - hidden!.costUsd).toBeGreaterThan(250 / 1_000_000);
+  });
+
+  it('suggests columns without a name of a side or that there are two, where the origins are hidden', async () => {
+    const selection = await combined();
+    const suggest = async (more: object) => {
+      models.calls.length = 0;
+      await w.call('POST', `/api/selections/${selection}/column-suggestion`, { question: 'What about the pier?', ...more });
+      return JSON.parse(models.calls[0]!.user).criteria;
+    };
+    expect(JSON.stringify(await suggest({}))).toContain('combined from two selections');
+    expect(await suggest({ hideOrigin: true })).toEqual({ topicStatement: 'Posts about fuel.\nPosts about ships.', coverage: [], filterRules: [] });
+  });
+
   it('writes again with the names it recorded, and rebuilds its requests', async () => {
     const id = await ask(await combined());
     const before = writer();
@@ -157,6 +211,15 @@ describe('the analysis', () => {
     expect((await found(id)).map((f: any) => f.origins)).toEqual([[0], [0, 1], [0], [1]]);
   });
 
+  it('makes a selection of the findings of one origin, which says which', async () => {
+    const id = await ask(await combined());
+    const made = await w.call('POST', `/api/analyses/${id}/selection`, { filter: 'or=1' });
+    expect(made.body.posts).toBe(2);
+    expect(await w.keptKeys(made.body.selectionId)).toEqual(['1:2', '3:1']);
+    const selection = (await w.call('GET', `/api/selections/${made.body.selectionId}`)).body.selection;
+    expect(selection.fromFindings.filterWords).toBe(`origin: ${NAMES[1]}`);
+  });
+
   it('gives the form the names, and an analysis asked again the choice to hide them', async () => {
     const selection = await combined();
     const form = async (query = '') => (await w.call('GET', `/api/selections/${selection}/question-form${query}`)).body.form;
@@ -172,6 +235,30 @@ describe('the analysis', () => {
     const merged = await w.merge(project, [[north, 'North'], [south, 'South']]);
     const id = await ask(w.select(merged, 'a', { kept: ['1:1', '2:1'] }));
     expect((await view(id)).origins).toMatchObject({ of: 'parts', names: ['North', 'South'], sharedTime: 0, uneven: true });
+  });
+});
+
+describe('beside the comparison', () => {
+  const view = async (id: string) => (await w.call('GET', `/api/analyses/${id}`)).body.analysis.origins;
+
+  it('names the part or side that is incomplete', async () => {
+    const project = w.project();
+    const north = w.collection(project, { posts: posts('1', 1) });
+    const south = w.collection(project, { posts: posts('2', 1), status: 'incomplete' });
+    const merged = await w.merge(project, [[north, 'North'], [south, 'South']]);
+    expect(await view(await ask(w.select(merged, 'a', { kept: ['1:1', '2:1'] })))).toMatchObject({ of: 'parts', incomplete: [1] });
+    const sides = await w.combine(w.select(south, 'a', { kept: ['2:1'] }), w.select(north, 'b', { kept: ['1:1'] }), 'either', { names: NAMES });
+    expect(await view(await ask(sides.id))).toMatchObject({ of: 'sides', incomplete: [0], sharedTime: 1 });
+  });
+
+  it('compares no time of two selections of one merged collection', async () => {
+    const project = w.project();
+    const merged = await w.merge(project, [
+      [w.collection(project, { posts: posts('1', 1) }), 'North'],
+      [w.collection(project, { posts: posts('2', 1), readAt: '2026-04-20T12:00:00.000Z' }), 'South'],
+    ]);
+    const { id } = await w.combine(w.select(merged, 'a', { kept: ['1:1'] }), w.select(merged, 'b', { kept: ['2:1'] }), 'either', { names: NAMES });
+    expect(await view(await ask(id))).not.toHaveProperty('sharedTime');
   });
 });
 
