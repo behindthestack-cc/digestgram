@@ -21,7 +21,7 @@ import type { SelectionDetail } from '../../shared/collections';
 import { NOTHING_ASKED, sourceSelectionId } from '../../shared/madeFrom';
 import { FromFindingsCard } from '../collections/FromFindingsCard';
 import { jevWasOff } from '../../shared/verdicts';
-import { hasIncompleteSide } from '../../shared/combine';
+import { COMBINED_OF_INCOMPLETE, hasIncompleteSide } from '../../shared/combine';
 import { CombinedCard } from '../combine/CombinedCard';
 import { SnapshotValue } from '../SnapshotValue';
 import { fieldWords } from '../snapshotFields';
@@ -158,7 +158,7 @@ export function SelectionView({
 
       {combined && hasIncompleteSide(combined) ? (
         <Callout tone="warn" title="Posts may be missing">
-          A selection that was combined was incomplete: its filtering ended early or a request to Jev failed.
+          {COMBINED_OF_INCOMPLETE}: its filtering ended early or a request to Jev failed.
         </Callout>
       ) : null}
       {combined?.sides.some((x) => x.commentSets > 0) ? (

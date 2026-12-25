@@ -9,7 +9,7 @@ import { ResultName } from '../madeFrom/ResultName';
 import { PART_STATE_WORDS, selectionName } from '../names';
 import { quietGap } from '../warnings/ofSelection';
 import type { DigestRef, SelectionSummary } from '../../shared/collections';
-import { formula } from '../../shared/combine';
+import { formula, COMBINED_OF_INCOMPLETE, hasIncompleteSide } from '../../shared/combine';
 import { countWords } from '../../shared/words';
 import { lengthLabel } from '../../shared/digestLength';
 import { modelTextDirection } from '../../shared/textDirection';
@@ -86,6 +86,7 @@ export function SelectionRow({
           Combined: {formula(selection.combination)}
         </p>
       ) : null}
+      {selection.combination && hasIncompleteSide(selection.combination) ? <p className="mt-0.5 text-[12.5px] text-warn">{COMBINED_OF_INCOMPLETE}, so posts may be missing.</p> : null}
       {withoutAnswer > 0 && selection.status !== 'being_made' ? (
         <span className="mr-3 mt-1 inline-block text-[12.5px]">
           <AskAgain selectionId={selection.id} />

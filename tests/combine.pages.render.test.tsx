@@ -7,6 +7,7 @@ import { CombineRun } from '../src/client/combine/CombineRun.js';
 import { CollectionView } from '../src/client/pages/Collection.js';
 import { CompareView } from '../src/client/pages/Compare.js';
 import { SelectionView } from '../src/client/pages/Selection.js';
+import { SelectionRow } from '../src/client/collections/SelectionRow.js';
 import { SideVerdicts } from '../src/client/combine/SideVerdicts.js';
 import { formula, holdsSentence, madeName, writerTopic, type Combination, type CombinationView, type CombineOperation } from '../src/shared/combine.js';
 import type { CollectionDetail, SelectionDetail } from '../src/shared/collections.js';
@@ -159,6 +160,14 @@ describe('the pages around a combined selection', () => {
     snapshot: null, madeFromDeleted: false,
   });
   const chosen = { ...record('b', 'ships', true), madeBy: { kind: 'findings' as const, from: fromFindings } };
+
+  it('say beside the badge “complete” that the combining is finished and that what it was made of wasn’t complete (#162)', () => {
+    const said = 'The combining is finished, but a selection it was made of was incomplete';
+    const c = selection(combination('either', { ...record('a', 'fuel', true), incomplete: true }, record('b', 'ships', true)));
+    for (const page of [<SelectionView selection={c} />, <SelectionRow selection={c} />]) expect(text(renderToStaticMarkup(page))).toContain(said);
+    const whole = selection(combination('either', record('a', 'fuel', true), record('b', 'ships', true)));
+    expect(text(renderToStaticMarkup(<SelectionRow selection={whole} />))).not.toContain('incomplete');
+  });
 
   it('offer the form of a side that has criteria, and the page of one that has none', () => {
     const html = renderToStaticMarkup(<SelectionView selection={selection(combination('either', record('a', 'fuel', true), chosen))} />);

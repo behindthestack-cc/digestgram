@@ -234,6 +234,9 @@ export const isCombinedTopic = (topic: string): boolean => topic.startsWith(WRIT
 export const hasIncompleteSide = (c: Combination): boolean =>
   c.sides.some((s) => s.incomplete || (s.madeBy.kind === 'combined' && hasIncompleteSide(s.madeBy.combination)));
 
+/** Beside a combined selection's “complete”, which is of the combining alone (#162). */
+export const COMBINED_OF_INCOMPLETE = 'The combining is finished, but a selection it was made of was incomplete';
+
 /** What the writer of a digest is told the posts are about: the operation and each side's own criteria. */
 export const writerTopic = (c: Combination): string =>
   [`${WRITER_TOPIC_START}${formula(c)}.`, holdsSentence(c), ...c.sides.flatMap((s) => [sideWords(s), neverHadWords(s)])].filter(Boolean).join(' ');

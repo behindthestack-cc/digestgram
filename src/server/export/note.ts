@@ -19,7 +19,7 @@ import {
 import { selectionWarnings } from '../../shared/selectionWarnings.js';
 import { jevWasOff } from '../../shared/verdicts.js';
 import { chosenFromWords, leftOutWords, NOTHING_ASKED, sourceSelectionId } from '../../shared/madeFrom.js';
-import { formula, hasIncompleteSide, holdsSentence, neverHadWords, sideWords } from '../../shared/combine.js';
+import { COMBINED_OF_INCOMPLETE, formula, hasIncompleteSide, holdsSentence, neverHadWords, sideWords } from '../../shared/combine.js';
 import { DELETED_WORDS } from '../../shared/analysisWords.js';
 import { CHOSEN_STAGE_WORDS, COMBINED_STAGE_WORDS, POST_STAGES, STAGE_COUNT_KEY, STAGE_WORDS } from '../../shared/postPages.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
@@ -134,7 +134,7 @@ function combinedBlocks(s: SelectionDetail, c: NonNullable<SelectionDetail['comb
       { p: sideWords(side) },
       ...(side.neverHad ? [{ p: neverHadWords(side)! }] : []),
     ]),
-    ...(hasIncompleteSide(c) ? [{ p: 'A selection that was combined was incomplete, so posts may be missing.' } satisfies Block] : []),
+    ...(hasIncompleteSide(c) ? [{ p: `${COMBINED_OF_INCOMPLETE}, so posts may be missing.` } satisfies Block] : []),
     ...warningBlocks(s),
     { h: 4, text: 'Posts at each stage' },
     {

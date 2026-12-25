@@ -184,7 +184,7 @@ describe('a merged collection', () => {
     const { preview } = (await w.call('POST', `/api/collections/${merged}/preview`, {})).body;
     expect(preview.incompleteParts).toEqual(['b']);
     const warning = warningsFor({ ...preview, collectionIncomplete: true, brokeOff: false, kept: 1, read: 2, droppedByPrefilter: 0, withoutAnswer: 0 }).find((x) => x.kind === 'incomplete_collection')!;
-    expect(warning.unusual).toMatch(/^The part “b” was incomplete when merged/);
+    expect(warning.unusual).toMatch(/^The merging is finished, but the part “b” was incomplete when merged/);
     expect(warning.tryThis).toMatch(/then merge/);
   });
 
