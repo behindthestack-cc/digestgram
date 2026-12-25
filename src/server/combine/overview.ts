@@ -2,12 +2,10 @@
 // collection says of its parts afterwards.
 
 import { getDb } from '../db.js';
-import { collectionsWhoseAnswersCount, mergedFrom, partsOf, topPartOf, type StoredPart } from '../db/merged.js';
+import { collectionsWhoseAnswersCount, mergedFrom, mergedNames, partsOf, topPartOf, type StoredPart } from '../db/merged.js';
 import { MAX_SHORT_NAME, mergedName, type MergedInfo, type MergePartOverview, type MergePreview, type Overlap } from '../../shared/merge.js';
 import { isUneven, sharedTime } from '../../shared/sharedTime.js';
 import { valueOf } from '../../shared/snapshotValue.js';
-import { shortened } from '../../shared/words.js';
-import { mergedNames } from '../db/merged.js';
 import { readAtOf, sinceOf, type CollectionRow } from './read.js';
 import type { Id } from '../../shared/types.js';
 
@@ -32,7 +30,7 @@ function suggestion(row: CollectionRow, number: number, taken: Set<string>): str
   const name = base.trim() || `Collection ${number}`;
   for (let i = 1; ; i++) {
     const suffix = i === 1 ? '' : ` ${i}`;
-    const made = `${shortened(name, MAX_SHORT_NAME - suffix.length)}${suffix}`;
+    const made = `${[...name].slice(0, MAX_SHORT_NAME - suffix.length).join('').trim()}${suffix}`;
     if (!taken.has(made.toLowerCase())) {
       taken.add(made.toLowerCase());
       return made;
