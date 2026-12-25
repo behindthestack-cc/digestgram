@@ -4,8 +4,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Scale } from 'lucide-react';
 import { api } from '../api';
-import { Button, Callout } from '../ui';
+import { Button, formatUsd } from '../ui';
 import { latestOnly } from '../selection/latestOnly';
+import { AUTO_CHECK_PAUSE_MS } from '../../shared/scopeSettings';
+import { CHECK_LIMIT_USD } from '../../shared/scopeCheck';
+import type { CheckSwitch } from '../../shared/linkedCheck';
 import type { Column } from '../../shared/questions';
 import type { ScopeCheckView, ScopeEstimate } from '../../shared/scopeCheck';
 import { ScopeCheckCard } from './ScopeCheckCard';
@@ -26,14 +29,28 @@ interface Found {
   estimate: ScopeEstimate | null;
 }
 
-export function StartButton({ estimate, again, busy, onStart }: { estimate: ScopeEstimate | null; again: boolean; busy: boolean; onStart: () => void }) {
+export function StartButton({ estimate, again, busy, quiet, onStart }: { estimate: ScopeEstimate | null; again: boolean; busy: boolean; quiet?: boolean; onStart: () => void }) {
   return (
     <div className="space-y-1">
       <Button type="button" className="max-w-full text-left whitespace-normal!" loading={busy} icon={<Scale className="h-4 w-4" />} onClick={onStart}>
-        {again ? 'Check this question' : 'Check whether this question fits the selection'} · {costWords(estimate)}
+        {again ? 'Check this question' : 'Check whether this question fits the selection'} · {quiet ? MOST_WORDS : costWords(estimate)}
       </Button>
       {estimate?.blocked ? <p className="text-[12.5px] text-warn">{estimate.blocked}</p> : null}
     </div>
+  );
+}
+
+/** Without an estimate, which costs time: where the check doesn't start by itself. */
+const MOST_WORDS = `at most ${formatUsd(CHECK_LIMIT_USD)}`;
+export const TIME_WORDS = 'A check usually takes about a minute. Your question can be asked without waiting for it.';
+export const CITED_WORDS = 'No scope check: this question reads only the posts the result cites, whatever the selection left out.';
+
+export function CheckBox({ on, onToggle }: { on: boolean; onToggle: (on: boolean) => void }) {
+  return (
+    <label className="flex items-center gap-2 text-[13px] text-ink">
+      <input type="checkbox" checked={on} onChange={(e) => onToggle(e.target.checked)} />
+      Check whether the question fits
+    </label>
   );
 }
 
@@ -42,50 +59,101 @@ export function ScopeCheckSection({
   question,
   columns,
   postQuestion,
+  suggesting = false,
+  cited = false,
+  on = true,
+  onToggle = () => {},
 }: {
   selectionId: string;
   question: string;
   columns: Column[];
   /** A sentence the user wrote for an earlier check of this question (#149). */
   postQuestion?: string;
+  /** Columns are being suggested: nothing starts by itself meanwhile. */
+  suggesting?: boolean;
+  /** The question reads only cited posts: it gets no check. */
+  cited?: boolean;
+  /** The tick box for this one question. */
+  on?: boolean;
+  onToggle?: (on: boolean) => void;
 }) {
   const body: CheckBody = { question, columns, ...(postQuestion ? { postQuestion } : {}) };
   const key = JSON.stringify(body);
   const [found, setFound] = useState<Found | null>(null);
+  const [switches, setSwitches] = useState<CheckSwitch | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [again, setAgain] = useState(0);
+  useEffect(() => {
+    scopeApi.switch(selectionId).then(setSwitches, () => {});
+  }, [selectionId]);
+  const automatic = on && switches?.automatic === true;
+  const automaticRef = useRef(automatic);
+  automaticRef.current = automatic;
   const asker = useRef<ReturnType<typeof latestOnly<string, Found>> | null>(null);
   asker.current ??= latestOnly(
     async (asked: string) => {
       const sent = JSON.parse(asked) as CheckBody;
-      const [a, b] = await Promise.all([scopeApi.find(selectionId, sent), scopeApi.estimate(selectionId, sent).catch(() => null)]);
+      const [a, b] = await Promise.all([
+        scopeApi.find(selectionId, sent),
+        // Where the check is off, nothing is worked out for a button nobody asked about.
+        automaticRef.current ? scopeApi.estimate(selectionId, sent).catch(() => null) : Promise.resolve(null),
+      ]);
       return { asked: askedBy(sent), check: a.check, matches: a.matches, estimate: b?.estimate ?? null };
     },
     (answer) => setFound(answer),
     () => setFound(null),
     PAUSE,
   );
+  // The start by itself, some seconds after the last change. The server decides whether it starts.
+  const starter = useRef<ReturnType<typeof latestOnly<string, unknown>> | null>(null);
+  starter.current ??= latestOnly(
+    async (asked: string) => {
+      await scopeApi.auto(selectionId, JSON.parse(asked) as CheckBody);
+      setAgain((n) => n + 1);
+    },
+    () => {},
+    () => {},
+    AUTO_CHECK_PAUSE_MS,
+  );
   const written = question.trim() !== '';
+  const wanted = written && !cited && switches !== null && !switches.jevOff && switches.skipped === null;
   useEffect(() => {
-    if (written) asker.current!.ask(key);
-  }, [key, written, again]);
-  useEffect(() => () => asker.current!.stop(), []);
+    if (wanted) asker.current!.ask(key);
+  }, [key, wanted, again, automatic]);
+  const [superseded, setSuperseded] = useState(0);
+  useEffect(() => {
+    if (wanted && automatic && !suggesting) starter.current!.ask(key);
+    else starter.current!.stop();
+  }, [key, wanted, automatic, suggesting, superseded]);
+  useEffect(
+    () => () => {
+      asker.current!.stop();
+      starter.current!.stop();
+    },
+    [],
+  );
   const check = found?.check ?? null;
   const running = check?.status === 'running';
   useEffect(() => {
     if (!running) return;
     const timer = setInterval(() => {
       scopeApi.check(check.id).then(
-        (r) => setFound((f) => (f && f.check?.id === r.check.id ? { ...f, check: r.check } : f)),
+        (r) => {
+          setFound((f) => (f && f.check?.id === r.check.id ? { ...f, check: r.check } : f));
+          // Cancelled for a newer question, and this one is wanted after all.
+          if (r.check.superseded && r.check.status === 'cancelled') setSuperseded((n) => n + 1);
+        },
         () => {},
       );
     }, POLL_MS);
     return () => clearInterval(timer);
   }, [running, check?.id]);
 
-  if (!written) return null;
+  if (!switches || switches.jevOff || !written) return null;
+  if (cited) return <p className="text-[12.5px] text-muted">{CITED_WORDS}</p>;
+  if (switches.skipped !== null) return <p className="text-[12.5px] break-words text-muted">{switches.skipped}</p>;
   // While a change is looked up, the result on the page is that of an earlier question.
   const current = found?.asked === askedBy(body);
   const matches = current && found.matches;
@@ -113,9 +181,11 @@ export function ScopeCheckSection({
   const offer = !(matches && (running || (check?.status === 'done' && check.measurement.state === 'measured')));
   return (
     <div className="space-y-2" data-scope-check>
+      {switches.automatic ? <CheckBox on={on} onToggle={onToggle} /> : null}
       {check ? <ScopeCheckCard check={check} matches={matches} cancelling={cancelling} onCancel={cancel} /> : null}
-      {offer && found ? <StartButton estimate={current ? found.estimate : null} again={check !== null} busy={busy} onStart={() => void start()} /> : null}
-      {error ? <Callout tone="bad">{error}</Callout> : null}
+      {running ? <p className="text-[12.5px] text-muted">{TIME_WORDS}</p> : null}
+      {offer && found ? <StartButton estimate={current ? found.estimate : null} quiet={!automatic} again={check !== null} busy={busy} onStart={() => void start()} /> : null}
+      {error ? <p className="text-[12.5px] break-words text-muted">{error}</p> : null}
     </div>
   );
 }

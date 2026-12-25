@@ -14,3 +14,13 @@ export interface LinkedCheck {
   /** Why none was made. */
   why: string | null;
 }
+
+/** What the form of a question is told about the check of its selection. */
+export interface CheckSwitch {
+  /** False when the app or the project has the start by itself off. */
+  automatic: boolean;
+  /** Jev is off in the config: then there is no check at all, and no button. */
+  jevOff: boolean;
+  /** Why this selection gets no check; null when it can. */
+  skipped: string | null;
+}

@@ -122,3 +122,14 @@ describe('switched off', () => {
     expect(t.gate.asks).toEqual([]);
   });
 });
+
+describe('what the form is told about the check', () => {
+  const told = async (selectionId: string) => (await t.call('GET', `/api/selections/${selectionId}/scope-check-switch`)).body;
+
+  it('says that it starts by itself, or that it is switched off', async () => {
+    const { selectionId } = await t.walked();
+    expect(await told(selectionId)).toEqual({ automatic: true, jevOff: false, skipped: null });
+    const off = await t.walked({}, { scopeCheck: { automatic: false } });
+    expect(await told(off.selectionId)).toMatchObject({ automatic: false });
+  });
+});

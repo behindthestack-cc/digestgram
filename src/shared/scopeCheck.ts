@@ -81,6 +81,8 @@ export interface ScopeCheckView {
   runId: string;
   selectionId: string;
   status: ScopeStatus;
+  /** Cancelled because a newer question took its place (#148). */
+  superseded?: boolean;
   /** Why it failed; null otherwise. */
   error: string | null;
   question: string;

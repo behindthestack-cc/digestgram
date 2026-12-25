@@ -50,6 +50,7 @@ export function scopeView(id: Id): Omit<ScopeCheckView, 'larger'> | null {
     runId: check.runId,
     selectionId: check.selectionId,
     status: check.status,
+    superseded: check.superseded,
     error: run.error,
     question: check.question,
     columns: check.columns,

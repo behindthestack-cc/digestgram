@@ -48,23 +48,27 @@ export function ScopeCheckCard({
       </Callout>
     );
   }
+  // A failure is a note, and no box.
+  if (check.status !== 'done') {
+    return (
+      <p data-scope-card className="text-[12.5px] break-words text-muted">
+        {check.status === 'cancelled' ? 'The check was cancelled.' : `The check failed: ${check.error ?? 'no reason was recorded.'}`} Your question can be asked as before.
+      </p>
+    );
+  }
   const m = check.measurement;
-  const numbers = check.status === 'done' ? numbersSentence(m) : null;
-  const wide = check.status === 'done' ? wideSentence(m) : null;
-  const rare = check.status === 'done' ? rareSentence(m) : null;
-  const fits = check.status === 'done' && m.results.length === 1 && m.results[0] === 'fits';
+  const numbers = numbersSentence(m);
+  const wide = wideSentence(m);
+  const rare = rareSentence(m);
+  const fits = m.results.length === 1 && m.results[0] === 'fits';
   return (
     <Callout tone={fits ? 'ok' : 'warn'}>
       <div className="space-y-1 break-words" data-scope-card>
-        {check.status === 'done' ? (
-          <p className="font-medium text-ink">{resultSentence(m)}</p>
-        ) : (
-          <p>{check.status === 'cancelled' ? 'The check was cancelled.' : `The check failed: ${check.error ?? 'no reason was recorded.'}`} Your question can be asked as before.</p>
-        )}
+        <p className="font-medium text-ink">{resultSentence(m)}</p>
         {numbers ? <p>{numbers}</p> : null}
         {wide ? <p>{wide}</p> : null}
         {rare ? <p>{rare}</p> : null}
-        {check.status === 'done' && check.search?.note ? <p>{check.search.note}</p> : null}
+        {check.search?.note ? <p>{check.search.note}</p> : null}
         {check.examples.length > 0 ? (
           <div className="space-y-1">
             <p className="font-medium text-ink">Left out, and they answer the question:</p>
@@ -76,7 +80,7 @@ export function ScopeCheckCard({
             Each post was asked a sentence you wrote: <bdi>{check.postQuestion}</bdi>
           </p>
         ) : null}
-        {check.status === 'done' ? <WayOut checkId={check.id} /> : null}
+        <WayOut checkId={check.id} />
         <p>
           <a className="text-accent underline" href={`#/scope-check/${check.id}`}>
             Details of the check{check.larger ? ', and a larger sample' : ''}

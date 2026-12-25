@@ -42,7 +42,7 @@ export type Refusal = { ok: false; error: string; status: number };
 const refuse = (error: string, status = 400): Refusal => ({ ok: false, error, status });
 
 /** What of a selection a check can't be made of; null when it can. */
-function unfit(selectionId: Id): Refusal | null {
+export function unfit(selectionId: Id): Refusal | null {
   const selection = db.selectionRecord(selectionId);
   if (!selection) return refuse('Selection not found.', 404);
   if (selection.status === 'being_made') return refuse('This selection is still being made. Try again when it is done.');

@@ -1,12 +1,15 @@
 // The routes of the scope check (#145).
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import { getConfig } from '../config.js';
+import * as db from '../db.js';
+import type { CheckSwitch } from '../../shared/linkedCheck.js';
 import { askedPosts, checkRecord } from '../db/scopeChecks.js';
 import { checkOfAnalysis, checkOfDigest } from '../scopeCheck/linked.js';
 import { scopePrices as prices } from '../scopeCheck/prices.js';
 import { startByItself } from '../scopeCheck/auto.js';
-import { appScopeSettings, saveAppScopeSettings } from '../scopeCheck/switches.js';
-import { costOfLarger, estimateScopeCheck, findCheck, startScopeCheck, type Refusal } from '../scopeCheck/job.js';
+import { appScopeSettings, saveAppScopeSettings, switchedOff } from '../scopeCheck/switches.js';
+import { costOfLarger, estimateScopeCheck, findCheck, startScopeCheck, unfit, type Refusal } from '../scopeCheck/job.js';
 import { countsOf, scopeView } from '../scopeCheck/view.js';
 import { largerSample } from '../scopeCheck/estimate.js';
 import { parseCheck } from '../scopeCheck/request.js';
@@ -33,6 +36,15 @@ export function registerScopeChecks(app: FastifyInstance): void {
     const automatic = (req.body as { automatic?: unknown } | null)?.automatic;
     if (automatic !== null && typeof automatic !== 'boolean') return fail(reply, 'Say whether the check starts by itself.');
     return reply.send(saveAppScopeSettings(automatic));
+  });
+
+  app.get('/api/selections/:id/scope-check-switch', async (req, reply) => {
+    const { id } = req.params as { id: Id };
+    const selection = db.selectionRecord(id);
+    const project = selection && db.getProject(selection.projectId);
+    if (!project) return fail(reply, 'Selection not found.', 404);
+    const made = unfit(id);
+    return reply.send({ automatic: switchedOff(project) === null, jevOff: !getConfig().jev.enabled, skipped: made?.error ?? null } satisfies CheckSwitch);
   });
 
   app.post('/api/selections/:id/scope-checks', async (req, reply) => {
