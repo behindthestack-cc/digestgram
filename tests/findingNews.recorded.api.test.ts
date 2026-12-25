@@ -1,12 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { tmp } from './fixtures/bubble.js';
-import { FROZEN_040_SQL, FROZEN_050_SQL, FROZEN_060_SQL, FROZEN_070_SQL, FROZEN_080_SQL, FROZEN_SQL } from './helpers/frozenDb.js';
 import { madeOf, refresh } from './helpers/refreshApp.js';
 import { ask, rows, walk } from './helpers/refreshWorld.js';
-import { openUpToDate } from '../src/server/upgrade.js';
 import { parseQuestionSnapshot } from '../src/server/snapshot.js';
 
 /**
@@ -22,7 +18,6 @@ function origins(of: unknown): string[] {
   const { origin } = of as Known;
   return typeof origin === 'string' ? [origin] : Object.values(of).flatMap(origins);
 }
-const stored = (d: DatabaseSync) => (d.prepare("SELECT snapshot FROM analyses WHERE kind = 'question'").all() as { snapshot: string }[]).map((r) => r.snapshot);
 
 function allRecorded(snapshots: string[]) {
   for (const json of snapshots) {
@@ -36,24 +31,11 @@ function allRecorded(snapshots: string[]) {
 }
 
 describe('what a question’s snapshot has recorded', () => {
-  it.each([
-    ['0.3.0 and before', FROZEN_SQL, 0],
-    ['0.4.0', FROZEN_040_SQL, 0],
-    ['0.5.0', FROZEN_050_SQL, 0],
-    ['0.6.0', FROZEN_060_SQL, 1],
-    ['0.7.0', FROZEN_070_SQL, 1],
-    ['0.8.0', FROZEN_080_SQL, 1],
-  ])('is everything that is compared, in a database of %s', (name, sql, least) => {
-    const file = path.join(tmp, `recorded-${name.slice(0, 5)}.sqlite`);
-    const old = new DatabaseSync(file);
-    old.exec(fs.readFileSync(sql, 'utf8'));
-    old.close();
-    const d = openUpToDate(file);
-    const snapshots = stored(d);
-    d.close();
-    if (least) expect(snapshots.length).toBeGreaterThanOrEqual(least);
-    else expect(snapshots).toEqual([]);
-    allRecorded(snapshots);
+  it('is everything that is compared, in the questions that 0.6.0 to 0.8.0 stored', () => {
+    const { analyses } = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'tests', 'fixtures', 'stored-snapshots.json'), 'utf8')) as { analyses: { kind: string }[] };
+    const questions = analyses.filter((a) => a.kind === 'question');
+    expect(questions).toHaveLength(4);
+    allRecorded(questions.map((q) => JSON.stringify(q)));
   });
 
   it('is everything also in a new question and its refresh', async () => {

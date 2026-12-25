@@ -1,7 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   collectionV1,
+  parseAnalysisSnapshot,
   parseCollectionSnapshot,
+  parseQuestionSnapshot,
   parseSelectionSnapshot,
   recorded,
   selectionV1,
@@ -78,5 +82,29 @@ describe('a snapshot of version 1', () => {
   it('is refused when it is no snapshot of any version', () => {
     expect(() => parseSelectionSnapshot(JSON.stringify({ ...selectionOfRelease040, version: 3 }))).toThrow();
     expect(() => parseSelectionSnapshot(JSON.stringify({ ...selectionOfRelease040, wording: recorded(1) }))).toThrow();
+  });
+});
+
+/**
+ * Stored snapshots stay as they were written, whatever version the database gets, so a change of a schema
+ * must still read them. tests/fixtures/stored-snapshots.json has one of each kind and shape that
+ * releases 0.6.0 to 0.8.0 stored, with invented data. Frozen: never change it to make a failure go away.
+ * What 0.3.1 to 0.5.0 left is read by the tests of the recorded answers.
+ */
+describe('the snapshots that 0.6.0 to 0.8.0 stored', () => {
+  type Stored = { version: number; kind?: string }[];
+  const stored: Record<'collections' | 'selections' | 'analyses' | 'trials', Stored> = JSON.parse(
+    fs.readFileSync(path.join(process.cwd(), 'tests', 'fixtures', 'stored-snapshots.json'), 'utf8'),
+  );
+  const parseAnalysis = (json: string) => (JSON.parse(json).kind === 'question' ? parseQuestionSnapshot(json) : parseAnalysisSnapshot(json));
+
+  it.each([
+    ['collections', parseCollectionSnapshot, ['2']],
+    ['selections', parseSelectionSnapshot, ['2', '3', '2']],
+    ['analyses', parseAnalysis, ['3 digest', '3 question', '3 question', '4 question', '4 question']],
+    ['trials', parseQuestionSnapshot, ['3 question', '4 question']],
+  ] as const)('of %s are read as they are', (table, parse, versions) => {
+    expect(stored[table].map((s) => [s.version, s.kind].filter(Boolean).join(' '))).toEqual(versions);
+    for (const snapshot of stored[table]) expect(parse(JSON.stringify(snapshot))).toEqual(snapshot);
   });
 });
