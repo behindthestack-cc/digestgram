@@ -43,10 +43,17 @@ async function postsOf(collectionId: Id): Promise<StoredPost[]> {
 
 const seedsOf = (snapshot: CollectionSnapshot | null) => valueOf(snapshot?.seeds);
 
-/** The lowest message number of each channel, of the posts a walk stored. */
-function oldestOf(posts: { channel: string; msgId: number }[]): Map<string, number> {
-  const found = new Map<string, number>();
-  for (const p of posts) found.set(p.channel, Math.min(found.get(p.channel) ?? p.msgId, p.msgId));
+type Spans = Map<string, NonNullable<ChannelReading['span']>>;
+
+/** The lowest and highest message number of each channel, of the posts a walk stored. */
+function spansOf(posts: { channel: string; msgId: number }[]): Spans {
+  const found: Spans = new Map();
+  for (const { channel, msgId } of posts) {
+    const span = found.get(channel);
+    if (!span) found.set(channel, { oldest: msgId, newest: msgId });
+    else if (msgId < span.oldest) span.oldest = msgId;
+    else if (msgId > span.newest) span.newest = msgId;
+  }
   return found;
 }
 
@@ -55,7 +62,7 @@ function coverage(
   walkReadAt: string,
   channels: { tgId: string; status: ChannelRecord['status'] }[],
   readings: db.Reading[],
-  oldest: Map<string, number>,
+  spans: Spans,
 ): WalkCoverage {
   const noted = new Map(readings.map((r) => [r.tgId, r]));
   const read = channels.filter((c) => wasRead(c.status));
@@ -64,7 +71,7 @@ function coverage(
     channels: new Map(
       read.map((c): [string, ChannelReading] => {
         const own = noted.get(c.tgId);
-        return [c.tgId, { readAt: Date.parse(own?.readAt ?? walkReadAt) / 1000, reach: own?.reach ?? null, oldest: oldest.get(c.tgId) }];
+        return [c.tgId, { readAt: Date.parse(own?.readAt ?? walkReadAt) / 1000, reach: own?.reach ?? null, span: spans.get(c.tgId) }];
       }),
     ),
   };
@@ -82,7 +89,7 @@ function walksOf(row: CollectionRow, posts: StoredPost[]): { walks: WalkCoverage
   const parts = partsOf(row.id);
   if (!parts.length) {
     const snapshot = db.collectionSnapshot(row.id);
-    const walk = coverage(sinceOf(row.snapshot), readAtOf(row).readAt, db.listChannels(row.id), db.readingsOfCollection(row.id), oldestOf(posts));
+    const walk = coverage(sinceOf(row.snapshot), readAtOf(row).readAt, db.listChannels(row.id), db.readingsOfCollection(row.id), spansOf(posts));
     return { walks: [walk], snapshots: [snapshot] };
   }
   const merged = new Set(parts.map((p) => p.parentId));
@@ -95,7 +102,7 @@ function walksOf(row: CollectionRow, posts: StoredPost[]): { walks: WalkCoverage
         p.readAt,
         (channels.all(p.id) as Row[]).map((r) => ({ tgId: r.tg_id as string, status: r.status as ChannelRecord['status'] })),
         db.readingsOfPart(p.id),
-        oldestOf(partPosts(p.id)),
+        spansOf(partPosts(p.id)),
       ),
     ),
     snapshots: lowest.map((p) => (p.snapshot ? parseCollectionSnapshot(p.snapshot) : null)),
@@ -124,6 +131,7 @@ export async function loadSide(id: Id): Promise<LoadedSide | null> {
       seeds: known ? new Set(known.map((s) => s!.tgId)) : null,
       read: new Set(walks.flatMap((w) => [...w.channels.keys()])),
       posts: counts,
+      finished: row.status === 'finished',
     },
     seedNames: known ? new Map(known.map((s) => [s!.tgId, s!.username ? `@${s!.username}` : s!.title])) : null,
   };

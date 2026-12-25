@@ -10,7 +10,7 @@ import { GroupList } from './GroupList';
 import { GroupRow } from './GroupRow';
 import { ChannelsCard } from './ChannelsCard';
 import { SelectionsSection } from './SelectionsSection';
-import { GONE_WORDS, REASON_TITLE, REASON_WORDS, groupTitle, notComparableCount, type Changes, type SelectionChoices, type SideName } from '../../shared/changes';
+import { GONE_WORDS, NOT_COMPARABLE, REASON_TITLE, REASON_WORDS, groupTitle, notComparableCount, type Changes, type SelectionChoices, type SideName } from '../../shared/changes';
 import { countWords } from '../../shared/words';
 
 type Open = { group: string; pair: [string, string] | null; count: number };
@@ -103,8 +103,8 @@ export function ChangesView({ data, line }: { data: { changes: Changes; selectio
       </Card>
 
       {[c.earlier, c.later].some((s) => s.incomplete) ? (
-        <Callout tone="warn" title="One of the two is incomplete">
-          {[c.earlier.incomplete ? 'The earlier' : '', c.later.incomplete ? 'the later' : ''].filter(Boolean).join(' and ')} reading didn’t finish. Posts of channels it never read aren’t counted as missing or new.
+        <Callout tone="warn" title={`${c.earlier.incomplete && c.later.incomplete ? 'Both collections are' : `The ${c.earlier.incomplete ? 'earlier' : 'later'} collection is`} incomplete`}>
+          Posts of channels that weren’t read aren’t counted as missing or new.
         </Callout>
       ) : null}
 
@@ -125,14 +125,15 @@ export function ChangesView({ data, line }: { data: { changes: Changes; selectio
             subtitle="The other reading couldn’t have seen these posts, or nobody knows. They are not news."
           />
           <div className="divide-y divide-rule px-5 py-1">
-            {posts.notComparable.map((n) =>
-              row(
-                `nc-${n.side}-${n.reason}`,
-                n.count,
-                REASON_WORDS[n.reason],
-                `${REASON_TITLE[n.reason]} (only in the ${n.side})`,
-              ),
-            )}
+            {NOT_COMPARABLE.map((reason) => ({ reason, sides: posts.notComparable.filter((n) => n.reason === reason) }))
+              .filter(({ sides: found }) => found.length > 0)
+              .map(({ reason, sides: found }) => (
+                <div key={reason} className="py-2.5">
+                  <p className="text-[13.5px] font-medium text-ink">{REASON_TITLE[reason]}</p>
+                  <p className="text-[12.5px] text-muted">{REASON_WORDS[reason]}</p>
+                  {found.map((n) => row(`nc-${n.side}-${reason}`, n.count, undefined, `only in the ${n.side} collection`))}
+                </div>
+              ))}
           </div>
         </Card>
       ) : null}

@@ -3,22 +3,22 @@
 
 import type { Reach } from '../telegram.js';
 import type { Id } from '../../shared/types.js';
-import { getDb, nowIso, type Row } from '../sqlite.js';
+import { getDb, type Row } from '../sqlite.js';
 
 export interface Reading {
   tgId: string;
-  /** When the channel was read, as an ISO time. */
+  /** When the reading of the channel began, as an ISO time: a post published while it went on may be missing. */
   readAt: string;
   reach: Reach;
 }
 
 /** Notes what a walk's reading of a channel says of itself; nothing where it says nothing. */
-export function noteReading(collectionId: Id, tgId: string, posts: unknown): void {
+export function noteReading(collectionId: Id, tgId: string, readAt: string, posts: unknown): void {
   const reach = (posts as { reach?: Reach }).reach;
   if (!reach) return;
   getDb()
     .prepare('INSERT OR REPLACE INTO channel_readings (collection_id, tg_id, read_at, reach) VALUES (?, ?, ?, ?)')
-    .run(collectionId, tgId, nowIso(), reach);
+    .run(collectionId, tgId, readAt, reach);
 }
 
 const readingsOf = (rows: Row[]): Reading[] => rows.map((r) => ({ tgId: r.tg_id as string, readAt: r.read_at as string, reach: r.reach as Reach }));

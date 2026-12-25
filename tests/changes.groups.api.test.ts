@@ -1,8 +1,9 @@
 // The groups of a comparison as lists and selections, and what two selections kept (#163).
 import { describe, expect, it } from 'vitest';
 import { app, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
-import { ask, forget, jev, message, remove, report, telegram, walk } from './helpers/refreshWorld.js';
+import { ask, forget, jev, message, remove, report, rows, telegram, walk } from './helpers/refreshWorld.js';
 import { vi } from 'vitest';
+import { getDb } from '../src/server/sqlite.js';
 import { unzip } from './helpers/unzip.js';
 import type { Changes, SelectionChanges, SelectionChoices } from '../src/shared/changes.js';
 import { selectionWarnings } from '../src/shared/selectionWarnings.js';
@@ -112,5 +113,18 @@ describe('what two selections kept', () => {
     expect(kept.page.posts.map((p) => p.msgId)).toEqual([9]);
     const made = await call<{ selectionId: string }>('POST', `${url}/selections`, { group: 'lost-gone', first, second });
     expect(made.status, JSON.stringify(made.body)).toBe(201);
+
+    // The same question with another threshold: what is kept may differ for that reason, so it is named.
+    const { snapshot } = rows<{ snapshot: string }>('SELECT snapshot FROM selections WHERE id = ?', second)[0]!;
+    const changed = JSON.parse(snapshot);
+    changed.thresholds.minSignal = { origin: 'recorded', recorded: 0.123 };
+    getDb().prepare('UPDATE selections SET snapshot = ? WHERE id = ?').run(JSON.stringify(changed), second);
+    const other = (await call<{ selections: SelectionChanges }>('GET', `${url}/selections?first=${first}&second=${second}`)).body.selections;
+    expect(other.sameQuestion).toBe(true);
+    expect(other.differs.map((f) => f.key)).toEqual(['thresholds.minSignal']);
+
+    // One without criteria asked nothing that could be compared.
+    const byHand = (await call<{ selections: SelectionChanges }>('GET', `${url}/selections?first=${made.body.selectionId}&second=${second}`)).body.selections;
+    expect(byHand).toMatchObject({ sameQuestion: false, groups: null, differs: [] });
   });
 });

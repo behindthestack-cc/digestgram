@@ -12,12 +12,12 @@ export const wasRead = (status: ChannelRecord['status'] | undefined): boolean =>
 
 /** What one walk read of one channel. */
 export interface ChannelReading {
-  /** In unix seconds. */
+  /** In unix seconds: when the reading of the channel began, or, where nobody recorded that, when the walk ended. */
   readAt: number;
   /** Null where nobody recorded it. */
   reach: Reach | null;
-  /** The lowest message number this walk stored; undefined when it stored none. */
-  oldest: number | undefined;
+  /** The lowest and highest message number this walk stored; undefined when it stored none. */
+  span: { oldest: number; newest: number } | undefined;
 }
 
 export interface WalkCoverage {
@@ -33,44 +33,56 @@ export interface Dated {
   date: number;
 }
 
-/** Null when the walk covered the post, else why it couldn't have seen it. */
-function missedBy(walk: WalkCoverage, reading: ChannelReading, post: Dated): Reason | null {
-  if (post.date > 0 && walk.since !== null && post.date < walk.since) return 'window';
-  if (post.date > reading.readAt) return 'unknown';
-  const reachedIt = reading.oldest !== undefined && post.msgId >= reading.oldest;
-  if (reading.reach === 'whole' || reachedIt) return null;
-  if (reading.reach === 'cut') return 'limit';
-  return reading.oldest === undefined ? 'unknown' : 'older';
+/** One walk's reading of the post's channel. */
+interface Look {
+  since: number | null;
+  reading: ChannelReading;
+}
+
+const looksAt = (walks: WalkCoverage[], channel: string): Look[] =>
+  walks.flatMap(({ since, channels }) => {
+    const reading = channels.get(channel);
+    return reading ? [{ since, reading }] : [];
+  });
+
+/**
+ * Whether the post is younger than the reading. Its date alone doesn't say so where nobody recorded
+ * when the channel was read, and its number alone can't tell it from one that Telegram held back.
+ */
+function publishedAfter({ reading: { readAt, reach, span } }: Look, post: Dated): boolean {
+  if (reach === null) return span !== undefined && post.msgId > span.newest;
+  // Telegram gives whole seconds.
+  return post.date >= Math.floor(readAt) && (span === undefined || post.msgId > span.newest);
+}
+
+/** Null when the reading covered the post, else why it couldn't have seen it. */
+function missedBy({ since, reading: { readAt, reach, span } }: Look, post: Dated): Reason | null {
+  if (since !== null && post.date < since) return 'window';
+  if (reach !== null && post.date > readAt) return 'window';
+  if (reach === 'whole' || (span && post.msgId >= span.oldest)) return null;
+  if (reach === 'cut') return 'limit';
+  return span ? 'older' : 'unknown';
 }
 
 /** Which reason is told where several walks of one channel all missed a post. */
 const FIRST: Reason[] = ['limit', 'older', 'unknown', 'window'];
 
-/** Whether any of the walks of a side read the post's channel. */
-export const readBy = (walks: WalkCoverage[], channel: string): boolean => walks.some((w) => w.channels.has(channel));
-
-/** Null when one of the walks that read the channel covered the post. */
-export function missed(walks: WalkCoverage[], post: Dated): Reason | null {
-  const reasons = new Set<Reason>();
-  for (const walk of walks) {
-    const reading = walk.channels.get(post.channel);
-    if (!reading) continue;
-    const why = missedBy(walk, reading, post);
-    if (why === null) return null;
-    reasons.add(why);
-  }
-  return FIRST.find((r) => reasons.has(r)) ?? 'channel_once';
+/** Null when one of the readings covered the post. */
+function missed(looks: Look[], post: Dated): Reason | null {
+  const reasons = looks.map((look) => missedBy(look, post));
+  return reasons.includes(null) ? null : FIRST.find((r) => reasons.includes(r))!;
 }
 
-/**
- * The latest moment at which a walk that covered the channel's posts for sure read it; null when none
- * did: a reading that kept no post covers something only where it recorded that it got to the end.
- */
-export function coveredUpTo(walks: WalkCoverage[], channel: string): number | null {
-  let latest: number | null = null;
-  for (const walk of walks) {
-    const reading = walk.channels.get(channel);
-    if (reading?.reach === 'whole') latest = Math.max(latest ?? 0, reading.readAt);
-  }
-  return latest;
+/** Of a post that only the later collection has: null when it was published after every earlier reading of its channel. */
+export function whyNotNew(earlier: WalkCoverage[], post: Dated): Reason | null {
+  const looks = looksAt(earlier, post.channel);
+  if (looks.length === 0) return 'channel_once';
+  const before = looks.filter((look) => !publishedAfter(look, post));
+  return before.length === 0 ? null : (missed(before, post) ?? 'not_returned');
+}
+
+/** Of a post that only the earlier collection has: null when a later reading covered it. */
+export function whyNotGone(later: WalkCoverage[], post: Dated): Reason | null {
+  const looks = looksAt(later, post.channel);
+  return looks.length === 0 ? 'channel_once' : missed(looks, post);
 }
