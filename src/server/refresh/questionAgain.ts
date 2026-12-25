@@ -1,5 +1,5 @@
 // Applying a question of the old collection again: the findings of unchanged posts are taken over, and
-// only the others are read (docs/adr/0006).
+// only the others are read (docs/adr/0008).
 
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
