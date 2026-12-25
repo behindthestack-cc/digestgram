@@ -6,6 +6,7 @@ import { EXAMPLE_GROUPS, type CommentedPosts, type CommentExample, type CommentE
 import type { Id } from '../../shared/types.js';
 import { getDb, json, type Row } from '../sqlite.js';
 import { judgedComments, type StoredComment } from './commentAnswers.js';
+import { commentUrl } from './commentEntries.js';
 import { rulesOf } from './comments.js';
 import { postUrl } from './posts.js';
 
@@ -49,7 +50,7 @@ export function commentExamples(setId: Id, postId: number | null): CommentExampl
     for (const comment of comments.get(id)?.chosen ?? []) {
       if (comment.sender !== 'commenter' || !SAYS_SOMETHING.test(comment.words)) continue;
       const add = (group: (typeof EXAMPLE_GROUPS)[number], sure: number) =>
-        candidates[group].push({ postId: id, comment, sure, url: `${url}?comment=${comment.msgId}` });
+        candidates[group].push({ postId: id, comment, sure, url: commentUrl(url, comment.msgId) });
       const stance = countedStance(comment, rules);
       // Unrelated and unsure are no example of a stance.
       if (stance === 'support' || stance === 'oppose' || stance === 'mixed') add(stance, comment.confidence ?? 0);

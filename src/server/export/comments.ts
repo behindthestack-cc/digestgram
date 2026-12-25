@@ -3,6 +3,7 @@
 
 import { reliabilityOf } from '../comments/reliability.js';
 import { askedWith, judgedComments, type StoredComment } from '../db/commentAnswers.js';
+import { commentUrl } from '../db/commentEntries.js';
 import { commentSetView } from '../db/comments.js';
 import { AUTHOR_WORDS } from '../../shared/analysisWords.js';
 import { askedWords, stateWords } from '../../shared/commentSetWords.js';
@@ -163,7 +164,7 @@ function commentsCsv(set: ExportedSet): string {
     return (comments.get(p.postId)?.chosen ?? []).map((c) => {
       if (c.commenterId !== null && !numbers.has(c.commenterId)) numbers.set(c.commenterId, numbers.size + 1);
       return [
-        p.url, isoDate(c.date), `${p.url}?comment=${c.msgId}`, c.words, c.replyTo === null ? 'no' : 'yes', AUTHOR_WORDS[c.sender],
+        p.url, isoDate(c.date), commentUrl(p.url, c.msgId), c.words, c.replyTo === null ? 'no' : 'yes', AUTHOR_WORDS[c.sender],
         c.commenterId === null ? '' : String(numbers.get(c.commenterId)), ...answerCells(c, rules, set.questions, yesFrom),
       ];
     });

@@ -8,7 +8,8 @@ import { listModels } from '../src/server/llm.js';
 import { COMMENTS_WORDING } from '../src/server/comments/question.js';
 import { run } from '../scripts/commentJudgement/command.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
-import { comments, POSTS, sampleFile, strongModel } from './helpers/commentSample.js';
+import { buildFrozenDb, checksum, FROZEN_060_SQL } from './helpers/frozenDb.js';
+import { comments, configIn, POSTS, sampleFile, strongModel } from './helpers/commentSample.js';
 
 const gateway = fakeGateway();
 let root: string;
@@ -16,7 +17,7 @@ let dirs = 0;
 
 beforeAll(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'comment-judgement-'));
-  process.env.CONFIG_PATH = path.join(root, 'no-config.yaml');
+  configIn(root);
   gateway.install();
   vi.spyOn(console, 'info').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -196,6 +197,24 @@ describe('the measurement of comments', () => {
     fs.symlinkSync(path.dirname(t.out), link);
     for (const out of [path.join(link, 'new', 'out'), path.relative(process.cwd(), t.out)]) expect(await run(['--in', t.input, '--out', out], () => {})).toBe(2);
     expect(fs.readdirSync(path.dirname(t.out)).sort()).toEqual(['.git', 'sample.jsonl']);
+    expect(gateway.asked.length + gateway.chatted.length).toBe(0);
+  });
+
+  it('reads the key out of the app’s database, and never converts it', async () => {
+    const t = setup();
+    const dir = path.join(root, 'of-0.6.0');
+    fs.mkdirSync(dir);
+    const { database } = configIn(dir);
+    const frozen = buildFrozenDb(dir, FROZEN_060_SQL);
+    frozen.close();
+    fs.renameSync(frozen.file, database);
+    const before = checksum(database);
+    vi.resetModules();
+    const { run: anew } = await import('../scripts/commentJudgement/command.js');
+    expect(await anew(['--in', t.input, '--out', t.out], (line) => t.said.push(line))).toBe(2);
+    expect(t.said.join('\n')).toContain('has not been converted yet');
+    expect(checksum(database)).toBe(before);
+    expect(fs.readdirSync(dir).filter((name) => name.includes('backup'))).toEqual([]);
     expect(gateway.asked.length + gateway.chatted.length).toBe(0);
   });
 });

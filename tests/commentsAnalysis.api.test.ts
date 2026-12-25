@@ -424,6 +424,16 @@ describe('the form of a question and the comment sets of the selection', () => {
     const plain = await ask(made.selectionId);
     expect((await formOf(made.selectionId, `?from=${plain.id}`)).from.commentSet).toBeUndefined();
   });
+
+  it('counts no comment as readable that holds only blanks, also other ones than spaces, as no reader gets it', async () => {
+    const made = await commented();
+    const { getDb } = await import('../src/server/db.js');
+    getDb().prepare("UPDATE comments SET text = ? WHERE set_id = ? AND text = ?").run('\n\u00a0\t', made.setId, made.asked[0]!);
+    const [set] = (await formOf(made.selectionId)).commentSets;
+    expect(set.comments).toBe(made.asked.length - 1);
+    const estimate = (await t.json('POST', `/api/selections/${made.selectionId}/question-estimate`, { question: 'What about the pier?', columns: [], comments: { set: made.setId } })).body.estimate;
+    expect(estimate.comments.read).toBe(set.comments);
+  });
 });
 
 describe('the export of a question that read comments', () => {
