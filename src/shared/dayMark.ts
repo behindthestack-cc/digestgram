@@ -63,4 +63,4 @@ export const writtenBeforeDays = (
   answer !== null && answer.model !== null && !answer.daysChecked && findings.some((f) => f.verified && isDayMarked(f) && !answer.heldBack?.includes(f.number));
 
 export const ANSWER_BEFORE_DAYS =
-  'This answer was written before days were checked against their posts, so it may name a day that is marked here.';
+  'This answer was written before days were checked, so it may name a day that is marked here.';

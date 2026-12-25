@@ -8,6 +8,7 @@ import type { RunLedger } from '../pipeline/runLedger.js';
 import { askedComments, type ReaderPost } from '../readers/split.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { withDayMarks } from '../db/questions.js';
+import { daysSource } from '../days/findings.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { CommentAuthor, FindingView } from '../../shared/questions.js';
@@ -78,8 +79,9 @@ export function trialView(id: Id): TrialView | null {
   const rows = trial.parts.flatMap((p, i) => p.rows.map((row) => ({ ...row, part: i + 1 })));
   const findings: FindingView[] = rows.map((r, i) => {
     const post = r.postId === null ? undefined : posts.get(r.postId);
-    const days = r.commentMsgId === undefined || !post ? { text: post?.text ?? null } : { text: comments.get(`${post.postId}:${r.commentMsgId}`)?.text ?? null, under: post.text };
-    return withDayMarks(days, {
+    const commentOf = (msgId: number | null | undefined) => comments.get(`${r.postId}:${msgId}`);
+    const comment = commentOf(r.commentMsgId);
+    return withDayMarks(daysSource(r.reason, post, r.commentMsgId === undefined ? undefined : (comment ?? null), commentOf(comment?.replyTo)), {
       id: i + 1,
       number: i + 1,
       part: r.part,
@@ -98,7 +100,7 @@ export function trialView(id: Id): TrialView | null {
       channel: post?.channel ?? null,
       date: post?.date ?? null,
       url: post?.url ?? null,
-      ...(r.commentMsgId === undefined || !post ? {} : ofComment(post.url, r.commentMsgId, comments.get(`${post.postId}:${r.commentMsgId}`))),
+      ...(r.commentMsgId === undefined || !post ? {} : ofComment(post.url, r.commentMsgId, comment)),
       ...(r.side === undefined ? {} : { commentSide: r.side }),
     });
   });

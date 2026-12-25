@@ -56,7 +56,7 @@ export type Route =
   | { name: 'selection'; id: string }
   | { name: 'askQuestion'; id: string; from: string | null; after: string | null; question: string; made: boolean }
   | { name: 'analysis'; id: string; finding?: number }
-  | { name: 'scopeCheck'; id: string; commented: boolean }
+  | { name: 'scopeCheck'; id: string }
   | { name: 'commentFetch'; id: string }
   | { name: 'comments'; id: string }
   | { name: 'sideBySide'; a: string; b: string }
@@ -94,7 +94,7 @@ function parseHash(hash: string): Route {
         ? { name: 'newSelection', id, askAgain: more === 'ask-again', step: more === 'looser' || more === 'stricter' ? more : undefined, check: query.get('check') ?? undefined }
         : { name: 'selection', id };
     case 'scope-check':
-      return id ? { name: 'scopeCheck', id, commented: query.has('commented') } : { name: 'projects' };
+      return id ? { name: 'scopeCheck', id } : { name: 'projects' };
     case 'analysis':
       return id ? { name: 'analysis', id, finding: sub ? Number(sub) : undefined } : { name: 'projects' };
     case 'comments':
@@ -537,7 +537,7 @@ export function App() {
                   question={route.question}
                   made={route.made}
                 /> : null}
-              {route.name === 'scopeCheck' ? <ScopeCheckPage key={route.id} id={route.id} onlyCommented={route.commented} /> : null}
+              {route.name === 'scopeCheck' ? <ScopeCheckPage key={route.id} id={route.id} /> : null}
               {route.name === 'analysis' ? <AnalysisPage key={route.id} id={route.id} finding={route.finding} /> : null}
               {route.name === 'commentFetch' ? <CommentFetchPage key={route.id} id={route.id} /> : null}
               {route.name === 'comments' ? <CommentsPage key={route.id} id={route.id} /> : null}

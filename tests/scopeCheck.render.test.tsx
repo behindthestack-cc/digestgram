@@ -135,25 +135,20 @@ describe('the search on the pages (#146)', () => {
 });
 
 describe('a question of only the posts with comments', () => {
-  const SENTENCE = 'This is about all posts of the selection. The question reads only those with comments.';
+  const SENTENCE = 'This is about all posts of the selection, also where a question reads only those with comments.';
   const onCard = (check: ScopeCheckView, matches = true) =>
     renderToStaticMarkup(<ScopeCheckCard check={check} matches={matches} cancelling={false} onCancel={() => {}} onlyCommented />);
-  const onPage = (check: ScopeCheckView) =>
-    renderToStaticMarkup(<ScopeCheckDetails check={check} busy={false} error={null} cancelling={false} onStart={() => {}} onCancel={() => {}} posts={false} onlyCommented />);
 
-  it('is told once, where the result stands on the form and on the page of the check', () => {
-    for (const html of [onCard(view(['fits'])), onPage(view(['fits']))]) expect(html.split(SENTENCE)).toHaveLength(2);
-    for (const html of [card(view(['fits'])), details(view(['fits']))]) expect(html).not.toContain(SENTENCE);
-  });
-
-  it('is said of no result that isn’t there', () => {
+  it('is told on the form that the check is about all posts, once and beside a result', () => {
+    expect(onCard(view(['fits'])).split(SENTENCE)).toHaveLength(2);
+    expect(card(view(['fits']))).not.toContain(SENTENCE);
     expect(onCard(view([], { status: 'failed', error: 'x' }))).not.toContain(SENTENCE);
     expect(onCard(view(['fits']), false)).not.toContain(SENTENCE);
   });
 
-  it('goes along to the page of the check', () => {
-    expect(onCard(view(['fits']))).toContain('href="#/scope-check/chk_1?commented"');
-    expect(onCard(view(['fits']), false)).toContain('href="#/scope-check/chk_1?commented"');
-    expect(card(view(['fits']))).toContain('href="#/scope-check/chk_1"');
+  it('is told the same on the check’s page, which many questions can lead to and so says it of any', () => {
+    expect(details(view(['fits'])).split(SENTENCE)).toHaveLength(2);
+    expect(details(view([], { status: 'failed', error: 'x' }))).not.toContain(SENTENCE);
+    expect(onCard(view(['fits']))).toContain('href="#/scope-check/chk_1"');
   });
 });

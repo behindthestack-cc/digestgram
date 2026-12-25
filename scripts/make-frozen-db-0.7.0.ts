@@ -392,12 +392,12 @@ const talk = await seedSelection(
 );
 const questionsOfMine = [
   { kind: 'yesno', words: 'Does the comment give a number?' },
-  { kind: 'choice', words: 'What does the comment do?', values: ['agrees', 'argues'] },
+  { kind: 'choice', words: 'What does the comment do?', options: ['agrees', 'argues'] },
 ];
 const fetched = await job('2026-12-09T10:00:00Z', `/api/selections/${talk.selectionId}/comments`, { questions: questionsOfMine });
 const setId = db.getDb().prepare('SELECT comment_set_id AS id FROM runs WHERE id = ?').get(fetched.runId)!.id as Id;
 const newest = await job('2026-12-09T11:00:00Z', `/api/selections/${talk.selectionId}/comments`, { choose: 'newest', perPost: 3 });
-await job('2026-12-09T12:00:00Z', `/api/comments/${setId}/questions`, { question: { kind: 'yesno', words: 'Is the harbour named?' } });
+await job('2026-12-09T12:00:00Z', `/api/comments/${setId}/questions`, { kind: 'yesno', words: 'Is the harbour named?' });
 const withComments = await job('2026-12-10T09:00:00Z', `/api/selections/${talk.selectionId}/analyses`, {
   question: 'What do people say about the low tide?',
   columns,

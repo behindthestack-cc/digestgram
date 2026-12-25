@@ -79,10 +79,10 @@ export function commentTotals(setId: Id): Map<number, number | null> {
 /** The link to a comment, from the link to its post. */
 export const commentUrl = (postLink: string, msgId: number): string => `${postLink}?comment=${msgId}`;
 
-/** Who wrote these comments, by kind, when and what; those that are gone are missing. */
-export function commentsByMsg(setId: Id, postIds: number[]): Map<string, { sender: SetComment['sender']; date: number; text: string }> {
+/** Who wrote these comments, by kind, when, what and in answer to which; those that are gone are missing. */
+export function commentsByMsg(setId: Id, postIds: number[]): Map<string, { sender: SetComment['sender']; date: number; text: string; replyTo: number | null }> {
   const rows = getDb()
-    .prepare('SELECT post_id, msg_id, sender, date, text FROM comments WHERE set_id = ? AND post_id IN (SELECT value FROM json_each(?))')
+    .prepare('SELECT post_id, msg_id, sender, date, text, reply_to FROM comments WHERE set_id = ? AND post_id IN (SELECT value FROM json_each(?))')
     .all(setId, JSON.stringify(postIds)) as Row[];
-  return new Map(rows.map((r) => [`${r.post_id}:${r.msg_id}`, { sender: r.sender as SetComment['sender'], date: Number(r.date), text: r.text as string }]));
+  return new Map(rows.map((r) => [`${r.post_id}:${r.msg_id}`, { sender: r.sender as SetComment['sender'], date: Number(r.date), text: r.text as string, replyTo: r.reply_to === null ? null : Number(r.reply_to) }]));
 }

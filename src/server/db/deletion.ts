@@ -298,7 +298,10 @@ export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteRe
     else removeListed(now.list);
     return { ok: true, deleted: now.list };
   });
-  if (result.ok && hadComments) emptyLog();
+  if (result.ok && hadComments) {
+    emptyLog();
+    forgetDays();
+  }
   if (result.ok && kind !== 'project') {
     forgetSelectionCounts(result.deleted.selections.map((s) => s.id));
     if (kind === 'collection') forgetCollection(id);

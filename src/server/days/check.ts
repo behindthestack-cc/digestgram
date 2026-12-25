@@ -8,6 +8,12 @@ import { normalise } from '../../shared/normalise.js';
 import { fromIranian, toIranian } from './iranian.js';
 import { daysIn, readPhrase, speaksOfAnotherYear, yearsIn, type Reading, type Said } from './words.js';
 
+/** A text beside the one a day is from, and when it was written (unix seconds). */
+export interface Beside {
+  text: string;
+  date: number;
+}
+
 export interface Checked {
   value: string;
   quote: string;
@@ -15,10 +21,11 @@ export interface Checked {
   text: string;
   date: number;
   /**
-   * Set for a finding from a comment (#125): the text of the post it stands under. The quote, text and
-   * date are then the comment's; the post can only explain a day, never be what it is compared with.
+   * Set for a finding from a comment (#125), whose are then the quote, text and date: the post it
+   * stands under and the comment it answers, which the reader had in front of it too. They can only
+   * explain a day, never be what it is compared with.
    */
-  under?: string;
+  under?: Beside[];
 }
 
 export type Fault = Omit<DayMark, 'column'>;
@@ -27,6 +34,7 @@ const MS_PER_DAY = 86_400_000;
 /** The place of a post isn't known, so its day may be the one before or after the day in UTC. */
 const EDGE = 1;
 
+const dayIn = (unix: number): string => new Date(unix * 1000).toISOString().slice(0, 10);
 const dayNumber = (iso: string): number => Date.parse(`${iso}T00:00:00Z`) / MS_PER_DAY;
 const isDay = (iso: string): boolean => !Number.isNaN(dayNumber(iso)) && new Date(dayNumber(iso) * MS_PER_DAY).toISOString().startsWith(iso);
 
@@ -119,7 +127,7 @@ function fits(claimed: string, said: Said, { days, year }: Meant, of: Checked): 
   return (
     placesOf(said, of).places.some((d) => d.weekday === weekdayOf(claimed)) ||
     yearElsewhere(claimed, of.text) ||
-    (of.under !== undefined && yearElsewhere(claimed, of.under))
+    (of.under ?? []).some(({ text, date }) => said.readings.some((r) => around(r, dayIn(date)).includes(claimed)) || yearElsewhere(claimed, text))
   );
 }
 
@@ -205,7 +213,7 @@ export function checkDay(of: Checked): Fault | null {
   const [claimed, ...others] = fullDays(of.value);
   // A day of the Iranian or the lunar calendar can be written like one of ours.
   if (!claimed || others.length > 0 || !isDay(claimed) || Number(claimed.slice(0, 4)) < 1500) return null;
-  const posted = new Date(of.date * 1000).toISOString().slice(0, 10);
+  const posted = dayIn(of.date);
 
   // A bracket with a full day holds the day of the post, not the post's words.
   const brackets = bracketsOf(of.value).filter((b) => !/\d{4}-\d{2}-\d{2}/.test(b));

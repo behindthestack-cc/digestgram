@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, formatDay, formatDateTime, formatNumber, formatUsd, GrowingTextarea, Select, Spinner } from '../ui';
 import { countWords } from '../../shared/words';
-import { exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, SMALLER_WORDS, wideSentence, checkHref, ONLY_COMMENTED_WORDS } from '../../shared/scopeCheckWords';
+import { ABOUT_ALL_POSTS, exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, SMALLER_WORDS, wideSentence } from '../../shared/scopeCheckWords';
 import { MATCHES_FROM, SCOPE_PAGE_SIZE, type GroupView, type ScopeAskedPost, type ScopeCheckView, type ScopeGroup, type ScopePostPage } from '../../shared/scopeCheck';
 import { scopeApi } from './api';
 import { costWords, runningWords } from './words';
@@ -163,7 +163,6 @@ export function ScopeCheckDetails({
   onCancel,
   cancelling,
   posts = true,
-  onlyCommented,
 }: {
   check: ScopeCheckView;
   busy: boolean;
@@ -173,8 +172,6 @@ export function ScopeCheckDetails({
   cancelling: boolean;
   /** The list of posts loads them itself; false leaves it out. */
   posts?: boolean;
-  /** Opened from a question that reads only the posts with comments. */
-  onlyCommented?: boolean;
 }) {
   const [own, setOwn] = useState(check.postQuestion);
   const m = check.measurement;
@@ -226,8 +223,8 @@ export function ScopeCheckDetails({
           ) : (
             <Callout tone="bad">{check.status === 'cancelled' ? 'The check was cancelled.' : (check.error ?? 'The check failed.')}</Callout>
           )}
-          {onlyCommented && done ? <p className="text-[13.5px] text-ink">{ONLY_COMMENTED_WORDS}</p> : null}
           {numbers ? <p className="text-[13.5px] text-ink">{numbers}</p> : null}
+          {done ? <p className="text-[12.5px] text-muted">{ABOUT_ALL_POSTS}</p> : null}
           {wide ? <p className="text-[13px] text-muted">{wide}</p> : null}
           {rare ? <p className="text-[13.5px] text-ink">{rare}</p> : null}
           {range ? <p className="text-[12.5px] text-muted">{range}</p> : null}
@@ -313,7 +310,7 @@ export function ScopeCheckDetails({
   );
 }
 
-export function ScopeCheckPage({ id, onlyCommented }: { id: string; onlyCommented?: boolean }) {
+export function ScopeCheckPage({ id }: { id: string }) {
   const [check, setCheck] = useState<ScopeCheckView | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -340,7 +337,6 @@ export function ScopeCheckPage({ id, onlyCommented }: { id: string; onlyCommente
   return (
     <ScopeCheckDetails
       check={check}
-      onlyCommented={onlyCommented}
       busy={busy}
       error={error ?? failed}
       cancelling={cancelling}
@@ -354,7 +350,7 @@ export function ScopeCheckPage({ id, onlyCommented }: { id: string; onlyCommente
         scopeApi.start(check.selectionId, { question: check.question, columns: check.columns, ...body }).then(
           (r) => {
             setBusy(false);
-            window.location.hash = checkHref(r.checkId, onlyCommented);
+            window.location.hash = `#/scope-check/${r.checkId}`;
           },
           (err: Error) => (setBusy(false), setError(err.message)),
         );

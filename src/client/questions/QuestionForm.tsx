@@ -319,7 +319,7 @@ export function QuestionForm({
         selectionId={selectionId}
         sets={data.commentSets ?? []}
         chosen={state.comments}
-        gone={Boolean(from?.commentSet) && !data.commentSets?.some((s) => s.id === from?.commentSet)}
+        gone={Boolean(from?.commentSet) && !data.commentSets?.some((s) => s.id === from?.commentSet) && (from?.analysis ? 'elsewhere' : true)}
         needed={Boolean(chosen?.needsComments)}
         onChange={(comments) => change({ comments })}
         commented={commented}
@@ -332,7 +332,7 @@ export function QuestionForm({
         question={state.question}
         columns={estimateBody.columns}
         postQuestion={data.from?.postQuestion && data.from.question === state.question ? data.from.postQuestion : undefined}
-        onlyCommented={commentSet !== undefined && onlyPosts}
+        onlyCommented={commentSet !== undefined && onlyPosts && commented !== undefined && commented.posts < commented.of}
       />
       {selected === 0 ? null : (
         <TrialSection
