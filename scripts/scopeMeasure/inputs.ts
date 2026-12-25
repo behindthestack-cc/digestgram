@@ -33,8 +33,6 @@ export interface Plan {
   judged?: string;
 }
 
-export const readPlan = (file: string): Plan => JSON.parse(fs.readFileSync(file, 'utf8')) as Plan;
-
 export interface Selection {
   label: string;
   posts: GroupablePost[];
@@ -53,8 +51,12 @@ export interface Inputs {
   postQuestion2: string;
 }
 
-/** Past the prefilter and no duplicate and not empty: the posts of the two groups. */
-const inGroups = (p: GroupablePost): boolean => p.prefilter === 'keep' && !['duplicate', 'near_duplicate', 'no_text'].includes(p.prefilterReason ?? '') && p.text.trim() !== '';
+/** The posts of the two groups, in the order of the collection. */
+function pastPrefilter(posts: GroupablePost[]): Map<number, GroupablePost> {
+  const { selected, leftOut } = groupsOf(posts);
+  const inGroups = new Set([...selected, ...leftOut].map((p) => p.postId));
+  return new Map(posts.filter((p) => inGroups.has(p.postId)).map((p) => [p.postId, p]));
+}
 
 const key = (p: { channelTgId: string; msgId: number }) => `${p.channelTgId}:${p.msgId}`;
 
@@ -107,12 +109,12 @@ export function whenFree<T>(open: () => T, tries = 50): T {
 export const openInputs = (planFile: string): Inputs => whenFree(() => open(planFile));
 
 function open(planFile: string): Inputs {
-  const plan = readPlan(planFile);
+  const plan = JSON.parse(fs.readFileSync(planFile, 'utf8')) as Plan;
   db.openDbForScript(path.resolve(plan.db));
   const posts = postsOfSelection(plan.base);
   const record = db.selectionRecord(plan.base);
   if (!record || posts.length === 0) throw new Error('The base selection isn’t in the database.');
-  const past = new Map(posts.filter(inGroups).map((p) => [p.postId, p]));
+  const past = pastPrefilter(posts);
   const byKey = new Map(posts.map((p) => [key(p), p.postId]));
   const selections = plan.selections.map((s): Selection => {
     let kept: Set<number>;
@@ -130,7 +132,7 @@ function open(planFile: string): Inputs {
     posts,
     past,
     selections,
-    small: { label: plan.small.label, collectionId: db.selectionRecord(plan.small.id)!.collectionId, posts: smallPosts, past: new Map(smallPosts.filter(inGroups).map((p) => [p.postId, p])) },
+    small: { label: plan.small.label, collectionId: db.selectionRecord(plan.small.id)!.collectionId, posts: smallPosts, past: pastPrefilter(smallPosts) },
     postQuestion: makePostQuestion(plan.question.question, []),
     postQuestion2: makePostQuestion(plan.question2.question, []),
   };

@@ -9,7 +9,6 @@ import { readerSettings, readingUsd } from '../../src/server/scopeCheck/reading.
 import { askForWords, suggestionUsd, suggestRequest } from '../../src/server/scopeCheck/suggest.js';
 import { defaultReader } from '../../src/server/questions/snapshotFor.js';
 import { costOfRequests, priceOf, roughTokens, type Price } from '../../src/server/selections/estimate.js';
-import { chunk } from '../../src/server/util.js';
 import { RESERVE, spend, type Store } from './store.js';
 
 export interface Prices {
@@ -92,33 +91,26 @@ export function readPlan(store: Store, q: string, ids: number[], byId: Map<numbe
 export async function askReading(store: Store, q: string, ids: number[], byId: Map<number, GroupablePost>, question: ReaderQuestion, postQuestion: string, price: Price, maxUsd: number, log: (text: string) => void) {
   const settings = readerSettings()!;
   const usd = (batch: number[]) => readingUsd(batch.map((id) => byId.get(id)!), postQuestion, price, settings.postsPerRequest, settings.effort);
-  let total = { asked: 0, failed: 0, stopped: false };
-  for (const batch of chunk(ids, settings.postsPerRequest)) {
-    const got = await spend(store, {
-      step: 'read',
-      q,
-      items: batch,
-      size: batch.length,
-      maxUsd,
-      estimate: usd,
-      log,
-      call: async (open) => {
-        const posts = inputs(open, byId).map((p) => ({ key: p.key, channel: p.channel, text: p.text }));
-        const out = await readPosts(posts, question, { ...settings, concurrency: 1 });
-        const error = out.requests[0]?.error;
-        // Billed and unreadable: paid, and the posts are asked again.
-        if (error && !out.usage.costUsd) throw new Error(error);
-        return {
-          usd: out.usage.costUsd,
-          answers: [...out.verdicts].map(([key, value]) => ({ id: Number(key), value })),
-          more: { inputTokens: out.usage.inputTokens, outputTokens: out.usage.outputTokens, expectedUsd: usd(open), posts: open.length },
-        };
-      },
-    });
-    total = { asked: total.asked + got.asked, failed: total.failed + got.failed, stopped: got.stopped };
-    if (got.stopped) break;
-  }
-  return total;
+  return spend(store, {
+    step: 'read',
+    q,
+    items: ids,
+    size: settings.postsPerRequest,
+    maxUsd,
+    estimate: usd,
+    log,
+    call: async (batch) => {
+      const out = await readPosts(inputs(batch, byId), question, { ...settings, concurrency: 1 });
+      const error = out.requests[0]?.error;
+      // Billed and unreadable: paid, and the posts are asked again by the next start.
+      if (error && !out.usage.costUsd) throw new Error(error);
+      return {
+        usd: out.usage.costUsd,
+        answers: [...out.verdicts].map(([key, value]) => ({ id: Number(key), value })),
+        more: { inputTokens: out.usage.inputTokens, outputTokens: out.usage.outputTokens, expectedUsd: usd(batch), posts: batch.length },
+      };
+    },
+  });
 }
 
 export const storedWords = (store: Store, q: string): string[] | null => (store.lines().findLast((l) => l.t === 'done' && l.step === 'words' && l.q === q)?.words as string[] | undefined) ?? null;

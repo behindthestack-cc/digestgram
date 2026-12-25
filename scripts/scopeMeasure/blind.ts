@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { GroupablePost } from '../../src/server/db/scopeChecks.js';
 import { checkWords, uniqueWords } from '../../src/server/scopeCheck/words.js';
-import { blindBand, BLIND_BANDS, blindDraw, chance, type Probabilities } from './world.js';
+import { blindBand, BLIND_BANDS, chance, type Probabilities } from './world.js';
 
 export interface KeyEntry {
   number: number;
@@ -15,8 +15,6 @@ export interface KeyEntry {
   jev: number;
   reader: boolean | null;
 }
-
-export const blindIds = (probabilities: Probabilities, seed: number): number[] => blindDraw(probabilities, seed);
 
 export function writeBlind(dir: string, ids: number[], byId: Map<number, GroupablePost>, probabilities: Probabilities, verdicts: Map<number, boolean>) {
   fs.mkdirSync(dir, { recursive: true });
@@ -37,6 +35,9 @@ export function parseVerdicts(text: string): Map<number, 'yes' | 'no' | 'unsure'
   }
   return out;
 }
+
+/** The numbers of a list that no verdict can be read for: not filled in yet, or mistyped. */
+export const unjudged = (list: { number: number }[], verdicts: { has(number: number): boolean }): number[] => list.map((e) => e.number).filter((n) => !verdicts.has(n));
 
 export interface BlindBandRow {
   band: string;
@@ -93,12 +94,12 @@ export function scoreBlind(key: KeyEntry[], verdicts: Map<number, 'yes' | 'no' |
     ];
   });
   const weighted = (of: (r: BlindBandRow) => number) => Math.round(rows.reduce((n, r) => n + of(r) * r.of, 0));
-  return { rows, person: weighted((r) => r.person), jev: weighted((r) => r.jev), reader: weighted((r) => r.reader), missing: key.length - [...verdicts.keys()].filter((n) => n <= key.length).length };
+  return { rows, person: weighted((r) => r.person), jev: weighted((r) => r.jev), reader: weighted((r) => r.reader), missing: unjudged(key, verdicts).length };
 }
 
 // The second list, for the band under 0.05: what a word search finds there, mixed with posts it doesn't find.
 
-const LOW_FOUND = 120;
+export const LOW_FOUND = 120;
 const LOW_OTHERS = 20;
 
 export interface LowEntry {

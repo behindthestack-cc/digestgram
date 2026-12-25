@@ -17,16 +17,17 @@ import { parseArgs } from 'node:util';
 import * as db from '../src/server/db.js';
 import { getConfig } from '../src/server/config.js';
 import { readerQuestion } from '../src/server/scopeCheck/question.js';
+import { readerSettings } from '../src/server/scopeCheck/reading.js';
 import { CHECK_LIMIT_USD } from '../src/shared/scopeCheck.js';
 import { askJev, askReading, askWords, jevPlan, prices as askPrices, readPlan, storedPrices, storedWords, wordsPlan } from './scopeMeasure/asking.js';
-import { blindIds, handOfBand, parseVerdicts, pickLow, questionWords, scoreBlind, writeBlind, writeBlindLow, type Hand, type KeyEntry, type LowList } from './scopeMeasure/blind.js';
+import { handOfBand, parseVerdicts, pickLow, questionWords, scoreBlind, unjudged, writeBlind, writeBlindLow, type BlindScore, type Hand, type KeyEntry, type LowList } from './scopeMeasure/blind.js';
 import { compare, criteriaCheck, judgedVerdicts } from './scopeMeasure/criteria.js';
 import { openInputs, searchPosts } from './scopeMeasure/inputs.js';
 import { report, RULES } from './scopeMeasure/report.js';
 import { merged, runReplay, type ReplayReport } from './scopeMeasure/run.js';
 import { importFirst } from './scopeMeasure/first.js';
-import { openStore, RESERVE } from './scopeMeasure/store.js';
-import { LOW, lowDraw, moreUnder, toRead } from './scopeMeasure/world.js';
+import { holdStore, openStore, RESERVE } from './scopeMeasure/store.js';
+import { blindDraw, LOW, lowDraw, moreUnder, toRead } from './scopeMeasure/world.js';
 
 const HELP = `Usage: npx tsx scripts/scope-check.ts <plan|words|jev|read|criteria|blind|score|replay|report> --plan <plan.json> --out <folder>
 
@@ -58,6 +59,7 @@ if (values.help || !step || !STEPS.includes(step) || !values.plan || !values.out
 const inputs = openInputs(values.plan);
 const out = (name: string) => path.join(values.out!, name);
 fs.mkdirSync(values.out, { recursive: true });
+if (['words', 'jev', 'read', 'criteria'].includes(step) && !values.estimate) holdStore(out('store.jsonl'));
 const store = openStore(out('store.jsonl'));
 importFirst(store, inputs);
 const log = (line: string) => console.error(line);
@@ -94,7 +96,7 @@ function readingList(): number[] {
   if (had) return had;
   if (unasked().length) throw new Error(`Jev hasn't answered ${unasked().length} posts yet: run "jev" first.`);
   const known = probabilities();
-  const list = toRead(known, store.answers('read', q), one ? blindIds(known, seed) : [], seed, one ? 60 : 40);
+  const list = toRead(known, store.answers('read', q), one ? blindDraw(known, seed) : [], seed, one ? 60 : 40);
   if (!values.estimate) store.add({ t: 'note', step: 'plan-read', q, ...list });
   return list.ids;
 }
@@ -112,21 +114,39 @@ const randomOf = (of: 'q1' | 'q2') =>
 const firstKept = new Set(inputs.selections[0]!.posts.filter((p) => p.jev?.keep === true).map((p) => p.postId));
 const groupOf = (of: 'q1' | 'q2') => (id: number) => (of === 'q2' ? 'all' : firstKept.has(id) ? 'selected' : 'left out');
 
+/** A person's list, with the numbers that still have no verdict; null before the step "blind". */
+function filledIn<K>(folder: string, entriesOf: (key: K) => { number: number }[]) {
+  const [key, text] = ['key.json', 'verdicts.txt'].map((f) => out(path.join(folder, f))) as [string, string];
+  if (!fs.existsSync(key) || !fs.existsSync(text)) return null;
+  const list = JSON.parse(fs.readFileSync(key, 'utf8')) as K;
+  const verdicts = parseVerdicts(fs.readFileSync(text, 'utf8'));
+  return { list, verdicts, open: unjudged(entriesOf(list), verdicts) };
+}
+const blind = () => filledIn<KeyEntry[]>('blind', (key) => key);
+const blindLow = () => filledIn<LowList>('blind-low', (list) => list.entries);
+
 /** The person's matches under 0.05; null until both lists are judged. */
 function handed(): Hand | null {
-  const files = ['blind/key.json', 'blind/verdicts.txt', 'blind-low/key.json', 'blind-low/verdicts.txt'].map(out);
-  if (!files.every((f) => fs.existsSync(f))) return null;
-  const [key, verdictsText, list, lowText] = files.map((f) => fs.readFileSync(f, 'utf8')) as [string, string, string, string];
-  if (/^\s*\d+\s+\?/m.test(verdictsText + '\n' + lowText)) return null;
-  return handOfBand(JSON.parse(list) as LowList, parseVerdicts(lowText), JSON.parse(key) as KeyEntry[], parseVerdicts(verdictsText));
+  const [of, low] = [blind(), blindLow()];
+  return of && low && of.open.length + low.open.length === 0 ? handOfBand(low.list, low.verdicts, of.list, of.verdicts) : null;
 }
 
-const modelYes = (of: 'q1') => {
-  const known = new Map([...store.answers('jev', of)].flatMap(([id, v]) => (typeof v === 'number' && inputs.past.has(id) ? [[id, v] as const] : [])));
-  return lowDraw(known, verdicts(of), randomOf(of), groupOf(of));
-};
+function judged(): Hand {
+  const hand = handed();
+  if (hand) return hand;
+  const open = (list: { open: number[] } | null) => (list ? list.open.join(', ') || 'none' : 'all');
+  throw new Error(`Judge both lists first. Without a verdict that can be read: ${open(blind())} in blind/verdicts.txt, ${open(blindLow())} in blind-low/verdicts.txt.`);
+}
+
+/** The blind list against both models; null while none of it is judged. */
+function blindScore(): BlindScore | null {
+  const of = blind();
+  return of && of.verdicts.size > 0 ? scoreBlind(of.list, of.verdicts, answeredProbabilities('q1')) : null;
+}
+
+const drawUnderLow = () => lowDraw(answeredProbabilities('q1'), verdicts('q1'), randomOf('q1'), groupOf('q1'));
 /** The rule of STEPS-151.md for the band under 0.05: a "yes" of the second model, or more than 2 of the person. */
-const asksForMore = (hand: Hand) => hand.matches.length > 2 || modelYes('q1').some((g) => g.yes > 0);
+const asksForMore = (hand: Hand | null) => (hand !== null && hand.matches.length > 2) || drawUnderLow().some((g) => g.yes > 0);
 
 /** Every post from 0.05 up is read, so nothing there is guessed. */
 function allRead(of: 'q1' | 'q2') {
@@ -136,7 +156,7 @@ function allRead(of: 'q1' | 'q2') {
 }
 
 const finished = (got: { asked: number; failed: number; stopped: boolean }) => {
-  console.log(`Asked about ${got.asked} posts, ${got.failed} requests without an answer${got.stopped ? ', stopped before the limit' : ''}; ${paid()}.`);
+  console.log(`${got.asked} posts answered, ${got.failed} requests that left posts without an answer${got.stopped ? ', stopped before the limit' : ''}; ${paid()}.`);
   if (got.failed || got.stopped) process.exitCode = 1;
 };
 
@@ -144,8 +164,9 @@ const answered = () => {
   const p = storedPrices(store)!;
   const paidJev = store.lines().filter((l) => l.t === 'done' && l.step === 'jev' && (l.usd ?? 0) > 0);
   const n = paidJev.reduce((sum, l) => sum + l.answers!.length, 0);
-  // The first real try paid 0.012861 USD for 1,500 posts.
-  const jevUsdPerPost = n ? paidJev.reduce((sum, l) => sum + l.usd!, 0) / n : 0.012861 / 1500;
+  const jevUsdPerPost = paidJev.reduce((sum, l) => sum + l.usd!, 0) / n;
+  const full = readerSettings()?.postsPerRequest;
+  const readingUsdPerPost = store.lines().flatMap((l) => (l.t === 'done' && l.step === 'read' && l.posts === full && (l.usd ?? 0) > 0 ? [l.usd! / Number(l.posts)] : []));
   const hand = handed();
   const of = (of: 'q1' | 'q2') => ({
     probabilities: answeredProbabilities(of),
@@ -153,9 +174,10 @@ const answered = () => {
     random: randomOf(of),
     groupOf: groupOf(of),
     hand: new Set(of === 'q1' ? (hand?.matches ?? []) : []),
-    extra: of === 'q1' && (hand ? asksForMore(hand) : modelYes('q1').some((g) => g.yes > 0)),
+    extra: of === 'q1' && asksForMore(hand),
     words: storedWords(store, of) ?? [],
     jevUsdPerPost,
+    readingUsdPerPost,
     wordsUsd: store.lines().find((l) => l.t === 'done' && l.step === 'words' && l.q === of)?.usd ?? 0,
   });
   return { p, q1: of('q1'), q2: of('q2') };
@@ -186,8 +208,7 @@ if (step === 'plan') {
   if (plan.ids.length && go(plan.usd)) finished(await askJev(store, q, collectionId, plan, postQuestion, price, maxUsd, log));
 } else if (step === 'read' && values['more-low']) {
   complete();
-  const hand = handed();
-  if (!hand) throw new Error('Judge both lists first: blind/verdicts.txt and blind-low/verdicts.txt.');
+  const hand = judged();
   if (!asksForMore(hand)) console.log(`No "yes" in the draw and ${hand.matches.length} matches by hand: nothing more is read.`);
   else {
     const price = (await askPrices(store)).reader;
@@ -215,7 +236,7 @@ if (step === 'plan') {
     const check = criteriaCheck(base, selection.posts, seed);
     let ids = store.lines().find((l) => l.t === 'note' && l.step === 'plan-read' && l.q === 'criteria')?.ids as number[] | undefined;
     if (!ids) {
-      ids = check.choose(Math.min(CHECK_LIMIT_USD, maxUsd - store.spent()) / 1, price);
+      ids = check.choose(Math.min(CHECK_LIMIT_USD, maxUsd - store.spent()), price);
       if (!values.estimate) store.add({ t: 'note', step: 'plan-read', q: 'criteria', ids });
     }
     const plan = readPlan(store, 'criteria', ids, check.byId, check.words, price);
@@ -224,8 +245,8 @@ if (step === 'plan') {
   }
 } else if (step === 'blind') {
   complete();
-  const known = answered().q1.probabilities;
-  const ids = blindIds(known, seed);
+  const known = answeredProbabilities('q1');
+  const ids = blindDraw(known, seed);
   const missing = ids.filter((id) => !verdicts('q1').has(id)).length;
   if (missing) throw new Error(`The second model hasn't read ${missing} of the blind posts: run "read" first.`);
   const words = storedWords(store, 'q1');
@@ -238,19 +259,14 @@ if (step === 'plan') {
   console.log(`${list.entries.length} posts under 0.05 in ${out('blind-low/posts.txt')}; fill in ${out('blind-low/verdicts.txt')}.`);
   console.log(`${ids.length} posts in ${out('blind/posts.txt')}; fill in ${out('blind/verdicts.txt')} (yes, no or unsure) before opening key.json.`);
 } else if (step === 'score') {
-  const key = JSON.parse(fs.readFileSync(out('blind/key.json'), 'utf8')) as KeyEntry[];
-  const score = scoreBlind(key, parseVerdicts(fs.readFileSync(out('blind/verdicts.txt'), 'utf8')), answered().q1.probabilities);
-  fs.writeFileSync(out('blind/score.json'), JSON.stringify(score, null, 1));
-  console.log(JSON.stringify(score, null, 1));
-  if (score.missing) console.log(`${score.missing} posts have no verdict yet.`);
-  const hand = handed();
-  if (!hand) console.log('The list of posts under 0.05 isn’t judged in full yet.');
-  else console.log(`Under 0.05 by hand: ${hand.matches.length} match, ${hand.unsure} unsure. ${asksForMore(hand) ? 'Run "read --more-low".' : 'Nothing more to read there.'}`);
+  console.log(JSON.stringify(blindScore(), null, 1));
+  const hand = judged();
+  console.log(`Under 0.05 by hand: ${hand.matches.length} match, ${hand.unsure} unsure. ${asksForMore(hand) ? 'Run "read --more-low".' : 'Nothing more to read there.'}`);
 } else if (step === 'replay') {
   complete();
   allRead('q1');
   allRead('q2');
-  if (!handed()) throw new Error('Judge both lists first: blind/verdicts.txt and blind-low/verdicts.txt.');
+  if (asksForMore(judged()) && !planned('q1', true)) throw new Error('The rule for the band under 0.05 asks for 100 more posts: run "read --more-low" first.');
   const a = answered();
   if (values.part) {
     const [part, of] = values.part.split('/').map(Number);
@@ -277,7 +293,6 @@ if (step === 'plan') {
 } else {
   const a = answered();
   const replay = JSON.parse(fs.readFileSync(out('replay.json'), 'utf8')) as ReplayReport;
-  const score = fs.existsSync(out('blind/score.json')) ? JSON.parse(fs.readFileSync(out('blind/score.json'), 'utf8')) : null;
   let criteria = null;
   if (store.answers('read', 'criteria').size) {
     const base = inputs.plan.selections.find((s) => s.label === '1,015')!.id!;
@@ -290,13 +305,15 @@ if (step === 'plan') {
   const markdown = report({
     replay,
     main,
+    small: inputs.small.label,
+    posts: { main: inputs.past.size, small: inputs.small.past.size, refused: inputs.past.size - a.q1.probabilities.size, refusedSmall: inputs.small.past.size - a.q2.probabilities.size },
     made: !/openrouter\.ai/.test(getConfig().llm.baseUrl),
     lines: store.lines(),
-    low: { draw: lowDraw(a.q1.probabilities, a.q1.verdicts, a.q1.random, a.q1.groupOf), hand: handed(), moreRead: (planned('q1', true)?.ids as number[] | undefined)?.length ?? 0 },
+    low: { draw: drawUnderLow(), hand: handed(), moreRead: ((planned('q1', true)?.ids as number[] | undefined) ?? []).filter((id) => a.q1.verdicts.has(id)).length },
     prices: a.p,
     probabilities: a.q1.probabilities,
     verdicts: a.q1.verdicts,
-    blind: score,
+    blind: blindScore(),
     criteria,
   });
   const file = values['report-file'] ?? 'docs/research/scope-check.md';

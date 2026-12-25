@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bandsOfDraw, blindDraw, couldMatch, fullAnswers, lowDraw, moreUnder, resultOf, toRead, truthOf, variant } from '../scripts/scopeMeasure/world.js';
+import { blindBand, blindDraw, couldMatch, fullAnswers, lowDraw, moreUnder, resultOf, toRead, truthOf, variant } from '../scripts/scopeMeasure/world.js';
 import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
 
 const ids = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
@@ -39,7 +39,8 @@ describe('the blind draw', () => {
     const few = new Map([...probabilities].filter(([i]) => i < 250 || i >= 295));
     const draw = blindDraw(few, 68);
     expect(draw).toHaveLength(15 + 15 + 15 + 5);
-    expect(bandsOfDraw(draw.map((i) => few.get(i)!))).toEqual({ '0.5 and up': 5, '0.15 to 0.5': 15, '0.05 to 0.15': 15, 'under 0.05': 15 });
+    const inBand = (band: string) => draw.filter((i) => blindBand(few.get(i)!) === band).length;
+    expect(['0.5 and up', '0.15 to 0.5', '0.05 to 0.15', 'under 0.05'].map(inBand)).toEqual([5, 15, 15, 15]);
     const bands = draw.map((i) => few.get(i)!);
     expect(bands).not.toEqual([...bands].sort());
     expect(bands).not.toEqual([...bands].sort().reverse());
@@ -66,16 +67,20 @@ describe('the truth', () => {
     expect(found).toBeLessThan(10);
     expect(ids(60, 40).some((i) => drawn.get(i))).toBe(false);
     expect(fullAnswers(probabilities, all, 1, 'drawn', random, group)).toEqual(drawn);
+    // What only a person found the model never says, however the world falls.
+    const byHand = fullAnswers(probabilities, all, 1, 'drawn', random, group, new Set([0, ...ids(20, 30)]));
+    expect(ids(0, 50).filter((i) => byHand.get(i))).toEqual([0, ...ids(10, 10)]);
     expect(lowDraw(probabilities, all, random, group)).toEqual([
       { group: 'a', posts: 50, drawn: 10, yes: 1, unread: 30 },
       { group: 'b', posts: 50, drawn: 10, yes: 0, unread: 40 },
     ]);
   });
 
-  it('adds up by group how many posts could still match when a draw found none', () => {
-    // 95 %: none of 75 leaves room for up to 3.9 in 100; a group nobody drew from may hold only matches.
-    expect(couldMatch([{ group: 'a', posts: 1075, drawn: 75, yes: 0, unread: 1000 }])).toBe(39);
-    expect(couldMatch([{ group: 'a', posts: 1075, drawn: 75, yes: 0, unread: 1000 }, { group: 'b', posts: 10, drawn: 0, yes: 0, unread: 10 }])).toBe(49);
+  it('says how many unread posts of a group could still match, at 95 %', () => {
+    // None of 75 leaves room for up to 4 in 100, one of 75 for 6; where nobody drew all may match.
+    expect(couldMatch({ group: 'a', posts: 1075, drawn: 75, yes: 0, unread: 1000 })).toBe(40);
+    expect(couldMatch({ group: 'a', posts: 1075, drawn: 75, yes: 1, unread: 1000 })).toBe(63);
+    expect(couldMatch({ group: 'b', posts: 10, drawn: 0, yes: 0, unread: 10 })).toBe(10);
   });
 
   it('counts the matching posts of each group, the share and the result', () => {
@@ -100,6 +105,18 @@ describe('a selection with another share, made from the stored answers', () => {
     expect(shareOf(v)).toMatchObject({ selected: 50, leftOut: 50 });
     expect(v.posts).toHaveLength(1000);
     expect(shareOf(variant({ posts: all, kept, matching, probabilities: p }, 0.95, 1, 'move')!)).toMatchObject({ selected: 95, leftOut: 5 });
+  });
+
+  it('is never under the share aimed at, whatever the number of matching posts', () => {
+    for (const total of [33, 57, 61]) {
+      const few = new Map(all.map((i) => [i, i < total]));
+      for (const target of [0.25, 0.5, 0.7, 0.8, 0.9, 0.95]) {
+        for (const way of ['move', 'leave'] as const) {
+          const v = variant({ posts: all, kept: new Set(ids(0, 30)), matching: few, probabilities: p }, target, 1, way);
+          if (v) expect(truthOf(v.kept, v.posts, few, DEFAULT_LIMITS).share).toBeGreaterThanOrEqual(target);
+        }
+      }
+    }
   });
 
   it('moves at random, another set for each seed, or likelier the less sure ones', () => {

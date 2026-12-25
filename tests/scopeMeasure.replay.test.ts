@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
-import { fakeReader, READER } from './helpers/fakeReader.js';
+import { fakeReader, READER, type FakeReader } from './helpers/fakeReader.js';
 import { DEFAULT_LIMITS, type ScopeCheckView } from '../src/shared/scopeCheck.js';
 
 /** The replay of the measurement (#151) is the app's check: the same seed and answers give the same numbers. */
@@ -14,6 +14,7 @@ let db: Pipeline['db'];
 let llm: Pipeline['llm'];
 let startRun: Pipeline['startRun'];
 let app: FastifyInstance;
+let reader: FakeReader;
 let replayModule: typeof import('../scripts/scopeMeasure/replay.js');
 let scopeDb: typeof import('../src/server/db/scopeChecks.js');
 
@@ -47,7 +48,7 @@ beforeAll(async () => {
     chat: ['test/reader', 'test/reconciler', READER].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.02, completionPrice: 0.1, description: '' })),
     decisions: [{ id: 'typesafe/jev-1.14', name: 'jev', contextLength: 100_000, promptPrice: 0.02, completionPrice: 0, description: '' }],
   });
-  const reader = fakeReader(llm);
+  reader = fakeReader(llm);
   reader.says = readerSays;
   reader.charge = 0.00001;
   const walking = vi.mocked(llm.decide).getMockImplementation()!;
@@ -78,8 +79,11 @@ describe('the replay', () => {
     selectionId = (await waitForRun(db, (await startRun(project.id)).runId, 120_000)).selectionId!;
   });
 
+  /** What the second model charges for a request. */
+  let charge = 0.00001;
+
   /** A real check of the app, and the same with the replay from the same answers. */
-  async function both(body: object, before?: import('../scripts/scopeMeasure/replay.js').Step) {
+  async function both(body: { seed: number; question?: string; selected?: number; leftOut?: number }, before?: import('../scripts/scopeMeasure/replay.js').Step) {
     const started = await call<{ runId: string; checkId: string }>('POST', `/api/selections/${selectionId}/scope-checks`, { ...QUESTION, ...body });
     expect((await waitForRun(db, started.runId, 120_000)).status).toBe('done');
     const real = (await call<{ check: ScopeCheckView }>('GET', `/api/scope-checks/${started.checkId}`)).check;
@@ -88,16 +92,16 @@ describe('the replay', () => {
     const input = {
       posts,
       collectionId: db.selectionRecord(selectionId)!.collectionId,
-      question: QUESTION.question,
+      question: body.question ?? QUESTION.question,
       columns: [],
       limits: DEFAULT_LIMITS,
       words: ['ferry', 'crane'],
       prices: PRICES,
-      charged: { words: 0.00001, jev: (_posts: number, requests: number) => 0.00002 * requests },
+      charged: { words: 0.00001, jev: (_posts: number, requests: number) => 0.00002 * requests, reading: () => charge },
       probability: (id: number) => jevSays(byId.get(id)!.text),
       verdict: (id: number) => readerSays(byId.get(id)!.text),
     };
-    const step = replayModule.replayCheck(input, real.seed, 'selected' in body ? (body as { selected: number; leftOut: number }) : undefined, before, { offer: true });
+    const step = replayModule.replayCheck(input, real.seed, body.selected !== undefined && body.leftOut !== undefined ? { selected: body.selected, leftOut: body.leftOut } : undefined, before, { offer: true });
     const offered = real.larger && { selected: real.larger.selected, leftOut: real.larger.leftOut, all: real.larger.all };
     expect(step.larger).toEqual(offered);
     return { real, step, input };
@@ -115,5 +119,14 @@ describe('the replay', () => {
     expect(second.step.rows).toHaveLength(second.real.asked);
     expect(second.step.rows.filter((r) => r.reader !== null)).toHaveLength(second.real.reading!.read);
     expect(numbers(second.step.measurement)).toEqual(numbers(second.real.measurement));
+  });
+
+  it('stops reading where a check does when the requests are dearer than estimated', async () => {
+    reader.charge = charge = 0.004;
+    const { step, real } = await both({ seed: 6, question: 'Who speaks about the pier?' });
+    expect(step.stopped).toBe(true);
+    expect(step.rows.filter((r) => r.reader !== null)).toHaveLength(real.reading!.read);
+    expect(real.reading!.read).toBeLessThan(real.reading!.planned);
+    expect(numbers(step.measurement)).toEqual(numbers(real.measurement));
   });
 });

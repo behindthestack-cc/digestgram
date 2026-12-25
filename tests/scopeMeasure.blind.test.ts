@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { handOfBand, parseVerdicts, pickLow, questionWords, scoreBlind, writeBlind, writeBlindLow, type KeyEntry, type LowEntry } from '../scripts/scopeMeasure/blind.js';
+import { handOfBand, parseVerdicts, pickLow, questionWords, scoreBlind, unjudged, writeBlind, writeBlindLow, type KeyEntry, type LowEntry } from '../scripts/scopeMeasure/blind.js';
 import type { GroupablePost } from '../src/server/db/scopeChecks.js';
 
 const post = (postId: number) => [postId, { postId, channel: 'Harbour news', text: `Statement ${postId}` } as GroupablePost] as const;
@@ -34,6 +34,12 @@ describe('the posts a person judges blind', () => {
       ['under 0.05', 1000, 0.25, 1, 0],
     ]);
     expect(score).toMatchObject({ person: 255, jev: 10, reader: 5, missing: 0 });
+  });
+});
+
+describe('a list that a person filled in', () => {
+  it('names the numbers that have no verdict to read, a mistyped one too', () => {
+    expect(unjudged([{ number: 1 }, { number: 2 }, { number: 3 }, { number: 4 }], parseVerdicts('1 yes\n2 ?\n3 ye\n'))).toEqual([2, 3, 4]);
   });
 });
 

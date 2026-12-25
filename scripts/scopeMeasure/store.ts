@@ -29,20 +29,37 @@ export interface Store {
   answers(step: Step, q: string): Map<number, number | boolean | null>;
 }
 
+const alive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+};
+
+/** Keeps the store for this process until it ends: two starts at once would both pay for the same posts. */
+export function holdStore(file: string): void {
+  const lock = `${file}.lock`;
+  const other = fs.existsSync(lock) ? Number(fs.readFileSync(lock, 'utf8')) : 0;
+  if (other && alive(other)) throw new Error(`Another start (process ${other}) is paying into this folder: wait until it is done.`);
+  // Left by a start that was killed.
+  fs.rmSync(lock, { force: true });
+  fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
+  process.on('exit', () => fs.rmSync(lock, { force: true }));
+}
+
 export function openStore(file: string): Store {
-  const lines: Line[] = fs.existsSync(file)
-    ? fs
-        .readFileSync(file, 'utf8')
-        .split('\n')
-        // A line cut off by a stop is not an answer.
-        .flatMap((l) => {
-          try {
-            return l ? [JSON.parse(l) as Line] : [];
-          } catch {
-            return [];
-          }
-        })
-    : [];
+  const stored = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  // A line cut off by a stop is not an answer, and the next one mustn't be written behind it.
+  if (stored !== '' && !stored.endsWith('\n')) fs.appendFileSync(file, '\n');
+  const lines = stored.split('\n').flatMap((l): Line[] => {
+    try {
+      return l ? [JSON.parse(l) as Line] : [];
+    } catch {
+      return [];
+    }
+  });
   return {
     lines: () => lines,
     add(line) {
@@ -72,7 +89,10 @@ export interface Spending<T> {
   log?: (text: string) => void;
 }
 
-/** Asks what has no stored answer, one request at a time, and stops before one that could go over. */
+/**
+ * Asks what has no stored answer, one request at a time, and stops before one that could go over.
+ * `asked`: the posts that got an answer; `failed`: the requests that left a post without one.
+ */
 export async function spend<T>(store: Store, s: Spending<T>): Promise<{ asked: number; failed: number; stopped: boolean }> {
   const idOf = s.idOf ?? ((item: T) => item as number);
   const had = store.answers(s.step, s.q);
@@ -90,7 +110,11 @@ export async function spend<T>(store: Store, s: Spending<T>): Promise<{ asked: n
       const res = await s.call(batch);
       store.add({ t: 'done', id, step: s.step, q: s.q, usd: res.usd, answers: res.answers, ...res.more });
       dearest = Math.max(dearest, res.usd);
-      asked += batch.length;
+      asked += res.answers.length;
+      if (res.answers.length < batch.length) {
+        failed++;
+        s.log?.(`An answer lacks ${batch.length - res.answers.length} of its posts.`);
+      }
     } catch (err) {
       failed++;
       s.log?.(`A request got no answer: ${(err as Error).message}`);

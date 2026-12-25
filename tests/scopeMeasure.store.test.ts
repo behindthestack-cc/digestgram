@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { whenFree } from '../scripts/scopeMeasure/inputs.js';
-import { openStore, spend } from '../scripts/scopeMeasure/store.js';
+import { holdStore, openStore, spend } from '../scripts/scopeMeasure/store.js';
 
 const file = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'measure-')), 'store.jsonl');
 
@@ -52,6 +52,34 @@ describe('what the measurement pays', () => {
     const asked: number[][] = [];
     await spend(openStore(f), { ...requests([1], 0.002, asked), maxUsd: 1, q: 'q1' });
     expect(asked).toEqual([[1]]);
+  });
+
+  it('counts an answer that lacks a post as one to ask again, though it was paid', async () => {
+    const f = file();
+    const call = async () => ({ usd: 0.002, answers: [{ id: 1, value: true }] });
+    expect(await spend(openStore(f), { ...requests([1, 2], 0.002), size: 2, call, maxUsd: 1, q: 'q1' })).toEqual({ asked: 1, failed: 1, stopped: false });
+    expect(openStore(f).spent()).toBeCloseTo(0.002);
+  });
+
+  it('keeps free for the next request what the dearest one of the start cost', async () => {
+    const asked: number[][] = [];
+    const dear = { ...requests([1, 2, 3], 0.001, asked), call: async (batch: number[]) => (asked.push(batch), { usd: 0.004, answers: batch.map((id) => ({ id, value: 0.5 })) }) };
+    expect((await spend(openStore(file()), { ...dear, maxUsd: 0.01, q: 'q1' })).stopped).toBe(true);
+    expect(asked).toEqual([[1], [2]]);
+  });
+
+  it('loses no line that follows one a stop cut off', () => {
+    const f = file();
+    fs.writeFileSync(f, '{"t":"done","id":"a","usd":0.001}\n{"t":"done","id":"b","us');
+    openStore(f).add({ t: 'reserve', id: 'c', usd: 0.002 });
+    expect(openStore(f).lines().map((l) => l.id)).toEqual(['a', 'c']);
+  });
+
+  it('lets one start pay at a time, also after one that was killed', () => {
+    const f = file();
+    fs.writeFileSync(`${f}.lock`, '99999999');
+    holdStore(f);
+    expect(() => holdStore(f)).toThrow('Another start');
   });
 });
 

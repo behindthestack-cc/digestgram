@@ -88,13 +88,14 @@ export type NamedRow = Row & { label: string; truthShare: number | null };
 
 /** The rules of STEPS-151.md: what holds the release back. Too many "not sure" changes nothing. */
 export function verdictOf(rows: NamedRow[]): { tells: boolean; failures: string[] } {
+  const outside = (held: number) => `outside its range in ${Math.round(10 * (100 - held)) / 10} of 100`;
   const failures = rows.flatMap((r) => {
-    const at = `${r.label}${r.truthShare === null ? '' : `, true share ${Math.round(r.truthShare * 100)} %`}`;
+    const at = `${r.label}${r.truthShare === null ? '' : `, true share ${(r.truthShare * 100).toFixed(1)} %`}`;
     const found: string[] = [];
     if (r.wrongFits > 5) found.push(`${at}: wrong "fits" in ${r.wrongFits} of 100`);
-    if (r.shareHeld < 90) found.push(`${at}: true share outside its range in ${100 - r.shareHeld} of 100`);
-    if (r.selectedHeld < 90) found.push(`${at}: true number selected outside its range in ${100 - r.selectedHeld} of 100`);
-    if (r.leftOutHeld < 90) found.push(`${at}: true number left out outside its range in ${100 - r.leftOutHeld} of 100`);
+    if (r.shareHeld < 90) found.push(`${at}: true share ${outside(r.shareHeld)}`);
+    if (r.selectedHeld < 90) found.push(`${at}: true number selected ${outside(r.selectedHeld)}`);
+    if (r.leftOutHeld < 90) found.push(`${at}: true number left out ${outside(r.leftOutHeld)}`);
     if (r.wrongOther > 5) found.push(`${at}: wrong "made for something else" in ${r.wrongOther} of 100`);
     if (r.wrongMayMiss > 5) found.push(`${at}: wrong "may miss" in ${r.wrongMayMiss} of 100`);
     return found;

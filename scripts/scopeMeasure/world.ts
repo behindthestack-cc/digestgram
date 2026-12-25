@@ -4,6 +4,7 @@
  * selections with another share made from the same posts. Posts are ids; no text is here.
  */
 import { createHash } from 'node:crypto';
+import { groupEstimate } from '../../src/server/scopeCheck/estimate.js';
 import { MATCHES_FROM, type ScopeLimits, type ScopeResult } from '../../src/shared/scopeCheck.js';
 
 /** Posts without a number here are past the prefilter; the probability is Jev's. */
@@ -50,12 +51,6 @@ export const BLIND_EACH = 15;
 
 export const blindBand = (p: number): string => BLIND_BANDS.find(([, from, to]) => p >= from && p < to)![0];
 
-export function bandsOfDraw(probabilities: number[]): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const p of probabilities) out[blindBand(p)] = (out[blindBand(p)] ?? 0) + 1;
-  return out;
-}
-
 /** 15 posts of each band at random, all of a band that has fewer, in a random order. */
 export function blindDraw(probabilities: Probabilities, seed: number): number[] {
   const all = BLIND_BANDS.flatMap(([, from, to]) =>
@@ -97,21 +92,22 @@ export function lowDraw(probabilities: Probabilities, verdicts: Matching, random
   return [...groups.values()].sort((a, b) => (a.group < b.group ? -1 : 1));
 }
 
-/** How many unread posts could still match, at 95 %, when a group's draw found none: none of `n` leaves room for a share of 1 - 0.05^(1/n). */
-export const couldMatch = (groups: LowGroup[]): number => Math.round(groups.reduce((sum, g) => sum + g.unread * (g.drawn ? 1 - 0.05 ** (1 / g.drawn) : 1), 0));
+/** How many unread posts of a group could match, by its draw alone: the upper end at 95 %, as the app's estimate has it. */
+export const couldMatch = (g: LowGroup): number => groupEstimate(g.drawn + g.unread, g.drawn, g.yes).high - g.yes;
 
 /**
- * What the second model says when every post is known: its reading, and Jev's "yes" from 0.80 up
- * where there is none. `world` picks which unread posts under 0.05 match, the same for every check of it.
+ * What the second model says when every post is known: its reading, and where there is none Jev's
+ * answer from 0.05 up. `world` picks which unread posts under 0.05 match, the same for every check of
+ * it. `byHand`: posts a person found there, which the model says "yes" to only if it really did.
  */
-export function fullAnswers(probabilities: Probabilities, verdicts: Matching, world: number, unread: Unread, random: { has(id: number): boolean }, groupOf: GroupOf): Matching {
+export function fullAnswers(probabilities: Probabilities, verdicts: Matching, world: number, unread: Unread, random: { has(id: number): boolean }, groupOf: GroupOf, byHand: { has(id: number): boolean } = new Set<number>()): Matching {
   const rates = new Map(lowDraw(probabilities, verdicts, random, groupOf).map((g) => [g.group, g.drawn ? g.yes / g.drawn : 0]));
   return new Map(
     [...probabilities].map(([id, p]) => {
       const verdict = verdicts.get(id);
       if (verdict !== undefined) return [id, verdict];
       if (!isLow(p)) return [id, p >= MATCHES_FROM];
-      return [id, unread === 'drawn' && chance('unread', world, id) < rates.get(groupOf(id))!];
+      return [id, unread === 'drawn' && !byHand.has(id) && chance('unread', world, id) < rates.get(groupOf(id))!];
     }),
   );
 }
@@ -161,14 +157,21 @@ function pick(ids: number[], n: number, seed: number, weight: (id: number) => nu
   return new Set(keyed.sort((a, b) => b.key - a.key).slice(0, n).map((x) => x.id));
 }
 
-/** The selection with about this share of the matching posts; null when too few of them would be left. */
+/** The least whole number that isn't under this one, whatever a division left over. */
+const atLeast = (n: number): number => Math.ceil(n - 1e-9);
+
+/**
+ * The selection with this share of the matching posts, or as little over it as whole posts allow, so
+ * that "80 %" is never a true "may miss"; null when too few of them would be left. The rounding was
+ * settled before any number of a replay was known.
+ */
 export function variant(from: MadeSelection, target: number, seed: number, way: Way): { posts: number[]; kept: Set<number> } | null {
   const { posts, kept, matching, probabilities } = from;
   const inside = posts.filter((id) => matching.get(id) && kept.has(id));
   const outside = posts.filter((id) => matching.get(id) && !kept.has(id));
   const lower = inside.length / (inside.length + outside.length) > target;
   if (way === 'leave') {
-    const left = lower ? Math.round((target * outside.length) / (1 - target)) : Math.round((inside.length * (1 - target)) / target);
+    const left = lower ? atLeast((target * outside.length) / (1 - target)) : -atLeast((-inside.length * (1 - target)) / target);
     const [group, other] = lower ? [inside, outside] : [outside, inside];
     if (left > group.length || left + other.length < AT_LEAST) return null;
     const gone = pick(group, group.length - left, seed);
@@ -176,7 +179,7 @@ export function variant(from: MadeSelection, target: number, seed: number, way: 
   }
   const total = inside.length + outside.length;
   if (total < AT_LEAST) return null;
-  const wanted = Math.round(target * total);
+  const wanted = atLeast(target * total);
   const unsure = way === 'move_low' ? (id: number) => Math.max(0.02, 1 - probabilities.get(id)!) ** 3 : undefined;
   const moved = pick(lower ? inside : outside, Math.abs(inside.length - wanted), seed, unsure);
   const next = new Set(kept);

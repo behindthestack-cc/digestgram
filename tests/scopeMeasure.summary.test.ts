@@ -29,5 +29,6 @@ describe('what a replayed check is compared with', () => {
     expect(verdictOf([{ label: 'a', truthShare: 0.9, ...row }])).toEqual({ tells: false, failures: [expect.stringContaining('wrong "fits"')] });
     expect(verdictOf([{ label: 'a', truthShare: 0.9, ...row, wrongFits: 5, shareHeld: 89 }]).failures).toEqual([expect.stringContaining('true share outside')]);
     expect(verdictOf([{ label: 'a', truthShare: 0.9, ...row, wrongFits: 0 }])).toEqual({ tells: true, failures: [] });
+    expect(verdictOf([{ label: 'a', truthShare: null, ...row, wrongFits: 0, leftOutHeld: 89.4 }]).failures).toEqual(['a: true number left out outside its range in 10.6 of 100']);
   });
 });
