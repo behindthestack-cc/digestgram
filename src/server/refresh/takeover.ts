@@ -22,7 +22,8 @@ export interface Takeover {
 
 const toldOrigins = ({ origins }: QuestionSnapshot): boolean => origins !== undefined && !origins.hidden;
 
-const NAMES: [string, (s: QuestionSnapshot) => unknown][] = [
+/** What must be as it was for findings to be taken over, with the words for each. */
+export const NAMES: [string, (s: QuestionSnapshot) => unknown][] = [
   ['the question', (s) => valueOf(s.question)],
   ['the columns', (s) => valueOf(s.columns)],
   ['the language', (s) => valueOf(s.language)],

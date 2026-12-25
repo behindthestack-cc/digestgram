@@ -148,6 +148,18 @@ _Avoid_: searched, complete
 A post that only one of two readings has, where the other couldn't have seen it or nobody knows. It is counted with its reason and is never a change.
 _Avoid_: missing, unknown post
 
+**What is new**:
+Said of a repeated analysis: every finding of it and of an earlier one of its line in one group, decided by code. **Known** (the same finding: same post or comment, same fixed values, overlapping quotes), **known, its post edited since**, **new** (from a new or edited post, or one kept only now), **gone** (its post outside the window, not kept, no longer returned, or edited), **read differently**, or **can't be compared**. In an edited post two findings aren't the same where a number in one quote stands nowhere in the other version of the text: the old one is gone and the new one new. Two analyses with another question, other columns or another language aren't compared.
+_Avoid_: deleted finding, changed finding
+
+**Read differently**:
+Said of a finding on one side only, although its words were in the post both times and the post was read twice. A model reads otherwise each time, so it is never new or gone.
+_Avoid_: false news, lost finding
+
+**Change answer**:
+The written answer to what changed, made in one request from the stored findings of two analyses, with the app's numbers for before and now under each statement. It is kept beside the analysis' answer, also after the earlier analysis is deleted.
+_Avoid_: delta report, changelog
+
 **Taken-over finding**:
 A finding of a refreshed analysis that was copied from the analysis before it, because the post's text and what the reader is asked are unchanged. It says from which analysis it comes and when the post was read.
 _Avoid_: cached finding, imported finding

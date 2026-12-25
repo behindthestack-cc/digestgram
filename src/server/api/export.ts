@@ -4,6 +4,8 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import * as db from '../db.js';
 import { analysisView, findingsOf } from '../db/questions.js';
 import { digestFiles } from '../export/digest.js';
+import { storedChangeAnswers } from '../findingNews/answer.js';
+import { newsOf } from '../findingNews/compare.js';
 import { exportName } from '../export/name.js';
 import { questionFiles } from '../export/question.js';
 import { makeZip } from '../export/zip.js';
@@ -27,7 +29,10 @@ export function registerExport(app: FastifyInstance): void {
     const analysis = analysisView(id);
     if (!analysis) return fail(reply, 'Analysis not found.', 404);
     const run = analysis.runId ? db.getRun(analysis.runId) : null;
-    return sendZip(reply, exportName(analysis.question, analysis.createdAt, 'question'), questionFiles(analysis, findingsOf(id), run), analysis.createdAt);
+    const compared = await newsOf(id, (req.query as { since?: string }).since);
+    if (!compared.ok) return fail(reply, compared.error, compared.status);
+    const more = { news: compared.news, changes: storedChangeAnswers(id) };
+    return sendZip(reply, exportName(analysis.question, analysis.createdAt, 'question'), questionFiles(analysis, findingsOf(id), run, more), analysis.createdAt);
   });
 
   app.get('/api/digests/:id/export', async (req, reply) => {

@@ -17,6 +17,7 @@ import { modelTextDirection } from '../../shared/textDirection';
 const PAGE = 100;
 const LABEL = 'block text-[11px] font-semibold tracking-wide text-muted uppercase';
 const STRUCK = 'line-through decoration-muted/60';
+const SINCE = 'Since the earlier one';
 
 /** A quote that is already in the language of the translations comes back as it was. */
 const isTranslated = (f: FindingView): boolean => f.translation !== f.quote && f.translation !== f.readerQuote;
@@ -33,6 +34,7 @@ export function Findings({
   language,
   origins,
   focus,
+  marks,
   stacked = false,
   idPrefix = '',
   marked,
@@ -55,6 +57,8 @@ export function Findings({
   language?: string;
   /** The number of the finding to show. */
   focus?: number;
+  /** What each finding is since an earlier analysis (#164), by number: a column of the app's own. */
+  marks?: Record<number, { words: string; href?: string; more?: React.ReactNode }>;
   /** Cards also on a wide screen. */
   stacked?: boolean;
   idPrefix?: string;
@@ -103,6 +107,7 @@ export function Findings({
                 </th>
               ) : null}
               {origins ? <th className="px-3 py-2.5 font-semibold">{originColumnName(columns)}</th> : null}
+              {marks ? <th className="min-w-32 px-3 py-2.5 font-semibold">{SINCE}</th> : null}
               <th className="px-3 py-2.5 font-semibold">{comments ? 'From' : 'Post'}</th>
             </tr>
           </thead>
@@ -199,6 +204,18 @@ export function Findings({
                         '—'
                       )}
                     </span>
+                  </td>
+                ) : null}
+                {marks ? (
+                  <td className={cell}>
+                    <span className={cx(LABEL, wide('lg:hidden'))}>{SINCE}</span>
+                    <span className="block">{marks[f.number]?.words ?? '—'}</span>
+                    {marks[f.number]?.href ? (
+                      <a className="text-[12.5px] text-accent underline" href={marks[f.number]!.href}>
+                        In the earlier analysis
+                      </a>
+                    ) : null}
+                    {marks[f.number]?.more}
                   </td>
                 ) : null}
                 <td className={cx('block align-top text-[12.5px] text-muted', wide('lg:table-cell lg:px-3 lg:py-3'))}>

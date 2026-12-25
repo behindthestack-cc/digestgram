@@ -13,6 +13,7 @@ import { registerCompare } from './api/compare.js';
 import { registerDeletion } from './api/deletion.js';
 import { registerNames } from './api/names.js';
 import { registerMerge } from './api/merge.js';
+import { registerFindingNews } from './api/findingNews.js';
 import { registerFindings } from './api/findings.js';
 import { registerDigestPrompt } from './api/digestPrompt.js';
 import { registerDigests } from './api/digests.js';
@@ -88,6 +89,7 @@ export function buildApp(): FastifyInstance {
   registerCompare(app);
   registerCombine(app);
   registerChanges(app);
+  registerFindingNews(app);
   registerMerge(app);
   registerWalkTopic(app);
   registerDeletion(app);
