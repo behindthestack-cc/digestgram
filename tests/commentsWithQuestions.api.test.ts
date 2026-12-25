@@ -160,8 +160,8 @@ describe('a selection with a question and comments', () => {
     const database = path.join(t.tmp, 'db.sqlite');
     const { answers, unreached } = await answersOf(t.app, database, /analyses|trials|prompts|question-form|made-from|export/);
     // Every part was read, so there are no missing ones; and no analysis of the line came before, so
-    // what changed has no price.
-    expect(unreached).toEqual(['/api/analyses/:id/missing-parts', '/api/analyses/:id/news/answer']);
+    // what changed has no price and no text has two versions (tests/findingNews.comments.api.test.ts).
+    expect(unreached).toEqual(['/api/analyses/:id/missing-parts', '/api/analyses/:id/news/versions', '/api/analyses/:id/news/answer']);
     expect([...answers].filter(([url, body]) => url.endsWith('/export') && body.includes('Method note')).length).toBeGreaterThanOrEqual(2);
     expect(sent.length).toBeGreaterThan(0);
     expect(leaks({ hidden: t.fake.hidden(), folder: t.tmp, database, answers, output: output.text(), also: { 'sent to a model': [...sent, ...gateway.asked.map((r) => r.body)].join('\n') } })).toEqual([]);
