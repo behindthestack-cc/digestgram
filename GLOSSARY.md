@@ -145,7 +145,7 @@ The part of an export that says how a result was made: seeds, dates, criteria, m
 _Avoid_: colophon, metadata
 
 **Finding**:
-One row of an analysis's result table, tied to the post it came from. The analysis's written answer is based on its findings.
+One row of an analysis's result table, tied to the post it came from, or to the comment under a post it came from. The analysis's written answer is based on its findings.
 _Avoid_: result (that is the whole analysis), fact
 
 **Excluded finding**:
@@ -156,8 +156,12 @@ _Avoid_: deleted, hidden, rejected
 A finding whose quote the code found in its post: word for word, or (a **corrected quote**) differing in form alone. Only verified, not excluded findings reach the written answer.
 _Avoid_: true finding, confirmed (the code checks the words, not the claim)
 
+**Entry**:
+One post in full with some of its comments, as a reader is given it. A post whose comments don't fit in one entry has several; it is counted once and is read only when all of them were.
+_Avoid_: chunk, piece
+
 **Part**:
-One piece of a selection that one request to a reader reads: whole posts, up to a number of characters. Failed or unread parts can be read again.
+One piece of a selection that one request to a reader reads: whole posts or entries, up to a number of characters. Failed or unread parts can be read again.
 _Avoid_: batch, chunk
 
 **Digest length**:
@@ -201,7 +205,7 @@ The comments one fetch read under posts of one selection, with what was asked fo
 _Avoid_: comment batch, thread (that is the comments under one post)
 
 **Stance**:
-What Jev said of a comment towards its post, or towards what the post reports: support, oppose, mixed (both) or unrelated. Unrelated is a comment that takes no side: it is about something else, only asks or informs, or doesn't show its side. A stance that Jev wasn't sure enough of is **unsure**, whatever Jev leaned to. A comment takes a side when it is for or against; a mixed one counts as neither. The four stances and the unsure ones add up to all comments judged for their stance; percentages are of those, never of the ones that take a side alone.
+What Jev said of a comment towards its post, or towards what the post reports: support, oppose, mixed (both) or unrelated. Unrelated is a comment that takes no side: it is about something else, only asks or informs, or doesn't show its side. A stance that Jev wasn't sure enough of is **unsure**, whatever Jev leaned to. A comment takes a side when it is for or against; a mixed one counts as neither. The four stances and the unsure ones add up to all comments judged for their stance; percentages are of those, never of the ones that take a side alone. In an analysis it is the **side** of a comment towards its post: the stance as Jev judged the whole comment when the question was asked, or not judged. It belongs to the comment, not to a finding's quote, and no reader or writer of the analysis works it out.
 _Avoid_: sentiment, opinion (of the public)
 
 **Hostile**:

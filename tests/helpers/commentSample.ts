@@ -3,8 +3,18 @@
  * Russian under one post and half Persian under two. The marks in brackets are what the fake models
  * answer by (tests/helpers/fakeGateway.ts). Every text with words holds its number, so no two of those are the same.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import type { ChatReply, ChatRequest } from './fakeGateway.js';
 import { stanceIn } from './fakeGateway.js';
+
+/** A config of its own in `dir`, and the app's database there: without it the command would open the one of this checkout. */
+export function configIn(dir: string): { database: string } {
+  const database = path.join(dir, 'app.sqlite');
+  process.env.CONFIG_PATH = path.join(dir, 'config.yaml');
+  fs.writeFileSync(process.env.CONFIG_PATH, JSON.stringify({ storage: { dbPath: database } }));
+  return { database };
+}
 
 export const POSTS = [
   { post: 'ru-one', lang: 'ru', date: '2030-01-01', text: 'Городская пекарня открывает вторую печь' },

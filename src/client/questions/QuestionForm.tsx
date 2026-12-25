@@ -21,6 +21,7 @@ import {
   filledWith,
   forgetDraft,
   loadDraft,
+  onlyPostsOf,
   partCharsProblem,
   sameAsked,
   saveDraft,
@@ -36,6 +37,7 @@ import { ScopeCheckSection } from '../scopeCheck/ScopeCheckSection';
 import { WhichPosts } from './WhichPosts';
 import { MoreSettings, missingModels, type ModelList } from './MoreSettings';
 import { PromptChoice } from './PromptChoice';
+import { CommentsChoice } from './CommentsChoice';
 import { SaveAsPrompt } from './SaveAsPrompt';
 import { SuggestColumns } from './SuggestColumns';
 
@@ -46,7 +48,7 @@ type Answered = { key: string; estimate?: QuestionEstimate; failed?: string };
 const withoutDraw = (key: string): string => JSON.stringify({ ...(JSON.parse(key) as object), draw: undefined });
 
 /** The estimate for the form as it is now, asked after a pause; the last one stays until the new one is there. */
-function useEstimate(selectionId: string, body: QuestionBody): EstimateShown {
+function useEstimate(selectionId: string, body: QuestionBody, triedId: string | null): EstimateShown {
   const key = JSON.stringify(body);
   const [last, setLast] = useState<Answered | null>(null);
   const [estimate, setEstimate] = useState<QuestionEstimate | null>(null);
@@ -64,7 +66,8 @@ function useEstimate(selectionId: string, body: QuestionBody): EstimateShown {
     () => {},
     PAUSE,
   );
-  useEffect(() => asker.current!.ask(key), [key]);
+  // The numbers of a trial that has ended make the same question's estimate closer.
+  useEffect(() => asker.current!.ask(key), [key, triedId]);
   useEffect(() => () => asker.current!.stop(), []);
   // Another number of the draw changes only the trial's cost a little: the rest still holds.
   const current = last !== null && withoutDraw(last.key) === withoutDraw(key);
@@ -106,7 +109,8 @@ const projectsLanguage = (code: string, supplied: boolean): string =>
 
 export function QuestionForm({
   selectionId,
-  data,
+  data: loaded,
+  kept,
   fromId,
   initial,
   question = '',
@@ -114,6 +118,8 @@ export function QuestionForm({
 }: {
   selectionId: string;
   data: QuestionFormData;
+  /** How many posts the selection kept. */
+  kept?: number;
   fromId: string | null;
   /** The question written under a result (#113). */
   question?: string;
@@ -121,6 +127,9 @@ export function QuestionForm({
   initial?: FormState;
   onAsk: (question: QuestionBody) => Promise<void>;
 }) {
+  const [prompts, setPrompts] = useState(loaded.prompts ?? []);
+  // With the prompts saved in this form, which say as well what is read.
+  const data = useMemo(() => ({ ...loaded, prompts }), [loaded, prompts]);
   // A draft is of one start: from an analysis, after a result and with its question.
   const draft = draftStart(fromId, data.after?.only, question);
   /** The form as it was opened: an earlier question keeps the prompt it was asked from. */
@@ -128,8 +137,7 @@ export function QuestionForm({
     ...startingState(data, question),
     ...(fromId && data.from?.prompt ? { basedOn: { analysis: data.from.analysis ?? fromId } } : {}),
   });
-  const [state, setState] = useState<FormState>(() => withoutMissingPrompt(initial ?? loadDraft(selectionId, draft, data) ?? opened(), data.prompts ?? []));
-  const [prompts, setPrompts] = useState(data.prompts ?? []);
+  const [state, setState] = useState<FormState>(() => withoutMissingPrompt(initial ?? loadDraft(selectionId, draft, data) ?? opened(), prompts));
   const [pending, setPending] = useState<{ name: string | null; state: FormState } | null>(null);
   const [models, setModels] = useState<ModelList>('loading');
   const [busy, setBusy] = useState(false);
@@ -153,7 +161,16 @@ export function QuestionForm({
     () => ({ ...estimateBodyOf(state, data), ...(drawProblem(state.draw) ? {} : { draw: Number(state.draw) }) }),
     [state, data],
   );
-  const shown = useEstimate(selectionId, estimateBody);
+  /** The last trial that has ended. */
+  const [triedId, setTriedId] = useState<string | null>(null);
+  const shown = useEstimate(selectionId, estimateBody, triedId);
+
+  const onlyPosts = onlyPostsOf(state, data);
+  const commentSet = data.commentSets?.find((s) => s.id === state.comments);
+  // Of all posts of the selection the numbers are known at once, so that the choice is seen before
+  // anything can be started. Of cited ones only the estimate knows them.
+  const commented = commentSet && kept !== undefined && !estimateBody.only ? { posts: commentSet.posts, of: kept } : shown.estimate?.commented;
+  const asking = trialKey({ ...state, onlyPosts });
 
   /** A trial of the form as it is now, with the number typed, or the one given for other posts. */
   const tryIt = async (others: number | null) => {
@@ -163,9 +180,8 @@ export function QuestionForm({
       : (partCharsProblem(state.partChars) ?? (others === null ? drawProblem(state.draw) : null));
     if (problem) throw new Error(problem);
     const draw = others ?? Number(state.draw);
-    const asked = trialKey(state);
     const { trialId, runId } = await api.startTrial(selectionId, { ...bodyOf(state, data), draw });
-    change({ draw: String(draw), trial: { id: trialId, runId, asked } });
+    change({ draw: String(draw), trial: { id: trialId, runId, asked: asking } });
   };
   const posts = shown.estimate?.trial?.posts ?? TRIAL_POSTS;
   const selected = shown.estimate?.posts;
@@ -299,6 +315,18 @@ export function QuestionForm({
           ))}
         </Select>
       </Field>
+      <CommentsChoice
+        selectionId={selectionId}
+        sets={data.commentSets ?? []}
+        chosen={state.comments}
+        gone={Boolean(from?.commentSet) && !data.commentSets?.some((s) => s.id === from?.commentSet)}
+        needed={Boolean(chosen?.needsComments)}
+        onChange={(comments) => change({ comments })}
+        commented={commented}
+        only={onlyPosts}
+        onOnly={(onlyPosts) => change({ onlyPosts })}
+        goneOnly={from?.onlyCommented}
+      />
       <ScopeCheckSection
         selectionId={selectionId}
         question={state.question}
@@ -312,8 +340,9 @@ export function QuestionForm({
           posts={posts}
           all={selected !== undefined && selected <= TRIAL_POSTS}
           draw={state.draw}
-          stale={state.trial !== null && state.trial.asked !== trialKey(state)}
+          stale={state.trial !== null && state.trial.asked !== asking}
           start={tryIt}
+          onEnded={setTriedId}
           onGone={() => change({ trial: null })}
         />
       )}
@@ -322,7 +351,7 @@ export function QuestionForm({
         shown={shown}
         busy={busy}
         onStart={() => void ask()}
-        label={state.trial ? `Run it on all ${selected === undefined ? 'posts' : countWords(selected, 'post')}` : 'Ask'}
+        label={state.trial ? `Run it on ${selected === 1 ? 'the' : 'all'} ${selected === undefined ? 'posts' : countWords(selected, 'post')}` : 'Ask'}
       />
       <SaveAsPrompt
         what={() => ({ values: bodyOf(state, data) })}

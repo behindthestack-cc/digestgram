@@ -12,14 +12,17 @@ import { parseQuestion } from '../src/server/questions/request.js';
 const WORDINGS: Record<string, { wording: number; checksum: string }> = {
   positions: { wording: 2, checksum: '81dfc2163cab6ba9d7f646795bb6e595e6ea37e09eabdd70f4a606b1beda633c' },
   timeline: { wording: 2, checksum: 'b78aac2abce518b4c78a3abbe9e1811642a3a1bfcb5ea0635fbfe6f203616b0c' },
+  reaction: { wording: 1, checksum: '98bd22523b86fc1605d48c7e6566ad5215e45eb18d8887a8ad9438e4003a441c' },
 };
 
 describe('the supplied prompts', () => {
-  it('are two so far, each with a name and one sentence about it', () => {
+  it('are three so far, each with a name and one sentence about it', () => {
     expect(SUPPLIED.map((p) => [p.id, p.name])).toEqual([
       ['positions', 'Who holds which position'],
       ['timeline', 'Timeline of events'],
+      ['reaction', 'Reaction in the comments'],
     ]);
+    expect(SUPPLIED.filter((p) => p.needsComments).map((p) => p.id)).toEqual(['reaction']);
     for (const p of SUPPLIED) expect(p.description).toMatch(/^[^.]+\.$/);
   });
 
@@ -45,5 +48,13 @@ describe('the supplied prompts', () => {
     for (const p of SUPPLIED) {
       for (const c of p.values.columns) expect(['quote', 'channel', 'date']).not.toContain(c.name);
     }
+  });
+
+  it('ask of the commenters how they take a post, about what, why and in what tone', () => {
+    const reaction = SUPPLIED[2]!.values;
+    expect(reaction.columns.map((c) => c.name)).toEqual(['aimed at', 'target', 'argument', 'tone']);
+    // The side towards the post is no column of the reader's: the app has it from Jev.
+    expect(reaction.columns[0]!.values).toEqual(['the post or what it reports', 'another comment or commenter', 'something else']);
+    expect(reaction.question).toContain('the commenters under these posts');
   });
 });

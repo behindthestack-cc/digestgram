@@ -138,7 +138,8 @@ export function DigestPage({ id }: { id: string }) {
         </div>
       </header>
 
-      <Warnings warnings={gap ? [gap] : []} selectionId={madeFrom?.selection.id} />
+      {/* The key: which warnings were closed is read when it is mounted, and the selection is known only later. */}
+      <Warnings key={madeFrom?.selection.id} warnings={gap ? [gap] : []} selectionId={madeFrom?.selection.id} />
 
       <UnreadNote note={m.note} />
 

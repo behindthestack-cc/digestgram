@@ -22,6 +22,10 @@ import { RunLog } from '../runs/RunLog';
 import { costWords, expectedUsd } from './EstimateStart';
 import { countWords } from '../../shared/words';
 import {
+  commentsSentence,
+  COMMENTS_DELETED,
+  MISSING_PARTS_GONE,
+  NOT_COUNTABLE,
   countSentence,
   estimatedWords,
   excludedSinceSentence,
@@ -107,6 +111,8 @@ export function AnalysisBody({
   const takenBack = a.takenBackSince ?? 0;
   const daysMarked = findings.filter(isDayMarked).length;
   const beforeDays = writtenBeforeDays(a.answer, findings);
+  // Those who wrote the comments can't be counted once they are deleted, so no answer is written anew.
+  const uncountable = !!a.comments?.deleted && findings.some((f) => f.comment);
   const idPrefix = stacked ? `${a.id}-` : '';
   // While it reads, the share is of a part of the posts only.
   const manyUnverified = running ? null : unverifiedWarning(a);
@@ -128,7 +134,7 @@ export function AnalysisBody({
         </h1>
         {a.only ? (
           <p className="mt-1 text-[12.5px] break-words text-muted [overflow-wrap:anywhere]">
-            {onlyPostsWords(a.only.posts)}<CitedBy only={a.only} />.
+            {onlyPostsWords(a.only.posts, a.comments?.onlyOf)}<CitedBy only={a.only} />.
           </p>
         ) : null}
         <MadeFromItList items={a.madeFromIt} className="mt-1" />
@@ -204,6 +210,12 @@ export function AnalysisBody({
 
       <div className="space-y-2">
         <p className="text-[14px] text-ink">{countSentence(a)}</p>
+        {a.comments ? (
+          <p className="text-[13.5px] text-ink">
+            {commentsSentence(a.comments)}
+            {a.comments.deleted ? ` ${COMMENTS_DELETED}` : ''}
+          </p>
+        ) : null}
         <p className="text-[12.5px] break-words text-muted">
           Read by the model <span className="font-mono [overflow-wrap:anywhere]">{a.reader}</span>
           {a.answer?.model ? (
@@ -230,27 +242,39 @@ export function AnalysisBody({
           {beforeDays ? <p className="mb-2">{ANSWER_BEFORE_DAYS}</p> : null}
           {a.excludedSince > 0 ? <p className="mb-2">{excludedSinceSentence(a.excludedSince)}</p> : null}
           {takenBack > 0 ? <p className="mb-2">{takenBackSentence(takenBack)}</p> : null}
-          <Button size="sm" onClick={onRewrite} loading={rewriting}>
-            Write the answer again
-          </Button>
-          <span className="ms-2 text-[12.5px]">
-            A new analysis; this one stays as it is. No post is read again
-            {rewriteCost === undefined ? '' : `; ${answerCostWords(rewriteCost)}`}.
-          </span>
+          {uncountable ? (
+            <p>{NOT_COUNTABLE}</p>
+          ) : (
+            <>
+              <Button size="sm" onClick={onRewrite} loading={rewriting}>
+                Write the answer again
+              </Button>
+              <span className="ms-2 text-[12.5px]">
+                A new analysis; this one stays as it is. No post is read again
+                {rewriteCost === undefined ? '' : `; ${answerCostWords(rewriteCost)}`}.
+              </span>
+            </>
+          )}
         </Callout>
       ) : null}
 
-      {a.answer ? <AnswerCard analysis={a} idPrefix={idPrefix} dated={findings.some(isDated)} /> : running || a.postsRead === 0 ? null : <MissingAnswer run={run} writing={writing} onWrite={onWrite} />}
+      {a.answer ? <AnswerCard analysis={a} idPrefix={idPrefix} dated={findings.some(isDated)} /> : running || a.postsRead === 0 ? null : uncountable ? (
+        <Callout tone="warn" title="The answer isn’t written">
+          {NOT_COUNTABLE}
+        </Callout>
+      ) : (
+        <MissingAnswer run={run} writing={writing} onWrite={onWrite} />
+      )}
 
       {manyUnverified ? (
         <Warnings warnings={[manyUnverified]} />
       ) : a.unverified > 0 ? (
-        <Callout tone="warn">{unverifiedSentence(a.unverified)}</Callout>
+        <Callout tone="warn">{unverifiedSentence(a.unverified, !!a.comments)}</Callout>
       ) : null}
 
       {daysMarked > 0 ? <Callout tone="warn">{dayMarkSentence(daysMarked, a.answer?.daysChecked === true)}</Callout> : null}
 
-      <Counts columns={a.columns} findings={findings} names={a.answer?.names} />
+      <Counts columns={a.columns} findings={findings} names={a.answer?.names} withComments={!!a.comments} comments={a.comments} />
 
       {findings.length > 0 ? (
         <Table
@@ -394,6 +418,7 @@ function Table({
           // A new filter or order starts at the top again.
           key={asked}
           columns={a.columns}
+          withComments={!!a.comments}
           shownColumns={columnsShown(a.columns.length, columnView)}
           findings={shown}
           names={names}
@@ -447,7 +472,8 @@ function Unread({
       {running ? null : (
         <div className="mt-2 space-y-2">
           <p>{UNREAD_CONSEQUENCE}</p>
-          {a.readerRefused ? (
+          {a.comments?.deleted ? <p>{MISSING_PARTS_GONE}</p> : null}
+          {a.readerRefused && !a.comments?.deleted ? (
             <p className="break-words [overflow-wrap:anywhere]">
               To use another reader model than <span className="font-mono">{a.reader}</span>, choose “Ask again with changes” above: the form is
               filled in, and the model is under “More”.
@@ -460,12 +486,16 @@ function Unread({
               changes” above.
             </p>
           ) : null}
-          <Button variant={a.readerRefused ? 'secondary' : 'primary'} size="sm" onClick={onRead} loading={busy} icon={<BookOpen className="h-3.5 w-3.5" />}>
-            Read the missing parts{cost === undefined ? '' : ` · ${costWords(cost?.costUsd ?? null, cost?.costHighUsd ?? null)}`}
-          </Button>
-          <p className="text-[12.5px]">
-            Only these posts are asked about, then the answer is written{a.answer ? ' again' : ''} from all findings, whose numbers can change.
-          </p>
+          {a.comments?.deleted ? null : (
+            <>
+              <Button variant={a.readerRefused ? 'secondary' : 'primary'} size="sm" onClick={onRead} loading={busy} icon={<BookOpen className="h-3.5 w-3.5" />}>
+                Read the missing parts{cost === undefined ? '' : ` · ${costWords(cost?.costUsd ?? null, cost?.costHighUsd ?? null)}`}
+              </Button>
+              <p className="text-[12.5px]">
+                Only these posts are asked about, then the answer is written{a.answer ? ' again' : ''} from all findings, whose numbers can change.
+              </p>
+            </>
+          )}
         </div>
       )}
     </Callout>

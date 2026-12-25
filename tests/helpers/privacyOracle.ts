@@ -210,6 +210,8 @@ const TABLE_OF_SEGMENT: Record<string, string> = {
   posts: 'collection_posts',
   trials: 'trials',
   prompts: 'prompts',
+  // The post behind a finding, and the comment beside it (#125), by the finding's number.
+  findings: 'findings',
 };
 
 export function urlsOf(route: string, ids: (table: string) => string[]): string[] {
@@ -275,7 +277,9 @@ export async function answersOf(
   const known = new Map<string, string[]>();
   const ids = (table: string) => {
     let found = known.get(table);
-    if (!found) known.set(table, (found = d.prepare(`SELECT id FROM ${table}`).all().map((r) => String(r.id))));
+    // A finding is asked for by its number; the first ones of every analysis are of posts and of comments.
+    const sql = table === 'findings' ? 'SELECT DISTINCT number AS id FROM findings WHERE number <= 12' : `SELECT id FROM ${table}`;
+    if (!found) known.set(table, (found = d.prepare(sql).all().map((r) => String(r.id))));
     return found;
   };
   // The stream of a run without events: not even its headers come before the first ping, after 15 seconds.

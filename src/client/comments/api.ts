@@ -1,6 +1,6 @@
 // The calls of the pages of the comments.
 
-import { request } from '../api';
+import { answerOf, request } from '../api';
 import type {
   CommentCandidate,
   CommentChoice,
@@ -27,6 +27,21 @@ export async function readUntil(msgId: number, comments: CommentView[], next: nu
   return page;
 }
 
+/** A set as the page holds it, with the tag to ask by whether it still stands. */
+export interface HeldSet {
+  set: CommentSetView;
+  tag: string | null;
+}
+
+/** The set, or `held` where nothing changed since. The page holds it, because the browser may store no answer. */
+async function askForSet(id: Id, held: HeldSet | null): Promise<HeldSet> {
+  const path = `/api/comments/${id}`;
+  const res = await fetch(path, held?.tag ? { headers: { 'If-None-Match': held.tag } } : undefined);
+  if (res.status === 304 && held) return held;
+  const { set } = await answerOf<{ set: CommentSetView }>(path, res);
+  return { set, tag: res.headers.get('etag') };
+}
+
 export const commentsApi = {
   sets: (selectionId: Id) => request<CommentSetsOfSelection>(`/api/selections/${selectionId}/comments`),
   candidates: (selectionId: Id) => request<{ posts: CommentCandidate[] }>(`/api/selections/${selectionId}/comments/posts`),
@@ -34,7 +49,7 @@ export const commentsApi = {
     request<{ runId: Id; commentSetId: Id }>(`/api/selections/${selectionId}/comments`, { method: 'POST', body: JSON.stringify(choice) }),
   estimate: (selectionId: Id, choice: CommentChoice) =>
     request<CommentEstimate>(`/api/selections/${selectionId}/comments/estimate`, { method: 'POST', body: JSON.stringify(choice) }),
-  set: (id: Id) => request<{ set: CommentSetView }>(`/api/comments/${id}`),
+  set: askForSet,
   page: (id: Id, postId: number, before: number | null, show: ShownBy | null = null) => {
     const query = new URLSearchParams({ ...(before === null ? {} : { before: String(before) }), ...(show ? { show } : {}) }).toString();
     return request<CommentPage>(`/api/comments/${id}/posts/${postId}${query ? `?${query}` : ''}`);

@@ -164,7 +164,7 @@ llm:
   # The planner's lookup may use web search
   plannerWebSearch: true
 
-# Questions asked of a selection
+# How the posts of a selection are read, for a question and for a digest
 analysis:
   # Every post is read in parts of about this many characters, one request each. A post is never
   # cut; a longer one gets a part of its own. A part has at most 100 posts, or 60 for a digest.

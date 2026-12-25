@@ -16,11 +16,11 @@ export const COMMENTS_WORDING = 4;
 export const COMMENTS_PER_REQUEST = 30;
 
 /**
- * The limits of a request that has questions of the user. 90 questions is what a request of the walk
+ * The limits of a request of questions of the user. 90 questions is what a request of the walk
  * holds (30 posts, three each), and 13,200 rough tokens of questions (48,000 Latin letters) is about
  * what the two of the app take for 30 comments: no more of either than is sent already. Tokens and not
- * characters, because questions in Persian or Russian weigh three times as much. A request without
- * questions of the user is made as it always was.
+ * characters, because questions in Persian or Russian weigh three times as much. A request of the
+ * app's two questions is made as it always was.
  */
 export const QUESTIONS_PER_REQUEST = 90;
 export const QUESTION_TOKENS_PER_REQUEST = 13_200;
@@ -135,7 +135,27 @@ export interface RequestLimits {
   maxQuestionTokens?: number;
 }
 
+/**
+ * The app's two questions and those of the user never stand in one request: a question beside them
+ * moved what Jev said about stance and hostility, and what was measured (#124) holds only without one.
+ * So a set with questions of the user is judged, byte for byte, as one without, and the post and the
+ * comments are sent once more for the user's.
+ */
 export function commentRequests(thread: PostThread, limits: RequestLimits): CommentRequest[] {
+  const mine = new Set((thread.own ?? []).map((q) => q.id));
+  return [false, true].flatMap((ofUser) => {
+    const asked = new Map(
+      [...thread.asked].flatMap(([msgId, questions]): [number, string[]][] => {
+        const part = questions.filter((q) => mine.has(q) === ofUser);
+        return part.length ? [[msgId, part]] : [];
+      }),
+    );
+    return requestsFor({ ...thread, asked }, limits);
+  });
+}
+
+/** The requests for questions of one kind, the app's or the user's. */
+function requestsFor(thread: PostThread, limits: RequestLimits): CommentRequest[] {
   const cut = (text: string) => sentText(text, limits.maxCharsPerPost);
   const stored = new Map(thread.comments.map((c) => [c.msgId, c]));
   const post = thread.postText.trim() ? cut(thread.postText) : NO_POST_TEXT;

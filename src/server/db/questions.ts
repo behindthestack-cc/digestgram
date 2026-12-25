@@ -4,18 +4,22 @@ import type { DatabaseSync } from 'node:sqlite';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
+import { commentSetExists, commentUrl, setComments } from './commentEntries.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { checkedForRequest, dayMarks } from '../days/findings.js';
 import { madeFromResult, resultExists } from './madeFrom.js';
 import type { MadeFromIt, OnlyView } from '../../shared/madeFrom.js';
 import type { PartResult } from '../readers/read.js';
+import { countSides, sidesOfLetters, type Side } from '../../shared/commentSide.js';
+import { numbersInPost } from '../readers/entries.js';
 import type { FindingRow } from '../questions/answer.js';
-import type { AnalysisView, FindingView, QuestionSummary } from '../../shared/questions.js';
+import type { AnalysisView, CommentAuthor, FindingView, QuestionSummary } from '../../shared/questions.js';
 import type { WrittenAnswer } from '../../shared/answers.js';
 import type { Evidence } from '../reconciler/reconcile.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { PartView, ReadingState } from '../../shared/reading.js';
 import type { Id, RunStats } from '../../shared/types.js';
+import { NOT_COUNTABLE } from '../../shared/analysisWords.js';
 
 /** A new run that asks a question of a selection, with its analysis and every part not yet reached. */
 export function createQuestionRun(job: {
@@ -24,8 +28,10 @@ export function createQuestionRun(job: {
   selectionId: Id;
   stats: RunStats;
   snapshot: unknown;
-  /** How many posts each part has. */
+  /** How many posts each part has; with comments, how many entries. */
   parts: number[];
+  /** With comments, the post of every entry of every part, and how many comments it asks about. */
+  entries?: { postId: number; comments: number }[][];
 }): { runId: Id; analysisId: Id } {
   const runId = newId('run');
   const analysisId = newId('ana');
@@ -43,8 +49,9 @@ export function createQuestionRun(job: {
       `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, analysis_id, kind)
        VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, ?, 'question')`,
     ).run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, job.selectionId, analysisId);
-    const part = d.prepare("INSERT INTO analysis_parts (analysis_id, number, posts, state) VALUES (?, ?, ?, 'not_reached')");
-    job.parts.forEach((posts, i) => part.run(analysisId, i + 1, posts));
+    const part = d.prepare("INSERT INTO analysis_parts (analysis_id, number, posts, state, post_ids, entry_comments) VALUES (?, ?, ?, 'not_reached', ?, ?)");
+    const listOf = <T>(i: number, what: (entry: { postId: number; comments: number }) => T) => (job.entries ? JSON.stringify(job.entries[i]!.map(what)) : null);
+    job.parts.forEach((posts, i) => part.run(analysisId, i + 1, posts, listOf(i, (e) => e.postId), listOf(i, (e) => e.comments)));
   });
   return { runId, analysisId };
 }
@@ -102,10 +109,10 @@ export function savePart(
   { number, state, error, rows, cutOff, refused }: PartResult<FindingRow>,
   /** The whole part when left out. */
   piece?: { from: number; to: number },
-): void {
-  inTransaction(() => {
+): number {
+  return inTransaction(() => {
     const d = getDb();
-    const stored = d.prepare('SELECT posts, state, error, cause, pieces FROM analysis_parts WHERE analysis_id = ? AND number = ?').get(analysisId, number) as
+    const stored = d.prepare('SELECT posts, state, error, cause, pieces, post_ids FROM analysis_parts WHERE analysis_id = ? AND number = ?').get(analysisId, number) as
       | Row
       | undefined;
     const pieces = stored ? piecesOf(stored.pieces, Number(stored.posts)) : [];
@@ -135,10 +142,14 @@ export function savePart(
       number,
     );
     const insert = d.prepare(
-      `INSERT INTO findings (analysis_id, part, position, post_id, quote, reader_quote, quote_start, quote_end, translation, verified, unverified_reason, values_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO findings (analysis_id, part, position, post_id, quote, reader_quote, quote_start, quote_end, translation, verified, unverified_reason, values_json, comment_msg_id, comment_side)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
-    for (const r of rows) {
+    // A post or a comment that stands in several entries is read as often: what one said of a passage stays.
+    const said = d.prepare('SELECT 1 FROM findings WHERE analysis_id = ? AND post_id IS ? AND comment_msg_id IS ? AND quote = ? AND quote_start IS ?');
+    const fresh =
+      stored.post_ids === null ? rows : rows.filter((r) => !said.get(analysisId, r.postId, r.commentMsgId ?? null, r.quote, r.quoteStart));
+    for (const r of fresh) {
       insert.run(
         analysisId,
         number,
@@ -152,6 +163,8 @@ export function savePart(
         r.verified ? 1 : 0,
         r.reason,
         JSON.stringify(r.values),
+        r.commentMsgId ?? null,
+        r.side ?? null,
       );
     }
     // The table's order goes by part, so a part that is read later moves the numbers after it. An
@@ -163,6 +176,7 @@ export function savePart(
     ).run(analysisId);
     // Only what was newly read makes the answer outdated: a failed attempt leaves it as it is.
     if (state === 'read') d.prepare('UPDATE analyses SET answer = NULL WHERE id = ?').run(analysisId);
+    return fresh.length;
   });
 }
 
@@ -257,8 +271,62 @@ const QUESTIONS = `
   JOIN projects p ON p.id = c.project_id
   WHERE a.kind = 'question'`;
 
+interface PostsOfPart {
+  ids: number[];
+  /** How many comments each entry asks about. */
+  comments: number[];
+  pieces: Piece[];
+  read: boolean;
+}
+
+/** Of an analysis that reads comments: the posts of its parts, as entries. */
+const entriesOfParts = (analysisId: Id): PostsOfPart[] =>
+  (getDb().prepare('SELECT posts, state, pieces, post_ids, entry_comments FROM analysis_parts WHERE analysis_id = ? ORDER BY number').all(analysisId) as Row[]).map((r) => ({
+    ids: json<number[]>(r.post_ids, []),
+    comments: json<number[]>(r.entry_comments, []),
+    pieces: piecesOf(r.pieces, Number(r.posts)),
+    read: r.state === 'read',
+  }));
+
+const readPieces = ({ ids, pieces, read }: PostsOfPart): boolean[] => ids.map((_, at) => read || pieces.some((p) => p.state === 'read' && at >= p.from && at < p.to));
+
+/**
+ * A post counts once, and as read only when every entry of it was; a comment is asked about in one entry.
+ * The entries of a post take its comments in the order they were written, so their sides are a run of `sides`.
+ */
+function postCounts(analysisId: Id, sides?: Record<string, string>): { posts: number; postsRead: number; commentsRead: number; postsWithComments: number; readSides: Side[] } {
+  /** How many comments of a post the entries before took. */
+  const taken = new Map<number, number>();
+  const readSides: Side[] = [];
+  const all = new Set<number>();
+  const unread = new Set<number>();
+  const commented = new Set<number>();
+  let commentsRead = 0;
+  for (const part of entriesOfParts(analysisId)) {
+    const read = readPieces(part);
+    part.ids.forEach((id, at) => {
+      all.add(id);
+      const from = taken.get(id) ?? 0;
+      const to = from + part.comments[at]!;
+      taken.set(id, to);
+      if (read[at]) readSides.push(...sidesOfLetters((sides?.[id] ?? '').slice(from, to)));
+      if (!read[at]) unread.add(id);
+      else if (part.comments[at]! > 0) {
+        commentsRead += part.comments[at]!;
+        commented.add(id);
+      }
+    });
+  }
+  return { posts: all.size, postsRead: all.size - unread.size, commentsRead, postsWithComments: commented.size, readSides };
+}
+
+/** Whether any request of the analysis was answered, so that there may be something to write from. */
+export const anythingRead = (analysisId: Id): boolean =>
+  getDb().prepare("SELECT 1 FROM analysis_parts WHERE analysis_id = ? AND (state = 'read' OR read_posts > 0)").get(analysisId) !== undefined;
+
 function summaryOf(row: Row): QuestionSummary {
   const snapshot = parseQuestionSnapshot(row.snapshot as string);
+  const counted = snapshot.comments ? postCounts(row.id as string) : { posts: Number(row.posts), postsRead: Number(row.posts_read) };
   return {
     id: row.id as string,
     selectionId: row.selection_id as string,
@@ -267,8 +335,8 @@ function summaryOf(row: Row): QuestionSummary {
     status: row.status === 'done' ? 'finished' : row.running ? 'running' : 'incomplete',
     question: valueOf(snapshot.question) ?? '',
     ...(snapshot.prompt ? { prompt: valueOf(snapshot.prompt) } : {}),
-    posts: Number(row.posts),
-    postsRead: Number(row.posts_read),
+    posts: counted.posts,
+    postsRead: counted.postsRead,
     findings: Number(row.findings),
     unverified: Number(row.unverified),
     corrected: Number(row.corrected),
@@ -277,6 +345,7 @@ function summaryOf(row: Row): QuestionSummary {
       ? { id: row.made_from_id as string, createdAt: (row.made_from_created_at as string | null) ?? null, deleted: row.made_from_created_at === null }
       : null,
     ...onlyOf(snapshot),
+    ...(snapshot.comments?.only ? { onlyCommented: snapshot.comments.only.of } : {}),
     ...listed(madeFromResult('analysis', row.id as string)),
   };
 }
@@ -295,15 +364,18 @@ export function questionsOf(of: { selectionId: Id } | { projectId: Id }): Questi
 }
 
 function partView(row: Row): PartView {
-  const posts = Number(row.posts);
-  const part = { number: Number(row.number), posts, state: row.state as ReadingState, error: row.error as string | null };
+  const entries = Number(row.posts);
+  // With comments, a part is of entries: the page counts their posts.
+  const ids = json<number[] | null>(row.post_ids, null);
+  const postsIn = (from: number, to: number) => (ids ? { posts: new Set(ids.slice(from, to)).size, ids: [...new Set(ids.slice(from, to))] } : { posts: to - from });
+  const part = { number: Number(row.number), ...postsIn(0, entries), state: row.state as ReadingState, error: row.error as string | null };
   if (part.state === 'read') return part;
-  const pieces = piecesOf(row.pieces, posts);
+  const pieces = piecesOf(row.pieces, entries);
   const cut = pieces.filter((p) => p.state === 'cut').map((p) => p.to - p.from);
   return {
     ...part,
     ...(pieces.length > 1
-      ? { unread: pieces.filter((p) => p.state !== 'read').map((p) => ({ posts: p.to - p.from, error: p.error ?? null })) }
+      ? { unread: pieces.filter((p) => p.state !== 'read').map((p) => ({ ...postsIn(p.from, p.to), error: p.error ?? null })) }
       : {}),
     ...(cut.some((n) => n > 1) ? { halves: true } : {}),
     ...(cut.includes(1) ? { single: true } : {}),
@@ -315,7 +387,7 @@ export function analysisView(analysisId: Id): AnalysisView | null {
   if (!row) return null;
   const snapshot = parseQuestionSnapshot(row.snapshot as string);
   const parts = getDb()
-    .prepare('SELECT number, posts, state, error, cause, pieces FROM analysis_parts WHERE analysis_id = ? ORDER BY number')
+    .prepare('SELECT number, posts, state, error, cause, pieces, post_ids FROM analysis_parts WHERE analysis_id = ? ORDER BY number')
     .all(analysisId) as Row[];
   const { answer, cost, excluded, excluded_since, taken_back_since } = getDb()
     .prepare(
@@ -323,8 +395,9 @@ export function analysisView(analysisId: Id): AnalysisView | null {
          (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 1) AS excluded,
          (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 1 AND verified = 1
             AND excluded_at > json_extract(a.answer, '$.writtenAt')) AS excluded_since,
-         (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 0 AND verified = 1
-            AND number IN (SELECT value FROM json_each(a.answer, '$.heldBack'))) AS taken_back_since,
+         -- In this order the answer is read once, and not for every finding.
+         (SELECT count(*) FROM json_each(a.answer, '$.heldBack') h CROSS JOIN findings f
+            WHERE f.analysis_id = a.id AND f.number = h.value AND f.excluded = 0 AND f.verified = 1) AS taken_back_since,
          (SELECT COALESCE(sum(json_extract(stats_json, '$.cost.totalUsd')), 0) FROM runs WHERE analysis_id = a.id) AS cost
        FROM analyses a WHERE a.id = ?`,
     )
@@ -340,6 +413,7 @@ export function analysisView(analysisId: Id): AnalysisView | null {
     .get(analysisId) as Row | undefined;
   return {
     ...summaryOf(row),
+    ...commentsView(analysisId, snapshot),
     estimate: json<AnalysisView['estimate']>(first?.estimate ?? null, null),
     projectId: row.project_id as string,
     projectName: row.project_name as string,
@@ -360,12 +434,31 @@ export function analysisView(analysisId: Id): AnalysisView | null {
   };
 }
 
+function commentsView(analysisId: Id, { comments }: QuestionSnapshot): Pick<AnalysisView, 'comments'> {
+  if (!comments) return {};
+  const { entryComments: _, entryCommentChars: __, partComments: ___, wording: ____, reconcilerWording: _____, only, sidesByPost, ...shown } = comments;
+  const { commentsRead: read, postsWithComments, readSides } = postCounts(analysisId, sidesByPost);
+  return {
+    comments: {
+      ...shown,
+      ...(only ? { onlyOf: only.of } : {}),
+      chosen: shown.read,
+      read,
+      postsWithComments,
+      deleted: !commentSetExists(shown.setId),
+      ...(sidesByPost ? { sides: countSides(readSides) } : {}),
+    },
+  };
+}
+
 /** The findings of an analysis, in their order: by part, and in it by post and place in the answer. */
 export function findingsOf(analysisId: Id): FindingView[] {
   const rows = getDb()
     .prepare(
-      `SELECT f.*, p.msg_id, p.date, p.text, p.channel_tg_id, c.title AS channel_title, c.username
+      `SELECT f.*, p.msg_id, p.date, p.text, p.channel_tg_id, c.title AS channel_title, c.username, cm.sender, cm.date AS comment_date
        FROM findings f
+       JOIN analyses a ON a.id = f.analysis_id
+       LEFT JOIN comments cm ON cm.set_id = json_extract(a.snapshot, '$.comments.setId') AND cm.post_id = f.post_id AND cm.msg_id = f.comment_msg_id
        LEFT JOIN collection_posts p ON p.id = f.post_id
        LEFT JOIN collection_channels c ON c.collection_id = p.collection_id AND c.tg_id = p.channel_tg_id
        WHERE f.analysis_id = ? ORDER BY f.part, f.position`,
@@ -388,8 +481,7 @@ export function findingsOf(analysisId: Id): FindingView[] {
     reason: (r.unverified_reason as FindingView['reason']) ?? null,
     values: json<FindingView['values']>(r.values_json, []),
     channel: r.post_id === null ? null : ((r.channel_title as string | null) ?? (r.channel_tg_id as string)),
-    date: r.post_id === null ? null : Number(r.date),
-    url: r.post_id === null ? null : postUrl(r.username as string | null, r.channel_tg_id as string, Number(r.msg_id)),
+    ...placeOfFinding(r),
   }));
 }
 
@@ -397,6 +489,20 @@ export function findingsOf(analysisId: Id): FindingView[] {
 export function withDayMarks(text: string | null | undefined, finding: FindingView): FindingView {
   const marks = dayMarks(finding.values, { quote: finding.quote, verified: finding.verified, text: text ?? null, date: finding.date });
   return marks.length > 0 ? { ...finding, dayMarks: marks } : finding;
+}
+
+/** When a finding was said and where it is found: its post's, or its comment's. */
+function placeOfFinding(r: Row): Pick<FindingView, 'date' | 'url' | 'comment' | 'commentSide'> {
+  if (r.post_id === null) return { date: null, url: null };
+  const url = postUrl(r.username as string | null, r.channel_tg_id as string, Number(r.msg_id));
+  if (r.comment_msg_id === null) return { date: Number(r.date), url };
+  const msgId = Number(r.comment_msg_id);
+  return {
+    date: r.comment_date === null ? null : Number(r.comment_date),
+    url: commentUrl(url, msgId),
+    comment: { msgId, by: (r.sender as CommentAuthor | null) ?? null },
+    ...(r.comment_side === null ? {} : { commentSide: r.comment_side as Side }),
+  };
 }
 
 /** The numbers of the verified findings that are excluded now, so that an answer written now leaves them out. */
@@ -407,13 +513,24 @@ export const heldBackOf = (analysisId: Id): number[] =>
 export function evidenceOf(analysisId: Id): Evidence[] {
   const rows = getDb()
     .prepare(
-      `SELECT f.number, f.post_id, f.quote, f.reader_quote, f.translation, f.values_json, p.channel_tg_id, p.date, p.text, p.is_forward, c.title
+      `SELECT f.number, f.post_id, f.quote, f.reader_quote, f.translation, f.values_json, p.channel_tg_id, p.date, p.text, p.is_forward, c.title,
+         f.comment_msg_id, f.comment_side, cm.sender, cm.date AS comment_date, m.number AS commenter, json_extract(a.snapshot, '$.comments.setId') AS set_id
        FROM findings f
+       JOIN analyses a ON a.id = f.analysis_id
+       LEFT JOIN comments cm ON cm.set_id = json_extract(a.snapshot, '$.comments.setId') AND cm.post_id = f.post_id AND cm.msg_id = f.comment_msg_id
+       LEFT JOIN commenters m ON m.id = cm.commenter_id
        JOIN collection_posts p ON p.id = f.post_id
        LEFT JOIN collection_channels c ON c.collection_id = p.collection_id AND c.tg_id = p.channel_tg_id
        WHERE f.analysis_id = ? AND f.verified = 1 AND f.excluded = 0 ORDER BY f.number`,
     )
     .all(analysisId) as Row[];
+  const voices = new Map<number, Map<number, number>>();
+  /** The numbers within a post, as the reader of it had them. */
+  const voice = (setId: Id, postId: number, commenter: number): number | undefined => {
+    let known = voices.get(postId);
+    if (!known) voices.set(postId, (known = numbersInPost(setComments(setId, postId).get(postId) ?? [])));
+    return known.get(commenter);
+  };
   return rows.map((r) => ({
     number: Number(r.number),
     postId: Number(r.post_id),
@@ -430,5 +547,29 @@ export function evidenceOf(analysisId: Id): Evidence[] {
     ),
     text: r.text as string,
     isForward: Boolean(r.is_forward),
+    ...(r.comment_msg_id === null
+      ? {}
+      : {
+          comment: {
+            msgId: Number(r.comment_msg_id),
+            by: (r.sender as CommentAuthor | null) ?? null,
+            commenter: r.commenter === null ? null : Number(r.commenter),
+            ...(r.comment_side === null ? {} : { side: r.comment_side as Side }),
+            ...(r.commenter === null ? {} : { voice: voice(r.set_id as Id, Number(r.post_id), Number(r.commenter)) }),
+          },
+          date: Number(r.comment_date ?? r.date),
+        }),
   }));
+}
+
+/** Whether the comments that the analysis read were deleted since. */
+export const commentsDeleted = (analysisId: Id): boolean => {
+  const setId = parseQuestionSnapshot(analysisSnapshotJson(analysisId)).comments?.setId;
+  return setId !== undefined && !commentSetExists(setId);
+};
+
+/** Why no answer can be written any more, for an analysis with findings of comments that are gone; otherwise null. */
+export function cannotCount(analysisId: Id): string | null {
+  const found = getDb().prepare('SELECT 1 FROM findings WHERE analysis_id = ? AND comment_msg_id IS NOT NULL LIMIT 1').get(analysisId);
+  return found !== undefined && commentsDeleted(analysisId) ? NOT_COUNTABLE : null;
 }

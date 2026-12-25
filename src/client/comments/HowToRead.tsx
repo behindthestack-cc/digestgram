@@ -22,6 +22,7 @@ export function HowToRead({ set }: { set: CommentSetView }) {
             {Math.round(set.settings.hostileFrom * 100)}% likely to be that, whatever its stance.
           </li>
           <li>Percentages are of the judged comments. Under {MIN_FOR_SHARE} of them there are only counts.</li>
+          <li>These numbers count comments, not people: one person can write several, also under more than one post.</li>
           {set.reliability ? <li>{set.reliability}</li> : null}
           {set.questions.length > 0 ? <li>{UNMEASURED}</li> : null}
         </ul>

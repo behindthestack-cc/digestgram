@@ -76,7 +76,7 @@ export function TrialButtons({
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         <Button type="button" className="max-w-full text-left whitespace-normal!" loading={busy} icon={icon} onClick={onTry}>
-          {same ? 'Try again on the same posts' : `Try it on ${all ? 'all ' : ''}${countWords(posts, 'post')}`} · {cost}
+          {same ? 'Try again on the same posts' : `Try it on ${all ? (posts === 1 ? 'the ' : 'all ') : ''}${countWords(posts, 'post')}`} · {cost}
         </Button>
         {same && !all ? (
           <Button type="button" disabled={busy} onClick={onOthers}>
@@ -134,17 +134,19 @@ function SilentPost({ post }: { post: TrialPost }) {
 }
 
 /** How many of the posts that were read gave findings; `postsWithFindings` is what warnings start from. */
-function countSentence({ posts, postsRead, postsWithFindings }: TrialView): string | null {
+function countSentence({ posts, postsRead, postsWithFindings, comments }: TrialView): string | null {
   if (postsRead === 0) return null;
   const read = postsRead === posts ? `the ${countWords(posts, 'post')}` : `the ${countWords(postsRead, 'post')} read`;
-  return postsWithFindings === 0 ? `None of ${read} gave a finding.` : `${formatNumber(postsWithFindings)} of ${read} gave findings.`;
+  if (!comments) return postsWithFindings === 0 ? `None of ${read} gave a finding.` : `${formatNumber(postsWithFindings)} of ${read} gave findings.`;
+  const gave = postsWithFindings === 0 ? `None of ${read} gave a finding, nor did a comment` : `${formatNumber(postsWithFindings)} of ${read} gave findings, in their own text or in a comment`;
+  return `${gave}. ${countWords(comments.read, 'comment')} under them ${comments.read === 1 ? 'was' : 'were'} read.`;
 }
 
 export function TrialResult({ trial: t, stale, cancelling, onCancel }: { trial: TrialView; stale: boolean; cancelling: boolean; onCancel: () => void }) {
   const running = t.status === 'running';
   const missing = t.unread.reduce((n, u) => n + u.posts, 0);
-  const share = trialWarning({ postsRead: t.postsRead, postsWithFindings: t.postsWithFindings, running });
-  const unverified = running ? null : unverifiedWarning({ findings: t.findings.length, unverified: t.findings.filter((f) => !f.verified).length }, true);
+  const share = trialWarning({ postsRead: t.postsRead, postsWithFindings: t.postsWithFindings, running, comments: t.comments });
+  const unverified = running ? null : unverifiedWarning({ findings: t.findings.length, unverified: t.findings.filter((f) => !f.verified).length, comments: t.comments }, true);
   const warnings = [share, unverified].filter((w) => w !== null);
   // What the warning about the posts says, the sentence would say again.
   const sentence = share ? null : countSentence(t);
@@ -179,10 +181,10 @@ export function TrialResult({ trial: t, stale, cancelling, onCancel }: { trial: 
         <p className="text-[13.5px] text-ink">{sentence}</p>
       ) : null}
       <Warnings key={t.id} warnings={warnings} />
-      {t.findings.length > 0 ? <Findings columns={t.columns} findings={t.findings} /> : null}
+      {t.findings.length > 0 ? <Findings columns={t.columns} findings={t.findings} withComments={!!t.comments} /> : null}
       {t.silent.length > 0 ? (
         <div className="space-y-2">
-          <h3 className="text-[13px] font-medium text-ink">Posts that gave no finding</h3>
+          <h3 className="text-[13px] font-medium text-ink">{t.comments ? 'Posts without a finding, also in their comments' : 'Posts that gave no finding'}</h3>
           <p className="text-[12.5px] text-muted">If one of them should have given a finding, change the question or its columns and try again.</p>
           <ul className="divide-y divide-rule rounded-lg border border-rule bg-card">
             {t.silent.map((p) => (
@@ -209,6 +211,7 @@ export function TrialSection({
   draw,
   stale,
   start,
+  onEnded,
   onGone,
 }: {
   trialId: string | null;
@@ -219,9 +222,15 @@ export function TrialSection({
   stale: boolean;
   /** Starts a trial of the form as it is now with the number given; throws why it can't. */
   start: (draw: number | null) => Promise<void>;
+  /** Called with the trial's id once it no longer runs. */
+  onEnded: (id: string) => void;
   onGone: () => void;
 }) {
   const { trial, failed } = useTrial(trialId, onGone);
+  const endedId = trial && trial.status !== 'running' ? trial.id : null;
+  useEffect(() => {
+    if (endedId) onEnded(endedId);
+  }, [endedId]);
   // Until it is known whether the last one still reads, no other is started by a quick second click.
   const loading = trialId !== null && trial === null && failed === null;
   const [busy, setBusy] = useState(false);

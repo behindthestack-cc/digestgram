@@ -15,11 +15,15 @@ export interface SeedPost {
   text?: string;
   /** false: the selection dropped it. */
   kept?: boolean;
+  /** The request for it failed, so Jev gave no answer and the selection is incomplete. */
+  unanswered?: boolean;
 }
 
 export interface SeedChannel {
   username: string | null;
   tgId: string;
+  /** Made from the name when nothing is said. */
+  title?: string;
   posts: SeedPost[];
   /** The number the fake gives the name today; the stored one when nothing is said. */
   fakeTgId?: string;
@@ -46,7 +50,7 @@ export async function seedSelection(fake: FakeTelegram, channels: SeedChannel[],
   const collectionId = db.collectionOfRun(runId);
   const selectionId = db.selectionOfRun(runId);
   for (const channel of channels) {
-    const title = `Channel ${channel.username ?? channel.tgId}`;
+    const title = channel.title ?? `Channel ${channel.username ?? channel.tgId}`;
     db.upsertChannel(collectionId, {
       tgId: channel.tgId, username: channel.username, title, about: null, participants: 100,
       depth: 0, discoveredVia: null, status: 'fetched', score: 1, reason: null, stats: db.emptyChannelStats(),
@@ -78,8 +82,10 @@ export async function seedSelection(fake: FakeTelegram, channels: SeedChannel[],
       const channel = channels.find((c) => c.tgId === r.channel_tg_id)!;
       const post = channel.posts.find((p) => p.msgId === Number(r.msg_id))!;
       postIds.set(`${channel.username ?? channel.tgId}/${post.msgId}`, Number(r.id));
-      const keep = post.kept !== false;
-      const verdict = { relevance: keep ? 1 : 0, signal: 1, kind: null, keep, reason: null };
+      const keep = post.kept !== false && !post.unanswered;
+      const verdict = post.unanswered
+        ? { relevance: 0, signal: 0, kind: null, keep: false, reason: 'jev_error' as const }
+        : { relevance: keep ? 1 : 0, signal: 1, kind: null, keep, reason: null };
       return { postId: Number(r.id), channelTgId: channel.tgId, prefilter: 'keep' as const, prefilterReason: null, jev: verdict, verdict };
     }),
   );

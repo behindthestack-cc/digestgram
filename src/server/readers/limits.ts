@@ -17,3 +17,16 @@ export const READER_MAX_TOKENS = 16_000;
  * at a time.
  */
 export const readersAtOnce = (maxConcurrency: number): number => (maxConcurrency > 1 ? 2 * maxConcurrency : 1);
+
+/**
+ * The most comments of one entry and of one part that are asked about (#125). A comment can cause
+ * findings as a post does, and most are far shorter than a post, so a part would hold thousands by its
+ * characters and its answer would never fit. A part holds as many comments as it may hold posts, which
+ * is what the output limit was made for; an entry holds less than half of that, so that a post is
+ * repeated rarely and a part has room for several posts. Both go into an analysis's snapshot.
+ */
+export const PART_COMMENTS = 100;
+export const ENTRY_COMMENTS = 40;
+
+/** The room for comments beside a post that fills a part by itself, so that it isn't repeated for each. */
+export const ENTRY_COMMENT_CHARS = 4000;
