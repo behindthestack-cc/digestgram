@@ -32,8 +32,11 @@ export function PostRow({
   query,
   withoutCounts = false,
   commentsIn,
+  body,
   children,
 }: {
+  /** Stands in the place of the text. */
+  body?: React.ReactNode;
   post: PostRowPost;
   pills?: React.ReactNode;
   /** The search that found the post, to mark in its text. */
@@ -78,7 +81,9 @@ export function PostRow({
         ) : null}
         {pills}
       </div>
-      {post.text.trim() === '' ? (
+      {body !== undefined ? (
+        body
+      ) : post.text.trim() === '' ? (
         <p className="mt-2 text-[13px] text-muted italic">This post has no text.</p>
       ) : (
         <p
@@ -88,7 +93,7 @@ export function PostRow({
           <MarkedText text={post.text} ranges={ranges} start={long && !whole ? excerptStart(post.text, ranges) : 0} />
         </p>
       )}
-      {long ? (
+      {long && body === undefined ? (
         <button type="button" onClick={() => setWhole((v) => !v)} className="mt-1 cursor-pointer text-[12px] text-accent">
           {whole ? 'show less' : 'show the whole text'}
         </button>

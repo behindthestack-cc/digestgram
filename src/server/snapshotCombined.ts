@@ -4,6 +4,7 @@
 
 import { z } from 'zod';
 import { COMBINE_OPERATIONS, type Combination } from '../shared/combine.js';
+import { fromChanges } from './snapshotChanges.js';
 
 export function combinationSchema(value: <T extends z.ZodType>(of: T) => z.ZodType, fromFindings: z.ZodType): z.ZodType<Combination> {
   const combination: z.ZodType<Combination> = z.lazy(() =>
@@ -21,6 +22,7 @@ export function combinationSchema(value: <T extends z.ZodType>(of: T) => z.ZodTy
       jevModel: value(z.string()),
     }),
     z.strictObject({ kind: z.literal('findings'), from: fromFindings }),
+    z.strictObject({ kind: z.literal('changes'), from: fromChanges }),
     z.strictObject({ kind: z.literal('combined'), combination }),
   ]);
   const side = z.strictObject({

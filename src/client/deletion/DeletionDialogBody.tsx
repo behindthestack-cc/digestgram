@@ -126,10 +126,12 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
               ? 'which posts were chosen from findings'
               : list.combinedSelection
                 ? 'which posts were in the combination, and what both sides said of them'
+                : list.comparisonGroup
+                  ? 'which posts of the comparison it holds'
                 : 'which posts it kept, which it dropped, and why'}.
             The posts stay in the collection.
           </p>
-          {list.chosenFromFindings || list.combinedSelection ? null : (
+          {list.chosenFromFindings || list.combinedSelection || list.comparisonGroup ? null : (
             <p>
               Jev’s answers go with it. A later selection that needs them has to ask Jev again, which costs money, unless another selection
               holds the same answers.
@@ -137,10 +139,10 @@ export function DeletionDialogBody({ deletion: { list, inUse } }: { deletion: De
           )}
           {list.onlyChosenStay ? (
             <Callout tone="warn" title="It is the only selection that was made with criteria">
-              {list.someCombinedStay ? 'The others were chosen from findings or combined' : 'The others were chosen from findings'}, and those have no criteria to change. Without this one, the collection can’t be filtered again.
+              {list.someCombinedStay ? 'The others were chosen from findings, combined or made of a comparison' : 'The others were chosen from findings'}, and those have no criteria to change. Without this one, the collection can’t be filtered again.
             </Callout>
           ) : null}
-          {list.otherSelections === 0 && !list.chosenFromFindings && !list.combinedSelection ? (
+          {list.otherSelections === 0 && !list.chosenFromFindings && !list.combinedSelection && !list.comparisonGroup ? (
             <Callout tone="warn" title="It is the only selection of its collection">
               A new selection is always made from an existing one. Without this one, the collection can still be read and searched, but not
               filtered again.

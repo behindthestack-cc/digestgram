@@ -7,6 +7,7 @@ import { registerCommentExport } from './api/commentExport.js';
 import { registerCommentFinding } from './api/commentFinding.js';
 import { registerCommentJudging } from './api/commentJudging.js';
 import { registerComments } from './api/comments.js';
+import { registerChanges } from './api/changes.js';
 import { registerCombine } from './api/combine.js';
 import { registerCompare } from './api/compare.js';
 import { registerDeletion } from './api/deletion.js';
@@ -86,6 +87,7 @@ export function buildApp(): FastifyInstance {
   registerSelections(app);
   registerCompare(app);
   registerCombine(app);
+  registerChanges(app);
   registerMerge(app);
   registerWalkTopic(app);
   registerDeletion(app);

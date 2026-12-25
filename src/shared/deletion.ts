@@ -38,6 +38,8 @@ export interface DeletionList {
   chosenFromFindings?: true;
   /** Set for a combined selection, which holds no answers of Jev of its own (#160). */
   combinedSelection?: true;
+  /** Set for a group of a comparison, which holds no answers of Jev (#163). */
+  comparisonGroup?: true;
   /** Set when a selection that stays without it is combined: see `onlyChosenStay`. */
   someCombinedStay?: true;
   /** Set when the selections that stay in the collection were all chosen from findings: none of them can be filtered again. */

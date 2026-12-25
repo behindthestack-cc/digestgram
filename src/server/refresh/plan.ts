@@ -12,7 +12,7 @@ import { digestCheckUsd } from '../scopeCheck/ofCriteria.js';
 import { defaultsFor } from '../selections/source.js';
 import { requestSettings } from '../selections/question.js';
 import { parseAnalysisSnapshot, parseQuestionSnapshot, type SelectionSnapshot } from '../snapshot.js';
-import { combinationOf, fromFindingsOf } from '../../shared/madeFrom.js';
+import { changesOf, combinationOf, fromFindingsOf } from '../../shared/madeFrom.js';
 import { RULE_KEYS } from '../../shared/prefilterSettings.js';
 import type { Assumed, Cost, PlanAnalysis, PlanLine, PlanSelection, RefreshChoice, RefreshOf, RefreshPreview } from '../../shared/refresh.js';
 import { settingsOfSnapshot, type SelectionSettings } from '../../shared/selectionSettings.js';
@@ -50,6 +50,7 @@ function analysisOf(a: OldAnalysis): PlanAnalysis | null {
 /** Why a selection has no criteria that could be applied again; null when it has. */
 function whyNot(snapshot: SelectionSnapshot | null): string | null {
   if (fromFindingsOf(snapshot)) return 'It holds posts chosen from findings, so there are no criteria to apply again.';
+  if (changesOf(snapshot)) return 'It holds a group of a comparison of two collections, so there are no criteria to apply again.';
   return combinationOf(snapshot) ? 'It was combined from other selections, so there are no criteria to apply again. Combine the refreshed ones by hand.' : null;
 }
 

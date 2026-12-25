@@ -11,6 +11,8 @@ export interface Message {
   text: string;
   /** Unix seconds. */
   date: number;
+  /** A service message: no post, but it counts towards the limit of a reading. */
+  service?: true;
 }
 
 export interface Channel {
@@ -21,7 +23,16 @@ export interface Channel {
   similar: string[];
 }
 
-export const telegram: { channels: Channel[]; asked: string[] } = { channels: [], asked: [] };
+export const telegram: {
+  channels: Channel[];
+  asked: string[];
+  /** A lower limit of messages than the walk asks for, such as one the user had set then. */
+  cap?: number;
+  /** Channels whose posts can't be read now, by username. */
+  closed?: string[];
+  /** Called while a channel is read, before its posts are answered. */
+  during?: (username: string) => void | Promise<void>;
+} = { channels: [], asked: [] };
 /** The texts given to Jev, and those given to the readers of a question. */
 export const jev: { texts: string[] } = { texts: [] };
 export const readers: { texts: string[] } = { texts: [] };
@@ -56,13 +67,27 @@ beforeAll(() => {
     telegram.asked.push(`similar ${c.username}`);
     return byId(c.tgId).similar.slice(0, limit).map((name) => resolved(telegram.channels.find((x) => x.username === name)!)) as never;
   });
-  vi.mocked(tg.fetchPosts).mockImplementation(async (c, { limit, sinceUnix }) => {
+  // As the real fetchPosts: the newest messages first, service messages use up the limit, and it says
+  // whether it got to the start of the window or the first post, or was cut.
+  vi.mocked(tg.fetchPosts).mockImplementation(async (c, { limit: asked, sinceUnix }) => {
     telegram.asked.push(`posts ${c.username}`);
-    return [...byId(c.tgId).posts]
-      .sort((a, b) => b.id - a.id)
-      .filter((p) => p.date >= sinceUnix)
-      .slice(0, limit)
-      .map((p) => ({ channelTgId: c.tgId, msgId: p.id, date: p.date, text: p.text, views: 100, forwards: 0, comments: 1, isForward: false, hasMedia: false, links: [] })) as never;
+    const limit = Math.min(asked, telegram.cap ?? asked);
+    if (telegram.closed?.includes(c.username!)) throw new Error('CHANNEL_PRIVATE');
+    const posts: object[] = [];
+    let messages = 0;
+    let windowDone = false;
+    const all = [...byId(c.tgId).posts].sort((a, b) => b.id - a.id);
+    for (const p of all.slice(0, limit)) {
+      messages++;
+      if (p.service) continue;
+      if (p.date < sinceUnix) {
+        windowDone = true;
+        break;
+      }
+      posts.push({ channelTgId: c.tgId, msgId: p.id, date: p.date, text: p.text, views: 100, forwards: 0, comments: 1, isForward: false, hasMedia: false, links: [] });
+    }
+    await telegram.during?.(c.username!);
+    return Object.assign(posts, { reach: windowDone || messages < limit ? 'whole' : 'cut' }) as never;
   });
   const chat = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (o) => {
@@ -86,6 +111,9 @@ export function forget(): void {
 
 beforeEach(() => {
   telegram.channels = port();
+  delete telegram.cap;
+  delete telegram.closed;
+  delete telegram.during;
   forget();
 });
 

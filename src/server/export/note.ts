@@ -1,6 +1,8 @@
 // What the method notes of a question and of a digest share: how their selection and collection
 // were made. Everything is read from the stored snapshots with what the pages use to show them.
 
+import { deletedWords, fromChangesWords, GONE_WORDS } from '../../shared/changes.js';
+import { CHANGES_STAGE_WORDS } from '../../shared/postPages.js';
 import { collectionDetail, selectionDetail } from '../db/overview.js';
 import type { CollectionDetail, SelectionDetail } from '../../shared/collections.js';
 import type { Id } from '../../shared/types.js';
@@ -78,6 +80,7 @@ function chosenBlocks(s: SelectionDetail, from: NonNullable<SelectionDetail['fro
 function selectionBlocks(s: SelectionDetail): Block[] {
   if (s.fromFindings) return chosenBlocks(s, s.fromFindings);
   if (s.combination) return combinedBlocks(s, s.combination);
+  if (s.fromChanges) return changesBlocks(s, s.fromChanges);
   const blocks: Block[] = [{ h: 3, text: 'The selection' }];
   const from = sourceSelectionId(s.snapshot);
   blocks.push({
@@ -116,6 +119,34 @@ function selectionBlocks(s: SelectionDetail): Block[] {
     });
   }
   return blocks;
+}
+
+/** A group of two collections compared (#163): nothing judged the posts, so it says which group of which two. */
+function changesBlocks(s: SelectionDetail, from: NonNullable<SelectionDetail['fromChanges']>): Block[] {
+  const deleted = deletedWords(from.deleted);
+  return [
+    { h: 3, text: 'The selection' },
+    {
+      facts: [
+        ['Name', selectionName(s)],
+        ['Made', at(s.createdAt)],
+        ['State', PART_STATE_WORDS[s.status]],
+      ],
+    },
+    { p: fromChangesWords(from) },
+    ...(from.group === 'gone' ? [{ p: GONE_WORDS } satisfies Block] : []),
+    ...(deleted ? [{ p: deleted } satisfies Block] : []),
+    { p: NOTHING_ASKED },
+    ...warningBlocks(s),
+    { h: 4, text: 'Posts at each stage' },
+    {
+      facts: [
+        ['Posts read', formatNumber(s.stages.read)],
+        [CHANGES_STAGE_WORDS.kept, formatNumber(s.stages.kept)],
+        [CHANGES_STAGE_WORDS.dropped_jev, formatNumber(s.stages.droppedByJev)],
+      ],
+    },
+  ];
 }
 
 /** A combined selection: nothing judged the posts again, so it says what was combined and how (#160). */

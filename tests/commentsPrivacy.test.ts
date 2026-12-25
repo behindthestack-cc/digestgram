@@ -46,7 +46,7 @@ beforeAll(async () => {
       ]),
     );
   database = path.join(t.tmp, 'db.sqlite');
-  const { selectionId } = await seedSelection(t.fake, [
+  const { selectionId, collectionId } = await seedSelection(t.fake, [
     {
       username: 'harbour',
       tgId: '100',
@@ -105,8 +105,16 @@ beforeAll(async () => {
   const { body } = await t.json('GET', `/api/comments/${setId}/deletion`);
   await t.json('DELETE', `/api/comments/${setId}`, { token: body.token });
 
+  // Two collections of a line, so that what says how their comments compare can be asked (#163).
+  const { setRefreshOf } = await import('../src/server/db/refreshLine.js');
+  setRefreshOf('collection', others.collectionId, { id: collectionId, name: null, createdAt: new Date().toISOString() });
   const found = await answersOf(t.app, database);
-  unreached = found.unreached;
+  // It takes the two selections in its query, which the routes don't name.
+  const compared = `/api/changes/${collectionId}/${others.collectionId}/selections?first=${selectionId}&second=${others.selectionId}`;
+  const answer = await t.json('GET', compared);
+  if (answer.status !== 200) throw new Error(JSON.stringify(answer.body));
+  found.answers.set(compared, JSON.stringify(answer.body));
+  unreached = found.unreached.filter((route) => route !== '/api/changes/:a/:b/selections');
   looked = { hidden: t.fake.hidden(), folder: t.tmp, database, answers: found.answers, output: output.text(), also: await drawnPages() };
   looked.also!['answers to every method'] = t.said.join('\n');
   looked.also!['requests to the gateway'] = gateway.asked.map((r) => `${r.url}\n${r.body}`).join('\n');

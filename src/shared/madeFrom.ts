@@ -3,6 +3,7 @@
 
 import type { Id } from './types.js';
 import type { Combination } from './combine.js';
+import type { FromChanges } from './changes.js';
 import type { SelectionSnapshot } from '../server/snapshot.js';
 import { countWords } from './words.js';
 import { valueOf } from './snapshotValue.js';
@@ -70,8 +71,14 @@ export function combinationOf(snapshot: SelectionSnapshot | null | undefined): C
   return typeof from === 'object' && from !== null && 'sides' in from ? from : null;
 }
 
-/** Why a selection has no criteria of its own: chosen from findings, or combined from two others. */
-export const hasNoCriteria = (snapshot: SelectionSnapshot | null | undefined): boolean => Boolean(fromFindingsOf(snapshot) ?? combinationOf(snapshot));
+/** What a selection made of a group of two collections compared (#163) was made of; null for any other. */
+export function changesOf(snapshot: SelectionSnapshot | null | undefined): FromChanges | null {
+  const from = valueOf(snapshot?.startedFrom);
+  return typeof from === 'object' && from !== null && 'kind' in from && from.kind === 'changes' ? from : null;
+}
+
+/** Why a selection has no criteria of its own: chosen from findings, combined from two others, or a group of a comparison. */
+export const hasNoCriteria = (snapshot: SelectionSnapshot | null | undefined): boolean => Boolean(fromFindingsOf(snapshot) ?? combinationOf(snapshot) ?? changesOf(snapshot));
 
 /** Why no new selection is made from a selection chosen from findings by moving a value. */
 export const CHOSEN_HAS_NO_THRESHOLDS =

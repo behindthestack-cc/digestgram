@@ -13,6 +13,7 @@ export function matchingPosts({ total, counts: { matching } }: { total: number; 
 }
 
 function outcomeWords({ stages, groups }: PostOutcomes, chosen: Unjudged): string {
+  if (stages && chosen === 'changes') return `${formatNumber(stages.kept)} in the group · ${formatNumber(stages.droppedByJev)} not in it`;
   if (stages && chosen === 'combined') return `${formatNumber(stages.kept)} in the combination · ${formatNumber(stages.droppedByJev)} not in it`;
   if (stages && chosen) return `${formatNumber(stages.kept)} chosen from findings · ${formatNumber(stages.droppedByJev)} not among them`;
   const parts: [number, string][] = stages

@@ -127,6 +127,7 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
       read.add(node.channel.tgId);
 
       let posts: db.NewPost[] = [];
+      const readAt = db.nowIso();
       try {
         posts = await telegram.readPosts(node.channel, { limit: settings.postsPerChannel, sinceUnix: settings.sinceUnix });
       } catch (err) {
@@ -136,6 +137,7 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
       }
 
       db.insertPosts(collectionId, posts);
+      db.noteReading(collectionId, node.channel.tgId, readAt, posts);
       const results = prefilter.apply(posts);
       let kept = 0;
       for (const { post, verdict } of results) {

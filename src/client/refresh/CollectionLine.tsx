@@ -44,13 +44,26 @@ export function LineBox({ collectionId, beingMade, line }: { collectionId: strin
               </a>
             </>
           ) : null}
-          .{line.of.sameChannels ? ' It read the same channels; their depth and “found through” are those of the earlier walk, which this one didn’t find again.' : ''}
+          .{line.of.there || line.of.nearest ? (
+            <>
+              {' '}
+              <a className="text-accent underline" href={`#/changes/${line.of.there ? line.of.id : line.of.nearest}/${collectionId}`}>
+                What changed since then
+              </a>
+              .
+            </>
+          ) : null}
+          {line.of.sameChannels ? ' It read the same channels; their depth and “found through” are those of the earlier walk, which this one didn’t find again.' : ''}
         </p>
       ) : null}
       {line?.next.map((id, i) => (
         <p key={id}>
           <a className="text-accent underline" href={`#/collection/${id}`}>
             {line.next.length > 1 ? `Refresh ${i + 1} of this collection` : 'The refresh of this collection'}
+          </a>
+          {' · '}
+          <a className="text-accent underline" href={`#/changes/${collectionId}/${id}`}>
+            What changed
           </a>
         </p>
       ))}

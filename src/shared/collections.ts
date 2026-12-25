@@ -1,5 +1,6 @@
 // What the pages of projects, collections and selections ask for.
 
+import type { FromChanges } from './changes.js';
 import type { CombinationView } from './combine.js';
 import type { DigestLength } from './digestLength.js';
 import type { CollectionSnapshot, SelectionSnapshot } from '../server/snapshot.js';
@@ -47,6 +48,8 @@ export interface SelectionSummary {
   fromFindings?: FromFindings & { deleted: boolean };
   /** Of one combined from two others (#160). */
   combination?: CombinationView;
+  /** Of one made of a group of two collections compared (#163), with whether they are still there. */
+  fromChanges?: FromChanges & { deleted: { earlier: boolean; later: boolean } };
 }
 
 export interface CollectionSummary {
