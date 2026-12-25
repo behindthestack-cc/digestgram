@@ -17,6 +17,10 @@ export interface PostRowPost {
   isForward: boolean;
   comments: CommentCount;
   reactions: Reactions;
+  /** In a merged collection (#159): the parts that had it. */
+  origins?: string[];
+  /** Its text differs between parts. */
+  edited?: boolean;
 }
 
 export function PostRow({
@@ -58,6 +62,12 @@ export function PostRow({
           </a>
         ) : null}
         {post.isForward ? <Pill>forward</Pill> : null}
+        {post.edited ? <Pill tone="warn">edited</Pill> : null}
+        {post.origins?.length ? (
+          <span className="max-w-full min-w-0 break-words">
+            in <bdi>{post.origins.join(', ')}</bdi>
+          </span>
+        ) : null}
         {pills}
       </div>
       {post.text.trim() === '' ? (

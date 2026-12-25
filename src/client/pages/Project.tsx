@@ -192,6 +192,7 @@ export function ProjectPage({ id }: { id: string }) {
         }
         onEdit={() => setEditingBrief(true)}
         onRefresh={() => void load()}
+        onMerge={() => navigate(`project/${id}/merge`)}
         walkTopic={
           <ProjectWalkTopic
             key={JSON.stringify(project.walkTopic ?? null)}

@@ -21,6 +21,7 @@ export function ProjectBody({
   settings,
   onEdit,
   onRefresh,
+  onMerge,
 }: {
   brief: ProjectBrief;
   /** Null while it loads. */
@@ -35,11 +36,12 @@ export function ProjectBody({
   settings: React.ReactNode;
   onEdit?: () => void;
   onRefresh?: () => void;
+  onMerge?: () => void;
 }) {
   const has = data !== null && shownCollections(data).length > 0;
   const [all, setAll] = useState(false);
   const folded = has && !all;
-  const collections = data ? <ProjectCollectionsView runs={runs} data={data} onRefresh={onRefresh} /> : <Spinner />;
+  const collections = data ? <ProjectCollectionsView runs={runs} data={data} onRefresh={onRefresh} onMerge={onMerge} /> : <Spinner />;
   const cards = (
     <div className="grid items-start gap-4 lg:grid-cols-3">
       <Card className="lg:col-span-2">

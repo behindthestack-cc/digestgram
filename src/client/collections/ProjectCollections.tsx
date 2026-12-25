@@ -18,14 +18,19 @@ const FIRST = 10;
 export const shownCollections = (data: ProjectCollections) =>
   data.collections.filter((c) => c.posts > 0 || c.selections.some((s) => s.digests.length > 0));
 
+/** Those that can be a part of a merged collection: with posts, and not still being made. */
+export const mergeable = (collections: ProjectCollections['collections']) => collections.filter((c) => c.posts > 0 && c.status !== 'being_made');
+
 export function ProjectCollectionsView({
   runs,
   data,
   onRefresh,
+  onMerge,
 }: {
   runs: RunSummary[];
   data: ProjectCollections;
   onRefresh?: () => void;
+  onMerge?: () => void;
 }) {
   const [all, setAll] = React.useState(false);
   const going = runs.filter((r) => r.status === 'running');
@@ -48,13 +53,20 @@ export function ProjectCollectionsView({
       <Card>
         <CardHeader
           title="Collections"
-          subtitle="A collection is what one walk read. Each selection filters it; digests are written from a selection and questions asked of it."
+          subtitle="A collection is what one walk read, or several of those merged. Each selection filters it; digests are written from a selection and questions asked of it."
           action={
-            onRefresh ? (
-              <Button size="sm" variant="ghost" onClick={onRefresh} icon={<RefreshCw className="h-3.5 w-3.5" />}>
-                Refresh
-              </Button>
-            ) : null
+            <span className="flex flex-wrap justify-end gap-2">
+              {onMerge && mergeable(shown).length >= 2 ? (
+                <Button size="sm" onClick={onMerge}>
+                  Merge collections
+                </Button>
+              ) : null}
+              {onRefresh ? (
+                <Button size="sm" variant="ghost" onClick={onRefresh} icon={<RefreshCw className="h-3.5 w-3.5" />}>
+                  Refresh
+                </Button>
+              ) : null}
+            </span>
           }
         />
         {shown.length === 0 ? (
@@ -140,7 +152,12 @@ function RunRow({ run: r }: { run: RunSummary }) {
           {deletedLabel(r) ? <Pill>{deletedLabel(r)}</Pill> : null}
         </div>
         <p className="mt-1 text-[12.5px] text-muted">
-          {r.kind === 'question' || r.kind === 'trial' ? (
+          {r.kind === 'merge' ? (
+            <>
+              Merge of collections{r.stats.merge ? `: ${r.stats.merge.names.join(' + ')}` : ''}
+              {r.stats.merge?.posts === undefined ? '' : ` · ${countWords(r.stats.merge.posts, 'post')}`}
+            </>
+          ) : r.kind === 'question' || r.kind === 'trial' ? (
             <>
               {r.kind === 'trial' ? 'Trial of a question' : 'Question about a selection'}
               {r.stats.reading ? `: ${formatNumber(r.stats.reading.postsRead)} of ${countWords(r.stats.reading.posts, 'post')} read` : ''}

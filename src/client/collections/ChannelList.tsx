@@ -8,16 +8,16 @@ import type { ChannelRecord } from '../../shared/types';
 
 const NOT_READ: ChannelRecord['status'][] = ['queued', 'failed', 'skipped'];
 
-export function ChannelList({ channels }: { channels: ChannelRecord[] }) {
+export function ChannelList({ channels, merged = false }: { channels: ChannelRecord[]; merged?: boolean }) {
   const byDepth = new Map<number, ChannelRecord[]>();
   for (const c of channels) byDepth.set(c.depth, [...(byDepth.get(c.depth) ?? []), c]);
   return (
     <Card>
       <CardHeader
         title={`Channels by depth (${formatNumber(channels.length)})`}
-        subtitle="Depth 0 is the seed channels; depth 1 is what Telegram calls similar to them, and so on. A channel is expanded (its similar channels are asked for) when enough of its posts pass the walk's thresholds for the walk topic; if it isn't, the reason stands beside it. A selection has criteria and thresholds of its own, so it can keep other posts."
+        subtitle={merged ? 'The channels of the parts. Depth is the smallest at which a part reached one, and a channel counts as read if any part read it.' : "Depth 0 is the seed channels; depth 1 is what Telegram calls similar to them, and so on. A channel is expanded (its similar channels are asked for) when enough of its posts pass the walk's thresholds for the walk topic; if it isn't, the reason stands beside it. A selection has criteria and thresholds of its own, so it can keep other posts."}
       />
-      {channels.length === 0 ? <p className="px-5 py-6 text-[13px] text-muted">The walk reached no channel.</p> : null}
+      {channels.length === 0 ? <p className="px-5 py-6 text-[13px] text-muted">{merged ? 'The parts reached no channel.' : 'The walk reached no channel.'}</p> : null}
       <div className="divide-y divide-rule">
         {[...byDepth].map(([depth, list]) => (
           <details key={depth} open={depth === 0} className="px-5 py-3">
@@ -41,7 +41,9 @@ export function ChannelList({ channels }: { channels: ChannelRecord[] }) {
                   <p className="text-[12.5px] text-muted">
                     {NOT_READ.includes(c.status)
                       ? 'not read'
-                      : `${formatNumber(c.stats.postsFetched)} read, ${formatNumber(c.stats.postsAfterJev)} passed the walk's thresholds`}
+                      : merged
+                        ? countWords(c.stats.postsFetched, 'post')
+                        : `${formatNumber(c.stats.postsFetched)} read, ${formatNumber(c.stats.postsAfterJev)} passed the walk's thresholds`}
                     {c.score === null ? '' : ` · channel score ${c.score.toFixed(2)}`}
                     {c.reason ? ` · ${c.reason}` : ''}
                   </p>

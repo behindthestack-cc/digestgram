@@ -61,6 +61,7 @@ export function NewSelectionForm({
   moved,
   name,
   fromName,
+  fromParts = false,
   busy,
   stale = false,
   error = null,
@@ -80,6 +81,8 @@ export function NewSelectionForm({
   name: string;
   /** What the selection that is started from is called. */
   fromName: string;
+  /** The first selection of a merged collection (#159): there is no old one, so nothing is compared with one. */
+  fromParts?: boolean;
   busy: boolean;
   /** The preview is older than the settings. */
   stale?: boolean;
@@ -200,7 +203,7 @@ export function NewSelectionForm({
       {preview.rules ? <RuleEffectsCard effects={preview.rules} stale={stale} /> : null}
 
       {preview.ask ? <EstimateCard ask={preview.ask} stale={stale} /> : null}
-      {toAsk > 0 && !preview.rules ? null : <PreviewCounts preview={preview} fromName={fromName} stale={stale} onAskAgain={onAskAgain} />}
+      {toAsk > 0 && !preview.rules ? null : <PreviewCounts preview={preview} fromName={fromName} fromParts={fromParts} stale={stale} onAskAgain={onAskAgain} />}
       <Warnings
         warnings={previewWarnings(preview, toAsk)}
         projectId={projectId}
@@ -216,7 +219,7 @@ export function NewSelectionForm({
           <Field label="Name (optional)" hint="Without one it is named after what you changed.">
             <Input value={name} onChange={(e) => onName(e.target.value)} maxLength={MAX_NAME_LENGTH} placeholder={preview.madeName} dir="auto" />
           </Field>
-          {preview.differences.length > 0 ? (
+          {preview.differences.length > 0 && !fromParts ? (
             <p className="text-[13px] break-words text-muted">Differs from “<span dir="auto">{fromName}</span>”: {preview.differences.join(', ')}.</p>
           ) : null}
           {error ? <Callout tone="bad">{error}</Callout> : null}
@@ -227,14 +230,14 @@ export function NewSelectionForm({
             {onShowCost
               ? 'What Jev is asked, or about which posts, has changed. What that takes is worked out before anything starts.'
               : toAsk > 0
-                ? `Jev is asked about ${countWords(toAsk, 'post')}: ${expectedCost(preview.ask!.costUsd)}. The old selection stays as it is.`
-                : 'It costs nothing: Jev’s stored answers are used again. The old selection stays as it is.'}
+                ? `Jev is asked about ${countWords(toAsk, 'post')}: ${expectedCost(preview.ask!.costUsd)}.${fromParts ? '' : ' The old selection stays as it is.'}`
+                : `It costs nothing: Jev’s stored answers are used again.${fromParts ? '' : ' The old selection stays as it is.'}`}
           </p>
         </div>
       </Card>
 
       {(preview.jevOff && !preview.ask) || toAsk > 0 ? null : <NearTheLine preview={preview} moved={moved} />}
-      {toAsk > 0 ? null : <PreviewLine preview={preview} stale={stale} />}
+      {toAsk > 0 ? null : <PreviewLine preview={preview} fromParts={fromParts} stale={stale} />}
     </div>
   );
 }

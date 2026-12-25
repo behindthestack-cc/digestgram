@@ -30,9 +30,11 @@ let db: Pipeline['db'];
 let startRun: Pipeline['startRun'];
 let llm: Pipeline['llm'];
 let app: FastifyInstance;
+let originBlocks: typeof import('../src/server/export/note.js').originBlocks;
 
 beforeAll(async () => {
   ({ db, startRun, llm } = await loadPipeline());
+  ({ originBlocks } = await import('../src/server/export/note.js'));
   const { buildApp } = await import('../src/server/api.js');
   app = buildApp();
 });
@@ -99,6 +101,12 @@ describe('the first selection of a merged collection', () => {
     expect(selection.stages).toMatchObject({ read: 7, kept: 7 });
     expect(selection.collection.mergedOf).toEqual(['east', 'west']);
     expect(selection.snapshot.startedFrom.recorded).toBe(a.selectionId);
+
+    // A file exported from it says what the collection was made from, and nothing of a walk that wasn't.
+    const note = JSON.stringify(originBlocks(selection.id));
+    expect(note).toContain('merged from others');
+    expect(note).toContain('east');
+    expect(note).not.toContain('The walk began');
   });
 
   it('asks only about posts that neither judged', async () => {
