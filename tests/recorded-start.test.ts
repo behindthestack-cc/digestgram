@@ -77,10 +77,10 @@ describe('the start of the server', () => {
     // The one difference from what 0.4.0 printed at this start: the version it converts to is 3, not 1.
     // From version 0 that is still one conversion, with one backup.
     const conversion = [
-      `Converting the database at ${db} from version 0 to 5.`,
+      `Converting the database at ${db} from version 0 to 6.`,
       `  backup     : ${dir}/digestgram.v0-<time>.backup.sqlite`,
       `  to go back : stop the app, move ${db} into another folder, together with ${db}-wal and ${db}-shm if they are there, copy the backup to ${db}, then start the older version.`,
-      'Converted the database to version 5.',
+      'Converted the database to version 6.',
     ];
 
     const first = (await start(data)).replace(/\.v0-\d{8}T\d{6}Z\.backup\./, '.v0-<time>.backup.');
