@@ -79,7 +79,7 @@ export function planSearch(earlier: CheckRecord[], request: CheckRequest, postQu
 }
 
 /** How often each word is found in each group, and the left-out posts of those that are asked about. */
-function searched(collectionId: Id, groups: Groups, words: string[], suggestions: string[], commonToo: string[]) {
+export function searched(collectionId: Id, groups: Groups, words: string[], suggestions: string[], commonToo: string[]) {
   const found = foundByEach(collectionId, words.map(searchTerm));
   const inGroup = (posts: GroupablePost[]) => new Set(posts.map((p) => p.postId));
   const [selected, leftOut, dropped] = [inGroup(groups.selected), inGroup(groups.leftOut), inGroup(groups.dropped)];

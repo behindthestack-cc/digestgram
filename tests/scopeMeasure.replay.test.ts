@@ -1,0 +1,119 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
+import { fakeReader, READER } from './helpers/fakeReader.js';
+import { DEFAULT_LIMITS, type ScopeCheckView } from '../src/shared/scopeCheck.js';
+
+/** The replay of the measurement (#151) is the app's check: the same seed and answers give the same numbers. */
+vi.setConfig({ testTimeout: 120_000 });
+fs.writeFileSync(process.env.CONFIG_PATH!, patchedConfig([["readerModel: ''", 'readerModel: test/reader']]));
+
+let db: Pipeline['db'];
+let llm: Pipeline['llm'];
+let startRun: Pipeline['startRun'];
+let app: FastifyInstance;
+let replayModule: typeof import('../scripts/scopeMeasure/replay.js');
+let scopeDb: typeof import('../src/server/db/scopeChecks.js');
+
+const WORDS = 'harbour wall winter fisherman pier storm repair council boat tide ferry market bridge quay dredger lamp rope net crane'.split(' ');
+const words = (n: number) => Array.from({ length: 25 }, (_, i) => WORDS[createHash('sha256').update(`${n}.${i}`).digest()[0]! % WORDS.length]).join(' ');
+const hash = (n: number) => createHash('sha256').update(`p${n}`).digest()[1]! / 256;
+
+/** Jev's answer and the second model's, from the marks of a post: spread over every band. */
+const jevSays = (text: string): number => Number(/\[p=([\d.]+)\]/.exec(text)?.[1] ?? 0.02);
+const readerSays = (text: string): boolean => text.includes('[match]');
+
+function postsOfWorld(kept: number, dropped: number) {
+  return Array.from({ length: kept + dropped }, (_, i) => {
+    const inside = i < kept;
+    const match = hash(i) < (inside ? 0.3 : 0.03);
+    const p = match ? [0.9, 0.6, 0.25][i % 3]! : [0.02, 0.02, 0.1, 0.2, 0.4][i % 5]!;
+    return { text: `${inside ? '' : '[rel=0.05] '}[p=${p}] ${match ? '[match] ' : ''}Statement ${i}: ${words(i)}.`, views: 1000 };
+  });
+}
+
+const QUESTION = { question: 'Who speaks about the wall?', columns: [] as never[] };
+const PRICES = { jev: { prompt: 0.02, completion: 0 }, chat: { prompt: 0.02, completion: 0.1 }, reader: { prompt: 0.02, completion: 0.1 } };
+
+beforeAll(async () => {
+  ({ db, llm, startRun } = await loadPipeline());
+  app = (await import('../src/server/api.js')).buildApp();
+  replayModule = await import('../scripts/scopeMeasure/replay.js');
+  scopeDb = await import('../src/server/db/scopeChecks.js');
+  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  vi.spyOn(llm, 'listModels').mockResolvedValue({
+    chat: ['test/reader', 'test/reconciler', READER].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.02, completionPrice: 0.1, description: '' })),
+    decisions: [{ id: 'typesafe/jev-1.14', name: 'jev', contextLength: 100_000, promptPrice: 0.02, completionPrice: 0, description: '' }],
+  });
+  const reader = fakeReader(llm);
+  reader.says = readerSays;
+  reader.charge = 0.00001;
+  const walking = vi.mocked(llm.decide).getMockImplementation()!;
+  vi.mocked(llm.decide).mockImplementation(async (opts: any) => {
+    if (!Object.keys(opts.questions).some((k) => k.startsWith('help_'))) return walking(opts);
+    const answers = Object.fromEntries(opts.state.posts.map((p: { id: string; text: string }) => [`help_${p.id}`, { type: 'noul', noul: jevSays(p.text) }]));
+    return { answers, model: 'typesafe/jev-1.14', usage: { inputTokens: 400, outputTokens: 10, costUsd: 0.00002 } };
+  });
+  const chatting = vi.mocked(llm.chat).getMockImplementation()!;
+  vi.mocked(llm.chat).mockImplementation(async (opts: any) => {
+    if (!opts.system?.startsWith('You suggest search words')) return chatting(opts);
+    return { model: opts.model, text: JSON.stringify({ words: ['ferry', 'crane'] }), usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.00001 } };
+  });
+});
+
+const call = async <T>(method: 'GET' | 'POST', url: string, payload?: object) => (await app.inject({ method, url, payload })).json() as T;
+
+describe('the replay', () => {
+  let selectionId: string;
+  beforeAll(async () => {
+    setWorld({ channels: { alpha: channel('9', 'alpha', 'Alpha') }, similar: { alpha: [] }, posts: { alpha: postsOfWorld(500, 1500) } });
+    const project = db.createProject({
+      name: 'Harbour',
+      brief: { description: 'd', answers: [], keywords: [], topicStatement: 'harbour life', coverage: ['walls'], sections: ['What happened'], sourceNote: '', filterRules: [] },
+      seeds: [{ tgId: '9', username: 'alpha', title: 'Alpha', participants: 50_000 }],
+      settings: { depth: 1, lookbackHours: 720, postsPerChannel: 2000, maxChannelsTotal: 5, maxSimilarPerChannel: 5, language: 'en' },
+    });
+    selectionId = (await waitForRun(db, (await startRun(project.id)).runId, 120_000)).selectionId!;
+  });
+
+  /** A real check of the app, and the same with the replay from the same answers. */
+  async function both(body: object, before?: import('../scripts/scopeMeasure/replay.js').Step) {
+    const started = await call<{ runId: string; checkId: string }>('POST', `/api/selections/${selectionId}/scope-checks`, { ...QUESTION, ...body });
+    expect((await waitForRun(db, started.runId, 120_000)).status).toBe('done');
+    const real = (await call<{ check: ScopeCheckView }>('GET', `/api/scope-checks/${started.checkId}`)).check;
+    const posts = scopeDb.postsOfSelection(selectionId);
+    const byId = new Map(posts.map((p) => [p.postId, p]));
+    const input = {
+      posts,
+      collectionId: db.selectionRecord(selectionId)!.collectionId,
+      question: QUESTION.question,
+      columns: [],
+      limits: DEFAULT_LIMITS,
+      words: ['ferry', 'crane'],
+      prices: PRICES,
+      charged: { words: 0.00001, jev: (_posts: number, requests: number) => 0.00002 * requests },
+      probability: (id: number) => jevSays(byId.get(id)!.text),
+      verdict: (id: number) => readerSays(byId.get(id)!.text),
+    };
+    const step = replayModule.replayCheck(input, real.seed, 'selected' in body ? (body as { selected: number; leftOut: number }) : undefined, before, { offer: true });
+    const offered = real.larger && { selected: real.larger.selected, leftOut: real.larger.leftOut, all: real.larger.all };
+    expect(step.larger).toEqual(offered);
+    return { real, step, input };
+  }
+
+  const numbers = (m: { selected: object; leftOut: object; share: object | null; results: string[] }) => ({ selected: m.selected, leftOut: m.leftOut, share: m.share, results: m.results });
+
+  it('gives the same numbers as a check with the same seed and answers, and as a larger sample after it', async () => {
+    const first = await both({ seed: 5 });
+    expect(first.step.rows).toHaveLength(first.real.asked);
+    expect(first.step.rows.filter((r) => r.reader !== null)).toHaveLength(first.real.reading!.read);
+    expect(numbers(first.step.measurement)).toEqual(numbers(first.real.measurement));
+
+    const second = await both({ seed: 5, selected: 450, leftOut: 1400 }, first.step);
+    expect(second.step.rows).toHaveLength(second.real.asked);
+    expect(second.step.rows.filter((r) => r.reader !== null)).toHaveLength(second.real.reading!.read);
+    expect(numbers(second.step.measurement)).toEqual(numbers(second.real.measurement));
+  });
+});

@@ -52,7 +52,7 @@ const blocker = (cfg: JevSettings): string | null => (!cfg.enabled ? JEV_OFF : !
 const input = (p: GroupablePost): JevInput => ({ key: String(p.postId), channel: p.channel, text: p.text });
 
 /** What the requests for a sample will cost, from the tokens of its real texts. */
-function costFunction(collectionId: Id, ordered: Record<SampledGroup, GroupablePost[]>, postQuestion: string, cfg: JevSettings, price: Price | null, settled: Pick<Set<number>, 'has'>) {
+export function costFunction(collectionId: Id, ordered: Record<SampledGroup, GroupablePost[]>, postQuestion: string, cfg: JevSettings, price: Price | null, settled: Pick<Set<number>, 'has'>) {
   const probe = buildCheckRequest([], postQuestion, cfg);
   const overhead = roughTokens(JSON.stringify(probe.state));
   /** Running sums of the tokens, the characters and the posts to ask, for the first n posts of a group. */
