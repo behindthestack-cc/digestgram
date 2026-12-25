@@ -142,5 +142,5 @@ describe('a refresh that stops', () => {
 
   it('refuses a collection that is not there', async () => {
     expect((await call<RefreshPreview>('POST', '/api/collections/col_none/refresh/preview', {})).status).toBe(404);
-      });
+  });
 });

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import * as db from '../db.js';
 import { insertRefresh, refreshIdsOf } from '../db/refresh.js';
 import { refreshesMadeOf, refreshOf } from '../db/refreshLine.js';
-import { cancelRefresh, drive, goOn, readRefresh, stateOf, type Refresh } from '../refresh/chain.js';
+import { brokenWalk, cancelRefresh, drive, goOn, readRefresh, stateOf, type Refresh } from '../refresh/chain.js';
 import { planRefresh } from '../refresh/plan.js';
 import type { CollectionLine, RefreshView } from '../../shared/refresh.js';
 import type { Id } from '../../shared/types.js';
@@ -23,7 +23,7 @@ function view(refresh: Refresh): RefreshView {
   return {
     id: refresh.id,
     projectId: refresh.projectId,
-    of: refresh.plan.of,
+    of: { ...refresh.plan.of, there: db.collectionStatus(refresh.plan.of.id) !== null },
     choice: refresh.plan.choice,
     state: stateOf(refresh),
     createdAt: refresh.createdAt,
@@ -37,6 +37,7 @@ function view(refresh: Refresh): RefreshView {
       error: s.error,
       price: s.state === 'asking' ? { shownUsd: s.shownHighUsd, nowUsd: s.asked!.nowUsd, nowHighUsd: s.asked!.nowHighUsd } : null,
       notes: s.notes,
+      ...(brokenWalk(s) === null ? {} : { walkBrokeOff: true }),
     })),
   };
 }

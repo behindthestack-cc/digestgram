@@ -2,6 +2,7 @@
 // channels, no gate that leaves one out; depth, “found through” and edges are those of the old walk.
 
 import * as db from '../db.js';
+import type { WalkedChannel } from '../db/refresh.js';
 import { Prefilter } from '../pipeline/prefilter.js';
 import { judgeLevel } from '../pipeline/expansionGate.js';
 import { postKey } from '../pipeline/digestCorpus.js';
@@ -11,15 +12,7 @@ import { errorMessage } from '../util.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
 import type { JevInput } from '../pipeline/jev.js';
 
-export interface OldChannel {
-  tgId: string;
-  username: string | null;
-  title: string;
-  about: string | null;
-  participants: number | null;
-  depth: number;
-  discoveredVia: string | null;
-}
+export type OldChannel = Omit<WalkedChannel, 'status'>;
 
 export const NO_PUBLIC_NAME = 'It has no public name, so Telegram can’t be asked for it again.';
 export const OTHER_CHANNEL = 'Its public name belongs to another channel now.';
@@ -50,7 +43,7 @@ export async function readSameChannels(
   for (const depth of depths) {
     if (ledger.cancelRequested()) break;
     ledger.levelStarted(depth);
-    const level: { old: OldChannel; fetched: number; kept: number }[] = [];
+    const level: { channel: OldChannel; fetched: number; kept: number }[] = [];
     const inputs: JevInput[] = [];
     for (const old of channels.filter((c) => c.depth === depth)) {
       if (ledger.cancelRequested()) break;
@@ -60,7 +53,13 @@ export async function readSameChannels(
       try {
         if (!old.username) throw new Error(NO_PUBLIC_NAME);
         const channel = await telegram.resolveSeed(old.username);
-        if (channel.tgId !== old.tgId) throw new Error(OTHER_CHANNEL);
+        if (channel.tgId !== old.tgId) {
+          // Its link would lead to the other channel.
+          node.channel = { ...old, username: null };
+          throw new Error(OTHER_CHANNEL);
+        }
+        // Its title and its number of subscribers may have changed since.
+        node.channel = { ...old, title: channel.title, about: channel.about, participants: channel.participants };
         posts = await telegram.readPosts(channel, { limit: settings.postsPerChannel, sinceUnix: settings.sinceUnix });
       } catch (err) {
         ledger.readFailed(node, errorMessage(err));
@@ -74,11 +73,11 @@ export async function readSameChannels(
         db.setPrefilterVerdict(selectionId, post.channelTgId, post.msgId, verdict.keep ? 'keep' : 'drop', verdict.reason);
         if (!verdict.keep) continue;
         kept++;
-        inputs.push({ key: postKey(post), channel: old.title, text: post.text });
+        inputs.push({ key: postKey(post), channel: node.channel.title, text: post.text });
       }
-      level.push({ old, fetched: posts.length, kept });
+      level.push({ channel: node.channel, fetched: posts.length, kept });
       ledger.read(node, { postsFetched: posts.length, postsAfterPrefilter: kept });
-      ledger.event('posts', 'info', `${old.title}: ${posts.length} posts, ${kept} after prefilter`, { tgId: old.tgId, title: old.title, fetched: posts.length, kept });
+      ledger.event('posts', 'info', `${node.channel.title}: ${posts.length} posts, ${kept} after prefilter`, { tgId: old.tgId, title: node.channel.title, fetched: posts.length, kept });
       ledger.checkpoint();
       await pause(250);
     }
@@ -107,10 +106,10 @@ export async function readSameChannels(
     }
     // The gate is only asked for the channels' scores.
     const judged = judgeLevel(
-      level.map(({ old, fetched, kept }) => ({ tgId: old.tgId, postsFetched: fetched, postsAfterPrefilter: kept, verdicts: verdicts.get(old.tgId) ?? [] })),
+      level.map(({ channel, fetched, kept }) => ({ tgId: channel.tgId, postsFetched: fetched, postsAfterPrefilter: kept, verdicts: verdicts.get(channel.tgId) ?? [] })),
       settings.gate,
     );
-    level.forEach(({ old }, i) => ledger.judgedAtLastLevel({ channel: old, depth, discoveredVia: old.discoveredVia }, judged[i]!));
+    level.forEach(({ channel }, i) => ledger.judgedAtLastLevel({ channel, depth, discoveredVia: channel.discoveredVia }, judged[i]!));
     ledger.checkpoint();
   }
   if (!readAny && !ledger.cancelRequested()) throw new Error('None of the channels could be read.');

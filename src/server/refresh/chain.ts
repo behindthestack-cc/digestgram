@@ -95,7 +95,8 @@ async function loop(id: Id): Promise<void> {
         step.state = 'failed';
         step.error = begun.error;
       } else if ('ask' in begun) {
-        step.state = 'asking';
+        // Said while its price was worked out.
+        step.state = cancelled.has(id) ? 'cancelled' : 'asking';
         step.asked = begun.ask;
       } else if ('done' in begun) step.state = 'done';
       else {
@@ -130,30 +131,40 @@ export function cancelRefresh(refresh: Refresh): void {
 
 export type GoOn = { walk?: 'again' | 'incomplete' };
 
+/** The collection of a walk that broke off while it read, which can be walked again or taken as it is; '' where it is gone. */
+export function brokenWalk(step: StoredStep): Id | null {
+  if (step.spec.kind !== 'walk' || !step.runId || !['failed', 'cancelled'].includes(step.state)) return null;
+  const id = db.getRun(step.runId)?.collectionId ?? '';
+  // Read to its end, only the selection with the criteria is missing, and that has a step of its own.
+  return db.collectionStatus(id) === 'finished' ? null : id;
+}
+
 /** Goes on with the first step that isn't done; says why not where it can't. */
 export function goOn(refresh: Refresh, { walk }: GoOn): string | null {
-  if (driving.has(refresh.id)) return 'The refresh is going on already.';
   const at = refresh.steps.findIndex((s) => s.state !== 'done');
   const step = refresh.steps[at];
   if (!step) return 'Every step is done.';
+  if (driving.has(refresh.id) || (step.runId && db.getRun(step.runId)?.status === 'running')) return 'The refresh is going on already.';
+  const { spec } = step;
+  const broken = brokenWalk(step);
   if (step.state === 'asking') step.approved = { highUsd: step.asked!.nowHighUsd };
   step.state = 'waiting';
   step.error = null;
-  if (step.spec.kind === 'walk' && step.runId) {
-    const run = db.getRun(step.runId);
-    if (!walk) {
+  if (spec.kind === 'walk' && step.runId) {
+    const read = broken ?? db.getRun(step.runId)?.collectionId;
+    if (broken !== null && !walk) {
       return 'The walk broke off and can’t be resumed: say whether to walk again or to go on with the incomplete collection.';
     }
-    if (walk === 'incomplete') {
-      if (!run?.collectionId) return 'The incomplete collection is gone. Walk again.';
-      completeWalk(step, run.collectionId, run.selectionId);
-      step.state = 'done';
-      step.notes = ['Gone on with the incomplete collection.'];
-    } else if (run?.collectionId) {
+    if (broken !== null && walk === 'again') {
       // What the broken walk asked isn't asked again.
-      step.spec.of = { ...step.spec.of, also: [...(step.spec.of.also ?? []), run.collectionId] };
+      if (broken) spec.of = { ...spec.of, also: [...(spec.of.also ?? []), broken] };
       step.runId = null;
       step.result = null;
+    } else {
+      if (!read) return 'The incomplete collection is gone. Walk again.';
+      completeWalk(step, spec, read);
+      step.state = 'done';
+      if (broken) step.notes = [...step.notes, 'Gone on with the incomplete collection.'];
     }
   }
   saveStep(refresh.id, at + 1, step);

@@ -71,9 +71,7 @@ export function ProjectCollectionsView({
           </p>
         ) : (
           <div className="divide-y divide-rule">
-            {byLine(shown)
-              .slice(0, all ? undefined : FIRST)
-              .map(({ collection: c, inLine }) => (
+            {byLine(shown).slice(0, all ? undefined : FIRST).map(({ collection: c, inLine }) => (
               <section key={c.id} className={inLine ? 'border-l-4 border-l-accent/40' : undefined}>
                 <a href={`#/collection/${c.id}`} className="flex items-center justify-between gap-4 bg-[#f7f5ef] px-5 py-3 hover:text-accent">
                   <span className="min-w-0">

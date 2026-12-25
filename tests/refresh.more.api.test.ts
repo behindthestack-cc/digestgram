@@ -3,7 +3,7 @@ import { setWorld } from './fixtures/bubble.js';
 import { asked, broken, call, db, madeOf, messages, refresh, seen, settled, tg, walked, world } from './helpers/refreshApp.js';
 import type { RefreshPreview } from '../src/shared/refresh.js';
 
-/** Comments, the window from the end of the old one, and a post that Telegram no longer returns (#161). */
+/** Comments, the window since the old one was read, and a post that Telegram no longer returns (#161). */
 
 const fetches = { blocks: 0, fail: false, during: null as (() => Promise<void>) | null };
 vi.mock('../src/server/comments/mtproto.js', () => ({
@@ -68,14 +68,32 @@ describe('refreshing', () => {
     expect(view.state, JSON.stringify(view.steps)).toBe('done');
   });
 
-  it('reads from the end of the old window where that was chosen', async () => {
+  it('fetches the comments of the posts you marked, by their number in the channel, or says that none is there', async () => {
     const first = await walked();
-    const end = db.readEndedOf(first.collectionId);
+    const { id, msgId } = db.listPosts(first.selectionId, { stage: 'jev' }).find((p) => p.channelTgId === '2')!;
+    const started = await call<{ runId: string }>('POST', `/api/selections/${first.selectionId}/comments`, { posts: 'marked', marked: [id] });
+    expect(started.status, JSON.stringify(started.body)).toBe(202);
+    await ended(started.body.runId);
+
+    const view = await refresh(first.collectionId, { comments: [first.selectionId] });
+    expect(view.state, JSON.stringify(view.steps)).toBe('done');
+    const read = db.getDb().prepare('SELECT p.channel_tg_id AS channel, p.msg_id AS msgId FROM comment_posts c JOIN collection_posts p ON p.id = c.post_id WHERE c.set_id = ?').all(madeOf(view, 'commentSet'));
+    expect(read).toEqual([{ channel: '2', msgId }]);
+
+    const gone = world();
+    gone.posts.beta = [];
+    setWorld(gone);
+    const none = await refresh(first.collectionId, { comments: [first.selectionId] });
+    expect(none.steps.at(-1)).toMatchObject({ kind: 'comments', state: 'done', result: null, notes: ['None of the posts you marked is in the new selection, so there are no comments to fetch.'] });
+  });
+
+  it('reads from the start of the old reading where that was chosen, so that no post falls between', async () => {
+    const first = await walked();
+    const { createdAt } = (await call<{ collection: { createdAt: string } }>('GET', `/api/collections/${first.collectionId}`)).body.collection;
     vi.mocked(tg.fetchPosts).mockClear();
     await refresh(first.collectionId, { window: 'since' });
     const since = (vi.mocked(tg.fetchPosts).mock.calls[0]![1] as { sinceUnix: number }).sinceUnix;
-    expect(end.origin).toBe('recorded');
-    expect(since).toBe(Math.floor(new Date((end as { recorded: string }).recorded).getTime() / 1000));
+    expect(since).toBe(Math.floor(Date.parse(createdAt) / 1000));
   });
 
   it('leaves out a post that Telegram no longer returns, with its findings', async () => {

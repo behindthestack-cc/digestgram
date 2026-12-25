@@ -20,7 +20,7 @@ export let app: FastifyInstance;
 export let tg: typeof import('../../src/server/telegram.js');
 
 const usage = { inputTokens: 100, outputTokens: 30, costUsd: 0.001 };
-export const post = (text: string) => ({ text, views: 1000 });
+export const post = (text: string) => ({ text, views: 1000, comments: 1 });
 export const HARBOUR = 'The harbour council said the new quay opens in spring for every boat in the town.';
 export const GATE = 'Fishers ask that the northern gate stay open through the winter, as it did before.';
 export const PIER = 'The old pier will be closed for repairs from Monday until the end of the month, the mayor says.';
@@ -76,7 +76,8 @@ async function load() {
   });
   const price = (id: string) => ({ id, name: id, promptPrice: 0.1, completionPrice: 0.2 });
   vi.mocked(llm.listModels).mockImplementation(async () => ({
-    chat: ['test/reader', 'test/reconciler', 'test/writer', 'test/filter'].map(price),
+    // The last is the second model of a scope check.
+    chat: ['test/reader', 'test/reconciler', 'test/writer', 'test/filter', 'deepseek/deepseek-v4.1-flash-1214'].map(price),
     decisions: [price('typesafe/jev-1.14')],
   }) as never);
 }

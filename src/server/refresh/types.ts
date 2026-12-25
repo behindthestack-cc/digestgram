@@ -2,9 +2,9 @@
 // the project or the config changes nothing of it.
 
 import type { CommentChoice } from '../../shared/comments.js';
-import type { DigestSnapshot, QuestionSnapshot } from '../snapshot.js';
+import type { AnalysisSnapshot, QuestionSnapshot } from '../snapshot.js';
 import type { SelectionSettings } from '../../shared/selectionSettings.js';
-import type { RefreshChoice, RefreshOf, RefreshStepView, StepKind, StepState } from '../../shared/refresh.js';
+import type { Cost, RefreshChoice, RefreshOf, RefreshStepView, StepKind, StepState } from '../../shared/refresh.js';
 import type { RunPlan } from '../pipeline/runPlan.js';
 import type { OldChannel } from './sameChannels.js';
 import type { Id } from '../../shared/types.js';
@@ -22,14 +22,16 @@ export type StepSpec =
       /** “The same channels”: these and their edges; null walks again. */
       channels: { list: OldChannel[]; edges: { from: string; to: string }[] } | null;
       /** The selections of the old walk, whose counterparts this walk makes. */
-      walkSelectionId: Id | null;
-      criteriaSelectionId: Id | null;
+      walkSelection: RefreshOf | null;
+      criteriaSelection: RefreshOf | null;
     }
   | { kind: 'merge'; of: RefreshOf; sources: { step: number; shortName: string }[] }
   | { kind: 'selection'; of: RefreshOf; fromOldId: Id | null; settings: SelectionSettings; name: string | null }
   | { kind: 'comments'; oldSelectionId: Id; choice: CommentChoice; markedMessages: string[] }
   | { kind: 'question'; of: RefreshOf; oldSelectionId: Id; snapshot: QuestionSnapshot }
-  | { kind: 'digest'; of: RefreshOf; oldSelectionId: Id; snapshot: DigestSnapshot | null; length: 'short' | 'medium' | 'long' };
+  | { kind: 'digest'; of: RefreshOf; oldSelectionId: Id; snapshot: AnalysisSnapshot | null };
+
+export type SpecOf<K extends StepKind> = Extract<StepSpec, { kind: K }>;
 
 export interface StoredStep {
   kind: StepKind;
@@ -48,3 +50,19 @@ export interface StoredStep {
   asked: { nowUsd: number | null; nowHighUsd: number | null } | null;
   approved: { highUsd: number | null } | null;
 }
+
+export const newStep = (label: string, spec: StepSpec, shown: Cost): StoredStep => ({
+  kind: spec.kind,
+  label,
+  state: 'waiting',
+  spec,
+  runId: null,
+  result: null,
+  made: {},
+  error: null,
+  notes: [],
+  shownHighUsd: shown.most,
+  shownUsd: shown.expected,
+  asked: null,
+  approved: null,
+});

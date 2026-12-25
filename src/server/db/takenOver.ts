@@ -35,7 +35,7 @@ export function takenOverSummary(analysisId: Id): { posts: number; from: string;
  * Stores what an analysis takes over, with the findings of these posts and their exclusions.
  * `withoutPost` also takes the findings that name no post, which is right only when everything the
  * old analysis read is taken over. They get part 0, so that they stand before those newly read, and
- * keep their order.
+ * keep their order; those of a second analysis stand after those of the first.
  */
 export function takeOver(analysisId: Id, fromAnalysisId: Id, posts: TakenPost[], withoutPost: boolean): void {
   inTransaction(() => {
@@ -50,7 +50,7 @@ export function takeOver(analysisId: Id, fromAnalysisId: Id, posts: TakenPost[],
       `INSERT INTO findings (analysis_id, part, position, post_id, number, ${columns}) SELECT ?, 0, ?, ?, ?, ${columns} FROM findings WHERE id = ?`,
     );
     const to = new Map(posts.map((p) => [p.oldPostId, p.postId]));
-    let position = 0;
+    let position = Number((d.prepare('SELECT count(*) AS n FROM findings WHERE analysis_id = ?').get(analysisId) as Row).n);
     for (const r of rows) {
       const postId = r.post_id === null ? null : to.get(Number(r.post_id));
       if (postId === undefined || (postId === null && !withoutPost)) continue;

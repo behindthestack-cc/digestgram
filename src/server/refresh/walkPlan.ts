@@ -1,15 +1,16 @@
-// The plan of a refresh's walk: built from what the old collection and the selection its walk made
+// The plan of a refresh's walk: built from what the old collection and the selections its walk made
 // recorded, not from the project or the config. What nobody recorded is named, with what is used.
 
 import { getConfig } from '../config.js';
-import * as db from '../db.js';
 import { topicForProject } from '../pipeline/brief.js';
-import { DROPPED_KINDS, jevSettings } from '../pipeline/jev.js';
-import { prefilterRules, type PrefilterRules } from '../pipeline/prefilter.js';
-import type { RunPlan } from '../pipeline/runPlan.js';
+import type { PrefilterRules } from '../pipeline/prefilter.js';
+import { planRun, snapshotsOf, type RunPlan } from '../pipeline/runPlan.js';
 import type { CollectionSnapshot, SelectionSnapshot, Value } from '../snapshot.js';
 import type { Assumed, RefreshWindow } from '../../shared/refresh.js';
+import { collectionFields } from '../../shared/snapshotWords.js';
+import { valueOf } from '../../shared/snapshotValue.js';
 import type { Project, Seed } from '../../shared/types.js';
+import { assumedOf, FROM, recordedOr, selectionFields } from './recordedOr.js';
 
 export interface OldWalk {
   snapshot: CollectionSnapshot | null;
@@ -17,106 +18,100 @@ export interface OldWalk {
   walkSelection: SelectionSnapshot | null;
   /** The one with the criteria, of a walk with a topic of its own. */
   criteriaSelection: SelectionSnapshot | null;
-  /** The end of its reading, in ms. */
-  endedMs: number;
+  /** When its reading began, in ms. */
+  startedMs: number;
 }
 
-export interface Planned {
+export interface PlannedWalk {
   plan: RunPlan;
   assumed: Assumed[];
+  /** How long the old window was. */
+  hours: number;
 }
 
-const shown = (v: unknown): string =>
-  Array.isArray(v) ? (v.length ? v.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', ') : 'none') : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v);
+/** The plain values of a part of a snapshot. */
+type Plain<T> = { [K in keyof T]: T[K] extends Value<infer V> ? V : never };
+const plain = <T extends object>(values: T): Plain<T> => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, valueOf(v as Value<unknown>)])) as Plain<T>;
 
-/** Protections of the app and of Telegram may be stricter now than they were. */
-const stricter = (old: number, now: number) => Math.min(old, now);
+/** The better known of two records of the same value. */
+const better = <T>(a: Value<T> | undefined, b: Value<T> | undefined): Value<T> | undefined =>
+  a?.origin === 'recorded' || !b || b.origin === 'unknown' ? a : b.origin === 'recorded' || !a || a.origin === 'unknown' ? b : a;
 
-export function planWalk(old: OldWalk, project: Project, window: RefreshWindow, now: number): Planned {
+export function planWalk(old: OldWalk, project: Project, window: RefreshWindow, now: number): PlannedWalk {
   const config = getConfig();
-  const assumed: Assumed[] = [];
-  /** The recorded value; otherwise the reconstructed one or the stand-in, which is then named. */
-  function take<T>(what: string, value: Value<T> | undefined, standIn: T, from: string): T {
-    if (value?.origin === 'recorded') return value.recorded;
-    const used = value?.origin === 'reconstructed' ? value.reconstructed : standIn;
-    assumed.push({ what, used: shown(used), from: value?.origin === 'reconstructed' ? value.from : from });
-    return used;
-  }
-  const FILE = 'the config file as it is now';
-  const PROJECT = 'the project as it is now';
-  const c = old.snapshot;
-  const s = old.walkSelection;
-  const settings = project.settings;
-  const current = topicForProject(project);
-  const jevNow = jevSettings(config);
-  const rulesNow = prefilterRules(config);
-
-  const topic = (of: SelectionSnapshot | null, what: string) => ({
-    ...current,
-    topicStatement: take(`${what}: topic`, of?.criteria.topicStatement, current.topicStatement, PROJECT),
-    coverage: take(`${what}: what it covers`, of?.criteria.coverage, current.coverage, PROJECT),
-    filterRules: take(`${what}: what is left out`, of?.criteria.filterRules, current.filterRules, PROJECT),
-  });
+  const today = snapshotsOf(planRun({ ...project, walkTopic: undefined }, project.settings.lookbackHours, config, now));
   const own = old.criteriaSelection !== null;
-  const walkBrief = topic(s, own ? 'Walk topic' : 'Criteria');
-  const brief = own ? topic(old.criteriaSelection, 'Criteria') : walkBrief;
+  const { snapshot: c, walkSelection: s } = old;
 
-  const length = take('Length of the window in hours', c?.window.hours, settings.lookbackHours, PROJECT);
-  const sinceMs = window === 'since' ? old.endedMs : now - length * 3600_000;
-
-  const prefilter = Object.fromEntries(
-    (Object.keys(rulesNow) as (keyof PrefilterRules)[]).map((key) => [key, take(`Prefilter: ${key}`, s?.prefilter[key] as Value<unknown> | undefined, rulesNow[key], FILE)]),
-  ) as unknown as PrefilterRules;
-
-  const enabled = take('Jev switched on', s?.jev.enabled, jevNow.enabled, FILE);
-  const jev = {
-    enabled,
-    model: take('Jev’s model', s?.jev.model, jevNow.model, FILE),
-    relevanceThreshold: take('The walk’s relevance threshold', c?.walkThresholds.relevanceThreshold, config.selection.relevanceThreshold, FILE),
-    minSignal: take('The walk’s lowest signal', c?.walkThresholds.minSignal, config.selection.minSignal, FILE),
-    maxCharsPerPost: take('Most characters of a post Jev gets', s?.jev.maxCharsPerPost, jevNow.maxCharsPerPost, FILE),
-    maxPostsPerRequest: stricter(take('Most posts in a request to Jev', s?.jev.maxPostsPerRequest, jevNow.maxPostsPerRequest, FILE), jevNow.maxPostsPerRequest),
-    maxCharsPerRequest: stricter(take('Most characters in a request to Jev', s?.jev.maxCharsPerRequest, jevNow.maxCharsPerRequest, FILE), jevNow.maxCharsPerRequest),
-    askKind: take('Jev asks what kind a post is', s?.jev.askKind, jevNow.askKind, FILE),
+  // The walk's topic stands in both snapshots; its selection may be deleted.
+  const topic = {
+    topicStatement: better(c?.walkTopic.topicStatement, s?.criteria.topicStatement),
+    coverage: better(c?.walkTopic.coverage, s?.criteria.coverage),
+    filterRules: better(c?.walkTopic.filterRules, s?.criteria.filterRules),
   };
-  const criteria = own ? old.criteriaSelection : s;
-  const selection = {
-    relevanceThreshold: take('Relevance threshold', criteria?.thresholds.relevanceThreshold, config.selection.relevanceThreshold, FILE),
-    minSignal: take('Lowest signal', criteria?.thresholds.minSignal, config.selection.minSignal, FILE),
-    dropKinds: take('Kinds of post that are dropped', criteria?.dropKinds, [...DROPPED_KINDS], 'the app'),
+  // Up to 0.4.0 a run had one pair of thresholds for its walk and its selection, and only the selection says it.
+  const thresholds = {
+    relevanceThreshold: better(c?.walkThresholds.relevanceThreshold, s?.thresholds.relevanceThreshold),
+    minSignal: better(c?.walkThresholds.minSignal, s?.thresholds.minSignal),
   };
-  const seeds: Seed[] = take('Seed channels', c?.seeds, project.seeds, PROJECT) as Seed[];
+  const collection: CollectionSnapshot = {
+    ...recordedOr({ ...c, walkTopic: topic }, today.collection, FROM.project),
+    walkThresholds: recordedOr(thresholds, today.collection.walkThresholds, FROM.file),
+    joinCap: recordedOr(c, { joinCap: today.collection.joinCap }, FROM.file).joinCap,
+    gate: recordedOr(c?.gate, today.collection.gate, FROM.file),
+  };
+  const selectionOf = (of: SelectionSnapshot | null, criteria: unknown): SelectionSnapshot => ({
+    ...recordedOr(of, today.selection, FROM.file),
+    criteria: recordedOr(criteria, today.selection.criteria, FROM.project),
+    dropKinds: recordedOr(of, { dropKinds: today.selection.dropKinds }, FROM.app).dropKinds,
+  });
+  // The selection with the criteria was made with the rules and Jev's settings of the walk's.
+  const walk = selectionOf(s ?? old.criteriaSelection, topic);
+  const judged = own ? selectionOf(old.criteriaSelection, old.criteriaSelection!.criteria) : walk;
+
+  const hours = valueOf(collection.window.hours)!;
+  const sinceMs = window === 'since' ? Math.min(old.startedMs, now) : now - hours * 3600_000;
+  const base = topicForProject(project);
+  const jev = plain(walk.jev);
+  const joinCap = valueOf(collection.joinCap)!;
+  const allowed = config.telegram.maxJoinsPerRun;
+  const { main, more } = collectionFields(collection);
+  const walkOnly = [...main, ...more].filter(
+    (f) =>
+      // Without a topic of its own, the walk asks by the criteria, which are named with the selection.
+      (own || !Object.values(collection.walkTopic).includes(f.value)) &&
+      (window !== 'since' || f.value !== collection.window.hours),
+  );
 
   return {
-    assumed,
+    hours,
+    assumed: [
+      ...assumedOf(walkOnly),
+      ...assumedOf(selectionFields(judged, ['criteria', 'thresholds', 'dropKinds'])),
+      ...assumedOf(selectionFields(walk, ['jev', 'prefilter'])),
+      ...(allowed < joinCap ? [{ what: 'Join cap', used: String(allowed), from: `${FROM.file}, which allows fewer than the ${joinCap} of then` }] : []),
+    ],
     plan: {
-      brief,
-      walkQuestion: { brief: walkBrief, own },
-      seeds,
+      brief: { ...base, ...plain(judged.criteria) },
+      walkQuestion: { brief: { ...base, ...plain(walk.criteria) }, own },
+      seeds: valueOf(collection.seeds) as Seed[],
       lookbackHours: Math.max(1, Math.ceil((now - sinceMs) / 3600_000)),
       walk: {
         sinceUnix: Math.floor(sinceMs / 1000),
-        depth: take('Depth', c?.walk.depth, settings.depth, PROJECT),
-        postsPerChannel: take('Posts per channel', c?.walk.postsPerChannel, settings.postsPerChannel, PROJECT),
-        maxSimilarPerChannel: take('Similar channels per channel', c?.walk.maxSimilarPerChannel, settings.maxSimilarPerChannel, PROJECT),
-        maxChannelsTotal: take('Most channels', c?.walk.maxChannelsTotal, settings.maxChannelsTotal, PROJECT),
-        maxJoinsPerRun: stricter(take('Most channels expanded', c?.joinCap, config.telegram.maxJoinsPerRun, FILE), config.telegram.maxJoinsPerRun),
-        gate: {
-          expandMinKeptPosts: take('Gate: posts kept to go on', c?.gate.expandMinKeptPosts, config.crawl.expandMinKeptPosts, FILE),
-          expandMinChannelScore: take('Gate: score to go on', c?.gate.expandMinChannelScore, config.crawl.expandMinChannelScore, FILE),
-          gateSamplePosts: take('Gate: posts it looks at', c?.gate.gateSamplePosts, config.crawl.gateSamplePosts, FILE),
-        },
-        prefilter,
+        ...plain(collection.walk),
+        // A protection of the account: today's limit holds where it is lower.
+        maxJoinsPerRun: Math.min(joinCap, allowed),
+        gate: plain(collection.gate),
+        prefilter: plain(walk.prefilter) as unknown as PrefilterRules,
       },
-      jev,
-      selection,
+      jev: {
+        ...jev,
+        ...plain(collection.walkThresholds),
+        // What a request may hold is a limit of the model's, not of the question.
+        maxPostsPerRequest: Math.min(jev.maxPostsPerRequest, config.jev.maxPostsPerRequest),
+        maxCharsPerRequest: Math.min(jev.maxCharsPerRequest, config.jev.maxCharsPerRequest),
+      },
+      selection: { ...plain(judged.thresholds), dropKinds: valueOf(judged.dropKinds)! },
     },
   };
-}
-
-/** The end of a collection's reading in ms: noted, or else when it was made. */
-export function endedMsOf(collectionId: string, createdAt: string): number {
-  const stored = db.readEndedOf(collectionId);
-  const at = stored.origin === 'recorded' ? stored.recorded : stored.origin === 'reconstructed' ? stored.reconstructed : (db.walkFinishedAt(collectionId) ?? createdAt);
-  return new Date(at).getTime();
 }

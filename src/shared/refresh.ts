@@ -10,14 +10,21 @@ export interface RefreshOf {
   createdAt: string;
   /** The walk read the channels of the earlier walk, so depth and “found through” are that walk's. */
   sameChannels?: boolean;
-  /** Collections of broken attempts, whose stored answers count too. */
+  /** Those before it in its line, the nearest first, so that the line holds when one in between is deleted. */
+  before?: Id[];
+  /** Collections before that one, and those of broken attempts, whose stored answers count too. */
   also?: Id[];
   /** It is still there. */
   there?: boolean;
+  /** Where it isn't: the nearest before it that is. */
+  nearest?: Id;
 }
 
 export type RefreshChannels = 'again' | 'same';
-/** The new window: as long as the old one and up to now, or from where the old one ended. */
+/**
+ * The new window: as long as the old one and up to now, or from when the old one was read. That is the
+ * start of the old reading: each channel was read a little later, and nothing in between may be lost.
+ */
 export type RefreshWindow = 'same' | 'since';
 
 export interface RefreshChoice {
@@ -49,6 +56,8 @@ export interface PlanLine {
   seconds: number | null;
   /** What it asks of Telegram; '' for nothing. */
   telegram: string;
+  /** Dollars of the most that the check beside it takes (#148); absent when none starts. */
+  checkUsd?: number;
 }
 
 export interface PlanAnalysis {
@@ -82,10 +91,14 @@ export interface RefreshPreview {
   choice: RefreshChoice;
   selections: PlanSelection[];
   lines: PlanLine[];
-  total: Cost;
+  /** `seconds` are those that are known, and `untimed` is how many lines say none. */
+  total: Cost & { seconds: number; untimed: number };
   /** The numbers the estimate comes from. */
   basis: string;
-  window: { fromMs: number; untilMs: number };
+  /** `perChannel`: at most so many posts of a channel are read, the newest, so that not every day need be there. */
+  window: { fromMs: number; untilMs: number; perChannel: number };
+  /** What will be missing, for reasons known now, in sentences. */
+  missing: string[];
   /** Values the old collection didn't record, with what is used instead. */
   assumed: Assumed[];
   blocked: string | null;
@@ -103,6 +116,8 @@ export interface RefreshStepView {
   /** While it asks: what was shown before the start and what it costs now; null is unknown. */
   price: { shownUsd: number | null; nowUsd: number | null; nowHighUsd: number | null } | null;
   notes: string[];
+  /** A walk that stopped before it was done, which can be walked again or taken as it is. */
+  walkBrokeOff?: true;
 }
 
 export interface RefreshView {
@@ -117,7 +132,7 @@ export interface RefreshView {
 
 export interface CollectionLine {
   of: RefreshOf | null;
-  /** The collections made as its refresh, oldest first. */
+  /** The collections made as its refresh, or as that of a deleted one between, oldest first. */
   next: Id[];
   refreshes: { id: Id; state: RefreshState; createdAt: string }[];
 }

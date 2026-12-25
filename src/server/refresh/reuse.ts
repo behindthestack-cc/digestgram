@@ -31,7 +31,9 @@ function storedAnswers(collectionId: Id, brief: FilterBrief, jev: JevSettings): 
         if (!verdict || isWithoutAnswer(verdict.reason)) continue;
         const key = `${row.channel_tg_id}:${row.msg_id}`;
         const texts = found.get(key) ?? new Map<string, JevVerdict>();
-        texts.set(questionOf({ channel: '', text: row.text as string }, theirs), verdict);
+        const question = questionOf({ channel: '', text: row.text as string }, theirs);
+        // The nearest collection and the newest selection come first.
+        if (!texts.has(question)) texts.set(question, verdict);
         found.set(key, texts);
       }
     }

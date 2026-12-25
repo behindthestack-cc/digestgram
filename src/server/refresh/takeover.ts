@@ -1,7 +1,6 @@
 // Which posts of an earlier analysis a new one needn't read: those that were really read, whose text
 // is the same and which the new selection keeps.
 
-import * as db from '../db.js';
 import { getDb } from '../db.js';
 import { storedParts } from '../db/questions.js';
 import { takenPosts, type TakenPost } from '../db/takenOver.js';
@@ -16,8 +15,8 @@ export interface Takeover {
   posts: TakenPost[];
   /** Whether everything the old analysis read is taken, so that findings naming no post are too. */
   everything: boolean;
-  /** Why everything is read anew; empty when findings can be taken over. */
-  differs: string[];
+  /** Why nothing can be taken over; null when findings can be. */
+  why: string | null;
 }
 
 const NAMES: [string, (s: QuestionSnapshot) => unknown][] = [
@@ -31,9 +30,9 @@ const NAMES: [string, (s: QuestionSnapshot) => unknown][] = [
   ['the app’s wording of the readers’ requests', (s) => valueOf(s.wording)],
 ];
 
-/** Where each post of the old analysis that was read, or taken over itself, stands. */
+/** The posts of an analysis that a reader of it read. */
 function readBy(analysisId: Id, snapshot: QuestionSnapshot, selectionId: Id): Set<number> {
-  const read = new Set(takenPosts(analysisId).keys());
+  const read = new Set<number>();
   const parts = storedParts(analysisId);
   const asked = postsAsked(snapshot, selectionId, analysisId);
   if (parts.every((p) => p.state === 'read') && parts.reduce((n, p) => n + p.posts, 0) === asked.length) {
@@ -48,34 +47,33 @@ function readBy(analysisId: Id, snapshot: QuestionSnapshot, selectionId: Id): Se
   return read;
 }
 
-export function takeoverFrom(oldId: Id, snapshot: QuestionSnapshot, posts: ReaderPost[], fromName: string): Takeover {
-  const none = (differs: string[]): Takeover => ({ posts: [], everything: false, differs });
-  const row = getDb().prepare('SELECT selection_id, snapshot, created_at FROM analyses WHERE id = ?').get(oldId) as Record<string, string> | undefined;
-  if (!row) return none(['the earlier analysis, which was deleted']);
+const EVERYTHING = 'Every post is read again, because';
+
+/**
+ * What an analysis can take from an earlier one, `name`d for the page. `itsOwn` leaves out what that one
+ * took over itself: another analysis of the same refresh has it from where this one gets it too.
+ */
+export function takeoverFrom(fromId: Id, snapshot: QuestionSnapshot, posts: ReaderPost[], name: string, itsOwn = false): Takeover {
+  const none = (why: string): Takeover => ({ posts: [], everything: false, why: `${EVERYTHING} ${why}.` });
+  const row = getDb().prepare('SELECT selection_id, snapshot, created_at FROM analyses WHERE id = ?').get(fromId) as Record<string, string> | undefined;
+  if (!row) return none('the earlier analysis was deleted');
   const old = parseQuestionSnapshot(row.snapshot!);
-  if (old.comments || snapshot.comments) return none(['its comments, which are read anew']);
-  const differs = NAMES.filter(([, of]) => JSON.stringify(of(old)) !== JSON.stringify(of(snapshot))).map(([name]) => name);
-  if (differs.length) return none(differs);
+  if (old.comments || snapshot.comments) return none('the comments that are read with them are new');
+  const differs = NAMES.filter(([, of]) => JSON.stringify(of(old)) !== JSON.stringify(of(snapshot))).map(([what]) => what);
+  if (differs.length) return none(`something isn’t as it was then: ${differs.join(', ')}`);
 
   const texts = getDb().prepare('SELECT id, channel_tg_id, msg_id, text FROM collection_posts WHERE id IN (SELECT value FROM json_each(?))');
   const byMessage = (ids: number[]) =>
     new Map((texts.all(JSON.stringify(ids)) as Record<string, unknown>[]).map((r) => [`${r.channel_tg_id}:${r.msg_id}`, { id: Number(r.id), text: r.text as string }]));
-  const read = readBy(oldId, old, row.selection_id!);
+  const earlier = itsOwn ? new Map<number, never>() : takenPosts(fromId);
+  const read = new Set([...earlier.keys(), ...readBy(fromId, old, row.selection_id!)]);
   const before = byMessage([...read]);
-  const now = byMessage(posts.map((p) => p.postId));
-  const earlier = takenPosts(oldId);
   const taken: TakenPost[] = [];
-  for (const [key, post] of now) {
+  for (const [key, post] of byMessage(posts.map((p) => p.postId))) {
     const was = before.get(key);
     if (!was || was.text !== post.text) continue;
-    const from = earlier.get(was.id);
-    taken.push({
-      postId: post.id,
-      oldPostId: was.id,
-      fromAnalysisId: from?.fromAnalysisId ?? oldId,
-      fromName: from?.fromName ?? fromName,
-      readAt: from?.readAt ?? row.created_at!,
-    });
+    const from = earlier.get(was.id) ?? { fromAnalysisId: fromId, fromName: name, readAt: row.created_at! };
+    taken.push({ ...from, postId: post.id, oldPostId: was.id });
   }
-  return { posts: taken, everything: taken.length === read.size && db.selectionRecord(row.selection_id!) !== null, differs: [] };
+  return { posts: taken, everything: !itsOwn && taken.length === read.size, why: null };
 }

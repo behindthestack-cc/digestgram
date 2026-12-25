@@ -60,7 +60,7 @@ describe('refreshing a merged collection', () => {
     const gone = await app.inject({ method: 'DELETE', url: `/api/collections/${m.one.collectionId}`, payload: { token } });
     expect(gone.statusCode, gone.body).toBeLessThan(300);
     const { body } = await call<RefreshPreview>('POST', `/api/collections/${m.collectionId}/refresh/preview`, {});
-    expect(body.assumed.map((a) => a.what).join('\n')).toContain('“spring” was deleted');
+    expect(body.missing).toEqual([expect.stringContaining('“\u2068spring\u2069”: its collection was deleted')]);
 
     const view = await refresh(m.collectionId);
 

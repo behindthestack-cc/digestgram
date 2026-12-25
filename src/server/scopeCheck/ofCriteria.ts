@@ -71,9 +71,9 @@ export const checkForDigest = (runId: Id, selectionId: Id): void => beside(runId
 /** A check whose second model couldn't be asked. */
 const unread = (c: CheckRecord): boolean => !!c.reading && (JSON.parse(c.reading) as StoredReading).note === 'failed';
 
-async function link(runId: Id, selectionId: Id): Promise<void> {
+/** What decides whether a digest of a selection gets a check, and the one it has. */
+function situation(selectionId: Id) {
   const project = db.getProject(db.selectionRecord(selectionId)!.projectId)!;
-  const none = (why: string) => setRunCheck(runId, { why });
   const off = switchedOff(project);
   const values = scopeValues(project.id);
   const criteria = criteriaOf(selectionId);
@@ -85,6 +85,24 @@ async function link(runId: Id, selectionId: Id): Promise<void> {
     const again = !off && values.reader !== null;
     return has.find((c) => c.status === 'running') ?? has.find((c) => c.status === 'done' && !(again && unread(c))) ?? (off ? undefined : has.find((c) => c.status === 'cancelled'));
   };
+  return { off, values, criteria, existing };
+}
+
+/**
+ * The most that a check costs which starts beside a digest of this selection. `anew` is for a digest of
+ * its refresh (#161), which has no check yet and always says by which criteria it was made. Null when
+ * the price of its model is unknown.
+ */
+export async function digestCheckUsd(selectionId: Id, anew = false): Promise<number | null> {
+  const { off, values, criteria, existing } = situation(selectionId);
+  if (off || !values.reader || !openRouterKey() || criteria === WITHOUT_JEV) return 0;
+  if (!anew && (typeof criteria === 'string' || existing())) return 0;
+  return (await priceOf(values.reader.model, 'chat')) && values.limitUsd;
+}
+
+async function link(runId: Id, selectionId: Id): Promise<void> {
+  const none = (why: string) => setRunCheck(runId, { why });
+  const { off, values, criteria, existing } = situation(selectionId);
   const before = existing();
   if (before) return use(runId, before.id);
   if (off) return none(OFF[off]);

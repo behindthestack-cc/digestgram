@@ -1,6 +1,6 @@
 import { checkForDigest } from '../scopeCheck/ofCriteria.js';
 import { effectiveEffort, readerEffort, globalEffort } from '../appSettings.js';
-import type { AppConfig } from '../config.js';
+import { getConfig, type AppConfig } from '../config.js';
 import * as db from '../db.js';
 import { recorded, reconstructed, type DigestSnapshot, type Value } from '../snapshot.js';
 import { paidUsage } from '../usage.js';
@@ -252,10 +252,13 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
     gists,
     length: shape.length,
     instructions: shape.writerInstructions,
-    maxTokens: hasOwnRoom(shape.length) ? shape.writerMaxTokens : undefined,
+    // Without it the request takes the room of the config, which can be another than a refresh repeats.
+    maxTokens: hasOwnRoom(shape.length) || cfg.llm.writerMaxTokens !== getConfig().llm.writerMaxTokens ? shape.writerMaxTokens : undefined,
     modelMaxOutput: shape.modelMaxOutput,
+    sectionIds: cfg.digest.sections,
   });
-  const written = await writeDigest(writerInput).catch((err: unknown) => {
+  // The models of `shape`, which its snapshot names: a refresh has those of the digest it repeats.
+  const written = await writeDigest(writerInput, { model: cfg.llm.writerModel, temperature: cfg.llm.temperature }).catch((err: unknown) => {
     chargeFailedCall(err);
     throw err;
   });
@@ -276,13 +279,15 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
   let doc = written.doc;
   if (cfg.llm.proofread) {
     ledger.phase('proofread');
+    const model = cfg.llm.proofreadModel || cfg.llm.filterModel;
     try {
       const proofread = await proofreadDigest(doc, {
+        model,
         language: resolveLanguage(writerInput),
         reasoningEffort: shape.effortForCall(),
         // The room of the length, which its own model may not have.
         maxTokens: writerInput.maxTokens,
-        modelMaxOutput: await mostOutputOf(cfg.llm.proofreadModel || cfg.llm.filterModel),
+        modelMaxOutput: await mostOutputOf(model),
       });
       doc = proofread.doc;
       ledger.chargeChat(1, proofread.usage);

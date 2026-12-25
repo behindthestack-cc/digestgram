@@ -4,11 +4,16 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { loadFailure } from '../api';
-import { Button, Callout, Card, CardHeader, Spinner, formatDateTime, formatDuration } from '../ui';
+import { Button, Callout, Card, CardHeader, Spinner, formatDateTime } from '../ui';
 import { navigate } from '../App';
 import { refreshApi } from './api';
-import { atMost, money } from './words';
+import { bySource, costWords, lineWords, totalTime } from './words';
+import { formatNumber } from '../../shared/format';
+import { countWords } from '../../shared/words';
 import type { RefreshChoice, RefreshPreview } from '../../shared/refresh';
+
+/** So many settings are listed at once; more are folded. */
+const FEW = 6;
 
 const DEFAULT: RefreshChoice = { channels: 'again', window: 'same' };
 
@@ -31,17 +36,6 @@ export function RefreshPlanPage({ id }: { id: string }) {
   }, [id, choice]);
 
   if (!preview) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
-  // The page shows the choice that the numbers belong to.
-  const stale = preview.choice.channels !== choice.channels || preview.choice.window !== choice.window || JSON.stringify([preview.choice.ticked, preview.choice.comments]) !== JSON.stringify([choice.ticked, choice.comments]);
-
-  const all = preview.selections.flatMap((s) => (s.why ? [] : [...(s.byWalk ? [] : [s.id]), ...s.analyses.filter((a) => !a.why).map((a) => a.id)]));
-  const ticked = new Set(choice.ticked ?? all);
-  const tick = (ids: string[], on: boolean) => {
-    const next = new Set(ticked);
-    ids.forEach((x) => (on ? next.add(x) : next.delete(x)));
-    setChoice({ ...choice, ticked: [...next] });
-  };
-  const comments = new Set(choice.comments ?? []);
 
   const start = async () => {
     setBusy(true);
@@ -54,6 +48,29 @@ export function RefreshPlanPage({ id }: { id: string }) {
       setBusy(false);
     }
   };
+  return <RefreshPlan id={id} preview={preview} choice={choice} onChoice={setChoice} busy={busy} error={error} onStart={() => void start()} />;
+}
+
+export function RefreshPlan({ id, preview, choice, onChoice, busy, error, onStart }: {
+  id: string;
+  preview: RefreshPreview;
+  choice: RefreshChoice;
+  onChoice: (choice: RefreshChoice) => void;
+  busy: boolean;
+  error: string | null;
+  onStart: () => void;
+}) {
+  // The page shows the choice that the numbers belong to.
+  const stale = preview.choice.channels !== choice.channels || preview.choice.window !== choice.window || JSON.stringify([preview.choice.ticked, preview.choice.comments]) !== JSON.stringify([choice.ticked, choice.comments]);
+
+  const all = preview.selections.flatMap((s) => (s.why ? [] : [...(s.byWalk ? [] : [s.id]), ...s.analyses.filter((a) => !a.why).map((a) => a.id)]));
+  const ticked = new Set(choice.ticked ?? all);
+  const tick = (ids: string[], on: boolean) => {
+    const next = new Set(ticked);
+    ids.forEach((x) => (on ? next.add(x) : next.delete(x)));
+    onChoice({ ...choice, ticked: [...next] });
+  };
+  const comments = new Set(choice.comments ?? []);
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -63,54 +80,66 @@ export function RefreshPlanPage({ id }: { id: string }) {
         </button>
         <h1 className="text-[22px] font-semibold tracking-tight text-ink">Refresh</h1>
         <p className="mt-1 text-[13px] text-muted">
-          The same again with today’s posts, with the settings recorded then. The new collection holds only the posts from{' '}
-          {formatDateTime(new Date(preview.window.fromMs).toISOString())} to {formatDateTime(new Date(preview.window.untilMs).toISOString())}. The old one stays; you can
-          merge the two afterwards.
+          The same again with the settings of then, in a new collection. It holds the posts from {formatDateTime(new Date(preview.window.fromMs).toISOString())} to now, of each
+          channel at most the newest {formatNumber(preview.window.perChannel)}. The old collection stays as it is; you can merge the two afterwards.
         </p>
       </header>
 
       <Card>
-        <CardHeader title="What it does, and what it costs" subtitle="Posts that haven’t changed aren’t paid for again, so it usually costs less than the most." />
+        <CardHeader title="What it does, and what it costs" />
         <div className="divide-y divide-rule">
           {preview.lines.map((line, i) => (
             <div key={i} className="px-5 py-3">
               <p className="text-[13.5px] break-words text-ink" dir="auto">
                 {line.label}
               </p>
-              <p className="text-[12.5px] text-muted">
-                {atMost(line.cost.most)}
-                {line.cost.expected !== null && line.cost.expected !== line.cost.most ? ` · expected ${money(line.cost.expected)}` : ''}
-                {line.seconds === null ? ' · time unknown' : ` · about ${formatDuration(line.seconds * 1000)}`}
-                {line.telegram ? ` · Telegram: ${line.telegram}` : ''}
-              </p>
+              <p className="text-[12.5px] text-muted">{lineWords(line)}</p>
             </div>
           ))}
         </div>
         <div className="border-t border-rule px-5 py-3">
-          <p className="text-[13.5px] font-semibold text-ink">
-            In all {atMost(preview.total.most)}
-            {preview.total.expected !== null && preview.total.expected !== preview.total.most ? `, expected ${money(preview.total.expected)}` : ''}
-          </p>
+          <p className="text-[13.5px] font-semibold text-ink">In all {costWords(preview.total)}</p>
           <p className="text-[12.5px] text-muted">
-            {preview.basis} If a step turns out dearer than shown, or its price isn’t known, it waits and asks you first.
+            {totalTime(preview.total)} {preview.basis}
           </p>
+          {preview.lines.some((l) => !['walk', 'merge'].includes(l.kind)) ? (
+            <p className="mt-1 text-[12.5px] text-muted">
+              The walk pays as it reads. Every step after it asks you first if it would cost more than shown, or if its price isn’t known.
+            </p>
+          ) : null}
         </div>
       </Card>
 
+      {preview.missing.length > 0 ? (
+        <Callout tone="warn" title="Not all of it can be repeated">
+          {preview.missing.map((sentence, i) => (
+            <p key={i} className="break-words">
+              {sentence}
+            </p>
+          ))}
+        </Callout>
+      ) : null}
       {preview.assumed.length > 0 ? (
-        <Callout tone="warn" title="Some settings weren’t recorded then">
-          <ul className="space-y-1">
-            {preview.assumed.map((a, i) => (
-              <li key={i} className="break-words">
-                <bdi>{a.what}</bdi>: <bdi>{a.used}</bdi> ({a.from})
-              </li>
-            ))}
-          </ul>
+        <Callout tone="warn" title="Some settings of then aren’t known">
+          {bySource(preview.assumed).map(({ from, values }) => (
+            <details key={from} open={values.length <= FEW} className="mt-1">
+              <summary className="cursor-pointer">
+                {countWords(values.length, 'setting is', 'settings are')} taken from {from}
+              </summary>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                {values.map((v, i) => (
+                  <li key={i} className="break-words">
+                    <bdi>{v.what}</bdi>: <bdi>{v.used}</bdi>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))}
         </Callout>
       ) : null}
       {preview.blocked ? <Callout tone="warn">{preview.blocked}</Callout> : null}
       {error ? <Callout tone="bad">{error}</Callout> : null}
-      <Button variant="primary" loading={busy || stale} onClick={() => void start()}>
+      <Button variant="primary" loading={busy || (stale && !error)} onClick={onStart}>
         Start the refresh
       </Button>
 
@@ -122,7 +151,7 @@ export function RefreshPlanPage({ id }: { id: string }) {
               name="channels"
               title="Which channels"
               value={choice.channels}
-              onChange={(channels) => setChoice({ ...choice, channels })}
+              onChange={(channels) => onChoice({ ...choice, channels })}
               options={[
                 ['again', 'Walk again', 'From the same seed channels with the same depth and limits. It may find other channels.'],
                 ['same', 'The same channels', 'Exactly those the old walk read. No new ones are looked for.'],
@@ -132,52 +161,54 @@ export function RefreshPlanPage({ id }: { id: string }) {
               name="window"
               title="Which time"
               value={choice.window}
-              onChange={(window) => setChoice({ ...choice, window })}
+              onChange={(window) => onChoice({ ...choice, window })}
               options={[
                 ['same', 'The same length, up to now', 'It may overlap with the old collection.'],
-                ['since', 'Since the old one ended', 'Only what is new.'],
+                ['since', 'Since the old one was read', 'Only what came after its reading began.'],
               ]}
             />
-            <div>
-              <p className="font-semibold text-ink">What is applied again</p>
-              {preview.selections.map((s) => (
-                <div key={s.id} className="mt-2 space-y-1">
-                  <Tick
-                    label={s.label}
-                    checked={!s.why && (s.byWalk || ticked.has(s.id))}
-                    fixed={s.byWalk || s.why !== null}
-                    note={s.why ?? (s.byWalk ? 'The walk makes it.' : null)}
-                    onChange={(on) => tick([s.id, ...(on ? [] : s.analyses.map((a) => a.id))], on)}
-                  />
-                  <div className="space-y-1 pl-6">
-                    {s.why
-                      ? null
-                      : s.analyses.map((a) => {
-                          const selectionOn = s.byWalk || ticked.has(s.id);
-                          const needs = a.needsComments && !comments.has(s.id) ? 'It read comments: tick “Fetch the comments again” too.' : null;
-                          return (
-                            <Tick
-                              key={a.id}
-                              label={`${a.kind === 'digest' ? 'Digest' : 'Question'}: ${a.label}`}
-                              checked={!a.why && !needs && selectionOn && ticked.has(a.id)}
-                              fixed={a.why !== null || needs !== null || !selectionOn}
-                              note={a.why ?? needs ?? (selectionOn ? null : 'Its selection isn’t ticked.')}
-                              onChange={(on) => tick([a.id], on)}
-                            />
-                          );
-                        })}
-                    {s.comments && !s.why ? (
-                      <Tick
-                        label="Fetch the comments again"
-                        checked={comments.has(s.id)}
-                        note={`A new set, with the last settings: ${s.comments.words}.`}
-                        onChange={(on) => setChoice({ ...choice, comments: on ? [...comments, s.id] : [...comments].filter((x) => x !== s.id) })}
-                      />
-                    ) : null}
+            {preview.selections.length > 0 ? (
+              <div>
+                <p className="font-semibold text-ink">What is applied again</p>
+                {preview.selections.map((s) => (
+                  <div key={s.id} className="mt-2 space-y-1">
+                    <Tick
+                      label={s.label}
+                      checked={!s.why && (s.byWalk || ticked.has(s.id))}
+                      fixed={s.byWalk || s.why !== null}
+                      note={s.why ?? (s.byWalk ? 'The walk makes it.' : null)}
+                      onChange={(on) => tick([s.id, ...(on ? [] : s.analyses.map((a) => a.id))], on)}
+                    />
+                    <div className="space-y-1 pl-6">
+                      {s.why
+                        ? null
+                        : s.analyses.map((a) => {
+                            const selectionOn = s.byWalk || ticked.has(s.id);
+                            const needs = a.needsComments && !comments.has(s.id) ? 'It read comments: tick “Fetch the comments again” too.' : null;
+                            return (
+                              <Tick
+                                key={a.id}
+                                label={`${a.kind === 'digest' ? 'Digest' : 'Question'}: ${a.label}`}
+                                checked={!a.why && !needs && selectionOn && ticked.has(a.id)}
+                                fixed={a.why !== null || needs !== null || !selectionOn}
+                                note={a.why ?? needs ?? (selectionOn ? null : 'Its selection isn’t ticked.')}
+                                onChange={(on) => tick([a.id], on)}
+                              />
+                            );
+                          })}
+                      {s.comments && !s.why ? (
+                        <Tick
+                          label="Fetch the comments again"
+                          checked={comments.has(s.id)}
+                          note={`A new set, with the last settings: ${s.comments.words}.`}
+                          onChange={(on) => onChoice({ ...choice, comments: on ? [...comments, s.id] : [...comments].filter((x) => x !== s.id) })}
+                        />
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : null}
           </div>
         </details>
       </Card>
