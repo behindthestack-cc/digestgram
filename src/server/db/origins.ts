@@ -56,6 +56,17 @@ export function originSql(of: { selectionId: Id; kept: string } | { collectionId
   return { ...origins, column };
 }
 
+/** A list asks this of every post, and there are few different values of the column. */
+const read = new Map<string, number[]>();
+
 /** The places that the column gives, each once, in their order. */
-export const placesOf = (column: unknown): number[] =>
-  typeof column === 'string' && column !== '' ? [...new Set(column.split(',').map(Number))].sort((a, b) => a - b) : [];
+export function placesOf(column: unknown): number[] {
+  if (typeof column !== 'string' || column === '') return [];
+  let places = read.get(column);
+  if (!places) {
+    places = [...new Set(column.split(',').map(Number))].sort((a, b) => a - b);
+    if (read.size > 1000) read.clear();
+    read.set(column, places);
+  }
+  return places;
+}

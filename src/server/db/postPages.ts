@@ -85,7 +85,8 @@ function sourceOf(scope: PostScope, only?: number[]): Source {
       columns: 'v.jev_json',
       where: 's.id = ?',
       ids: [scope.selectionId],
-      origin: originSql({ selectionId: scope.selectionId, kept: `${stageOf('v')} = 'kept'` }),
+      // A combination writes every verdict itself, so it is read as text: working out the stage once more is slow.
+      origin: originSql({ selectionId: scope.selectionId, kept: `instr(v.jev_json, '"keep":true') > 0` }),
     };
   }
   if ('compare' in scope) {
@@ -134,11 +135,6 @@ function conditions(source: Source, filter: PostFilter, found?: string): { where
   if (part) add(`${source.part} = ?`, part);
   if (filter.reason) add(`(${source.reasons[0]} = ? OR ${source.reasons[1]} = ?)`, filter.reason, filter.reason);
   if (filter.channel) add('p.channel_tg_id = ?', filter.channel);
-  if (filter.origin !== undefined && source.origin) {
-    const listed = `',' || COALESCE(${source.origin.column}, '') || ','`;
-    if (filter.origin === NO_ORIGIN) add(`${listed} = ',,'`);
-    else add(`instr(${listed}, ?) > 0`, `,${filter.origin},`);
-  }
   if (filter.from !== undefined) add('p.date >= ?', filter.from);
   if (filter.to !== undefined) add('p.date <= ?', filter.to);
   return { where: where.join(' AND '), params };
@@ -324,9 +320,10 @@ export function postPage(scope: PostScope, filter: PostFilter, opts: { after?: C
   if (found === undefined && !opts.after) prepareSearch(collectionOf(scope));
   let rows: Row[];
   let tallied: Tally[] | undefined;
-  if ('compare' in scope) {
-    // Reading two selections' verdicts is the slow part, so it is done once: the page is picked
-    // from what is counted, and only its own posts are read again.
+  // Working out two selections' verdicts, or a post's origins, for every post is the slow part, so
+  // where a list is narrowed by them it is done once: the page is picked from what is counted, and
+  // only its own posts are read again.
+  if ('compare' in scope || (filter.origin !== undefined && sourceOf(scope).origin)) {
     const all = tally(sourceOf(scope), filter, found, 'post');
     const matches = matcher(filter);
     const { after } = opts;
@@ -334,7 +331,10 @@ export function postPage(scope: PostScope, filter: PostFilter, opts: { after?: C
       .filter((r) => matches(r) && (!after || r.date < after.date || (r.date === after.date && r.id < after.rowId)))
       .slice(0, limit + 1)
       .map((r) => r.id);
-    rows = postRows(sourceOf(scope, ids), {}, undefined, undefined, limit + 1);
+    rows =
+      'compare' in scope
+        ? postRows(sourceOf(scope, ids), {}, undefined, undefined, limit + 1)
+        : postRows(sourceOf(scope), {}, JSON.stringify(ids), undefined, limit + 1);
     tallied = all;
   } else {
     rows = postRows(sourceOf(scope), filter, found, opts.after, limit + 1);
