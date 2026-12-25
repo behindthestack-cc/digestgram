@@ -236,8 +236,9 @@ describe('the way out of a bad check of criteria', () => {
 
 describe('a check of criteria that isn’t sure', () => {
   it('says that reading more posts wouldn’t settle it, and offers none', async () => {
-    // Half of what the criteria ask for was left out: on the border between two results.
-    const { selectionId } = await t.walked({ kept: 80, matching: 40, dropped: 80, missed: 40 });
+    // A quarter of what the criteria ask for was left out, near the border between two results. The app
+    // draws its sample with a seed of its own choosing: this case stays open with any of them.
+    const { selectionId } = await t.walked({ kept: 80, matching: 60, dropped: 160, missed: 20 });
     await t.call('POST', `/api/selections/${selectionId}/digests`, {});
     await t.settled();
     const digestId = t.db.listRuns().find((r) => r.selectionId === selectionId && r.digestId)!.digestId!;
