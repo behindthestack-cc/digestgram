@@ -21,7 +21,7 @@ const brokeOffOf = (s: Judged) => s.brokeOff ?? s.status === 'incomplete';
 
 export const quietGap = (s: Judged): boolean => s.status !== 'being_made' && isQuiet({ ...s.stages, brokeOff: brokeOffOf(s) });
 
-type Warned = Judged & { snapshot?: SelectionSnapshot | null; fromFindings?: object; combination?: Combination };
+type Warned = Judged & { snapshot?: SelectionSnapshot | null; fromFindings?: object; fromChanges?: object; combination?: Combination };
 
 export function selectionWarnings(s: Warned, collection: PartState): Warning[] {
   if (s.status === 'being_made') return [];
@@ -33,8 +33,8 @@ export function selectionWarnings(s: Warned, collection: PartState): Warning[] {
     jevOff: jevWasOff(s.snapshot ?? null),
     relevanceThreshold: valueOf(s.snapshot?.thresholds.relevanceThreshold),
   });
-  // One chosen from findings or combined has no thresholds or criteria that could have kept too little or too much (#113).
-  if (s.fromFindings || s.combination) return warnings.filter((w) => w.kind === 'incomplete_collection');
+  // One chosen from findings, combined or made of a comparison has no thresholds or criteria that could have kept too little or too much (#113).
+  if (s.fromFindings || s.fromChanges || s.combination) return warnings.filter((w) => w.kind === 'incomplete_collection');
   return s.ofWalkTopic ? warnings.filter((w) => w.kind !== 'keeps_many') : warnings;
 }
 

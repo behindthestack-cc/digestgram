@@ -5,6 +5,7 @@ import { ask, forget, jev, message, remove, report, telegram, walk } from './hel
 import { vi } from 'vitest';
 import { unzip } from './helpers/unzip.js';
 import type { Changes, SelectionChanges, SelectionChoices } from '../src/shared/changes.js';
+import { selectionWarnings } from '../src/shared/selectionWarnings.js';
 import type { PostPage } from '../src/shared/postPages.js';
 
 const alpha = () => telegram.channels[0]!;
@@ -72,6 +73,8 @@ describe('the groups of a comparison', () => {
     expect(s.stages).toMatchObject({ read: 8, kept: 1 });
     expect(s.fromChanges).toMatchObject({ group: 'gone', posts: 1, earlier: { id: first.collectionId }, later: { id: later }, deleted: { earlier: false, later: false } });
     expect(s.snapshot.criteria.topicStatement.origin).toBe('unknown');
+    // It has no thresholds that could have kept too little.
+    expect(selectionWarnings({ ...s, stages: { ...s.stages, kept: 0 } } as never, 'finished')).toEqual([]);
 
     // It asks no other criteria, and works where a selection from findings does.
     expect((await call('POST', `/api/selections/${made.body.selectionId}/preview`, {})).body.error).toContain('group of a comparison');
