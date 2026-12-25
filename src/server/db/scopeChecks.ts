@@ -70,9 +70,13 @@ export interface CheckRecord {
   groups: GroupCountsStored;
   /** The stored result, with the numbers it rests on; null until it is done. */
   result: string | null;
+  /** Names the question for the posts with model and wording. */
+  pairKey: string;
   /** The search words and what they found, as scopeCheck/search.ts stores them. */
   search: string | null;
   about: CheckAbout;
+  auto: boolean;
+  superseded: boolean;
   createdAt: string;
 }
 
@@ -94,8 +98,11 @@ const record = (r: Row): CheckRecord => ({
   limits: json<ScopeLimits>(r.limits_json, null as never),
   groups: json<GroupCountsStored>(r.groups_json, null as never),
   result: (r.result_json as string | null) ?? null,
+  pairKey: r.pair_key as string,
   search: (r.search_json as string | null) ?? null,
   about: r.about as CheckAbout,
+  auto: r.auto === 1,
+  superseded: r.superseded === 1,
   createdAt: r.created_at as string,
 });
 
@@ -140,7 +147,7 @@ export function createCheckRun(job: {
   collectionId: Id;
   selectionId: Id;
   stats: RunStats;
-  check: Omit<CheckRecord, 'id' | 'runId' | 'selectionId' | 'status' | 'result' | 'search' | 'about' | 'createdAt'> & { pairKey: string };
+  check: Omit<CheckRecord, 'id' | 'runId' | 'selectionId' | 'status' | 'result' | 'search' | 'about' | 'superseded' | 'createdAt'>;
   posts: PostRow[];
 }): { runId: Id; checkId: Id } {
   const runId = newId('run');
@@ -156,12 +163,12 @@ export function createCheckRun(job: {
     ).run(runId, job.projectId, JSON.stringify({ ...job.stats, scopeCheckId: checkId }), ts, ts, job.collectionId, job.selectionId);
     d.prepare(
       `INSERT INTO scope_checks (id, selection_id, run_id, status, question, columns_json, made_question, post_question,
-         pair_key, seed, selected_size, left_out_size, smaller, model, wording, limits_json, groups_json, created_at)
-       VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         pair_key, seed, selected_size, left_out_size, smaller, model, wording, limits_json, groups_json, auto, created_at)
+       VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       checkId, job.selectionId, runId, check.question, JSON.stringify(check.columns), check.madeQuestion, check.postQuestion,
       check.pairKey, check.seed, check.selectedSize, check.leftOutSize, check.smaller ? 1 : 0, check.model, check.wording,
-      JSON.stringify(check.limits), JSON.stringify(check.groups), ts,
+      JSON.stringify(check.limits), JSON.stringify(check.groups), check.auto ? 1 : 0, ts,
     );
     const insert = d.prepare('INSERT INTO scope_check_posts (check_id, post_id, stratum, place, probability, failure) VALUES (?, ?, ?, ?, ?, ?)');
     for (const p of job.posts) insert.run(checkId, p.postId, p.stratum, p.place, p.probability, p.failure);
@@ -263,4 +270,20 @@ export function askedPosts(
       url: postUrl(r.username as string | null, r.channel_tg_id as string, Number(r.msg_id)),
     })),
   };
+}
+
+/** The running checks of a selection that started by themselves and that no question or digest uses. */
+export function unusedAutomatic(selectionId: Id): CheckRecord[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT * FROM scope_checks c WHERE c.selection_id = ? AND c.status = 'running' AND c.auto = 1 AND c.superseded = 0
+         AND NOT EXISTS (SELECT 1 FROM run_checks r WHERE r.check_id = c.id)`,
+    )
+    .all(selectionId) as Row[];
+  return rows.map(record);
+}
+
+/** A newer question took its place. */
+export function markSuperseded(checkId: Id): void {
+  getDb().prepare('UPDATE scope_checks SET superseded = 1 WHERE id = ?').run(checkId);
 }

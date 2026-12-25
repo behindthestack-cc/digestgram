@@ -1,0 +1,143 @@
+// The app with a made-up collection and a fake model gateway, for the tests of the check that starts
+// by itself (#148). Import it first: it writes the config the app reads.
+
+import fs from 'node:fs';
+import { createHash } from 'node:crypto';
+import { expect, vi } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './bubble.js';
+
+fs.writeFileSync(
+  process.env.CONFIG_PATH!,
+  patchedConfig([
+    ["readerModel: ''", 'readerModel: test/reader'],
+    ["reconcilerModel: ''", 'reconcilerModel: test/reconciler'],
+  ]),
+);
+
+export interface ScopeAsk {
+  kind: 'jev' | 'chat';
+  /** The question for the posts of a Jev request of a check; '' of another request. */
+  question: string;
+  posts: string[];
+}
+
+export interface Gate {
+  /** Every request of a check, in the order they came. */
+  asks: ScopeAsk[];
+  /** Holds every request until the returned function is called. */
+  hold(): () => void;
+  /** Requests whose question holds this text fail. */
+  fails: string | null;
+  reset(): void;
+}
+
+export interface ScopeApp {
+  db: Pipeline['db'];
+  app: FastifyInstance;
+  gate: Gate;
+  secrets: typeof import('../../src/server/secrets.js');
+  call<T = any>(method: 'GET' | 'POST' | 'DELETE' | 'PATCH' | 'PUT', url: string, payload?: object): Promise<{ status: number; body: T & { error?: string } }>;
+  /** Walks a new collection of `kept` posts that pass and `dropped` that don't. */
+  walked(mix?: Partial<Mix>, settings?: Record<string, unknown>): Promise<{ selectionId: string; projectId: string }>;
+  /** Waits until no check is running. */
+  settled(): Promise<void>;
+}
+
+interface Mix {
+  kept: number;
+  matching: number;
+  dropped: number;
+  missed: number;
+}
+
+const WORDS = 'harbour wall winter fisherman pier storm repair council boat tide ferry market bridge quay dredger lamp rope net crane'.split(' ');
+const words = (n: number) => Array.from({ length: 25 }, (_, i) => WORDS[createHash('sha256').update(`${n}.${i}`).digest()[0]! % WORDS.length]).join(' ');
+
+let worlds = 0;
+function world(mix: Mix): World {
+  const seed = ++worlds;
+  const posts = Array.from({ length: mix.kept + mix.dropped }, (_, i) => {
+    const kept = i < mix.kept;
+    const match = kept ? i < mix.matching : i - mix.kept < mix.missed;
+    return { text: `${kept ? '' : '[rel=0.05] '}${match ? '[match] ' : ''}Statement ${seed}-${i}: ${words(seed * 1000 + i)}.`, views: 1000 };
+  });
+  return { channels: { alpha: channel(`${seed}`, 'alpha', 'Alpha') }, similar: { alpha: [] }, posts: { alpha: posts } };
+}
+
+export async function scopeApp(): Promise<ScopeApp> {
+  const { db, llm, startRun } = await loadPipeline();
+  const app: FastifyInstance = (await import('../../src/server/api.js')).buildApp();
+  const secrets = await import('../../src/server/secrets.js');
+  secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  vi.spyOn(llm, 'listModels').mockResolvedValue({
+    chat: ['test/reader', 'test/reconciler'].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.1, completionPrice: 0.4, description: '' })),
+    decisions: [{ id: 'typesafe/jev-1.14', name: 'jev', contextLength: 100_000, promptPrice: 0.02, completionPrice: 0, description: '' }],
+  });
+
+  let held: Promise<void> | null = null;
+  const gate: Gate = {
+    asks: [],
+    fails: null,
+    hold() {
+      let release!: () => void;
+      held = new Promise<void>((r) => (release = r));
+      return () => {
+        held = null;
+        release();
+      };
+    },
+    reset() {
+      this.asks = [];
+      this.fails = null;
+      held = null;
+    },
+  };
+  const walking = vi.mocked(llm.decide).getMockImplementation()!;
+  vi.mocked(llm.decide).mockImplementation(async (opts: any) => {
+    if (!Object.keys(opts.questions).some((k) => k.startsWith('help_'))) return walking(opts);
+    gate.asks.push({ kind: 'jev', question: opts.state.post_question, posts: opts.state.posts.map((p: any) => p.text) });
+    await held;
+    if (gate.fails && opts.state.post_question.includes(gate.fails)) throw new Error('refused on purpose');
+    const answers = Object.fromEntries(opts.state.posts.map((p: any) => [`help_${p.id}`, { type: 'noul', noul: p.text.includes('[match]') ? 0.9 : 0.1 }]));
+    return { answers, model: 'typesafe/jev-1.14', usage: { inputTokens: 400, outputTokens: 10, costUsd: 0.0001 } };
+  });
+  vi.spyOn(llm, 'chat').mockImplementation(async () => {
+    gate.asks.push({ kind: 'chat', question: '', posts: [] });
+    await held;
+    return { content: '{"words":["harbour"]}', usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.0001 }, model: 'test/reader', finishReason: 'stop' } as never;
+  });
+
+  const call: ScopeApp['call'] = async (method, url, payload) => {
+    const res = await app.inject({ method, url, payload });
+    return { status: res.statusCode, body: res.json() };
+  };
+
+  let projects = 0;
+  return {
+    db,
+    app,
+    gate,
+    secrets,
+    call,
+    async walked(mix = {}, settings = {}) {
+      setWorld(world({ kept: 30, matching: 26, dropped: 40, missed: 2, ...mix }));
+      const project = db.createProject({
+        name: `Harbour ${++projects}`,
+        brief: { description: 'd', answers: [], keywords: [], topicStatement: 'harbour life', coverage: ['walls'], sections: ['What happened'], sourceNote: '', filterRules: [] },
+        seeds: [{ tgId: `${worlds}`, username: 'alpha', title: 'Alpha', participants: 50_000 }],
+        settings: { depth: 1, lookbackHours: 720, postsPerChannel: 400, maxChannelsTotal: 5, maxSimilarPerChannel: 5, language: 'en', thenRun: 'nothing', ...settings },
+      });
+      const run = await waitForRun(db, (await startRun(project.id)).runId, 60_000);
+      expect(run.status, run.error ?? '').toBe('done');
+      return { selectionId: run.selectionId!, projectId: project.id };
+    },
+    async settled() {
+      for (let i = 0; i < 600; i++) {
+        if (!db.listRuns().some((r) => r.status === 'running')) return;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      throw new Error('runs did not end');
+    },
+  };
+}

@@ -34,6 +34,10 @@ const JEV_OFF = 'Jev is switched off in the config file, so no post can be asked
 
 const pairKey = (postQuestion: string, model: string): string => createHash('sha256').update(JSON.stringify([postQuestion, model, SCOPE_WORDING])).digest('hex');
 
+/** What names a question's pair with a selection: its sentence, Jev's model and the wording. */
+export const pairOf = (request: CheckRequest): string =>
+  pairKey(request.postQuestion ?? makePostQuestion(request.question, request.columns), jevSettings(getConfig()).model);
+
 export type Refusal = { ok: false; error: string; status: number };
 const refuse = (error: string, status = 400): Refusal => ({ ok: false, error, status });
 
@@ -184,7 +188,7 @@ function there(selectionId: Id, key: string, request: CheckRequest): CheckRecord
 
 export type StartResult = { ok: true; runId: Id; checkId: Id; existing: boolean } | Refusal;
 
-export function startScopeCheck(selectionId: Id, request: CheckRequest, price: Price | null, chatPrice: Price | null): StartResult {
+export function startScopeCheck(selectionId: Id, request: CheckRequest, price: Price | null, chatPrice: Price | null, auto = false): StartResult {
   const bad = unfit(selectionId);
   if (bad) return bad;
   const cfg = jevSettings(getConfig());
@@ -232,10 +236,11 @@ export function startScopeCheck(selectionId: Id, request: CheckRequest, price: P
       wording: SCOPE_WORDING,
       limits: DEFAULT_LIMITS,
       groups: { selected: p.groups.selected.length, leftOut: p.groups.leftOut.length, notSampled: p.groups.notSampled },
+      auto,
     },
     posts,
   });
-  runJob(runId, (ledger) => ask(ledger, checkId, p));
+  runJob(runId, (ledger) => ask(ledger, checkId, p, auto));
   return { ok: true, runId, checkId, existing: false };
 }
 
@@ -283,7 +288,7 @@ export function findCheck(selectionId: Id, request: CheckRequest): { ok: true; c
   return { ok: true, check: toShow(own) ?? toShow(all), matches: own.length > 0 };
 }
 
-async function ask(ledger: RunLedger, checkId: Id, p: Planned): Promise<void> {
+async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): Promise<void> {
   ledger.phase('jev');
   // The words first: what they cost counts towards the limit, and their matches are asked with the sample.
   const search = await runSearch(ledger, checkId, p.collectionId, p.search, p.groups, p.seed);
@@ -312,7 +317,7 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned): Promise<void> {
   let spentUsd = search.costUsd;
   let dearestUsd = 0;
   let limitReached = false;
-  await mapPool(batches, Math.max(1, getConfig().llm.maxConcurrency), async (batch, i) => {
+  const askBatch = async (batch: JevInput[], i: number) => {
     if (ledger.cancelRequested()) return;
     // The sizes keep to the limit by the listed price; what is charged may be more.
     limitReached ||= p.limited && spentUsd + (underWay + 1) * dearestUsd > CHECK_LIMIT_USD;
@@ -346,7 +351,12 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned): Promise<void> {
     );
     ledger.event('jev', 'info', `Jev batch ${i + 1}/${batches.length}: ${batch.length} posts answered`);
     ledger.checkpoint();
-  });
+  };
+  // A check that started by itself sends one request first: the others go only when it is still
+  // wanted once that one is back. Where words were asked for, that was the first request.
+  const alone = auto && !p.search.ask ? Math.min(1, batches.length) : 0;
+  for (let i = 0; i < alone; i++) await askBatch(batches[i]!, i);
+  await mapPool(batches.slice(alone), Math.max(1, getConfig().llm.maxConcurrency), (batch, i) => askBatch(batch, i + alone));
   if (ledger.cancelRequested()) return ledger.cancelled();
   if (limitReached) {
     ledger.event('jev', 'warn', `The check stopped asking before it cost more than ${CHECK_LIMIT_USD} USD. The other posts are without an answer.`);

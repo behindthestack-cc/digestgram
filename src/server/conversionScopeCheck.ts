@@ -41,6 +41,10 @@ const NEW_TABLES = `
     search_json TEXT,
     -- What the question is: the user's own, or the selection's criteria asked as a question (#149).
     about TEXT NOT NULL DEFAULT 'question' CHECK (about IN ('question', 'criteria')),
+    -- Started without a press on its button (#148): by the form after a pause, or beside a run.
+    auto INTEGER NOT NULL DEFAULT 0 CHECK (auto IN (0, 1)),
+    -- Cancelled because a newer question took its place; such a pair is asked again by itself.
+    superseded INTEGER NOT NULL DEFAULT 0 CHECK (superseded IN (0, 1)),
     created_at TEXT NOT NULL
   );
   CREATE INDEX scope_checks_selection_idx ON scope_checks(selection_id, created_at);
@@ -60,6 +64,18 @@ const NEW_TABLES = `
     PRIMARY KEY (check_id, post_id)
   ) WITHOUT ROWID;
   CREATE INDEX scope_check_posts_post_idx ON scope_check_posts(post_id);
+
+  -- The check of a question or a digest (#148), by the run that asked it: written beside the
+  -- snapshot, never into it. check_id: the check of the pair, NULL where none was made; why says why
+  -- not. note_json: what the method note needs of the check, kept here once the check has ended, so
+  -- that it survives the check.
+  CREATE TABLE run_checks (
+    run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+    check_id TEXT,
+    why TEXT,
+    note_json TEXT
+  ) WITHOUT ROWID;
+  CREATE INDEX run_checks_check_idx ON run_checks(check_id);
 
   -- What a selection made from a way out of a check was made for, so that the same question can be
   -- asked of it (#149). The check may go with its selection; this stays with the new one.

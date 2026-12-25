@@ -5,6 +5,8 @@ import { getConfig } from '../config.js';
 import { askedPosts, checkRecord } from '../db/scopeChecks.js';
 import { jevPrice, priceOf } from '../selections/estimate.js';
 import { defaultReader } from '../questions/snapshotFor.js';
+import { startByItself } from '../scopeCheck/auto.js';
+import { appScopeSettings, saveAppScopeSettings } from '../scopeCheck/switches.js';
 import { costOfLarger, estimateScopeCheck, findCheck, startScopeCheck, type Refusal } from '../scopeCheck/job.js';
 import { countsOf, scopeView } from '../scopeCheck/view.js';
 import { largerSample } from '../scopeCheck/estimate.js';
@@ -29,12 +31,27 @@ async function withLarger(view: Omit<ScopeCheckView, 'larger'>): Promise<ScopeCh
 }
 
 export function registerScopeChecks(app: FastifyInstance): void {
+  app.get('/api/scope-check/settings', async (_req, reply) => reply.send(appScopeSettings()));
+
+  app.post('/api/scope-check/settings', async (req, reply) => {
+    const automatic = (req.body as { automatic?: unknown } | null)?.automatic;
+    if (automatic !== null && typeof automatic !== 'boolean') return fail(reply, 'Say whether the check starts by itself.');
+    return reply.send(saveAppScopeSettings(automatic));
+  });
+
   app.post('/api/selections/:id/scope-checks', async (req, reply) => {
     const parsed = parseCheck(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
     const started = startScopeCheck((req.params as { id: Id }).id, parsed.request, ...(await prices()));
     if (!started.ok) return refused(reply, started);
     return reply.code(started.existing ? 200 : 202).send({ runId: started.runId, checkId: started.checkId });
+  });
+
+  app.post('/api/selections/:id/scope-checks/auto', async (req, reply) => {
+    const parsed = parseCheck(req.body);
+    if (!parsed.ok) return fail(reply, parsed.error);
+    const made = startByItself((req.params as { id: Id }).id, parsed.request, await prices());
+    return made.ok ? reply.send(made.auto) : refused(reply, made);
   });
 
   app.post('/api/selections/:id/scope-checks/estimate', async (req, reply) => {

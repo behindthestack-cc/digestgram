@@ -1,0 +1,124 @@
+// The check that starts by itself (#148): one for ten pauses, never the same one again, and none where
+// it is switched off.
+
+import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+let t: ScopeApp;
+beforeAll(async () => {
+  t = await scopeApp();
+});
+beforeEach(() => t.gate.reset());
+
+const asked = (question: string) => ({ question, columns: [] });
+const auto = (selectionId: string, question: string) =>
+  t.call<{ state: string; checkId: string | null }>('POST', `/api/selections/${selectionId}/scope-checks/auto`, asked(question));
+const checkView = async (id: string) => (await t.call('GET', `/api/scope-checks/${id}`)).body.check;
+
+describe('ten pauses in typing', () => {
+  it('make one finished check, and every cancelled one sent no more than its first request', async () => {
+    const { selectionId } = await t.walked();
+    const release = t.gate.hold();
+    const ids: string[] = [];
+    for (let i = 1; i <= 10; i++) {
+      const res = await auto(selectionId, `Who speaks about the wall, take ${i}?`);
+      expect(res.status).toBe(200);
+      expect(res.body.state).toBe('started');
+      ids.push(res.body.checkId!);
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    release();
+    await t.settled();
+    const views = await Promise.all(ids.map(checkView));
+    expect(views.map((v) => v.status)).toEqual([...Array(9).fill('cancelled'), 'done']);
+    // The first request of each cancelled one asks for search words; only the last one went on.
+    expect(t.gate.asks.filter((a) => a.kind === 'chat')).toHaveLength(10);
+    const jev = t.gate.asks.filter((a) => a.kind === 'jev');
+    expect(jev.every((a) => a.question.includes('take 10?'))).toBe(true);
+    expect(jev.length).toBeGreaterThan(0);
+  });
+
+  it('send a single Jev request first where no search words are asked for', async () => {
+    const { selectionId } = await t.walked({ kept: 100, matching: 50, dropped: 200, missed: 3 });
+    const own = (question: string) => t.call('POST', `/api/selections/${selectionId}/scope-checks/auto`, { ...asked(question), words: ['harbour'] });
+    const release = t.gate.hold();
+    const first = await own('Who mends the nets?');
+    await new Promise((r) => setTimeout(r, 100));
+    expect(t.gate.asks.map((a) => a.kind)).toEqual(['jev']);
+    await own('Who sails at night?');
+    release();
+    await t.settled();
+    expect((await checkView(first.body.checkId!)).status).toBe('cancelled');
+    expect(t.gate.asks.filter((a) => a.question.includes('mends'))).toHaveLength(1);
+  });
+});
+
+describe('a question that has a check', () => {
+  it('is never asked again by itself: not with a result, not after a failure, not after the user cancelled it', async () => {
+    const { selectionId } = await t.walked();
+    const done = await auto(selectionId, 'Who speaks of the pier?');
+    await t.settled();
+    t.gate.reset();
+    expect((await auto(selectionId, 'Who speaks of the pier?')).body).toEqual({ state: 'known', checkId: done.body.checkId });
+
+    t.gate.fails = 'storm';
+    const failed = await auto(selectionId, 'Who speaks of the storm?');
+    await t.settled();
+    expect((await checkView(failed.body.checkId!)).status).toBe('failed');
+    t.gate.reset();
+    expect((await auto(selectionId, 'Who speaks of the storm?')).body.state).toBe('known');
+
+    const release = t.gate.hold();
+    const stopped = await auto(selectionId, 'Who speaks of the bridge?');
+    const run = (await checkView(stopped.body.checkId!)).runId;
+    await t.call('POST', `/api/runs/${run}/cancel`);
+    release();
+    await t.settled();
+    t.gate.reset();
+    expect((await auto(selectionId, 'Who speaks of the bridge?')).body.state).toBe('known');
+    expect(t.gate.asks).toEqual([]);
+  });
+
+  it('is asked again by itself when a newer question had taken its place', async () => {
+    const { selectionId } = await t.walked();
+    const release = t.gate.hold();
+    const first = await auto(selectionId, 'Who speaks of the ferry?');
+    await auto(selectionId, 'Who speaks of the market?');
+    release();
+    await t.settled();
+    const again = await auto(selectionId, 'Who speaks of the ferry?');
+    expect(again.body.state).toBe('started');
+    expect(again.body.checkId).not.toBe(first.body.checkId);
+    await t.settled();
+  });
+
+  it('gets one check from two tabs', async () => {
+    const { selectionId } = await t.walked();
+    const [a, b] = await Promise.all([auto(selectionId, 'Who speaks of the quay?'), auto(selectionId, 'Who speaks of the quay?')]);
+    expect(a.body.checkId).toBe(b.body.checkId);
+    await t.settled();
+  });
+});
+
+describe('switched off', () => {
+  it('for the app: not a single request, and the button still works', async () => {
+    const { selectionId } = await t.walked();
+    expect((await t.call('POST', '/api/scope-check/settings', { automatic: false })).body).toEqual({ automatic: false, source: 'app' });
+    expect((await auto(selectionId, 'Who?')).body).toEqual({ state: 'off', checkId: null });
+    await t.settled();
+    expect(t.gate.asks).toEqual([]);
+    expect((await t.call('POST', `/api/selections/${selectionId}/scope-checks`, asked('Who?'))).status).toBe(202);
+    await t.settled();
+    expect((await t.call('POST', '/api/scope-check/settings', { automatic: null })).body).toEqual({ automatic: true, source: 'yaml' });
+  });
+
+  it('for a project: not a single request', async () => {
+    const { selectionId, projectId } = await t.walked();
+    const project = (await t.call('GET', `/api/projects/${projectId}`)).body.project;
+    const patched = await t.call('PATCH', `/api/projects/${projectId}`, { settings: { ...project.settings, scopeCheck: { automatic: false } } });
+    expect(patched.status, JSON.stringify(patched.body)).toBe(200);
+    expect((await auto(selectionId, 'Who?')).body).toEqual({ state: 'off', checkId: null });
+    await t.settled();
+    expect(t.gate.asks).toEqual([]);
+  });
+});

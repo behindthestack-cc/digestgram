@@ -1,5 +1,6 @@
 // Shared domain types (server + client). No runtime imports here.
 
+import type { ProjectScopeSettings } from './scopeSettings.js';
 import type { DigestLength } from './digestLength.js';
 import type { CommentCount, Reactions } from './postCounts.js';
 import type { ThresholdOrigin } from './selectionThresholds.js';
@@ -284,6 +285,8 @@ export interface ProjectSettings {
   digestLength?: DigestLength;
   /** The project's own instructions for the digest. Absent is the app's, which may be improved. */
   digestInstructions?: string;
+  /** The scope check's own values of this project (#148). */
+  scopeCheck?: ProjectScopeSettings;
 }
 
 // ---------------------------------------------------------------- runs

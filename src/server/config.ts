@@ -105,6 +105,12 @@ const schema = z.object({
       requestTimeoutMs: num(60000),
     })
     .prefault({}),
+  /** The scope check. `automatic`: it starts by itself (#148); the Settings page wins over this. */
+  scopeCheck: z
+    .object({
+      automatic: z.boolean().default(true),
+    })
+    .prefault({}),
   /**
    * The thresholds of a selection, which decide what reaches a digest. What a left-out one takes is
    * said by `selectionThreshold`.
