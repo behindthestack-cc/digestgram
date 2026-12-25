@@ -1,6 +1,7 @@
 // A trial (#110): the readers and checks of a full run on 20 drawn posts, and no written answer.
 // It is a run of its own kind and no analysis.
 
+import { mixingOf } from './origins.js';
 import { createTrialRun, readIn, saveTrialPiece, trialPosts, trialRecord } from '../db/trials.js';
 import * as db from '../db.js';
 import { runJob } from '../pipeline/runJob.js';
@@ -31,7 +32,7 @@ export function startTrialJob(selectionId: Id, request: QuestionRequest & { draw
   const { selection, project, posts, only } = from;
   const snapshot = snapshotFor(request, project, selectionId, null, only);
   const reader = valueOf(snapshot.models.reader)!;
-  const drawn = drawPosts(posts, request.draw);
+  const drawn = drawPosts(posts, request.draw, mixingOf(selectionId));
   const parts = questionParts(snapshot, drawn);
 
   const stats = db.emptyStats();

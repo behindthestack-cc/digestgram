@@ -16,6 +16,8 @@ export interface ReaderPost {
   date: number;
   /** The stored text, never cut. */
   text: string;
+  /** Where the posts have an origin (#162): its names. */
+  origin?: string[];
   /** Of an entry with comments (readers/entries.ts): some of the post's comments, in the order they were written. */
   comments?: EntryComment[];
   /** A further entry of the same post: the post stands in it again. */
@@ -63,6 +65,7 @@ export interface PartLimits {
 export const postEntry = (post: ReaderPost, number: number) => ({
   post: number,
   channel: post.channel,
+  ...(post.origin ? { origin: post.origin } : {}),
   date: formatUtc(new Date(post.date * 1000)),
   text: post.text,
   ...(post.repeated ? { read_before: true } : {}),

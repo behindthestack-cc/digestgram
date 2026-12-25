@@ -21,12 +21,15 @@ export function withSuggested(columns: ColumnDraft[], suggested: Column[]): Colu
 export function SuggestColumns({
   selectionId,
   question,
+  hideOrigin = false,
   columns,
   onChange,
   onBusy,
 }: {
   selectionId: string;
   question: string;
+  /** The question tells the models nothing of origins (#162). */
+  hideOrigin?: boolean;
   columns: ColumnDraft[];
   onChange: (columns: ColumnDraft[]) => void;
   /** Told while columns are being suggested. */
@@ -58,7 +61,7 @@ export function SuggestColumns({
     setOffer(null);
     setBefore(null);
     try {
-      const { suggestion } = await api.suggestColumns(selectionId, question);
+      const { suggestion } = await api.suggestColumns(selectionId, question, hideOrigin);
       const mine = now.current;
       const written = mine.some((c) => c.name.trim() || c.description.trim() || c.values.trim());
       if (written) setOffer(suggestion.columns);

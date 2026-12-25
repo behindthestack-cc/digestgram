@@ -30,7 +30,7 @@ function choiceOf(asked: FindingView[], excludedLeftOut: number): Choice {
 }
 
 /** A filter in words, as a selection made from it says it. */
-export function filterWords(filter: FindingFilter, columns: Column[], findings: FindingView[]): string {
+export function filterWords(filter: FindingFilter, columns: Column[], findings: FindingView[], origins: string[] = []): string {
   const words: string[] = [];
   const column = (i: string) => columns[Number(i)]?.name ?? 'column';
   if (filter.q.trim() !== '') words.push(`search “${filter.q.trim()}”`);
@@ -40,6 +40,7 @@ export function filterWords(filter: FindingFilter, columns: Column[], findings: 
   if (filter.verified !== null) words.push(filter.verified ? 'verified only' : 'unverified only');
   if (filter.kind) words.push(filter.kind === 'post' ? 'posts only' : 'comments only');
   if (filter.side) words.push(`the comment: ${filter.side === 'unrecorded' ? NOT_RECORDED : SIDE_WORDS[filter.side]}`);
+  if (filter.origin !== undefined) words.push(`origin: ${origins[Number(filter.origin)] ?? filter.origin}`);
   if (filter.excluded !== null) words.push(filter.excluded ? 'excluded only' : 'not excluded');
   if (filter.day !== null) words.push(filter.day ? `a ${markName(findings)}` : 'no day marked');
   for (const [i, value] of Object.entries(filter.values)) words.push(`${column(i)}: ${value}`);

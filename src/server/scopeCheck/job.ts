@@ -16,14 +16,14 @@ import { openRouterKey } from '../secrets.js';
 import { costOfRequests, roughTokens, type Price } from '../selections/estimate.js';
 import { appVersion } from '../version.js';
 import { mapPool } from '../util.js';
-import { COMBINED_NO_CHECK } from '../../shared/combine.js';
-import { combinationOf, fromFindingsOf } from '../../shared/madeFrom.js';
+import { fromFindingsOf } from '../../shared/madeFrom.js';
 import { type ScopeEstimate, type ScopeGroup, type ScopeLimits } from '../../shared/scopeCheck.js';
 import { MAX_MATCHES } from '../../shared/scopeSearch.js';
 import { MAX_DRAW } from '../../shared/trials.js';
 import { countWords } from '../../shared/words.js';
 import type { Id } from '../../shared/types.js';
 import { drawOrder, drawKey, type SampledGroup } from './draw.js';
+import { mixByOrigin } from './mix.js';
 import { newMatches, planSearch, runSearch, sameWords, searchCosts, storedSearch, type SearchPlan } from './search.js';
 import { type Groups } from './groups.js';
 import { factsOf } from './facts.js';
@@ -52,7 +52,6 @@ export function unfit(selectionId: Id): Refusal | null {
   if (selection.status === 'being_made') return refuse('This selection is still being made. Try again when it is done.');
   const snapshot = db.selectionSnapshot(selectionId);
   if (fromFindingsOf(snapshot)) return refuse(BY_HAND);
-  if (combinationOf(snapshot)) return refuse(COMBINED_NO_CHECK);
   return null;
 }
 
@@ -146,7 +145,8 @@ function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatP
   const otherWords = limited && (request.words !== undefined || request.commonToo !== undefined);
   const base = earlier.find((c) => otherWords && c.status === 'done' && measurementOf(c).state === 'measured' && (request.seed ?? c.seed) === c.seed);
   const seed = request.seed ?? (base ?? earlier[0])?.seed ?? (estimate ? facts.seed : randomInt(1, MAX_DRAW));
-  const ordered = { selected: drawOrder(groups.selected, seed, 'selected'), left_out: drawOrder(groups.leftOut, seed, 'left_out') };
+  const mixedDraw = (posts: GroupablePost[], group: SampledGroup) => mixByOrigin(drawOrder(posts, seed, group), (p) => p.origins);
+  const ordered = { selected: mixedDraw(groups.selected, 'selected'), left_out: mixedDraw(groups.leftOut, 'left_out') };
   const known = answersOfPair(selectionId, key);
   const lost = new Map(
     (base ? checkPosts(base.id) : [])

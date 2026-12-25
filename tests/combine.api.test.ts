@@ -158,19 +158,12 @@ describe('what goes on working with a combined selection', () => {
     expect((await w.call('GET', `/api/selections/${id}/deletion`)).body.list.combinedSelection).toBe(true);
   });
 
-  it('isn’t offered other criteria, and no scope check is made of it', async () => {
+  it('isn’t offered other criteria; the check of a question is offered (#162)', async () => {
     const { id } = await made();
     for (const url of [`/api/selections/${id}/preview`, `/api/selections/${id}/selections`]) {
       expect((await w.call('POST', url, {})).body.error).toMatch(/combined from two others/);
     }
-    for (const [url, body] of [
-      [`/api/selections/${id}/scope-checks/estimate`, { question: 'Who?', columns: [] }],
-      [`/api/selections/${id}/scope-checks`, { question: 'Who?', columns: [] }],
-    ] as const) {
-      expect((await w.call('POST', url, body)).body.error).toMatch(/combined selection/);
-    }
-    await w.call('POST', '/api/scope-check/settings', { automatic: true });
-    expect((await w.call('POST', `/api/selections/${id}/scope-checks/auto`, { question: 'Who?', columns: [] })).body.state).toBe('refused');
+    expect((await w.call('POST', `/api/selections/${id}/scope-checks/estimate`, { question: 'Who?', columns: [] })).status).toBe(200);
   });
 
   it('gives a digest and a question, with the sides and their criteria said, after the originals are deleted', async () => {

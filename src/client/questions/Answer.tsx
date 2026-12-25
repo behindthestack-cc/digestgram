@@ -8,7 +8,8 @@ import { countWords } from '../../shared/words';
 import { ANSWER_TRANSLATION_NOTE } from '../../shared/translationNote';
 import type { WrittenAnswer } from '../../shared/answers';
 import { answerGroups, channelsOf, COUNTED_EXPLANATION, ofOnePerson, saidByWords, statementOfOnePerson, warns, emptyAnswerSentence, GROUPS_HINT, MARKED_EXPLANATION, markOf, missingAnswerReason, restsOnSentence, uncomparedSentence } from '../../shared/analysisWords';
-import type { AnalysisView } from '../../shared/questions';
+import type { AnalysisView, FindingView } from '../../shared/questions';
+import { OriginLines } from './OriginLines';
 import type { RunSummary } from '../../shared/types';
 
 /** More numbers than this are folded away. */
@@ -46,7 +47,7 @@ const SaidBy = ({ words, onePerson }: { words: string; onePerson: boolean }) => 
 };
 
 /** `dated`: whether findings have days, which the model may have converted. */
-export function AnswerCard({ analysis: a, idPrefix = '', dated = false }: { analysis: AnalysisView; idPrefix?: string; dated?: boolean }) {
+export function AnswerCard({ analysis: a, idPrefix = '', dated = false, findings = [] }: { analysis: AnalysisView; idPrefix?: string; dated?: boolean; findings?: FindingView[] }) {
   const answer: WrittenAnswer = a.answer!;
   if (answer.model === null) {
     return <Card className="p-5 text-[14px] text-ink">{emptyAnswerSentence(a)}</Card>;
@@ -75,6 +76,7 @@ export function AnswerCard({ analysis: a, idPrefix = '', dated = false }: { anal
                 {s.text} <References analysisId={a.id} findings={s.findings} />
                 {markOf(s) ? <Pill tone={warns(s) ? 'warn' : 'neutral'}>{markOf(s)}</Pill> : null}
                 {s.said ? <SaidBy words={saidByWords(s)!} onePerson={statementOfOnePerson(s.said.comments)} /> : null}
+                {a.origins ? <OriginLines origins={a.origins} findings={findings} cited={s.findings} /> : null}
               </div>
             ))}
           </section>

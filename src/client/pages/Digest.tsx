@@ -4,6 +4,7 @@ import { Download, ExternalLink, Printer, Trash2, ArrowLeft } from 'lucide-react
 import { api, loadFailure } from '../api';
 import { navigate } from '../App';
 import { Button, Callout, Card, CardHeader, InlineList, SectionTitle, Spinner, formatDateTime, formatNumber, formatUsd } from '../ui';
+import { DigestOrigins } from '../digests/DigestOrigins';
 import { DigestVersion } from '../DigestVersion';
 import { ExportButton } from '../export/ExportButton';
 import type { Digest } from '../../shared/types';
@@ -183,6 +184,7 @@ export function DigestPage({ id }: { id: string }) {
                   <Row k="depth" v={m.depth} />
                 </dl>
               </div>
+              <DigestOrigins origins={m.origins} />
               <div>
                 <SectionTitle>Models</SectionTitle>
                 <div className="space-y-1">

@@ -1,3 +1,4 @@
+import type { DigestOriginCounts } from './origin.js';
 // Shared domain types (server + client). No runtime imports here.
 
 import type { ProjectScopeSettings } from './scopeSettings.js';
@@ -497,6 +498,8 @@ export interface DigestMeta {
   costUsd: number;
   generatedAt: string;
   depth: number;
+  /** Of a combined selection only (#162): what the writer had of each side, and cited. */
+  origins?: { names: string[]; posts: DigestOriginCounts[] };
   /** The app version that wrote this digest. Absent on digests stored before the stamp. */
   appVersion?: string;
 }

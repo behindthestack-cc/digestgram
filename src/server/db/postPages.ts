@@ -27,6 +27,9 @@ import { getDb, json, type Row } from '../sqlite.js';
 import { selectionStatus } from './parts.js';
 import { isMerged, originsOfPosts } from './merged.js';
 import { originOfSides, sidesOfPosts } from './combined.js';
+import { originRepeats } from './originRepeats.js';
+import { originSql, placesOf, type OriginSql } from './origins.js';
+import { hasOrigin, NO_ORIGIN, originValue, type OriginCount } from '../../shared/origin.js';
 import { foundPosts, prepareSearch } from './postSearch.js';
 import { postUrl } from './posts.js';
 import { selectionRecord } from './selections.js';
@@ -68,6 +71,8 @@ interface Source {
   columns: string;
   where: string;
   ids: (Id | number)[];
+  /** Null where posts have no origin (#162), and where two selections are compared. */
+  origin?: OriginSql | null;
 }
 
 /** `only` limits two selections compared to these posts, so that no other verdict is read. */
@@ -80,6 +85,8 @@ function sourceOf(scope: PostScope, only?: number[]): Source {
       columns: 'v.jev_json',
       where: 's.id = ?',
       ids: [scope.selectionId],
+      // A combination writes every verdict itself, so it is read as text: working out the stage once more is slow.
+      origin: originSql({ selectionId: scope.selectionId, kept: `instr(v.jev_json, '"keep":true') > 0` }),
     };
   }
   if ('compare' in scope) {
@@ -98,7 +105,7 @@ function sourceOf(scope: PostScope, only?: number[]): Source {
       ids: [...scope.compare, ...(only ?? [])],
     };
   }
-  return { from: 'collection_posts p', part: 'NULL', reasons: ['NULL', 'NULL'], columns: 'NULL AS jev_json', where: 'p.collection_id = ?', ids: [scope.collectionId] };
+  return { from: 'collection_posts p', part: 'NULL', reasons: ['NULL', 'NULL'], columns: 'NULL AS jev_json', where: 'p.collection_id = ?', ids: [scope.collectionId], origin: originSql(scope) };
 }
 
 type Params = (string | number)[];
@@ -138,6 +145,8 @@ interface Tally {
   part: PostStage | CompareGroup | null;
   reason: string | null;
   other: string | null;
+  /** The places of its origins, as `placesOf` reads them. */
+  origin: string | null;
   n: number;
 }
 
@@ -151,13 +160,13 @@ function tally(source: Source, filter: PostFilter, found: string | undefined): T
 /** Post by post, newest first. */
 function tally(source: Source, filter: PostFilter, found: string | undefined, each: 'post'): PostTally[];
 function tally(source: Source, filter: PostFilter, found: string | undefined, each?: 'post'): Tally[] {
-  const { stage: _stage, group: _group, reason: _reason, channel: _channel, ...rest } = filter;
+  const { stage: _stage, group: _group, reason: _reason, channel: _channel, origin: _origin, ...rest } = filter;
   const { where, params } = conditions(source, rest, found);
   return getDb()
     .prepare(
-      `SELECT p.channel_tg_id AS channel, ${source.part} AS part, ${source.reasons[0]} AS reason, ${source.reasons[1]} AS other,
+      `SELECT p.channel_tg_id AS channel, ${source.part} AS part, ${source.reasons[0]} AS reason, ${source.reasons[1]} AS other, ${source.origin?.column ?? 'NULL'} AS origin,
          ${each ? '1 AS n, p.id, p.date' : 'count(*) AS n'}
-       FROM ${source.from} WHERE ${where} ${each ? 'ORDER BY p.date DESC, p.id DESC' : 'GROUP BY 1, 2, 3, 4'}`,
+       FROM ${source.from} WHERE ${where} ${each ? 'ORDER BY p.date DESC, p.id DESC' : 'GROUP BY 1, 2, 3, 4, 5'}`,
     )
     .all(...params) as unknown as Tally[];
 }
@@ -216,7 +225,8 @@ function channelTitles(scope: PostScope): Map<string, { title: string; username:
 /** Whether a post, or a number of like posts, passes the filter; `ignored` leaves choices of it open. */
 function matcher(filter: PostFilter) {
   const part = filter.stage ?? filter.group;
-  return (row: Tally, ...ignored: ('part' | 'reason' | 'channel')[]) =>
+  return (row: Tally, ...ignored: ('part' | 'reason' | 'channel' | 'origin')[]) =>
+    (ignored.includes('origin') || filter.origin === undefined || hasOrigin(placesOf(row.origin), filter.origin)) &&
     (ignored.includes('part') || !part || row.part === part) &&
     (ignored.includes('reason') || !filter.reason || row.reason === filter.reason || row.other === filter.reason) &&
     (ignored.includes('channel') || !filter.channel || row.channel === filter.channel);
@@ -249,18 +259,22 @@ export function postCounts(
   rows: Tally[] = tally(sourceOf(scope), filter, found),
 ): { counts: FilterCounts; total: number } {
   const titles = channelTitles(scope);
-  const matches = matcher(filter);
+  const origins = sourceOf(scope).origin;
+  const matches = matcher(origins ? filter : { ...filter, origin: undefined });
   const channels = new Map<string, number>();
   let total = 0;
   for (const row of rows) {
     if (matches(row, 'channel')) channels.set(row.channel, (channels.get(row.channel) ?? 0) + row.n);
     if (matches(row)) total += row.n;
   }
+  const repeats = origins && 'selectionId' in scope ? originRepeats(scope.selectionId) : null;
   return {
     total,
     counts: {
       ...outcomes(scope, rows.filter((row) => matches(row, 'part'))),
       reasons: outcomes(scope, rows.filter((row) => matches(row, 'reason'))).reasons,
+      ...(origins ? { origins: originCounts(origins, rows.filter((row) => matches(row, 'origin'))) } : {}),
+      ...(repeats ? { originRepeats: repeats } : {}),
       channels: [...channels]
         .map(([tgId, count]) => ({ tgId, title: titles.get(tgId)?.title ?? tgId, count }))
         .sort((a, b) => b.count - a.count || a.tgId.localeCompare(b.tgId)),
@@ -268,6 +282,22 @@ export function postCounts(
         found === undefined || 'collectionId' in scope ? null : outcomes(scope, rows.filter((row) => matches(row, 'part', 'reason'))),
     },
   };
+}
+
+/** A post of several origins counts under each, so the lines can add up to more than the whole. */
+function originCounts(origins: OriginSql, rows: Tally[]): OriginCount[] {
+  const counts = new Array<number>(origins.names.length).fill(0);
+  let none = 0;
+  for (const row of rows) {
+    const places = placesOf(row.origin);
+    for (const place of places) counts[place]! += row.n;
+    if (places.length === 0) none += row.n;
+  }
+  const withNone = origins.of === 'sides';
+  return [
+    ...origins.names.map((name, i) => ({ value: originValue(i), name, count: counts[i]! })),
+    ...(withNone ? [{ value: NO_ORIGIN, name: NO_ORIGIN, count: none }] : []),
+  ];
 }
 
 /** The rows of the posts that match, newest first, as many as `limit`. */
@@ -290,9 +320,10 @@ export function postPage(scope: PostScope, filter: PostFilter, opts: { after?: C
   if (found === undefined && !opts.after) prepareSearch(collectionOf(scope));
   let rows: Row[];
   let tallied: Tally[] | undefined;
-  if ('compare' in scope) {
-    // Reading two selections' verdicts is the slow part, so it is done once: the page is picked
-    // from what is counted, and only its own posts are read again.
+  // Working out two selections' verdicts, or a post's origins, for every post is the slow part, so
+  // where a list is narrowed by them it is done once: the page is picked from what is counted, and
+  // only its own posts are read again.
+  if ('compare' in scope || (filter.origin !== undefined && sourceOf(scope).origin)) {
     const all = tally(sourceOf(scope), filter, found, 'post');
     const matches = matcher(filter);
     const { after } = opts;
@@ -300,7 +331,10 @@ export function postPage(scope: PostScope, filter: PostFilter, opts: { after?: C
       .filter((r) => matches(r) && (!after || r.date < after.date || (r.date === after.date && r.id < after.rowId)))
       .slice(0, limit + 1)
       .map((r) => r.id);
-    rows = postRows(sourceOf(scope, ids), {}, undefined, undefined, limit + 1);
+    rows =
+      'compare' in scope
+        ? postRows(sourceOf(scope, ids), {}, undefined, undefined, limit + 1)
+        : postRows(sourceOf(scope), {}, JSON.stringify(ids), undefined, limit + 1);
     tallied = all;
   } else {
     rows = postRows(sourceOf(scope), filter, found, opts.after, limit + 1);

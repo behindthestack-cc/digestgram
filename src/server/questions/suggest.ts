@@ -4,7 +4,7 @@
 
 import { z } from 'zod';
 import { plannerEffort } from '../appSettings.js';
-import { criteriaOfSelection } from '../combined/criteria.js';
+import { criteriaOfSelection, criteriaWithoutSides } from '../combined/criteria.js';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { chatJson, repairFor } from '../structuredChat.js';
@@ -95,16 +95,16 @@ function checked(columns: unknown[]): Column[] {
   return out;
 }
 
-function criteriaOf(selectionId: Id) {
-  const { topicStatement = '', coverage = [], filterRules = [] } = criteriaOfSelection(db.selectionSnapshot(selectionId));
+function criteriaOf(selectionId: Id, hideOrigin: boolean) {
+  const { topicStatement = '', coverage = [], filterRules = [] } = (hideOrigin ? criteriaWithoutSides : criteriaOfSelection)(db.selectionSnapshot(selectionId));
   return { topicStatement, coverage, filterRules };
 }
 
 const failed = (why: string): Error => new Error(`No columns could be suggested: ${why.replace(/\.$/, '')}.`);
 
 /** One request to the planner model. A failure carries what was paid. */
-export async function suggestColumns(selectionId: Id, question: string): Promise<ColumnSuggestion> {
-  const user = JSON.stringify({ question, criteria: criteriaOf(selectionId) });
+export async function suggestColumns(selectionId: Id, question: string, hideOrigin = false): Promise<ColumnSuggestion> {
+  const user = JSON.stringify({ question, criteria: criteriaOf(selectionId, hideOrigin) });
   let res;
   try {
     res = await chatJson(

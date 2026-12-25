@@ -3,6 +3,7 @@
 
 import { getDb } from '../db.js';
 import { storedParts } from '../db/questions.js';
+import { originsOfSelection } from '../db/combined.js';
 import { takenPosts, type TakenPost } from '../db/takenOver.js';
 import { postsAsked } from '../questions/posts.js';
 import { questionParts } from '../questions/task.js';
@@ -19,6 +20,8 @@ export interface Takeover {
   why: string | null;
 }
 
+const toldOrigins = ({ origins }: QuestionSnapshot): boolean => origins !== undefined && !origins.hidden;
+
 const NAMES: [string, (s: QuestionSnapshot) => unknown][] = [
   ['the question', (s) => valueOf(s.question)],
   ['the columns', (s) => valueOf(s.columns)],
@@ -28,6 +31,8 @@ const NAMES: [string, (s: QuestionSnapshot) => unknown][] = [
   ['the temperature', (s) => valueOf(s.temperature)],
   ['the effort', (s) => valueOf(s.reasoningEffort)],
   ['the app’s wording of the readers’ requests', (s) => valueOf(s.wording)],
+  // Readers who were told nothing of origins read as if there were none (#162).
+  ['what the readers are told of the origins', (s) => (toldOrigins(s) ? [s.origins!.names, s.origins!.wording] : null)],
 ];
 
 /** The posts of an analysis that a reader of it read. */
@@ -68,12 +73,21 @@ export function takeoverFrom(fromId: Id, snapshot: QuestionSnapshot, posts: Read
   const earlier = itsOwn ? new Map<number, never>() : takenPosts(fromId);
   const read = new Set([...earlier.keys(), ...readBy(fromId, old, row.selection_id!)]);
   const before = byMessage([...read]);
+  const told = toldOrigins(snapshot);
+  const originOf = told ? originsOfSelection(row.selection_id!, [...before.values()].map((p) => p.id)) : null;
+  const originNow = new Map(posts.map((p) => [p.postId, p.origin]));
+  let otherOrigin = 0;
   const taken: TakenPost[] = [];
   for (const [key, post] of byMessage(posts.map((p) => p.postId))) {
     const was = before.get(key);
     if (!was || was.text !== post.text) continue;
+    if (originOf && JSON.stringify(originOf.get(was.id)?.names ?? []) !== JSON.stringify(originNow.get(post.id) ?? [])) {
+      otherOrigin++;
+      continue;
+    }
     const from = earlier.get(was.id) ?? { fromAnalysisId: fromId, fromName: name, readAt: row.created_at! };
     taken.push({ ...from, postId: post.id, oldPostId: was.id });
   }
+  if (taken.length === 0 && otherOrigin > 0) return none('the origins of the posts aren’t what they were then, and the readers are told them');
   return { posts: taken, everything: !itsOwn && taken.length === read.size, why: null };
 }

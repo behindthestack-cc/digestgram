@@ -1,5 +1,6 @@
 // Questions asked of a selection: their analyses, parts and findings.
 
+import { originsView, withFindingOrigins } from '../questions/origins.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
@@ -292,6 +293,15 @@ const entriesOfParts = (analysisId: Id): PostsOfPart[] =>
 
 const readPieces = ({ ids, pieces, read }: PostsOfPart): boolean[] => ids.map((_, at) => read || pieces.some((p) => p.state === 'read' && at >= p.from && at < p.to));
 
+/** Of an analysis that stored its parts' posts, those that were read in every entry (#162); null of one that didn't. */
+export function readPostIds(analysisId: Id): Set<number> | null {
+  const parts = entriesOfParts(analysisId);
+  if (parts.every((p) => p.ids.length === 0)) return null;
+  const read = new Set(parts.flatMap((p) => p.ids));
+  for (const part of parts) readPieces(part).forEach((done, at) => done || read.delete(part.ids[at]!));
+  return read;
+}
+
 /**
  * A post counts once, and as read only when every entry of it was; a comment is asked about in one entry.
  * The entries of a post take its comments in the order they were written, so their sides are a run of `sides`.
@@ -419,10 +429,12 @@ export function analysisView(analysisId: Id): AnalysisView | null {
     .prepare("SELECT json_extract(stats_json, '$.estimate') AS estimate FROM runs WHERE analysis_id = ? ORDER BY created_at, rowid LIMIT 1")
     .get(analysisId) as Row | undefined;
   const takenOver = takenOverSummary(analysisId);
+  const summary = summaryOf(row);
   return {
     ...(takenOver.length ? { takenOver } : {}),
-    ...summaryOf(row),
+    ...summary,
     ...commentsView(analysisId, snapshot),
+    ...originsView(analysisId, snapshot, { complete: row.status === 'done', posts: summary.posts }),
     estimate: json<AnalysisView['estimate']>(first?.estimate ?? null, null),
     projectId: row.project_id as string,
     projectName: row.project_name as string,
@@ -475,7 +487,7 @@ export function findingsOf(analysisId: Id): FindingView[] {
        WHERE f.analysis_id = ? ORDER BY f.part, f.position`,
     )
     .all(analysisId) as Row[];
-  return rows.map((r) => withDayMarks(sourceOfDays(r), {
+  const findings = rows.map((r) => withDayMarks(sourceOfDays(r), {
     id: Number(r.id),
     number: Number(r.number),
     part: Number(r.part),
@@ -494,6 +506,7 @@ export function findingsOf(analysisId: Id): FindingView[] {
     channel: r.post_id === null ? null : ((r.channel_title as string | null) ?? (r.channel_tg_id as string)),
     ...placeOfFinding(r),
   }));
+  return rows.length > 0 ? withFindingOrigins(analysisId, parseQuestionSnapshot(analysisSnapshotJson(analysisId)), findings) : findings;
 }
 
 /** What the days of a stored finding are compared with. */

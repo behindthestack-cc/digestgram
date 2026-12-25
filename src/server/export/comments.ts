@@ -29,6 +29,10 @@ import type { CommentPostView } from '../../shared/comments.js';
 import { csv, CSV_RULE, isoDate } from './csv.js';
 import { htmlPage, toMarkdown, type Block } from './doc.js';
 import { at, isolated, originBlocks, percent } from './note.js';
+import { CELL_RULE, originCell } from './origin.js';
+import { originsOfSelection } from '../db/combined.js';
+import { originsOfASelection } from '../db/origins.js';
+import { originColumnName } from '../../shared/origin.js';
 
 type ExportedSet = NonNullable<ReturnType<typeof commentSetView>>;
 
@@ -104,8 +108,12 @@ const ownCells = (questions: SetQuestion[], own: OwnTally[]): string[] =>
 const whyMissing = (p: CommentPostView) => stateWords(p, false);
 
 function postsCsv(set: ExportedSet): string {
+  // Of a combined selection or a merged collection each post has an origin (#162).
+  const origins = originsOfASelection(set.selectionId);
+  const originOf = origins ? originsOfSelection(set.selectionId, set.posts.map((p) => p.postId)) : null;
+  const originHead = origins ? [originColumnName(set.questions.map((q) => ({ name: q.words })))] : [];
   const head = [
-    'date (UTC)', 'channel', 'link', 'beginning of its text', 'comments there are', 'comments read', 'comments judged',
+    'date (UTC)', 'channel', ...originHead, 'link', 'beginning of its text', 'comments there are', 'comments read', 'comments judged',
     'without text', 'by the channel', 'by an anonymous admin', 'by bots', ...REACTION_HEAD, ...ownHead(set.questions),
     'accounts that wrote most', 'comments they wrote', 'of comments by commenters', 'why comments are missing',
   ];
@@ -113,7 +121,7 @@ function postsCsv(set: ExportedSet): string {
     const r = p.reaction;
     const few = p.fewAccounts;
     return [
-      isoDate(p.date), p.channelTitle, p.url, p.excerpt, str(p.total), String(p.read), String(r.judged),
+      isoDate(p.date), p.channelTitle, ...(originOf ? [originCell(originOf.get(p.postId)?.names ?? [])] : []), p.url, p.excerpt, str(p.total), String(p.read), String(r.judged),
       String(r.noText), String(r.channel), String(r.admin), String(r.bot), ...reactionCells(r), ...ownCells(set.questions, p.own),
       ...(few ? [String(few.top.length), String(few.wrote), String(few.of)] : ['', '', '']),
       whyMissing(p) ?? '',
@@ -368,6 +376,7 @@ function note(set: ExportedSet): Block[] {
     { p: FEW },
     { h: 3, text: 'The files' },
     { p: `${FILES} ${CSV_RULE}`, quiet: true },
+    ...(originsOfASelection(set.selectionId) ? [{ p: `In posts.csv, the column of the origin names where each post came from. ${CELL_RULE}`, quiet: true } satisfies Block] : []),
     ...originBlocks(set.selectionId),
   ];
 }

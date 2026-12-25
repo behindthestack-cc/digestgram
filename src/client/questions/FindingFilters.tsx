@@ -8,6 +8,7 @@ import type { Facets, FindingFilter, FindingSort, SortKey, ValueCount } from '..
 import { columnOrder, hideColumn, moveColumn, ORIGINAL, type ColumnView } from './columnView';
 import type { Column } from '../../shared/questions';
 import { NOT_RECORDED, SIDE_WORDS } from '../../shared/commentSide';
+import { originColumnName } from '../../shared/origin';
 import type { FindingViewState } from './useFindingView';
 
 /** More channels or names than this are folded away: there can be thousands. */
@@ -80,6 +81,7 @@ function sortOptions(columns: Column[]): [SortKey, string][] {
 
 export function FindingFilters({
   columns,
+  origins,
   facets,
   view: { filter, sort, onChange },
   columnView,
@@ -88,6 +90,8 @@ export function FindingFilters({
   days = false,
 }: {
   columns: Column[];
+  /** The names of the origins (#162). */
+  origins?: string[];
   facets: Facets;
   view: FindingViewState;
   columnView: ColumnView;
@@ -111,6 +115,7 @@ export function FindingFilters({
     [filter.channel, filter.from, filter.to, filter.verified, filter.excluded, filter.day].filter((v) => v !== null).length +
     (filter.kind ? 1 : 0) +
     (filter.side ? 1 : 0) +
+    (filter.origin !== undefined ? 1 : 0) +
     Object.keys(filter.values).length +
     Object.values(filter.texts).filter((t) => t.trim()).length;
 
@@ -211,6 +216,14 @@ export function FindingFilters({
                       onClick={() => set({ side: filter.side === v.value ? undefined : v.value })}
                     />
                   ))}
+                </Group>
+              ) : null}
+              {origins && facets.origins ? (
+                <Group label={originColumnName(columns)}>
+                  {facets.origins.map((v) => (
+                    <Chip key={v.value} label={origins[Number(v.value)] ?? v.value} count={v.count} on={filter.origin === v.value} onClick={() => set({ origin: filter.origin === v.value ? undefined : v.value })} />
+                  ))}
+                  <span className="text-[12px] text-muted">A post of several origins counts under each.</span>
                 </Group>
               ) : null}
               <Group label="Channel">

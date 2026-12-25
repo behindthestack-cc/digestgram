@@ -17,6 +17,7 @@ import { facetsOf, filterFindings, isFiltered, NO_FILTER, NO_SORT, sortFindings 
 import { DeleteButton } from '../deletion/DeleteButton';
 import type { FindingViewState } from './useFindingView';
 import { AnswerCard, MissingAnswer } from './Answer';
+import { OriginTable } from './OriginTable';
 import { TakenOverNote } from '../refresh/TakenOverNote';
 import { Counts } from './Counts';
 import { RunLog } from '../runs/RunLog';
@@ -264,7 +265,7 @@ export function AnalysisBody({
         </Callout>
       ) : null}
 
-      {a.answer ? <AnswerCard analysis={a} idPrefix={idPrefix} dated={findings.some(isDated)} /> : running || a.postsRead === 0 ? null : uncountable ? (
+      {a.answer ? <AnswerCard analysis={a} idPrefix={idPrefix} dated={findings.some(isDated)} findings={findings} /> : running || a.postsRead === 0 ? null : uncountable ? (
         <Callout tone="warn" title="The answer isn’t written">
           {NOT_COUNTABLE}
         </Callout>
@@ -279,6 +280,8 @@ export function AnalysisBody({
       ) : null}
 
       {daysMarked > 0 ? <Callout tone="warn">{dayMarkSentence(findings, a.answer?.daysChecked === true)}</Callout> : null}
+
+      <OriginTable analysis={a} findings={findings} />
 
       <Counts columns={a.columns} findings={findings} names={a.answer?.names} withComments={!!a.comments} comments={a.comments} />
 
@@ -366,6 +369,7 @@ function Table({
     <div className="space-y-3">
       <FindingFilters
         columns={a.columns}
+        origins={a.origins?.names}
         days={holdsDays(findings)}
         facets={facets}
         view={view}
@@ -424,6 +428,7 @@ function Table({
           // A new filter or order starts at the top again.
           key={asked}
           columns={a.columns}
+          origins={a.origins?.names}
           withComments={!!a.comments}
           shownColumns={columnsShown(a.columns.length, columnView)}
           findings={shown}
