@@ -23,9 +23,9 @@ const running: RunSummary = {
   createdAt: '2026-03-02T10:00:00.000Z', collectionId: 'col_2', selectionId: 'sel_2', analysisId: null, kind: 'walk',
 };
 
-const page = (data: ProjectCollections, hasWalkTopic = false) =>
+const page = (data: ProjectCollections, hasWalkTopic = false, editing = false) =>
   renderToStaticMarkup(
-    <ProjectBody brief={brief} data={data} runs={[running]} editing={false} briefEditor={null} walkTopic={<p>Walk topic block</p>}
+    <ProjectBody brief={brief} data={data} runs={[running]} editing={editing} briefEditor={<p>Brief editor</p>} walkTopic={<p>Walk topic block</p>}
       hasWalkTopic={hasWalkTopic} seeds={<p>Seed channels</p>} settings={<p>Walk settings</p>} />,
   );
 const order = (html: string, texts: string[]) => {
@@ -49,6 +49,10 @@ describe('a project with a collection', () => {
 
   it('never folds away the seed channels, which the next run starts from (#165)', () => {
     expect(html).toContain('Seed channels');
+  });
+
+  it('keeps the seed channels beside the open editor of the brief, or a change of them would be lost (#165)', () => {
+    order(page({ collections: [collection], digestsWithoutSelection: [] }, false, true), ['Brief editor', 'Seed channels']);
   });
 
   it('folds away the offer of a walk topic, but never a walk topic it has', () => {

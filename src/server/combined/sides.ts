@@ -12,6 +12,7 @@ import { changesOf, combinationOf, fromFindingsOf } from '../../shared/madeFrom.
 import type { SideMadeBy } from '../../shared/combine.js';
 import { selectionName } from '../../shared/snapshotWords.js';
 import type { PartState } from '../../shared/collections.js';
+import { shortCombination } from '../../shared/shortNames.js';
 import type { Id } from '../../shared/types.js';
 
 export interface SideRow {
@@ -23,13 +24,15 @@ export interface SideRow {
   name: string;
   /** The user's or the app's own name of it; null for one that has none. */
   givenName: string | null;
+  /** That name is the app's. */
+  namedByApp: boolean;
   snapshot: SelectionSnapshot | null;
 }
 
 export function sideRow(id: Id): SideRow | null {
   const r = getDb()
     .prepare(
-      `SELECT s.id, s.name, s.status, s.collection_id, c.project_id,
+      `SELECT s.id, s.name, s.made_name, s.status, s.collection_id, c.project_id,
          (SELECT r.id FROM runs r WHERE ${madeBy('s.id')}) AS run_id
        FROM selections s JOIN collections c ON c.id = s.collection_id WHERE s.id = ?`,
     )
@@ -43,6 +46,7 @@ export function sideRow(id: Id): SideRow | null {
     status: (r.status as PartState | null) ?? 'incomplete',
     name: selectionName({ name: given, runId: (r.run_id as string | null) ?? null }),
     givenName: given,
+    namedByApp: given === r.made_name,
     snapshot: selectionSnapshot(id),
   };
 }
@@ -53,8 +57,11 @@ export function collectionCalled(id: Id): string {
   return calledBy(row) || `of ${row.createdAt.slice(0, 10)}`;
 }
 
-/** What a short name is made of: the selection's own name, or what its collection goes by. */
-export const shortNameBase = (side: SideRow): string => side.givenName ?? collectionCalled(side.collectionId);
+/** What a short name is made of: the selection's own name, or what its collection goes by. The app's name of a combination is too long to be cut. */
+export function shortNameBase(side: SideRow): string {
+  const combination = side.namedByApp ? combinationOf(side.snapshot) : null;
+  return combination ? shortCombination(combination) : (side.givenName ?? collectionCalled(side.collectionId));
+}
 
 /** Whether one collection holds the other as a part, at whatever depth. */
 export const holds = (collectionId: Id, part: Id): boolean => mergedNames(collectionId) !== null && partsOf(collectionId).some((p) => p.sourceId === part);

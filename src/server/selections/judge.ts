@@ -35,7 +35,7 @@ export const settingsThatCount = (source: Source, settings: SelectionSettings, a
 export function nameFor(source: Source, settings: SelectionSettings, asks: boolean): string {
   // The first of a merged collection (#159) is named by what it starts from.
   if (source.fresh && sameSettings(source.start.settings, settings)) {
-    return source.fresh.part === null ? 'The project’s criteria' : `Settings of “${source.fresh.part}”`;
+    return source.fresh.part === null ? 'The project’s criteria' : `Settings of ${source.fresh.part}`;
   }
   if (sameSettings(source.start.settings, settings)) {
     if (asks) return 'Asked again';

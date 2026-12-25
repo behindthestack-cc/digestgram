@@ -1,7 +1,7 @@
 import { ProjectScopeCard } from '../settings/ProjectScope';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { api } from '../api';
+import { api, loadFailure } from '../api';
 import type { Project, ProjectBrief } from '../../shared/types';
 import { navigate, useApp } from '../App';
 import { DeleteButton } from '../deletion/DeleteButton';
@@ -56,7 +56,7 @@ export function ProjectPage({ id }: { id: string }) {
       setCollections(held);
       setError(null);
     } catch (err) {
-      setError((err as Error).message);
+      setError(loadFailure(err));
     }
   }, [id]);
 

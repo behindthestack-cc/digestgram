@@ -12,8 +12,10 @@ const recordedIn = (snapshot: string | null): Seed[] | undefined =>
 /** Undefined where nothing says which they were. */
 export function seedsOfCollection(collectionId: Id): Seed[] | undefined {
   const parts = partsOf(collectionId);
-  const seeds = parts.length
-    ? earlierSeeds(parts.filter((p) => !parts.some((q) => q.parentId === p.id)).map((p) => recordedIn(p.snapshot)))
-    : (valueOf(collectionSnapshot(collectionId)?.seeds) as Seed[] | undefined);
-  return seeds?.length ? seeds : undefined;
+  const walks = parts.length
+    ? parts.filter((p) => !parts.some((q) => q.parentId === p.id)).map((p) => recordedIn(p.snapshot))
+    : [valueOf(collectionSnapshot(collectionId)?.seeds) as Seed[] | undefined];
+  // The seeds of some of its walks alone would read as all of them.
+  const seeds = walks.includes(undefined) ? [] : earlierSeeds(walks);
+  return seeds.length ? seeds : undefined;
 }

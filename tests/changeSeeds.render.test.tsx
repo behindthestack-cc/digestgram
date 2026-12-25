@@ -4,7 +4,7 @@ import { SeedChips } from '../src/client/seeds/SeedPicker.js';
 import { SeedEditor } from '../src/client/seeds/ProjectSeeds.js';
 import { SeedLine } from '../src/client/seeds/SeedLine.js';
 import { ProjectCollectionsView } from '../src/client/collections/ProjectCollections.js';
-import { earlierSeeds, searchTerm, type Seed } from '../src/shared/seeds.js';
+import { earlierSeeds, isPrivateLink, searchTerm, type Seed } from '../src/shared/seeds.js';
 
 /** Changing the seed channels of a project (#165), and saying which each collection began with. */
 
@@ -95,6 +95,15 @@ describe('what was typed to search for', () => {
     ['  harbour news ', 'harbour news'],
   ])('reads %s as %s, so that a name and a link find the same channel', (typed, term) => {
     expect(searchTerm(typed)).toBe(term);
+  });
+});
+
+describe('a link to a private channel', () => {
+  it.each(['https://t.me/+AbCdEf12', 't.me/joinchat/AbCdEf12', 'https://t.me/c/1234567/89', ' https://telegram.me/+AbC '])('is known by its form: %s', (typed) => {
+    expect(isPrivateLink(typed)).toBe(true);
+  });
+  it.each(['@quay_voice', 'https://t.me/joinery_news', 't.me/c_harbour', '+49 harbour'])('is not %s', (typed) => {
+    expect(isPrivateLink(typed)).toBe(false);
   });
 });
 

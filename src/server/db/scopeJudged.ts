@@ -23,3 +23,7 @@ export function carryJudged(checkId: Id): void {
     )
     .run(checkId, checkId);
 }
+
+/** Whether a check of this selection has an answer of a person. */
+export const hasJudged = (selectionId: Id): boolean =>
+  getDb().prepare('SELECT 1 FROM scope_checks c JOIN scope_check_posts v ON v.check_id = c.id WHERE c.selection_id = ? AND v.judged IS NOT NULL LIMIT 1').get(selectionId) !== undefined;

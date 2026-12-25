@@ -72,6 +72,15 @@ describe('what is seen before', () => {
     expect(preview.sides.map((s: any) => s.shortName)).toEqual(['north', 'south']);
     expect(w.db.getDb().prepare('SELECT count(*) AS n FROM collections WHERE project_id = ?').get(project)).toEqual({ n: 2 });
   });
+
+  it('starts a side that was combined itself with how it was made, unless the user named it (#165)', async () => {
+    const a = three();
+    const made = await w.combine(a.fuel, a.ships, 'either', { names: ['fuel in the northern harbour', 'ships'] });
+    const shortNames = async (first: string, second: string) => (await w.preview(first, second)).preview.sides.map((s: any) => s.shortName);
+    expect(await shortNames(made.id, a.prices)).toEqual(['fuel in the northern harbour or ships', 'prices']);
+    const named = await w.combine(a.fuel, a.prices, 'first_not_second', { names: ['fuel', 'prices'], name: 'Fuel “without what it costs at the northern quay”' });
+    expect(await shortNames(named.id, a.ships)).toEqual(['Fuel “without what it costs at the…”', 'ships']);
+  });
 });
 
 describe('the groups of the compare page', () => {

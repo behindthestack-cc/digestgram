@@ -51,8 +51,8 @@ export function SeedEditor({ saved, earlier, ready, hasWalkTopic, description, t
           <SectionTitle>From earlier collections</SectionTitle>
           <div className="flex flex-wrap gap-1.5">
             {offered.map((s) => (
-              <Button key={s.tgId} size="sm" variant="ghost" onClick={() => picker.toggle({ ...s, verified: false })} icon={<Plus className="h-3.5 w-3.5" />}>
-                <span className="break-all">
+              <Button key={s.tgId} size="sm" variant="ghost" className="max-w-full" onClick={() => picker.toggle({ ...s, verified: false })} icon={<Plus className="h-3.5 w-3.5" />}>
+                <span className="break-all whitespace-normal">
                   Add <bdi>{seedName(s)}</bdi>
                 </span>
               </Button>

@@ -184,6 +184,10 @@ describe('the written answer to what changed', () => {
 
   it('is refused where nothing is new or gone', async () => {
     const { second } = await chain(() => {});
+    // The page asks for the price of every repeated analysis: that there is nothing to write is no error.
+    const price = await call<{ nothing: string }>('GET', `/api/analyses/${second}/news/answer`);
+    expect(price.status).toBe(200);
+    expect(price.body).toEqual({ nothing: expect.stringContaining('Nothing is new or gone') });
     const res = await call('POST', `/api/analyses/${second}/news/answer`, {});
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('Nothing is new or gone');

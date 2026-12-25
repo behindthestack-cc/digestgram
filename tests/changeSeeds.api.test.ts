@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { setWorld } from './fixtures/bubble.js';
 import { broken, call, db, newProject, refresh, tg, walked, world } from './helpers/refreshApp.js';
 import { waitForRun } from './fixtures/bubble.js';
-import { vi } from 'vitest';
+import { getDb } from '../src/server/sqlite.js';
 import type { CollectionDetail, ProjectCollections } from '../src/shared/collections.js';
 import type { Project } from '../src/shared/types.js';
 
@@ -58,6 +58,17 @@ describe('changing the seed channels', () => {
     expect(new Set(asked())).toEqual(new Set(['alpha', 'gamma']));
     const listed = (await call<ProjectCollections>('GET', `/api/projects/${near.projectId}/collections`)).body;
     expect(listed.collections.every((c) => c.seeds!.length > 0)).toBe(true);
+  });
+
+  it('shows no seed channels of a merged collection where those of one part aren’t recorded', async () => {
+    twoSides();
+    const near = await walked();
+    await patch(near.projectId, { seeds: [GAMMA] });
+    const far = await walked(near.projectId);
+    // As an older version left it.
+    getDb().prepare(`UPDATE collections SET snapshot = json_set(snapshot, '$.seeds', json('{"origin":"unknown"}')) WHERE id = ?`).run(near.collectionId);
+    expect(await seedsOf(near.collectionId)).toBeUndefined();
+    expect(await seedsOf(await merge(near.projectId, [near.collectionId, far.collectionId]))).toBeUndefined();
   });
 
   it('leaves a run that is under way with the channels it started with', async () => {

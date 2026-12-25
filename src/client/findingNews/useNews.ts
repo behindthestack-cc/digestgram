@@ -42,8 +42,8 @@ export function useNews(a: AnalysisView): News | null {
     let going = true;
     newsApi
       .price(a.id, compared)
-      .then((p) => going && setPrice(p))
       // Why there is nothing to write, in the server's words.
+      .then((p) => going && setPrice('nothing' in p ? p.nothing : p))
       .catch((err) => going && setPrice(loadFailure(err)));
     return () => {
       going = false;

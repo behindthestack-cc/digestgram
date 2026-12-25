@@ -29,7 +29,8 @@ export function registerFindingNews(app: FastifyInstance): void {
   app.get('/api/analyses/:id/news/answer', async (req, reply) => {
     const { since } = req.query as { since?: string };
     const cost = await changeCost((req.params as { id: Id }).id, since);
-    if (!cost.ok) return fail(reply, cost.error, cost.status);
+    // Every repeated analysis asks for it: with nothing new this is the answer, and no error in the browser's log.
+    if (!cost.ok) return cost.nothing ? reply.send({ nothing: cost.error }) : fail(reply, cost.error, cost.status);
     const { ok: _, ...shown } = cost;
     return reply.send(shown);
   });

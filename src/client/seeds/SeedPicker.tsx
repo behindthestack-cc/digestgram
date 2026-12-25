@@ -5,7 +5,7 @@ import { Check, Search, Sparkles, Star, X } from 'lucide-react';
 import { api } from '../api';
 import { Button, Callout, InfoTip, Input, Pill, SectionTitle, formatNumber } from '../ui';
 import { SETTINGS_INFO } from '../settingsCopy';
-import { searchTerm, seedName } from '../../shared/seeds';
+import { isPrivateLink, searchTerm, seedName } from '../../shared/seeds';
 import type { LookupChannel } from '../../shared/planner';
 import type { ChannelCandidate } from '../../shared/types';
 
@@ -65,6 +65,11 @@ export function useSeedPicker(initial: ChannelCandidate[] = []) {
 
   const search = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isPrivateLink(query)) {
+      setResults([]);
+      setNote('This link leads to a private channel. The app reads public channels only.');
+      return;
+    }
     const term = searchTerm(query);
     if (term.length < 2) return;
     setBusy('search');

@@ -56,34 +56,28 @@ export function ProjectBody({
             )
           }
         />
-        {editing ? (
-          <div className="p-5">{briefEditor}</div>
-        ) : (
-          <div className="space-y-4 p-5">
-            {folded ? (
-              <div>
-                <SectionTitle>Topic statement</SectionTitle>
-                <p className="text-[13.5px] text-ink/90" dir="auto">
-                  {brief.topicStatement || '—'}
-                </p>
-              </div>
-            ) : (
-              <>
-                <BriefView brief={brief} />
-                {walkTopic}
-                {seeds}
-              </>
-            )}
-            {folded && hasWalkTopic ? walkTopic : null}
-            {/* What the next run starts from, and where it is changed (#165): never folded away. */}
-            {folded ? seeds : null}
-            {has ? (
-              <button type="button" onClick={() => setAll(!all)} aria-expanded={all} className="cursor-pointer text-[13px] font-medium text-accent">
-                {all ? 'Show less' : 'Show all'}
-              </button>
-            ) : null}
-          </div>
-        )}
+        <div className="space-y-4 p-5">
+          {editing ? (
+            briefEditor
+          ) : folded ? (
+            <div>
+              <SectionTitle>Topic statement</SectionTitle>
+              <p className="text-[13.5px] text-ink/90" dir="auto">
+                {brief.topicStatement || '—'}
+              </p>
+            </div>
+          ) : (
+            <BriefView brief={brief} />
+          )}
+          {editing || (folded && !hasWalkTopic) ? null : walkTopic}
+          {/* What the next run starts from (#165). Always in this one place: an open change of it is lost where it moves. */}
+          {seeds}
+          {has && !editing ? (
+            <button type="button" onClick={() => setAll(!all)} aria-expanded={all} className="cursor-pointer text-[13px] font-medium text-accent">
+              {all ? 'Show less' : 'Show all'}
+            </button>
+          ) : null}
+        </div>
       </Card>
       {settings}
     </div>

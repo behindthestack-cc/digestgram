@@ -13,7 +13,7 @@ Suppose you report on a port town where a new ferry line is planned. The channel
 2. **Select.** A model judges which posts are about the ferry; you say what counts and how strict to be. The result is a **selection**. You see what was left out, and can make another beside it without collecting again.
 3. **Ask.** “What do people expect the ferry to change?” Models read every selected post and give a table, each row with a quote from its post, and a short written answer above it.
 4. **Check.** Code looks for each quote in its post and marks what isn't there. Read the post before you rely on a row: a translation, a date or a “not” can be wrong.
-5. **Combine.** You collected the port town and, later, the town across the water. **Change seed channels** on the project’s page, collect again and put the two together: every post says which of the two it came from: what share of each says the ferry comes too late?
+5. **Combine.** You collected the port town and, later, the town across the water. **Change seed channels** on the project’s page, collect again and put the two together: every post says which of the two it came from. What share of each says the ferry comes too late?
 6. **Repeat.** A month later, **Refresh** collects anew and repeats your selections and questions. The app shows which posts are new or changed, and which findings are.
 
 ## Why?

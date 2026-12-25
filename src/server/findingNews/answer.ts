@@ -86,9 +86,10 @@ function plan(input: Input) {
   return { checks: checksOf(input, sets), longest: writeRequest(input, assumed) };
 }
 
-export type CostResult = { ok: true; costUsd: number | null; costHighUsd: number | null; used: NewsUsed; left?: LeftOut } | { ok: false; error: string; status: number };
+type Refused = { ok: false; error: string; status: number; /** There is something to compare, but nothing to write about it. */ nothing?: true };
+export type CostResult = { ok: true; costUsd: number | null; costHighUsd: number | null; used: NewsUsed; left?: LeftOut } | Refused;
 
-async function loaded(analysisId: Id, since: Id | undefined): Promise<{ ok: true; news: News; input: Input; at: string } | { ok: false; error: string; status: number }> {
+async function loaded(analysisId: Id, since: Id | undefined): Promise<{ ok: true; news: News; input: Input; at: string } | Refused> {
   const at = nowIso();
   const result = await newsOf(analysisId, since);
   if (!result.ok) return result;
@@ -97,7 +98,7 @@ async function loaded(analysisId: Id, since: Id | undefined): Promise<{ ok: true
   if (news.view.notCompared) return { ok: false, error: news.view.notCompared, status: 400 };
   const input = inputOf(news);
   const used = usedOf(input);
-  return used.new + used.gone === 0 ? { ok: false, error: NOTHING_TO_WRITE, status: 400 } : { ok: true, news, input, at };
+  return used.new + used.gone === 0 ? { ok: false, error: NOTHING_TO_WRITE, status: 400, nothing: true } : { ok: true, news, input, at };
 }
 
 export async function changeCost(analysisId: Id, since?: Id): Promise<CostResult> {

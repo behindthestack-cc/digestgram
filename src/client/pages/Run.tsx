@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Ban, BookOpen, GitBranch, ListTree, ScrollText } from 'lucide-react';
-import { api } from '../api';
+import { api, loadFailure } from '../api';
 import { useApp } from '../App';
 import { WalkCountsNote } from '../WalkCountsNote';
 import {
@@ -57,7 +57,7 @@ export function RunPage({ id }: { id: string }) {
       setChannels(res.channels);
       setError(null);
     } catch (err) {
-      setError((err as Error).message);
+      setError(loadFailure(err));
     }
   }, [id]);
 
