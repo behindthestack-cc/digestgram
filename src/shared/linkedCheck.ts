@@ -5,7 +5,10 @@ import type { ScopeCheckView } from './scopeCheck.js';
 export type CheckNote = Pick<
   ScopeCheckView,
   'id' | 'runId' | 'status' | 'about' | 'error' | 'postQuestion' | 'ownQuestion' | 'model' | 'limits' | 'costUsd' | 'createdAt' | 'measurement' | 'reading' | 'smaller'
->;
+> & {
+  /** Of a check that can’t tell: how many left-out posts its page shows to be read (#151). */
+  toRead?: number;
+};
 
 export interface LinkedCheck {
   /** False for a result of a version without the check. */
@@ -13,6 +16,8 @@ export interface LinkedCheck {
   check: CheckNote | null;
   /** Why none was made. */
   why: string | null;
+  /** Of a digest whose check can be started by its button, with the most it may cost; 0 where it asks nothing (#151). */
+  offer?: { limitUsd: number };
   /** Of a digest written with the user's own instructions, which the check isn't about. */
   ownWriter?: true;
 }

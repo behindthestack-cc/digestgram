@@ -196,7 +196,7 @@ export async function runSearch(ledger: RunLedger, checkId: Id, collectionId: Id
     saveSearch(checkId, stored);
     ledger.checkpoint();
   } else if (plan.words === null) {
-    stored.note = `The reader model is too dear to suggest words within the limit of a check, ${goesOn}. You can write your own.`;
+    stored.note = `The model that suggests search words is too dear to do it within the limit of a check, ${goesOn}. You can write your own.`;
   } else if (plan.words.length === 0) {
     stored.note = `There are no search words, ${GOES_WITHOUT}.`;
   }
