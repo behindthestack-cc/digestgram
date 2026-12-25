@@ -8,6 +8,20 @@ manual steps.
 
 ## [Unreleased]
 
+Spec: [#186](https://github.com/behindthestack-cc/digestgram/issues/186), the current schema is written down and the old conversions are deleted.
+
+### Breaking
+
+- **Databases from before 0.9.0 are no longer converted.** This concerns you if your last version was older than 0.9.0, or if you put back a backup from then. Such a database is refused and left unchanged. Go through 0.9.0 once, which saves a backup and converts it:
+  1. Stop Digestgram. With git: put a changed `config/config.yaml` aside, then `git fetch --tags`, `git checkout v0.9.0`, `npm ci`, `npm run build`, put your config back, `npm start`. Wait for `Converted the database to version 6.` and stop it.
+  2. Get the new version: put the config aside again, `git checkout main`, `git pull`, `npm ci`, `npm run build`, put it back, `npm start`.
+
+  With Docker: check out v0.9.0, build the image, start it once, look for the same line in `docker logs`, stop it, and do the same with the new version. The README has the commands, also without git, under "Coming from a version before 0.9.0". Everyone else has nothing to do.
+
+### Changed
+
+- A database of another program is refused instead of getting Digestgram's tables.
+
 ## [0.9.0] - 2026-12-25
 
 Spec: [#70](https://github.com/behindthestack-cc/digestgram/issues/70), combine collections and selections, refresh them, and see what changed.
