@@ -196,6 +196,8 @@ export function SelectionView({
             ? 'Every post of the collection, with what each of the two said of it under its short name.'
             : found
             ? 'Every post of the collection: whether it was among the chosen findings.'
+            : changes
+            ? 'Every post of the collection: whether it was in the group.'
             : 'A filter can miss relevant posts: read what was dropped to see whether this one does. The two numbers after “jev” are relevance and signal (how much substance a post has), each from 0 to 1.'
         }
       />
