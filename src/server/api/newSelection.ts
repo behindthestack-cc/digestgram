@@ -13,7 +13,8 @@ import { sameQuestion, sameSetting, type SelectionSettings } from '../../shared/
 import { SlowPattern } from '../selections/prefiltering.js';
 import type { Id } from '../../shared/types.js';
 import { nameField } from './names.js';
-import { CHOSEN_HAS_NO_THRESHOLDS, fromFindingsOf } from '../../shared/madeFrom.js';
+import { COMBINED_HAS_NO_CRITERIA } from '../../shared/combine.js';
+import { CHOSEN_HAS_NO_THRESHOLDS, combinationOf, fromFindingsOf } from '../../shared/madeFrom.js';
 import { fail } from './shared.js';
 import { madeForSchema, saveMadeFor } from '../scopeCheck/madeFor.js';
 
@@ -44,6 +45,7 @@ export function registerNewSelection(app: FastifyInstance): void {
     const source = readSource(id);
     if (!source) return void fail(reply, 'Selection not found.', 404);
     if (fromFindingsOf(source.snapshot)) return void fail(reply, CHOSEN_HAS_NO_THRESHOLDS);
+    if (combinationOf(source.snapshot)) return void fail(reply, COMBINED_HAS_NO_CRITERIA);
     const parsed = parseSettings(changes, source.start.settings);
     if (!parsed.ok) return void fail(reply, parsed.error);
     const price = await priceFor(source, parsed.settings, again);

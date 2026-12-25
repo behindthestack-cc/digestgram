@@ -25,6 +25,8 @@ import { ProjectPage } from './pages/Project';
 import { RunPage } from './pages/Run';
 import { CollectionPage } from './pages/Collection';
 import { MergePage } from './merge/MergePage';
+import { CombinePage } from './combine/CombinePage';
+import { COMBINE_OPERATIONS, type CombineOperation } from '../shared/combine';
 import { FirstSelectionPage } from './merge/FirstSelection';
 import { SelectionPage } from './pages/Selection';
 import { LibraryPage } from './pages/Library';
@@ -70,6 +72,7 @@ export type Route =
   | { name: 'sideBySide'; a: string; b: string }
   | { name: 'newSelection'; id: string; askAgain: boolean; step?: 'looser' | 'stricter'; check?: string }
   | { name: 'compare'; a: string; b: string }
+  | { name: 'combine'; a: string; b?: string; group?: CombineOperation }
   | { name: 'library' }
   | { name: 'prompts' }
   | { name: 'prompt'; id: string };
@@ -114,6 +117,8 @@ function parseHash(hash: string): Route {
       return id ? { name: 'comments', id } : { name: 'projects' };
     case 'analyses':
       return id && path[2] ? { name: 'sideBySide', a: id, b: path[2] } : { name: 'projects' };
+    case 'combine':
+      return id ? { name: 'combine', a: id, b: path[2], group: COMBINE_OPERATIONS.find((o) => o === path[3]) } : { name: 'projects' };
     case 'compare':
       return id && path[2] ? { name: 'compare', a: id, b: path[2] } : { name: 'projects' };
     case 'digest':
@@ -173,7 +178,7 @@ const NAV: NavItem[] = [
     to: 'projects',
     label: 'Projects',
     icon: <FolderKanban className="h-4 w-4 shrink-0" />,
-    active: (r) => ['projects', 'project', 'merge', 'collection', 'firstSelection', 'refreshPlan', 'refresh', 'selection', 'newSelection', 'askQuestion', 'analysis', 'scopeCheck', 'sideBySide', 'compare', 'commentFetch', 'comments'].includes(r.name),
+    active: (r) => ['projects', 'project', 'merge', 'collection', 'firstSelection', 'refreshPlan', 'refresh', 'selection', 'newSelection', 'askQuestion', 'analysis', 'scopeCheck', 'sideBySide', 'compare', 'combine', 'commentFetch', 'comments'].includes(r.name),
   },
   { to: 'new', label: 'New project', icon: <Plus className="h-4 w-4 shrink-0" />, active: (r) => r.name === 'new' },
   {
@@ -560,6 +565,7 @@ export function App() {
               {route.name === 'comments' ? <CommentsPage key={route.id} id={route.id} /> : null}
               {route.name === 'sideBySide' ? <SideBySidePage key={`${route.a} ${route.b}`} a={route.a} b={route.b} /> : null}
               {route.name === 'compare' ? <ComparePage a={route.a} b={route.b} /> : null}
+              {route.name === 'combine' ? <CombinePage key={route.a} first={route.a} second={route.b} group={route.group} /> : null}
               {route.name === 'digest' ? <DigestPage id={route.id} /> : null}
               {route.name === 'library' ? <LibraryPage /> : null}
               {route.name === 'prompts' ? <PromptsPage /> : null}

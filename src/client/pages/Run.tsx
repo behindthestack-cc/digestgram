@@ -29,6 +29,7 @@ import { AfterSelection } from '../runs/AfterSelection';
 import { WRITING_PHASES } from '../../shared/runPhases';
 import { withEvent } from '../runs/runEvents';
 import { MergeRun } from '../merge/MergeRun';
+import { CombineRun } from '../combine/CombineRun';
 import { SelectionRunPage } from '../runs/SelectionRun';
 import { DigestRun } from '../runs/DigestRun';
 import { QuestionRun } from '../runs/QuestionRun';
@@ -143,6 +144,15 @@ export function RunPage({ id }: { id: string }) {
       <>
         {error ? <Callout tone="bad">{error}</Callout> : null}
         <MergeRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
+      </>
+    );
+  }
+
+  if (run.kind === 'combine') {
+    return (
+      <>
+        {error ? <Callout tone="bad">{error}</Callout> : null}
+        <CombineRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
   }

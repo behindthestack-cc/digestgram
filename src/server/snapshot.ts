@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { combinationSchema } from './snapshotCombined.js';
 
 /**
  * The snapshot of a collection and of a selection: what shaped it, kept so that it stays
@@ -382,6 +383,16 @@ export const selectionV3 = selectionV2.extend({
   startedFrom: value(z.union([z.string(), fromFindings]).nullable()),
 });
 
+/**
+ * Version 4 of a selection's snapshot, release 0.9.0: only a combined selection (#160) writes it.
+ * `startedFrom` says what was combined and how (snapshotCombined.ts). **Open until 0.9.0 is released.**
+ */
+export const selectionV4 = selectionV3.extend({
+  version: z.literal(4),
+  startedFrom: value(z.union([z.string(), fromFindings, combinationSchema(value, fromFindings)]).nullable()),
+});
+export type SelectionV4 = z.infer<typeof selectionV4>;
+
 export type CollectionV1 = z.infer<typeof collectionV1>;
 export type SelectionV1 = z.infer<typeof selectionV1>;
 export type CollectionV2 = z.infer<typeof collectionV2>;
@@ -389,8 +400,8 @@ export type SelectionV2 = z.infer<typeof selectionV2>;
 
 export type CollectionSnapshot = Omit<CollectionV2, 'version'> & { version: 2 | 3 };
 export type SelectionV3 = z.infer<typeof selectionV3>;
-/** A document of version 2 or 3; a reader of version 1 gives the form of version 2. */
-export type SelectionSnapshot = Omit<SelectionV2, 'version' | 'startedFrom'> & { version: 2 | 3; startedFrom: SelectionV3['startedFrom'] };
+/** A document of version 2 or later; a reader of version 1 gives the form of version 2. */
+export type SelectionSnapshot = Omit<SelectionV2, 'version' | 'startedFrom'> & { version: 2 | 3 | 4; startedFrom: SelectionV4['startedFrom'] };
 
 /**
  * A document of version 1 doesn't name the walk's thresholds. Up to 0.4.0 a run had one pair for
@@ -413,7 +424,7 @@ const fromV1Selection = (v1: SelectionV1): SelectionV2 => ({
 });
 
 const anyCollection = z.discriminatedUnion('version', [collectionV1, collectionV2, collectionV3]);
-const anySelection = z.discriminatedUnion('version', [selectionV1, selectionV2, selectionV3]);
+const anySelection = z.discriminatedUnion('version', [selectionV1, selectionV2, selectionV3, selectionV4]);
 
 /** Throws when the document is not a snapshot. */
 export function parseCollectionSnapshot(json: string): CollectionSnapshot {

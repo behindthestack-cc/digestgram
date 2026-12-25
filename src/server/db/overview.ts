@@ -14,7 +14,8 @@ import type {
 import type { DigestMeta, Id, RunCost, RunStats } from '../../shared/types.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { jevWasOff } from '../../shared/verdicts.js';
-import { fromFindingsOf, sourceSelectionId, type MadeFromIt } from '../../shared/madeFrom.js';
+import { viewOf } from '../combined/view.js';
+import { combinationOf, fromFindingsOf, sourceSelectionId, type MadeFromIt } from '../../shared/madeFrom.js';
 import { madeFromResult, resultExists } from './madeFrom.js';
 import { compareSnapshots, type FieldComparison } from '../../shared/snapshotCompare.js';
 import { reconstructed, type CollectionSnapshot, type SelectionSnapshot, type Value } from '../snapshot.js';
@@ -94,7 +95,9 @@ function jevCostOf(run: Row | undefined, selectionId: Id): number | null {
 function selectionSummary(row: Row, digests: DigestRef[]): SelectionSummary {
   const id = row.id as string;
   const run = getDb().prepare(`SELECT id, kind, status, stats_json, collection_id, selection_id FROM runs WHERE ${madeBy('?')}`).get(id, id) as Row | undefined;
-  const found = fromFindingsOf(selectionSnapshot(id));
+  const snapshot = selectionSnapshot(id);
+  const found = fromFindingsOf(snapshot);
+  const combination = combinationOf(snapshot);
   return {
     id,
     name: (row.name as string | null) ?? null,
@@ -105,8 +108,9 @@ function selectionSummary(row: Row, digests: DigestRef[]): SelectionSummary {
     createdAt: row.created_at as string,
     runId: (run?.id as string) ?? null,
     stages: stageCounts(id),
-    // Choosing from findings asked no model.
-    costUsd: found ? 0 : jevCostOf(run, id),
+    ...(combination ? { combination: viewOf(combination) } : {}),
+    // Choosing from findings or combining asked no model.
+    costUsd: found || combination ? 0 : jevCostOf(run, id),
     digests,
   };
 }

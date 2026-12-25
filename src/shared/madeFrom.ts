@@ -2,6 +2,7 @@
 // from findings, and the list of what was made from a result.
 
 import type { Id } from './types.js';
+import type { Combination } from './combine.js';
 import type { SelectionSnapshot } from '../server/snapshot.js';
 import { countWords } from './words.js';
 import { valueOf } from './snapshotValue.js';
@@ -51,16 +52,26 @@ export interface FromFindings {
   excludedLeftOut: number;
 }
 
-/** The selection a selection was made from; null for a walk's and where nobody knows. */
+/** The selection a selection was made from; null for a walk's, for a combined one (made from two) and where nobody knows. */
 export function sourceSelectionId(snapshot: SelectionSnapshot | null | undefined): Id | null {
   const from = valueOf(snapshot?.startedFrom);
-  return typeof from === 'string' ? from : (from?.selectionId ?? null);
+  if (typeof from === 'string') return from;
+  return from && 'selectionId' in from ? from.selectionId : null;
 }
 
 export function fromFindingsOf(snapshot: SelectionSnapshot | null | undefined): FromFindings | null {
   const from = valueOf(snapshot?.startedFrom);
-  return typeof from === 'object' && from !== null ? from : null;
+  return typeof from === 'object' && from !== null && 'analysisId' in from ? from : null;
 }
+
+/** What a combined selection was combined from (#160); null for any other. */
+export function combinationOf(snapshot: SelectionSnapshot | null | undefined): Combination | null {
+  const from = valueOf(snapshot?.startedFrom);
+  return typeof from === 'object' && from !== null && 'sides' in from ? from : null;
+}
+
+/** Why a selection has no criteria of its own: chosen from findings, or combined from two others. */
+export const hasNoCriteria = (snapshot: SelectionSnapshot | null | undefined): boolean => Boolean(fromFindingsOf(snapshot) ?? combinationOf(snapshot));
 
 /** Why no new selection is made from a selection chosen from findings by moving a value. */
 export const CHOSEN_HAS_NO_THRESHOLDS =

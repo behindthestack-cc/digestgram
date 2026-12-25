@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { Button, Callout, Card, CardHeader, Spinner, cx, formatNumber } from '../ui';
 import { CountsNote, countsMissing } from '../PostCounts';
-import { DEFAULT_PAGE_SIZE, type PostPage, type PostScope } from '../../shared/postPages';
+import { DEFAULT_PAGE_SIZE, type PostPage, type PostScope, type Unjudged } from '../../shared/postPages';
 import { PostRow } from './PostRow';
 import { commentsApi } from '../comments/api';
 import { VerdictPills } from './VerdictPills';
@@ -12,6 +12,7 @@ import { SearchResult, matchingPosts } from './SearchResult';
 import { addressWithSearch, searchInAddress } from './searchAddress';
 import { readQuery } from '../../shared/searchQuery';
 import { ComparedVerdicts } from '../compare/ComparedVerdicts';
+import { SideVerdicts } from '../combine/SideVerdicts';
 import { PostFilters, filterOfDays, type FilterState } from './PostFilters';
 
 export function PostList({
@@ -22,8 +23,8 @@ export function PostList({
   names,
   chosen,
 }: {
-  /** Of a selection chosen from findings (#113). */
-  chosen?: boolean;
+  /** Of a selection chosen from findings (#113) or combined (#160). */
+  chosen?: Unjudged;
   scope: PostScope;
   title: string;
   subtitle: string;
@@ -132,6 +133,7 @@ export function PostList({
               commentsIn={commented.get(`${p.channelTgId}:${p.msgId}`)}
             >
               {p.compared && names ? <ComparedVerdicts compared={p.compared} /> : null}
+              {p.sides ? <SideVerdicts sides={p.sides} /> : null}
             </PostRow>
           ))}
         </div>

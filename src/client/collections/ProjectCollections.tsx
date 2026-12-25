@@ -160,6 +160,11 @@ function RunRow({ run: r }: { run: RunSummary }) {
               Merge of collections{r.stats.merge ? <>: <bdi>{r.stats.merge.names.join(' + ')}</bdi></> : null}
               {r.stats.merge?.posts === undefined ? '' : ` · ${countWords(r.stats.merge.posts, 'post')}`}
             </>
+          ) : r.kind === 'combine' ? (
+            <>
+              Combination of two selections{r.stats.combine ? <>: <bdi>{r.stats.combine.names.join(', ')}</bdi></> : null}
+              {r.stats.combine?.posts === undefined ? '' : ` · ${countWords(r.stats.combine.posts, 'post')}`}
+            </>
           ) : r.kind === 'question' || r.kind === 'trial' ? (
             <>
               {r.kind === 'trial' ? 'Trial of a question' : 'Question about a selection'}

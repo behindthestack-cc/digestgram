@@ -117,8 +117,12 @@ Said of a selection or an analysis that started from an earlier result: a select
 _Avoid_: origin (that is a post's label), parent
 
 **Combined selection**:
-A selection made from two others: the posts in either, in both, or in the first but not the second.
+A selection made from two others: the posts in either, in both, or in the first but not the second of what each kept, or one group of their comparison. It has no criteria or thresholds of its own; it says what was combined and keeps what each of the two said of every post, also after they are deleted.
 _Avoid_: merge (alone, it is ambiguous with merging collections)
+
+**Side**:
+One of the two selections a combined selection was made from, under its short name. A post's origin there is each side that kept it.
+_Avoid_: part (that is a collection in a merged collection), input
 
 **Refresh**:
 Repeating a collection as a new one, with its own recorded settings: its walk (or, for the same channels, a reading of the channels it read before), then the selections and analyses you chose. Nothing that is already known is paid for again, and the old collection stays as it was.

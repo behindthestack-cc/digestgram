@@ -29,19 +29,41 @@ export function startMerge(projectId: Id, sources: MergeSource[]): Id {
 
 async function merge(ledger: RunLedger, projectId: Id, runId: Id, sources: MergeSource[]): Promise<void> {
   ledger.phase('merge');
+  if ((await mergeInto(ledger, projectId, runId, sources)) === null) return ledger.cancelled();
+  ledger.done(null);
+}
+
+/** Merges under way by the collections they put together, whichever job makes them. */
+const underWay = new Map<string, Promise<Id | null>>();
+const keyOf = (collectionIds: Id[]) => [...collectionIds].sort().join(' ');
+
+/** The merge of exactly these collections that is being made right now. */
+export const mergeUnderWay = (collectionIds: Id[]): Promise<Id | null> | undefined => underWay.get(keyOf(collectionIds));
+
+/** Makes the merged collection; null when the job was cancelled. The combination of selections (#160) merges with it too. */
+export function mergeInto(ledger: RunLedger, projectId: Id, runId: Id, sources: MergeSource[]): Promise<Id | null> {
+  const key = keyOf(sources.map((s) => s.row.id));
+  const made = readAndWrite(ledger, projectId, runId, sources);
+  const forget = () => void (underWay.get(key) === made && underWay.delete(key));
+  made.then(forget, forget);
+  underWay.set(key, made);
+  return made;
+}
+
+async function readAndWrite(ledger: RunLedger, projectId: Id, runId: Id, sources: MergeSource[]): Promise<Id | null> {
   const reads: Read[] = [];
   for (const { row, shortName } of sources) {
     ledger.event('log', 'info', `Reading the posts of “${shortName}” (${reads.length + 1} of ${sources.length})`);
     reads.push(await readForMerge(row, shortName));
     ledger.checkpoint();
     await setImmediate();
-    if (ledger.cancelRequested()) return ledger.cancelled();
+    if (ledger.cancelRequested()) return null;
   }
   ledger.event('log', 'info', 'Putting the posts together');
   const merged = mergeReads(reads);
   await setImmediate();
   const walks = reads.flatMap((r) => lowest(r.node));
-  await writeMerged({
+  const id = await writeMerged({
     projectId,
     runId,
     sources: reads,
@@ -51,5 +73,5 @@ async function merge(ledger: RunLedger, projectId: Id, runId: Id, sources: Merge
     readAt: walks.map((w) => w.readAt).sort().at(-1)!,
   });
   ledger.merged(merged.posts.length, merged.channels.length);
-  ledger.done(null);
+  return id;
 }

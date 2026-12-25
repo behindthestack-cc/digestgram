@@ -8,7 +8,7 @@ import { getDb } from '../db.js';
 import { partsOf, topPartOf } from '../db/merged.js';
 import { defaultsFor, type Source } from '../selections/source.js';
 import { collectionRow } from './read.js';
-import { fromFindingsOf } from '../../shared/madeFrom.js';
+import { hasNoCriteria } from '../../shared/madeFrom.js';
 import type { TemplateChoice } from '../../shared/merge.js';
 import { settingsOfSnapshot } from '../../shared/selectionSettings.js';
 import { valueOf } from '../../shared/snapshotValue.js';
@@ -29,7 +29,7 @@ function choicesOf(collectionId: Id): (TemplateChoice & { broad: boolean })[] {
       const sources = [...new Set(parts.filter((p) => tops.get(p.id) === top).map((p) => p.sourceId))];
       return sources.flatMap((source) =>
         (selections.all(source) as Record<string, unknown>[])
-          .filter((s) => s.status !== 'being_made' && !fromFindingsOf(db.selectionSnapshot(s.id as string)))
+          .filter((s) => s.status !== 'being_made' && !hasNoCriteria(db.selectionSnapshot(s.id as string)))
           .map((s) => ({
             selectionId: s.id as string,
             part: top.shortName,
