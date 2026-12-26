@@ -131,7 +131,7 @@ describe('a scope check of a selection whose posts have comments', () => {
 const NONE_BY_ITSELF = 'This question is about the comments, and a check looks only at the posts, so none starts by itself.';
 const ABOUT_ALL = 'This is about all posts of the selection, also where a question reads only those with comments.';
 
-describe('the check that starts by itself beside a question with comments (#148)', { timeout: 30_000 }, () => {
+describe('the check that starts by itself beside a question with comments (#148)', () => {
   let selectionId: string;
   let setId: string;
   beforeAll(async () => {

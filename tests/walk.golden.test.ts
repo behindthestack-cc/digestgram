@@ -52,7 +52,7 @@ describe('walk golden oracle', () => {
   }
 
   for (const { scenario, beforeStart } of walkScenarios()) {
-    it(scenario.name, { timeout: 30_000 }, async () => {
+    it(scenario.name, async () => {
       if (beforeStart === 'fetch-throws-b') await throwOn('fetchPosts', 'b', 'posts unavailable on purpose');
       if (beforeStart === 'similar-throws-a') await throwOn('similarChannels', 'a', 'similar channels unavailable on purpose');
       if (beforeStart === 'similar-throws-beta') await throwOn('similarChannels', 'beta', 'similar channels unavailable on purpose');

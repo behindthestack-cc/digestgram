@@ -118,7 +118,7 @@ describe('a reader whose every answer is cut off', () => {
     expect(more.status, JSON.stringify(more.body)).toBe(202);
     await waitForRun(db, more.body.runId);
     expect((await analysisOf(res.body.analysisId)).postsRead).toBe(view.posts);
-  }, 30_000);
+  });
 
   it('stops a trial alike', async () => {
     const run = await walk();
@@ -132,7 +132,7 @@ describe('a reader whose every answer is cut off', () => {
     expect(tried.status).toBe('failed');
     expect(tried.error).toMatch(SAID);
     expect(reads).toBeLessThanOrEqual(2 * MOST_PARTS);
-  }, 30_000);
+  });
 
   it('stops a digest’s readers, and the digest is written from the posts’ first words', async () => {
     thinks = { question: false, digest: true };
@@ -141,7 +141,7 @@ describe('a reader whose every answer is cut off', () => {
     expect(reads).toBeLessThanOrEqual(2 * MOST_PARTS);
     expect(run.stats.reading!.note).toMatch(/\d+ posts were not read by a reader: /);
     expect(run.stats.reading!.note).toMatch(SAID);
-  }, 30_000);
+  });
 
   it('fails a digest that the writer couldn’t get in full, and says why', async () => {
     thinks = { question: false, digest: true };
@@ -155,5 +155,5 @@ describe('a reader whose every answer is cut off', () => {
     } finally {
       cfg.llm.writerMaxInputChars = room;
     }
-  }, 30_000);
+  });
 });

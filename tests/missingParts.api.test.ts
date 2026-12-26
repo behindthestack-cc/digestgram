@@ -465,7 +465,7 @@ describe('reading the missing parts', () => {
     expect(analysis.parts.every((p) => p.state === 'read' && p.error === null)).toBe(true);
     eachPostOnce();
     expect(await table(analysisId)).toEqual(whole);
-  }, 30_000);
+  });
 
   it.each([404, 400])('says when the reader model is gone or refuses, status %i', async (status) => {
     reader = () => {

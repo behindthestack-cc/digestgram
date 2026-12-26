@@ -104,7 +104,7 @@ async function walkAndAsk(maxConcurrency: number) {
 }
 
 describe('requests at once', () => {
-  it('are twice as many for the readers as llm.maxConcurrency, and no more for Jev and the reconciler', { timeout: 30_000 }, async () => {
+  it('are twice as many for the readers as llm.maxConcurrency, and no more for Jev and the reconciler', async () => {
     await walkAndAsk(4);
     const { reconciler, ...others } = most;
     expect(others).toEqual({ jev: 4, digestReader: 8, questionReader: 8 });
@@ -113,7 +113,7 @@ describe('requests at once', () => {
     expect(reconciler).toBeLessThanOrEqual(4);
   });
 
-  it('stay one at a time, the readers too, where llm.maxConcurrency is 1', { timeout: 30_000 }, async () => {
+  it('stay one at a time, the readers too, where llm.maxConcurrency is 1', async () => {
     await walkAndAsk(1);
     expect(most).toEqual({ jev: 1, digestReader: 1, questionReader: 1, reconciler: 1 });
   });

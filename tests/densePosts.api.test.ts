@@ -133,7 +133,7 @@ const call = async <T>(method: 'GET' | 'POST', url: string, payload?: object) =>
 describe('a question about 160 dense posts', () => {
   // A walk and a question about some 400 findings take 2 to 3 seconds alone, and more beside other work:
   // too close to the usual limit of 5.
-  it('ends with every post read and a written answer, halving what didn’t fit and paying no post twice', { timeout: 20_000 }, async () => {
+  it('ends with every post read and a written answer, halving what didn’t fit and paying no post twice', async () => {
     const project = db.createProject({
       name: 'Harbour',
       brief: { description: 'd', answers: [], keywords: [], topicStatement: 'harbour life', coverage: ['walls'], sections: ['What happened'], sourceNote: '', filterRules: [] },

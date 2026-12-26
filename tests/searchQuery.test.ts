@@ -105,7 +105,7 @@ function random(seed: number) {
 }
 
 describe('on generated text', () => {
-  it('finds exactly the posts that hold the word, and marks it there', { timeout: 30_000 }, () => {
+  it('finds exactly the posts that hold the word, and marks it there', () => {
     const next = random(7);
     const between = [' ', '  ', '\n', ', ', ' — ', '. 😀 ', ' ‏', '! 👩🏿‍🚀 '];
     const posts = Array.from({ length: 120 }, () => {

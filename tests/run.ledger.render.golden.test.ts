@@ -27,7 +27,7 @@ describe('run ledger golden oracle: render failure', () => {
     recordRows(pipeline.db.getDb());
   });
 
-  it('render-fails', { timeout: 30_000 }, async () => {
+  it('render-fails', async () => {
     setWorld(defaultWorld);
     await runScenario(pipeline, 'render-fails', []);
   });

@@ -35,7 +35,7 @@ async function digest(selectionId: string): Promise<string> {
   return run.digestId!;
 }
 
-describe('a digest', { timeout: 30_000 }, () => {
+describe('a digest', () => {
   it('gets the check of its selection’s criteria: nothing is asked of Jev, and the second model reads', async () => {
     const { selectionId } = await t.walked();
     t.gate.reset();

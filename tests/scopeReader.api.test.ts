@@ -26,7 +26,7 @@ const REASONS = [
   [429, 'OpenRouter says there are too many requests'],
 ] as const;
 
-describe('the second model of a question’s check', { timeout: 30_000 }, () => {
+describe('the second model of a question’s check', () => {
   it.each(REASONS)('refused with status %i: Jev’s result stands, and the next check asks Jev nothing', async (status, why) => {
     const { selectionId } = await t.walked();
     t.gate.reset();

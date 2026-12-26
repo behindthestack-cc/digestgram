@@ -601,7 +601,7 @@ async function runScript(script: string, file: string, args: string[] = []) {
 }
 
 // Processes on a busy machine take longer than the default of 5 s.
-describe.concurrent('a refusal', { timeout: 30_000 }, () => {
+describe.concurrent('a refusal', () => {
   it.each([
     ['the server', 'src/server/main.ts', NEWEST + 1],
     ['the server', 'src/server/main.ts', 0],

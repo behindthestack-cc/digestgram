@@ -6,8 +6,6 @@ import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
 import { unzip } from './helpers/unzip.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.setConfig({ testTimeout: 30_000 });
-
 let t: ScopeApp;
 beforeAll(async () => {
   // As shipped: the check of a question starts by itself, that of a digest doesn't.

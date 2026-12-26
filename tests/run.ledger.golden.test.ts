@@ -55,7 +55,7 @@ describe('run ledger golden oracle', () => {
   }
 
   const scenario = (name: string, config: [string, string][], beforeStart?: () => Promise<void>) =>
-    it(name, { timeout: 30_000 }, async () => {
+    it(name, async () => {
       setWorld(defaultWorld);
       await beforeStart?.();
       await runScenario(pipeline, name, config);

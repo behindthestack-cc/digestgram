@@ -124,7 +124,7 @@ describe('replayWriterInput', () => {
     ['all-in-full', [], 'Posts (8):'],
     ['full-and-gists', [['writerMaxInputChars: 60000', 'writerMaxInputChars: 1400']], 'Further posts, as gists'],
   ];
-  it('rebuilds a digest from before the readers with the caps of the config, also when they are quoted there', { timeout: 30_000 }, async () => {
+  it('rebuilds a digest from before the readers with the caps of the config, also when they are quoted there', async () => {
     const { runId } = await storeRun('quoted-cap', [['\ndigest:\n', '\ndigest:\n  maxItemsForWriter: "3"\n  writerPostChars: "40"\n']]);
     // Without an analysis of its own the run is one of an older release.
     pipeline.db.getDb().prepare('UPDATE runs SET analysis_id = NULL WHERE id = ?').run(runId);
@@ -134,7 +134,7 @@ describe('replayWriterInput', () => {
   });
 
   for (const [name, config, holds] of budgets) {
-    it(`replays the writer call of the ${name} run`, { timeout: 30_000 }, async () => {
+    it(`replays the writer call of the ${name} run`, async () => {
       chatMock.mockClear();
       const { runId } = await storeRun(name, config);
       const [sent] = writerCalls();
@@ -145,7 +145,7 @@ describe('replayWriterInput', () => {
     });
   }
 
-  it('replays the window the run recorded, whatever the project says now, and falls back to the project for an old run', { timeout: 30_000 }, async () => {
+  it('replays the window the run recorded, whatever the project says now, and falls back to the project for an old run', async () => {
     const { db } = pipeline;
     chatMock.mockImplementation(async (opts) => {
       if (opts.model === 'test/writer') throw new Error('writer down');
@@ -174,7 +174,7 @@ describe('replayWriterInput', () => {
     expect(old.provenance).toContainEqual({ field: 'windowFrom', value: '2025-03-13 12:00 UTC', source: 'run stats and current project lookbackHours' });
   });
 
-  it('reports the reconstructed window and its source for a run with no digest', { timeout: 30_000 }, async () => {
+  it('reports the reconstructed window and its source for a run with no digest', async () => {
     const { db } = pipeline;
     chatMock.mockImplementation(async (opts) => {
       if (opts.model === 'test/writer') throw new Error('writer down');
@@ -200,7 +200,7 @@ describe('replayWriterInput', () => {
     void db;
   });
 
-  it('takes the window from the digest meta when the run has one', { timeout: 30_000 }, async () => {
+  it('takes the window from the digest meta when the run has one', async () => {
     const { runId, run } = await storeRun('with-digest', []);
     const meta = pipeline.db.getDigest(run.digestId as string)!.meta;
     const { input, provenance } = await replayWriterInput(runId);
@@ -209,7 +209,7 @@ describe('replayWriterInput', () => {
     expect(provenance.find((p) => p.field === 'windowFrom')?.source).toBe('digest meta');
   });
 
-  it('sends the given effort even when Settings stores an override', { timeout: 30_000 }, async () => {
+  it('sends the given effort even when Settings stores an override', async () => {
     const { runId } = await storeRun('effort', []);
     const { writeGlobalSettings } = await import('../src/server/appSettings.js');
     writeGlobalSettings({ reasoningEffort: 'low' });
@@ -223,7 +223,7 @@ describe('replayWriterInput', () => {
     }
   });
 
-  it('names the effective effort and its source when neither caller nor project sets one', { timeout: 30_000 }, async () => {
+  it('names the effective effort and its source when neither caller nor project sets one', async () => {
     const { runId } = await storeRun('effort-global', []);
     const { writeGlobalSettings } = await import('../src/server/appSettings.js');
     writeGlobalSettings({ reasoningEffort: 'medium' });
@@ -240,7 +240,7 @@ describe('replayWriterInput', () => {
     await expect(replayWriterInput('no-such-run')).rejects.toThrow(/run no-such-run not found/i);
   });
 
-  it('throws for a run with no surviving posts', { timeout: 30_000 }, async () => {
+  it('throws for a run with no surviving posts', async () => {
     const texts = SENTENCES.slice(0, 2).map((s) => `${s} [noise]`);
     const { runId } = await storeRun('no-survivors', [], corpusWorld(texts));
     await expect(replayWriterInput(runId)).rejects.toThrow(/No posts survived filtering/);
