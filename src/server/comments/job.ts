@@ -73,7 +73,9 @@ async function fetchInto(ledger: RunLedger, setId: Id, collectionId: Id, kept: s
   const progress = { posts, done: 0, read: 0, postsWithComments: 0, requests: 0 };
   /** Said once, however the fetch ended, and before the run says that it did. */
   const sayRequests = () => {
-    ledger.commentsFetched({ ...progress });
+    ledger.count((stats) => {
+      stats.comments = { ...progress };
+    });
     ledger.event('log', 'info', `${countWords(progress.requests, 'request')} to Telegram`);
   };
   try {
@@ -111,7 +113,9 @@ async function readPosts(
   const withComments = new Set<number>();
   let remaining = settings.total;
   const report = () => {
-    ledger.commentsFetched({ ...progress });
+    ledger.count((stats) => {
+      stats.comments = { ...progress };
+    });
     ledger.checkpoint();
   };
   const onRead = (postId: number, comments: number) => {

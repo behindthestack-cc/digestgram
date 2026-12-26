@@ -162,7 +162,11 @@ async function makeSelection(ledger: RunLedger, selectionId: Id, settings: Selec
   const made = await fillSelection(ledger, selectionId, settings, plan);
   if (made.outcome === 'cancelled') return ledger.cancelled();
   if (made.outcome === 'failed') return ledger.fail(made.why);
-  ledger.selectionMade(made.counts);
+  ledger.count((stats) => {
+    stats.funnel.postsFetched = made.counts.read;
+    stats.funnel.postsAfterPrefilter = made.counts.afterPrefilter;
+    stats.funnel.postsAfterJev = made.counts.kept;
+  });
   db.finishSelection(selectionId);
   ledger.done(null);
 }

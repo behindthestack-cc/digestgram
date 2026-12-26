@@ -1,4 +1,3 @@
-import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
 import { emptyChannelStats, upsertChannel } from '../db/collections.js';
 import { namedJob } from '../db/runChecks.js';
 import { collectionOfRun, emptyStats, getRun, updateRun } from '../db/runs.js';
@@ -128,6 +127,8 @@ export function cancelRun(runId: Id): void {
 export interface RunLedger {
   /** Read-only live view of the stats the ledger mutates. */
   readonly stats: RunStatsView;
+  /** The only way to change the counts; stores nothing. */
+  count(change: (stats: RunStats) => void): void;
   phase(p: RunPhase): void;
 
   discovered(node: LedgerNode): void;
@@ -143,20 +144,6 @@ export interface RunLedger {
   levelStarted(depth: number): void;
   /** Adds to `funnel.postsAfterJev`. */
   survived(n: number): void;
-  /** The readers of a digest begin: what there is to read. Sets `reading` and `funnel.postsAfterLlm`. */
-  readingStarted(posts: number, parts: number, reader: string): void;
-  /** The note on posts that weren't read. */
-  unread(note: string): void;
-  /** Sets `funnel.postsInDigest`, `postsInFull` and `postsAsGist`. */
-  writerSelection(full: number, gists: number, length?: DigestLength): void;
-
-  /** What a merge made. Sets `stats.merge`. */
-  merged(posts: number, channels: number): void;
-  /** What a combination of two selections made (#160). */
-  combined(posts: number, kept: number): void;
-
-  /** The counts of a job that made a selection: the posts it read, those past the prefilter, and those it kept. */
-  selectionMade(counts: { read: number; afterPrefilter: number; kept: number }): void;
 
   /**
    * The walk is done and the criteria are asked next: keeps the walk's numbers apart, so that the
@@ -166,24 +153,12 @@ export interface RunLedger {
   /** Sets `funnel.postsAfterJev` to what the criteria keep, so far or in the end. */
   criteriaKept(n: number): void;
 
-  /** How far a fetch of comments is. Sets `stats.comments`. */
-  commentsFetched(progress: NonNullable<RunStats['comments']>): void;
-
-  /** How far Jev is with the comments, and which model is asked. Sets `stats.judging`. */
-  commentsJudged(progress: NonNullable<RunStats['judging']>, model: string): void;
-
-  /** Adds one part of a question's reading to `stats.reading`. */
-  partRead(posts: number, failed: number, findings: number): void;
-
   chargeJev(calls: number, usage: Usage): void;
   chargeChat(calls: number, usage: Usage): void;
 
   event(type: RunEvent['type'], level: RunEvent['level'], message: string, data?: Record<string, unknown>): void;
   checkpoint(): void;
   cancelRequested(): boolean;
-
-  /** The question that the run started on its selection. */
-  followedBy(runId: Id, analysisId: Id): void;
 
   done(digestId: Id | null): void;
   fail(message: string): void;
@@ -251,6 +226,9 @@ export function openRunLedger(runId: Id, around: Around = {}): RunLedger {
 
   return {
     stats,
+    count(change) {
+      change(stats);
+    },
     phase(p) {
       updateRun(runId, { phase: p });
       emit('phase', 'info', PHASE_LABEL[p], { phase: p });
@@ -287,13 +265,6 @@ export function openRunLedger(runId: Id, around: Around = {}): RunLedger {
       saveChannel(node, { status: 'fetched', score: gate.score, stats: gate.stats });
     },
 
-    merged(posts, channels) {
-      if (stats.merge) stats.merge = { ...stats.merge, posts, channels };
-    },
-    combined(posts, kept) {
-      stats.combine = { ...stats.combine!, posts: kept };
-      Object.assign(stats.funnel, { postsFetched: posts, postsAfterPrefilter: posts, postsAfterJev: kept });
-    },
 
     levelStarted(depth) {
       stats.depthReached = Math.max(stats.depthReached, depth);
@@ -301,26 +272,7 @@ export function openRunLedger(runId: Id, around: Around = {}): RunLedger {
     survived(n) {
       stats.funnel.postsAfterJev += n;
     },
-    readingStarted(posts, parts, reader) {
-      stats.models.reader = reader;
-      stats.reading = { posts, postsRead: 0, parts, partsFailed: 0, findings: 0 };
-      stats.funnel.postsAfterLlm = posts;
-    },
-    unread(note) {
-      stats.reading!.note = note;
-    },
-    writerSelection(full, gists, length) {
-      if (length && length !== DEFAULT_LENGTH) stats.digestLength = length;
-      stats.funnel.postsInDigest = full + gists;
-      stats.funnel.postsInFull = full;
-      stats.funnel.postsAsGist = gists;
-    },
 
-    selectionMade({ read, afterPrefilter, kept }) {
-      stats.funnel.postsFetched = read;
-      stats.funnel.postsAfterPrefilter = afterPrefilter;
-      stats.funnel.postsAfterJev = kept;
-    },
 
     criteriaAsked(estimate) {
       if (!stats.walkTopic) throw new Error('This run has no walk topic of its own.');
@@ -334,20 +286,7 @@ export function openRunLedger(runId: Id, around: Around = {}): RunLedger {
       stats.funnel.postsAfterJev = n;
     },
 
-    commentsFetched(progress) {
-      stats.comments = progress;
-    },
-    commentsJudged(progress, model) {
-      stats.judging = progress;
-      stats.models.jev = model;
-    },
 
-    partRead(posts, failed, findings) {
-      const reading = stats.reading!;
-      reading.postsRead += posts;
-      reading.partsFailed += failed;
-      reading.findings += findings;
-    },
 
     chargeJev(calls, usage) {
       stats.cost.jevCalls += calls;
@@ -369,9 +308,6 @@ export function openRunLedger(runId: Id, around: Around = {}): RunLedger {
     },
     cancelRequested: () => cancelRequests.has(runId),
 
-    followedBy(questionRunId, analysisId) {
-      stats.thenRun = { ...stats.thenRun!, runId: questionRunId, analysisId };
-    },
 
     done(digestId) {
       // A fetch of comments asks no model.

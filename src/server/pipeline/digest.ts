@@ -266,7 +266,12 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
     throw err;
   });
   ledger.chargeChat(1, written.usage);
-  ledger.writerSelection(writerPosts.length, gists.length, shape.length);
+  ledger.count((stats) => {
+    if (shape.length && shape.length !== DEFAULT_LENGTH) stats.digestLength = shape.length;
+    stats.funnel.postsInDigest = writerPosts.length + gists.length;
+    stats.funnel.postsInFull = writerPosts.length;
+    stats.funnel.postsAsGist = gists.length;
+  });
   ledger.event('llm', 'success', `Digest written by ${written.model}${written.repaired ? ' (after one repair round)' : ''}`, {
     model: written.model,
     posts: writerPosts.length,
@@ -394,8 +399,19 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled, known
     for (const [postId, verdict] of verdicts) db.setLlmVerdict(id, byId.get(postId)!.channelTgId, byId.get(postId)!.msgId, verdict);
     return id;
   });
-  ledger.readingStarted(survivors.length, parts.length, task.model);
-  if (verdicts.size > 0) ledger.partRead(verdicts.size, 0, 0);
+  ledger.count((stats) => {
+    stats.models.reader = task.model;
+    stats.reading = { posts: survivors.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
+    stats.funnel.postsAfterLlm = survivors.length;
+  });
+  // A digest has no findings.
+  const countPart = (posts: number, failed: number) =>
+    ledger.count((stats) => {
+      const reading = stats.reading!;
+      reading.postsRead += posts;
+      reading.partsFailed += failed;
+    });
+  if (verdicts.size > 0) countPart(verdicts.size, 0);
   ledger.phase('read');
   ledger.event('llm', 'info', `Reading ${countWords(survivors.length, 'post', 'posts')} in ${countWords(parts.length, 'part', 'parts')} with ${task.model}`);
   ledger.checkpoint();
@@ -426,7 +442,7 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled, known
           db.setLlmVerdict(analysisId, post.channelTgId, post.msgId, verdict);
           verdicts.set(postId, verdict);
         }
-        ledger.partRead(rows.size, result.state === 'failed' ? 1 : 0, 0);
+        countPart(rows.size, result.state === 'failed' ? 1 : 0);
         ledger.checkpoint();
       });
       if (result.state === 'read') {
@@ -456,7 +472,9 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled, known
       );
     }
     const note = unreadNote(unread, why);
-    ledger.unread(note);
+    ledger.count((stats) => {
+      stats.reading!.note = note;
+    });
     ledger.event('llm', 'warn', note);
     ledger.checkpoint();
   }

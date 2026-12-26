@@ -118,8 +118,14 @@ export async function judgeInto(ledger: RunLedger, setId: Id, only?: string[]): 
   const waiting = new Map<string, number>();
   for (const comment of requests.flatMap(commentsOf)) waiting.set(comment, (waiting.get(comment) ?? 0) + 1);
   const unanswered = new Set<string>();
+  // How far Jev is, and which model is asked.
+  const countProgress = () =>
+    ledger.count((stats) => {
+      stats.judging = { ...progress };
+      stats.models.jev = model;
+    });
   ledger.phase('judge');
-  ledger.commentsJudged({ ...progress }, model);
+  countProgress();
   ledger.checkpoint();
 
   let answeredRequests = 0;
@@ -145,7 +151,7 @@ export async function judgeInto(ledger: RunLedger, setId: Id, only?: string[]): 
       progress.done++;
       if (unanswered.has(comment)) progress.without++;
     }
-    ledger.commentsJudged({ ...progress }, model);
+    countProgress();
     ledger.checkpoint();
   });
 
