@@ -5,7 +5,7 @@ import { addUsage, paidUsage, zeroUsage, type Usage } from '../../../src/server/
 import { chatJson, parseJsonReply, type ParseResult } from '../../../src/server/structuredChat.js';
 import { chunk, mapPool, truncate } from '../../../src/server/util.js';
 import type { LlmVerdict } from '../../../src/shared/types.js';
-import { filterRulesText, rankedCoverageLine, type FilterBrief } from '../../../src/server/pipeline/brief.js';
+import { filterRulesText, rankedCoverageLine, type FilterBrief } from '../../../src/server/filter/brief.js';
 
 /**
  * FROZEN at v0.5.0 for the digest A/B script (scripts/digest-ab.ts); never edit it.

@@ -1,5 +1,5 @@
 import { getConfig } from '../../src/server/config.js';
-import { detectScript } from '../../src/server/pipeline/prefilter.js';
+import { detectScript } from '../../src/server/filter/prefilter.js';
 import { truncate } from '../../src/server/util.js';
 
 /**
@@ -114,7 +114,7 @@ export function oldWriterPrompts(input: OldWriterInput): { system: string; user:
 }
 
 /**
- * The old topic/exclusions pair, frozen: what `topicForProject` (src/server/pipeline/jev.ts) returned at
+ * The old topic/exclusions pair, frozen: what `topicForProject` (src/server/filter/jev.ts) returned at
  * a8112c2 and fed to the old writer prompt. #56 (T14) uses it to feed the old prompt after the live
  * helper changes.
  */

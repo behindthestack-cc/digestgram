@@ -3,7 +3,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { chooseFromFindings } from '../selections/fromFindings.js';
+import { chooseFromFindings } from '../questions/toSelection.js';
 import type { Id } from '../../shared/types.js';
 import { nameField } from './names.js';
 import { fail } from './shared.js';

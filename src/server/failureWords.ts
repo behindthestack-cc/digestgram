@@ -1,5 +1,5 @@
 // Why a model request failed, in words of the app. What an endpoint sends back may repeat the key or
-// posts, so none of it is ever used here. Chat requests (llm.ts) and Jev's batches (pipeline/jev.ts)
+// posts, so none of it is ever used here. Chat requests (llm.ts) and Jev's batches (filter/jev.ts)
 // say the same things with these. Its own module, because the tests replace the gateway module.
 //
 // The messages are also shown inside a sentence or in parentheses: they have no full stop at the end,

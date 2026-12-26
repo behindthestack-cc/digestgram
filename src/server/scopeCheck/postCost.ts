@@ -1,6 +1,6 @@
 // What one post adds to a request of a check, worked out once for a post that is kept in memory.
 
-import { sentText, type JevSettings } from '../pipeline/jev.js';
+import { sentText, type JevSettings } from '../filter/jev.js';
 import { roughTokens } from '../selections/estimate.js';
 import type { GroupablePost } from '../db/scopeChecks.js';
 import { buildCheckRequest } from './question.js';

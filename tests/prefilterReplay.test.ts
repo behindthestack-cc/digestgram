@@ -46,7 +46,7 @@ describe('the prefilter over a stored collection', () => {
     ['the golden bubble', defaultWorld, 13],
   ])('gives every post the verdict and reason of its walk: %s', async (_, served, count) => {
     const { prefilterStored } = await import('../src/server/selections/prefiltering.js');
-    const { prefilterRules } = await import('../src/server/pipeline/prefilter.js');
+    const { prefilterRules } = await import('../src/server/filter/prefilter.js');
     const { getConfig } = await import('../src/server/config.js');
     setWorld(served);
     const project = db.createProject({

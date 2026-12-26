@@ -21,7 +21,7 @@ import { MAX_QUESTION_LENGTH } from '../../shared/questions.js';
 import type { Id, Project } from '../../shared/types.js';
 import { SOMETHING_TO_SEE } from '../../shared/columnCheck.js';
 import { fail } from './shared.js';
-import { formFromMadeFor } from '../scopeCheck/madeFor.js';
+import { formFromMadeFor } from '../questions/madeFor.js';
 
 /** A selection and its project, or null. */
 function selectionProject(id: Id): Project | null {

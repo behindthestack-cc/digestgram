@@ -4,11 +4,11 @@
 
 import * as db from '../db.js';
 import { textsOfCollection } from './kept.js';
-import { applyThresholds, type JevInput, type JevSettings } from '../pipeline/jev.js';
-import type { FilterBrief } from '../pipeline/brief.js';
+import { applyThresholds, type JevInput, type JevSettings } from '../filter/jev.js';
+import type { FilterBrief } from '../filter/brief.js';
 import { sameQuestion, sameSetting, type SelectionSettings } from '../../shared/selectionSettings.js';
 import { appliedRules, prefilterStored } from './prefiltering.js';
-import type { PrefilterRules, PrefilterVerdict } from '../pipeline/prefilter.js';
+import type { PrefilterRules, PrefilterVerdict } from '../filter/prefilter.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
 import { isWithoutAnswer, jevWasOff } from '../../shared/verdicts.js';
 import { judge, type JudgedPost } from './judge.js';

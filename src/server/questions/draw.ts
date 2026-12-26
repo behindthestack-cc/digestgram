@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import type { ReaderPost } from '../readers/split.js';
 import { atOnce, each, type Turns } from '../readers/turns.js';
-import { mixByOrigin } from '../scopeCheck/mix.js';
+import { mixByOrigin } from './mix.js';
 import { MAX_DRAW, TRIAL_POSTS } from '../../shared/trials.js';
 
 /**

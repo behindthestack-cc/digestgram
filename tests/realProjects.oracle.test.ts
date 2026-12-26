@@ -23,8 +23,8 @@ vi.mock('../src/server/llm.js', async (importOriginal) => {
 });
 
 const projects = await loadRealProjects();
-const { buildRequest } = await import('../src/server/pipeline/jev.js');
-const { topicForProject } = await import('../src/server/pipeline/brief.js');
+const { buildRequest } = await import('../src/server/filter/jev.js');
+const { topicForProject } = await import('../src/server/filter/brief.js');
 const { DIGEST_INSTRUCTIONS, digestTask } = await import('../src/server/pipeline/digestTask.js');
 const { readParts } = await import('../src/server/readers/read.js');
 

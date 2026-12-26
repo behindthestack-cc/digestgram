@@ -1,7 +1,7 @@
 // The routes of the way out of a scope check (#149).
 
 import type { FastifyInstance } from 'fastify';
-import { madeForOf } from '../scopeCheck/madeFor.js';
+import { madeForOf } from '../questions/madeFor.js';
 import { suggestCriteria } from '../scopeCheck/criteria.js';
 import { collectionPrefill, criteriaAsk, selectionPrefill, wayOutOf } from '../scopeCheck/wayOut.js';
 import type { Id } from '../../shared/types.js';

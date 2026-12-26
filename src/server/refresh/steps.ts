@@ -14,7 +14,7 @@ import { costOfFetch } from '../comments/cost.js';
 import { startCommentFetch } from '../comments/job.js';
 import { startJudging } from '../comments/judge.js';
 import { makeCriteriaSelection } from '../pipeline/criteriaSelection.js';
-import { judgeAgain } from '../pipeline/jev.js';
+import { judgeAgain } from '../filter/jev.js';
 import { mtprotoTelegram } from '../pipeline/mtprotoTelegram.js';
 import { runWalk } from '../pipeline/runWalk.js';
 import { createRun } from '../pipeline/walkLedger.js';

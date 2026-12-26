@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { startDigestJob } from '../analyses/job.js';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
-import { mostOutputOf } from '../pipeline/digestLimits.js';
+import { mostOutputOf } from '../models/mostOutput.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 

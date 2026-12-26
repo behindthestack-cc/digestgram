@@ -9,7 +9,7 @@ import { changeAnswers, saveChangeAnswer } from '../db/changeAnswers.js';
 import { evidenceOf } from '../questions/view.js';
 import { collectionCalled as nameOfCollection } from '../combined/sides.js';
 import { runJob, type RunLedger } from '../runs.js';
-import { mostOutputOf } from '../pipeline/digestLimits.js';
+import { mostOutputOf } from '../models/mostOutput.js';
 import { openRouterKey } from '../secrets.js';
 import { chatJson, repairFor } from '../structuredChat.js';
 import { chatJsonWithWriterLimit } from '../writerLimit.js';

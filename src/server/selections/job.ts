@@ -3,14 +3,14 @@
 
 import { setImmediate } from 'node:timers/promises';
 import * as db from '../db.js';
-import { classifyWithJev, JEV_WORDING, judgeAgain } from '../pipeline/jev.js';
+import { classifyWithJev, JEV_WORDING, judgeAgain } from '../filter/jev.js';
 import { runJob, type RunLedger } from '../runs.js';
 import { recorded, unknown, type SelectionSnapshot, type Value } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import type { StartedSelection } from '../../shared/newSelection.js';
 import { sameRule, sameSetting, type SelectionSettings, type SettingKey } from '../../shared/selectionSettings.js';
 import { RULE_KEYS } from '../../shared/prefilterSettings.js';
-import type { PrefilterRules } from '../pipeline/prefilter.js';
+import type { PrefilterRules } from '../filter/prefilter.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
 import { estimateAsk, blocker, type Price } from './estimate.js';
 import { isChanged, nameFor, type JudgedPost } from './judge.js';
