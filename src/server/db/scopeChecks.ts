@@ -1,6 +1,7 @@
 // The scope checks (#145) and the posts they asked. A check is no analysis: it stands beside the
 // analyses of its selection and goes with it.
 
+import { insertRun } from './newRun.js';
 import { withSidesOfCombined } from './scopeOrigins.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
@@ -169,17 +170,14 @@ export function createCheckRun(job: {
   check: Omit<CheckRecord, 'id' | 'runId' | 'selectionId' | 'status' | 'result' | 'search' | 'reading' | 'about' | 'superseded' | 'createdAt'> & { about?: CheckAbout };
   posts: PostRow[];
 }): { runId: Id; checkId: Id } {
-  const runId = newId('run');
   const checkId = newId('chk');
   const ts = nowIso();
   const { check } = job;
-  inTransaction(() => {
+  return inTransaction(() => {
     mustStillExist('selection', job.selectionId);
     const d = getDb();
-    d.prepare(
-      `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind)
-       VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, 'scope_check')`,
-    ).run(runId, job.projectId, JSON.stringify({ ...job.stats, scopeCheckId: checkId }), ts, ts, job.collectionId, job.selectionId);
+    const { projectId, collectionId, selectionId } = job;
+    const runId = insertRun({ projectId, kind: 'scope_check', stats: { ...job.stats, scopeCheckId: checkId }, collectionId, selectionId }, ts);
     d.prepare(
       `INSERT INTO scope_checks (id, selection_id, run_id, status, question, columns_json, made_question, post_question,
          pair_key, seed, selected_size, left_out_size, smaller, model, wording, limits_json, groups_json, auto, created_at, reader_model, about)
@@ -192,8 +190,8 @@ export function createCheckRun(job: {
     const insert = d.prepare('INSERT INTO scope_check_posts (check_id, post_id, stratum, place, probability, failure, reader) VALUES (?, ?, ?, ?, ?, ?, ?)');
     for (const p of job.posts) insert.run(checkId, p.postId, p.stratum, p.place, p.probability, p.failure, p.reader === null ? null : Number(p.reader));
     carryJudged(checkId);
+    return { runId, checkId };
   });
-  return { runId, checkId };
 }
 
 /** The left-out posts of a check beyond its sample: those the search found (#146), and what earlier checks of the pair asked. */

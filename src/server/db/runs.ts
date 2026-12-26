@@ -1,5 +1,6 @@
 // Runs.
 
+import { insertRun } from './newRun.js';
 import type { PartState } from '../../shared/collections.js';
 import type { Id, RunPhase, RunResult, RunStats, RunSummary } from '../../shared/types.js';
 import type { CollectionSnapshot, SelectionSnapshot } from '../snapshot.js';
@@ -47,22 +48,16 @@ export const WALK_SELECTION_NAME = 'Walk topic';
  * one with the criteria later (createCriteriaSelection).
  */
 export function createRun(projectId: Id, stats: RunStats, snapshots?: RunSnapshots, ownWalkTopic = false): Id {
-  const id = newId('run');
   const collectionId = newId('col');
   const ts = nowIso();
-  inTransaction(() => {
+  return inTransaction(() => {
     getDb()
       .prepare('INSERT INTO collections (id, project_id, status, snapshot, created_at) VALUES (?, ?, ?, ?, ?)')
       .run(collectionId, projectId, 'being_made' satisfies PartState, snapshots ? JSON.stringify(snapshots.collection) : null, ts);
     const selectionId = createSelection(collectionId, snapshots?.selection, ownWalkTopic ? WALK_SELECTION_NAME : undefined);
-    getDb()
-      .prepare(
-        `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id)
-         VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?)`,
-      )
-      .run(id, projectId, JSON.stringify(ownWalkTopic ? { ...stats, walkTopic: { selectionId } } : stats), ts, ts, collectionId, selectionId);
+    const stored = ownWalkTopic ? { ...stats, walkTopic: { selectionId } } : stats;
+    return insertRun({ projectId, kind: 'walk', stats: stored, collectionId, selectionId }, ts);
   });
-  return id;
 }
 
 /**
@@ -95,35 +90,21 @@ export function createSelectionRun(job: {
   /** Null for the first selection of a merged collection that starts from no selection (#159). */
   fromSelectionId: Id | null;
 }): { runId: Id; selectionId: Id } {
-  const runId = newId('run');
   const ts = nowIso();
   return inTransaction(() => {
     if (job.fromSelectionId) mustStillExist('selection', job.fromSelectionId);
     const selectionId = createSelection(job.collectionId, job.snapshot, job.name, job.madeName);
-    getDb()
-      .prepare(
-        `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind, from_selection_id)
-         VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, 'selection', ?)`,
-      )
-      .run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, selectionId, job.fromSelectionId);
-    return { runId, selectionId };
+    const { projectId, collectionId, stats, fromSelectionId } = job;
+    return { runId: insertRun({ projectId, kind: 'selection', stats, collectionId, selectionId, fromSelectionId }, ts), selectionId };
   });
 }
 
 /** A new run that writes a digest from a selection which is there already. */
 export function createDigestRun(job: { projectId: Id; collectionId: Id; selectionId: Id; stats: RunStats }): Id {
-  const runId = newId('run');
-  const ts = nowIso();
-  inTransaction(() => {
+  return inTransaction(() => {
     mustStillExist('selection', job.selectionId);
-    getDb()
-      .prepare(
-        `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind)
-         VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, 'digest')`,
-      )
-      .run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, job.selectionId);
+    return insertRun({ ...job, kind: 'digest' }, nowIso());
   });
-  return runId;
 }
 
 /** The comment set a run made; '' when it made none. */

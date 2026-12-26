@@ -6,6 +6,7 @@
 // be taken back. What the mark changes is only what is counted and sent from now on, which is why it
 // may be set on a finished analysis, where nothing else can.
 
+import { insertRun } from './newRun.js';
 import { getDb, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
@@ -57,10 +58,9 @@ export function createRewriteRun(job: {
   snapshot: unknown;
   missing: string | null;
 }): { runId: Id; analysisId: Id } {
-  const runId = newId('run');
   const analysisId = newId('ana');
   const ts = nowIso();
-  inTransaction(() => {
+  return inTransaction(() => {
     mustStillExist('selection', job.selectionId);
     const d = getDb();
     d.prepare(
@@ -85,12 +85,9 @@ export function createRewriteRun(job: {
       `INSERT INTO taken_over_posts (analysis_id, post_id, from_analysis_id, from_name, read_at)
        SELECT ?, post_id, from_analysis_id, from_name, read_at FROM taken_over_posts WHERE analysis_id = ?`,
     ).run(analysisId, job.madeFromId);
-    d.prepare(
-      `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, analysis_id, kind)
-       VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, ?, 'question')`,
-    ).run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, job.selectionId, analysisId);
+    const { projectId, collectionId, selectionId, stats } = job;
+    return { runId: insertRun({ projectId, kind: 'question', stats, collectionId, selectionId, analysisId }, ts), analysisId };
   });
-  return { runId, analysisId };
 }
 
 /** The stored post of a finding; null when there is no such finding or the reader named no post of its part. */
