@@ -22,3 +22,24 @@ export async function inTurns<T>(work: Generator<void, T>): Promise<T> {
     since = performance.now();
   }
 }
+
+/** Work that yields wherever others may take their turn. */
+export type Turns<T> = Generator<void, T>;
+
+/** The same work in one go, for a caller that can't wait. */
+export function atOnce<T>(work: Turns<T>): T {
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** `map` that yields after every item. */
+export function* each<T, R>(items: readonly T[], of: (item: T, i: number) => R): Turns<R[]> {
+  const made: R[] = [];
+  for (let i = 0; i < items.length; i++) {
+    made.push(of(items[i]!, i));
+    yield;
+  }
+  return made;
+}

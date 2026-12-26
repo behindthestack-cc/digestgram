@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { patchedConfig } from './fixtures/bubble.js';
+import { sourcesOf } from '../src/server/reconciler/sources.js';
 import { allSame, partOf, stageOf } from './fixtures/staged.js';
 import type { Evidence, ReconcilerSettings } from '../src/server/reconciler/reconcile.js';
 import type { Column } from '../src/shared/questions.js';
@@ -193,6 +194,10 @@ describe('the reconciler', () => {
     ]);
     if (!result.ok) throw new Error('failed');
     expect(result.answer.groups[0]).toMatchObject({ channels: 5, copying: 4, texts: 2, forwards: 2 });
+    // One post has one text, however many findings it gave. The second never reaches a group here, so the count is asked itself.
+    for (const findings of [[finding(7)], [finding(8), finding(9, { postId: 8 })]]) {
+      expect(sourcesOf(findings, 6)).toMatchObject({ channels: 1, copying: 0, texts: 1 });
+    }
   });
 
   it('keeps unified names beside values that findings have, and drops what nothing has', async () => {

@@ -3,6 +3,7 @@
 
 import { createHash } from 'node:crypto';
 import type { ReaderPost } from '../readers/split.js';
+import { atOnce, each, type Turns } from '../readers/turns.js';
 import { mixByOrigin } from '../scopeCheck/mix.js';
 import { MAX_DRAW, TRIAL_POSTS } from '../../shared/trials.js';
 
@@ -23,12 +24,13 @@ export function otherDraw(posts: number, number: number): number {
 }
 
 /** `originsOf` is given of a combined selection (#162): each window then holds its origins in proportion. */
-export function drawPosts(posts: ReaderPost[], number: number, originsOf?: (post: ReaderPost) => string | undefined): ReaderPost[] {
+export const drawPosts = (...of: Parameters<typeof drawing>): ReaderPost[] => atOnce(drawing(...of));
+
+export function* drawing(posts: ReaderPost[], number: number, originsOf?: (post: ReaderPost) => string | undefined): Turns<ReaderPost[]> {
   if (posts.length <= TRIAL_POSTS) return posts;
   const all = windows(posts.length);
   const round = Math.floor(number / all);
-  const ordered = posts
-    .map((post) => ({ post, key: createHash('sha256').update(`${round}:${post.channelTgId}:${post.msgId}`).digest('hex') }))
+  const ordered = (yield* each(posts, (post) => ({ post, key: createHash('sha256').update(`${round}:${post.channelTgId}:${post.msgId}`).digest('hex') })))
     .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
     .map(({ post }) => post);
   const drawn = originsOf ? mixByOrigin(ordered, originsOf) : ordered;
