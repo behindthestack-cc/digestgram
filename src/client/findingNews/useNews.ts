@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, loadFailure } from '../api';
+import { follow } from '../runs/follow';
 import { newsApi, type ChangePrice, type NewsResponse } from './api';
 import { notWritten } from '../../shared/findingNews';
 import type { AnalysisView } from '../../shared/questions';
@@ -55,16 +56,18 @@ export function useNews(a: AnalysisView): News | null {
   const writingRun = runs?.status === 'running' ? runs.id : null;
   useEffect(() => {
     if (!writingRun) return;
-    const timer = setInterval(() => {
-      api
-        .run(writingRun)
-        .then(({ run }) => {
-          if (run.status !== 'running') void load();
-        })
-        // Asked again in a moment.
-        .catch(() => {});
-    }, 1500);
-    return () => clearInterval(timer);
+    return follow({
+      read: () => api.run(writingRun),
+      show: ({ run }) => {
+        if (run.status !== 'running') void load();
+        // Until the news say so too: were it the run that ends it, one failed loading would leave "writing" for good.
+        return true;
+      },
+      // Asked again in a moment.
+      fail: () => {},
+      every: 1500,
+      goesOn: true,
+    }).stop;
   }, [writingRun, load]);
 
   if (!shown || (!shown.news && shown.answers.length === 0)) return null;

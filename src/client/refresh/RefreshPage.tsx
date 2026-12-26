@@ -1,8 +1,9 @@
 // The steps of a refresh with their states and results; the run pages have the details (#161).
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, Pill, Spinner, formatDateTime } from '../ui';
+import { useFollow } from '../runs/useFollow';
 import { refreshApi } from './api';
 import { askWords, originName } from './words';
 import type { RefreshStepView, RefreshView, StepState } from '../../shared/refresh';
@@ -28,25 +29,28 @@ const RESULT: Record<string, string> = { collection: 'collection', selection: 's
 export function RefreshPage({ id }: { id: string }) {
   const [view, setView] = useState<RefreshView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = useCallback(() => refreshApi.view(id).then(setView), [id]);
-  const failed = (err: unknown) => setError(loadFailure(err));
-  useEffect(() => {
-    load().catch(failed);
-  }, [load]);
-  const running = view?.state === 'running';
-  useEffect(() => {
-    if (!running) return;
-    // Goes on asking where the server doesn't answer: it may be starting again.
-    const timer = setInterval(() => void load().then(() => setError(null), failed), 1500);
-    return () => clearInterval(timer);
-  }, [running, load]);
+  // Goes on asking where the server doesn't answer: it may be starting again.
+  const { ask } = useFollow(
+    () => ({
+      read: () => refreshApi.view(id),
+      show: (v) => {
+        setView(v);
+        setError(null);
+        return v.state === 'running';
+      },
+      fail: (err) => setError(loadFailure(err)),
+      every: 1500,
+    }),
+    [id],
+  );
 
   if (!view) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
   const act = async (what: () => Promise<unknown>) => {
     setError(null);
     try {
       await what();
-      await load();
+      // After a button the page says the server's own words.
+      await ask((err) => setError(err.message));
     } catch (err) {
       setError((err as Error).message);
     }

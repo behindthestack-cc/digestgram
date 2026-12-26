@@ -2,13 +2,14 @@
 // link; a result that says the selection isn't right as a warning. It follows a running check without
 // a reload and holds nothing up.
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { Button, Callout, formatUsd } from '../ui';
 import { ABOUT_ALL_POSTS, numbersSentence, readingSentence, resultSentence } from '../../shared/scopeCheckWords';
 import { scopeWarning } from '../../shared/warnings';
 import { costSentence, DIGEST_CHECK_CAN_TELL, DIGEST_CHECK_UNREAD, OWN_WRITER, toReadWords } from '../../shared/checkWords';
 import type { LinkedCheck } from '../../shared/linkedCheck';
+import { useFollow } from '../runs/useFollow';
 import { scopeApi } from './api';
 import { youWords } from '../../shared/scopeJudgeWords';
 
@@ -122,33 +123,31 @@ export function ResultCheck({ of, id, onlyCommented }: { of: Of; id: string; onl
   const [linked, setLinked] = useState<LinkedCheck | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const running = linked !== null && linked.known && !linked.why && (!linked.check || linked.check.status === 'running');
-  useEffect(() => {
-    let over = false;
-    setLinked(null);
-    const read = () =>
-      scopeApi.linked(of, id).then(
-        (r) => !over && setLinked(r),
+  const { ask } = useFollow(
+    () => {
+      // What is shown is about another result: it goes before the first question.
+      setLinked(null);
+      return {
+        read: () => scopeApi.linked(of, id),
+        show: (r) => {
+          setLinked(r);
+          return r.known && !r.why && (!r.check || r.check.status === 'running');
+        },
         // A check that can't be read leaves the result as it is.
-        () => {},
-      );
-    void read();
-    return () => {
-      over = true;
-    };
-  }, [of, id]);
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => scopeApi.linked(of, id).then(setLinked, () => {}), POLL_MS);
-    return () => clearInterval(timer);
-  }, [running, of, id]);
+        fail: () => {},
+        every: POLL_MS,
+      };
+    },
+    [of, id],
+  );
   if (!linked) return null;
   const start = () => {
     setBusy(true);
     setError(null);
     scopeApi
       .startDigest(id)
-      .then(() => scopeApi.linked(of, id).then(setLinked))
+      // The button, unlike the clock, says why the check couldn't be read.
+      .then(() => ask((err) => setError(err.message)))
       .catch((err: Error) => setError(err.message))
       .finally(() => setBusy(false));
   };

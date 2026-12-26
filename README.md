@@ -834,6 +834,7 @@ src/server/
     run.ts                the walk of “Run now”: the window, the walk, the second question, then what follows or the digest
 src/shared/               types and rules that the server and the pages use alike, such as search spelling, comparing texts for being the same, warnings and reasons
 src/client/               React UI (setup wizard, project wizard, live run, digest reader); AppVersion.tsx is the navigation sidebar's version footer, DigestVersion.tsx the digest sidebar's version row
+  runs/follow.ts          asks again how a run, a refresh, a scope check or a comment set stands, and never lets a late answer replace a newer one
 CHANGELOG.md              what changed in each release (Keep a Changelog)
 docs/agents/releasing.md  the release procedure for agents
 tests/                    unit tests + a full pipeline integration test with mocks
