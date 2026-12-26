@@ -1,5 +1,6 @@
 // Questions asked of a selection: their analyses, parts and findings.
 
+import { insertRun } from './newRun.js';
 import { originsView, withFindingOrigins } from '../questions/origins.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
@@ -35,10 +36,9 @@ export function createQuestionRun(job: {
   /** With comments, the post of every entry of every part, and how many comments it asks about. */
   entries?: { postId: number; comments: number }[][];
 }): { runId: Id; analysisId: Id } {
-  const runId = newId('run');
   const analysisId = newId('ana');
   const ts = nowIso();
-  inTransaction(() => {
+  return inTransaction(() => {
     mustStillExist('selection', job.selectionId);
     const d = getDb();
     d.prepare("INSERT INTO analyses (id, selection_id, kind, status, created_at, snapshot) VALUES (?, ?, 'question', 'unfinished', ?, ?)").run(
@@ -47,15 +47,13 @@ export function createQuestionRun(job: {
       ts,
       JSON.stringify(job.snapshot),
     );
-    d.prepare(
-      `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, analysis_id, kind)
-       VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, ?, 'question')`,
-    ).run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, job.selectionId, analysisId);
+    const { projectId, collectionId, selectionId, stats } = job;
+    const runId = insertRun({ projectId, kind: 'question', stats, collectionId, selectionId, analysisId }, ts);
     const part = d.prepare("INSERT INTO analysis_parts (analysis_id, number, posts, state, post_ids, entry_comments) VALUES (?, ?, ?, 'not_reached', ?, ?)");
     const listOf = <T>(i: number, what: (entry: { postId: number; comments: number }) => T) => (job.entries ? JSON.stringify(job.entries[i]!.map(what)) : null);
     job.parts.forEach((posts, i) => part.run(analysisId, i + 1, posts, listOf(i, (e) => e.postId), listOf(i, (e) => e.comments)));
+    return { runId, analysisId };
   });
-  return { runId, analysisId };
 }
 
 /** Posts `from` to `to` (excluded) of a part, asked about together. */
@@ -207,14 +205,11 @@ function openJob(analysisId: Id, wanted: string, stats: RunStats, change: (d: Da
       )
       .get(analysisId) as Row | undefined;
     if (!job) return null;
-    const runId = newId('run');
-    const ts = nowIso();
     change(d);
-    d.prepare(
-      `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, analysis_id, kind)
-       VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, ?, 'question')`,
-    ).run(runId, job.project_id as string, JSON.stringify(stats), ts, ts, job.collection_id as string, job.selection_id as string, analysisId);
-    return runId;
+    const projectId = job.project_id as string;
+    const collectionId = job.collection_id as string;
+    const selectionId = job.selection_id as string;
+    return insertRun({ projectId, kind: 'question', stats, collectionId, selectionId, analysisId }, nowIso());
   });
 }
 

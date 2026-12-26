@@ -1,6 +1,7 @@
 // The trials of questions (#110). They are not analyses and have a table of their own, so that no
 // query of the analyses finds them.
 
+import { insertRun } from './newRun.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
@@ -48,16 +49,13 @@ export function createTrialRun(job: {
   /** With comments, how many each of those asks about. */
   comments?: number[][];
 }): { runId: Id; trialId: Id } {
-  const runId = newId('run');
   const trialId = newId('try');
   const ts = nowIso();
-  inTransaction(() => {
+  return inTransaction(() => {
     mustStillExist('selection', job.selectionId);
     const d = getDb();
-    d.prepare(
-      `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind)
-       VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, 'trial')`,
-    ).run(runId, job.projectId, JSON.stringify(job.stats), ts, ts, job.collectionId, job.selectionId);
+    const { projectId, collectionId, selectionId, stats } = job;
+    const runId = insertRun({ projectId, kind: 'trial', stats, collectionId, selectionId }, ts);
     const parts: TrialPart[] = job.parts.map((posts, i) => ({
       posts,
       state: 'not_reached',
@@ -73,8 +71,8 @@ export function createTrialRun(job: {
          AND id NOT IN (SELECT id FROM trials WHERE selection_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT ${TRIALS_KEPT})
          AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.id = trials.run_id AND r.status = 'running')`,
     ).run(job.selectionId);
+    return { runId, trialId };
   });
-  return { runId, trialId };
 }
 
 /** Null when there is none, also when its selection was deleted. */

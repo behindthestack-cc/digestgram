@@ -1,6 +1,7 @@
 // Writing what changed (#164): a job that checks which new findings only repeat a known claim and
 // asks once for the answer, from the stored findings of both analyses. No reader is asked.
 
+import { insertRun } from '../db/newRun.js';
 import { getConfig } from '../config.js';
 import { getDb, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction } from '../db/parts.js';
@@ -26,7 +27,7 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import { normalise } from '../../shared/normalise.js';
 import { countWords } from '../../shared/words.js';
 import { isGone, isNew, type ChangeAnswer, type ChangeAnswerView, type Counted, type LeftOut, type NewsUsed } from '../../shared/findingNews.js';
-import type { Id } from '../../shared/types.js';
+import type { Id, RunStats } from '../../shared/types.js';
 import { amountsOf, newsOf, readOn, type Loaded, type News } from './compare.js';
 import { candidates, checksOf, writeRequest, type Input, type Sent, type Written } from './request.js';
 
@@ -114,7 +115,7 @@ export async function changeCost(analysisId: Id, since?: Id): Promise<CostResult
 export type StartResult = { ok: true; runId: Id } | { ok: false; error: string; status: number };
 
 /** A run of the analysis, unless one is working on it. */
-function createRun(analysisId: Id, stats: object): Id | null {
+function createRun(analysisId: Id, stats: RunStats): Id | null {
   return inTransaction(() => {
     const d = getDb();
     const job = d
@@ -125,13 +126,10 @@ function createRun(analysisId: Id, stats: object): Id | null {
       )
       .get(analysisId) as Row | undefined;
     if (!job) return null;
-    const runId = newId('run');
-    const ts = nowIso();
-    d.prepare(
-      `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, analysis_id, kind)
-       VALUES (?, ?, 'running', 'queued', ?, ?, ?, ?, ?, ?, 'question')`,
-    ).run(runId, job.project_id as string, JSON.stringify(stats), ts, ts, job.collection_id as string, job.selection_id as string, analysisId);
-    return runId;
+    const projectId = job.project_id as string;
+    const collectionId = job.collection_id as string;
+    const selectionId = job.selection_id as string;
+    return insertRun({ projectId, kind: 'question', stats, collectionId, selectionId, analysisId }, nowIso());
   });
 }
 

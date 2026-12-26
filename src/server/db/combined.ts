@@ -1,8 +1,9 @@
 // The posts of the two sides of a combination and what they said of them (#160).
 
+import { insertRun } from './newRun.js';
 import { setImmediate } from 'node:timers/promises';
 import { isIn, jevWasOffFor, type CombineOperation, type SideState, type SideVerdict } from '../../shared/combine.js';
-import type { Id, JevVerdict } from '../../shared/types.js';
+import type { Id, JevVerdict, RunStats } from '../../shared/types.js';
 import { combinationOf } from '../../shared/madeFrom.js';
 import { isUnjudgedReason } from '../../shared/reasons.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
@@ -159,16 +160,11 @@ export async function writeCombined(write: CombinedWrite): Promise<{ selectionId
 }
 
 /** The run of a combination: it names its collection once it is known and its selection once it is made. */
-export function createCombineRun(projectId: Id, stats: { combine?: { sides: Id[] } }): Id {
-  const id = newId('run');
-  const ts = nowIso();
-  inTransaction(() => {
+export function createCombineRun(projectId: Id, stats: RunStats): Id {
+  return inTransaction(() => {
     for (const side of stats.combine!.sides) mustStillExist('selection', side);
-    getDb()
-      .prepare(`INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, kind) VALUES (?, ?, 'running', 'queued', ?, ?, ?, 'combine')`)
-      .run(id, projectId, JSON.stringify(stats), ts, ts);
+    return insertRun({ projectId, kind: 'combine', stats }, nowIso());
   });
-  return id;
 }
 
 /** What each side of a combined selection said of posts, as a tree, by the posts' numbers. */
