@@ -1,0 +1,54 @@
+made {"kind":"comments","status":"running","phase":"queued","error":null,"project_id":"<prj 1>","collection_id":"<col 1>","selection_id":"<sel 1>","analysis_id":null,"comment_set_id":"<cms 1>","from_selection_id":null,"digest_id":null,"created_at":"<time 1>","updated_at":"<time 1>"}
+     {"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"<time 2>","finishedAt":null,"durationMs":null,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":""},"appVersion":"<version>","comments":{"posts":8,"done":0,"read":0,"postsWithComments":0}}
+row   phase="comments"
+event phase info "Fetching comments" {"phase":"comments"}
+row   comments.read=2 comments.postsWithComments=1 comments.requests=0
+row   the same
+event log info "Post 1 of 8: 2 comments read"
+row   comments.done=1
+row   comments.read=4 comments.postsWithComments=2
+row   the same
+event log info "Post 2 of 8: 2 comments read"
+row   comments.done=2
+row   comments.read=6 comments.postsWithComments=3
+row   the same
+event log info "Post 3 of 8: 2 comments read"
+row   comments.done=3
+row   comments.read=8 comments.postsWithComments=4
+row   the same
+event log info "Post 4 of 8: 2 comments read"
+row   comments.done=4
+row   comments.read=10 comments.postsWithComments=5
+row   the same
+event log info "Post 5 of 8: 2 comments read"
+row   comments.done=5
+row   comments.read=12 comments.postsWithComments=6
+row   the same
+event log info "Post 6 of 8: 2 comments read"
+row   comments.done=6
+row   comments.read=14 comments.postsWithComments=7
+row   the same
+event log info "Post 7 of 8: 2 comments read"
+row   comments.done=7
+row   comments.read=16 comments.postsWithComments=8
+row   the same
+event log info "Post 8 of 8: 2 comments read"
+row   comments.done=8
+event log info "0 requests to Telegram"
+row   phase="judge"
+event phase info "Judging comments with Jev" {"phase":"judge"}
+row   models.jev="typesafe/jev-1.14" judging={"comments":8,"done":0,"without":0}
+row   cost.jevCalls=1 cost.jevInputTokens=400 judging.done=1
+row   cost.jevCalls=2 cost.jevInputTokens=800 judging.done=2
+row   cost.jevCalls=3 cost.jevInputTokens=1200 judging.done=3
+row   cost.jevCalls=4 cost.jevInputTokens=1600 judging.done=4
+row   cost.jevCalls=5 cost.jevInputTokens=2000 judging.done=5
+row   cost.jevCalls=6 cost.jevInputTokens=2400 judging.done=6
+row   cost.jevCalls=7 cost.jevInputTokens=2800 judging.done=7
+row   cost.jevCalls=8 cost.jevInputTokens=3200 judging.done=8
+event cost info "Total cost $0.00" {"cost":{"jevCalls":8,"jevInputTokens":3200,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0}}
+row   status="done" phase="done" finishedAt="<time 3>" durationMs=<ms>
+event done success "Comments fetched: 16 comments, 8 posts done; Jev judged 8 of 8 comments" {"digestId":null,"stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":8,"jevInputTokens":3200,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"<time 2>","finishedAt":"<time 3>","durationMs":<ms>,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"typesafe/jev-1.14"},"appVersion":"<version>","comments":{"posts":8,"done":8,"read":16,"postsWithComments":8,"requests":0},"judging":{"comments":8,"done":8,"without":0}}}
+times {"collection":"<time 4>","selection":"<time 5>","analysis":null,"comments":"<time 1>","check":null,"trial":null}
+ends  {"kind":"comments","status":"done","phase":"done","error":null,"project_id":"<prj 1>","collection_id":"<col 1>","selection_id":"<sel 1>","analysis_id":null,"comment_set_id":"<cms 1>","from_selection_id":null,"digest_id":null}
+      {"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":8,"jevInputTokens":3200,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"<time 2>","finishedAt":"<time 3>","durationMs":<ms>,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":"typesafe/jev-1.14"},"appVersion":"<version>","comments":{"posts":8,"done":8,"read":16,"postsWithComments":8,"requests":0},"judging":{"comments":8,"done":8,"without":0}}
