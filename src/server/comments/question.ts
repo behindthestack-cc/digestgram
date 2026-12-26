@@ -1,9 +1,10 @@
 // What Jev is asked about the comments under a post, and how its answers are read. A request holds
 // the text of one post and of some of its comments, and no number of a commenter, date, link or name.
 
+import type { PostThread, ReadAnswer, ThreadComment } from '../db/commentThread.js';
 import { sentText } from '../pipeline/jev.js';
 import { roughTokens } from '../selections/estimate.js';
-import { STANCES, type CountedComment, type Stance } from '../../shared/commentNumbers.js';
+import { STANCES, type Stance } from '../../shared/commentNumbers.js';
 import { valuesOf, type OwnQuestion } from '../../shared/commentQuestions.js';
 import type { CommentQuestion, StoredAnswer } from '../../shared/comments.js';
 
@@ -100,23 +101,7 @@ function ownQuestion(q: OwnQuestion, id: string, answered: Answered): unknown {
   return { type: 'choice', instructions, criteria };
 }
 
-export interface ThreadComment {
-  msgId: number;
-  text: string;
-  /** The comment it answers; null for an answer to the post. */
-  replyTo: number | null;
-  sender: CountedComment['sender'];
-}
-
-/** The stored comments of one post, and which questions are asked of which of them. */
-export interface PostThread {
-  postText: string;
-  comments: ThreadComment[];
-  /** msg id -> what is asked of it: the app's questions by name, those of the user by id. */
-  asked: Map<number, string[]>;
-  /** The questions of the user that `asked` names, in the order of the set. */
-  own?: OwnQuestion[];
-}
+export type { PostThread, ReadAnswer, ThreadComment };
 
 export interface CommentRequest {
   state: unknown;
@@ -247,14 +232,6 @@ function requestsFor(thread: PostThread, limits: RequestLimits): CommentRequest[
     const state = { about: ABOUT, post, comments: items, ...(context.length ? { context } : {}) };
     return { state, questions, index, ...(hasOwn ? { own: thread.own } : {}) };
   });
-}
-
-export interface ReadAnswer {
-  msgId: number;
-  /** 'stance', 'hostile' or the id of a question of the user. */
-  question: string;
-  /** null: refused, missing or nonsense. */
-  answer: StoredAnswer | null;
 }
 
 const probability = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;

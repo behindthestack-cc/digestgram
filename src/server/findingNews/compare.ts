@@ -6,7 +6,7 @@ import { compareCollections } from '../changes/compare.js';
 import { loadSide, type LoadedSide } from '../changes/load.js';
 import { collectionCalled } from '../combined/sides.js';
 import { collectionRow, readAtOf } from '../combine/read.js';
-import { keyOf } from '../db/combined.js';
+import { keyOf } from '../db/postKey.js';
 import { stageOf } from '../db/selectionPosts.js';
 import { lineBefore } from '../db/refreshLine.js';
 import { analysisView, evidenceOf, findingsOf, isAtRest } from '../db/questions.js';

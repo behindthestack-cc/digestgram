@@ -4,7 +4,7 @@
 import { normalise } from '../../shared/normalise.js';
 import { markedRanges, type SearchQuery } from '../../shared/searchQuery.js';
 import type { ScopeExample } from '../../shared/scopeSearch.js';
-import { hamming, simhash } from '../pipeline/prefilter.js';
+import { hamming, simhash } from '../../shared/sameText.js';
 import { searchTerm } from './words.js';
 
 export interface MatchingPost {

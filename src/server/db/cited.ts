@@ -5,7 +5,7 @@
 // that the answer names; without an answer, of all of them.
 
 import { getDb, json, type Row } from '../sqlite.js';
-import { postKey } from '../pipeline/digestCorpus.js';
+import { keyOf } from './postKey.js';
 import { listPosts } from './selectionPosts.js';
 import type { WrittenAnswer } from '../../shared/answers.js';
 import type { ResultKind } from '../../shared/madeFrom.js';
@@ -61,7 +61,7 @@ function citedByDigest(id: Id, selectionId: Id): Cited | null {
     .get(id, selectionId) as Row | undefined;
   if (!own) return null;
   const { keys, links } = citedKeys(json<DigestDoc | null>(own.doc_json, null));
-  const posts = listPosts(selectionId, { stage: 'jev' }).filter((p) => keys.has(postKey(p)) || links.has(p.url));
+  const posts = listPosts(selectionId, { stage: 'jev' }).filter((p) => keys.has(keyOf(p.channelTgId, p.msgId)) || links.has(p.url));
   return { name: own.title as string, posts: posts.map((p) => p.id!) };
 }
 

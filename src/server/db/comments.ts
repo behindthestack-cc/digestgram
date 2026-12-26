@@ -22,7 +22,7 @@ import { commentsBehind, hasText, judgedComments, waitingAmong, type StoredComme
 import { commentUrl } from './commentEntries.js';
 import { insertQuestions, questionsOfSet, rememberQuestions } from './commentQuestions.js';
 import type { Id, RunStats } from '../../shared/types.js';
-import type { FetchedComment } from '../comments/port.js';
+import type { FetchedComment } from './fetchedComment.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { accountsOfSet } from './commentAccounts.js';
 import { insertRun } from './newRun.js';

@@ -1,7 +1,7 @@
 // The comments of a set as an analysis reads them (#125).
 
 import { BLANKS, getDb, json, type Row } from '../sqlite.js';
-import type { SetComment } from '../readers/entries.js';
+import type { SetComment } from './setComment.js';
 import type { CommentSettings } from '../../shared/comments.js';
 import type { FormCommentSet } from '../../shared/questionForm.js';
 import type { Id } from '../../shared/types.js';

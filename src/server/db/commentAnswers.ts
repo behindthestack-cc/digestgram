@@ -1,6 +1,6 @@
 // What Jev said of the comments, and which comments are counted.
 
-import type { PostThread, ReadAnswer } from '../comments/question.js';
+import type { PostThread, ReadAnswer } from './commentThread.js';
 import { countedStance, ownValue, standingOf, type CountedComment, type CountingRules, type Stance } from '../../shared/commentNumbers.js';
 import { YES_FROM, type OwnQuestion } from '../../shared/commentQuestions.js';
 import type { CommentQuestion, ShownBy, StoredAnswer } from '../../shared/comments.js';
