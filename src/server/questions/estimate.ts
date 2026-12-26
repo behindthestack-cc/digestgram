@@ -328,10 +328,10 @@ export interface Prices {
   reconciler: Price | null;
 }
 
-export async function pricesOf(models: { reader?: string; reconciler?: string } | undefined): Promise<Prices> {
+export async function pricesOf(models: { reader?: string; reconciler?: string }): Promise<Prices> {
   const [reader, reconciler] = await Promise.all([
-    priceOf(models?.reader ?? defaultReader(), 'chat'),
-    priceOf(models?.reconciler ?? defaultReconciler(), 'chat'),
+    priceOf(models.reader ?? defaultReader(), 'chat'),
+    priceOf(models.reconciler ?? defaultReconciler(), 'chat'),
   ]);
   return { reader, reconciler };
 }

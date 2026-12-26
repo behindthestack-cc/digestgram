@@ -111,7 +111,7 @@ const key = (p: Stored) => JSON.stringify([p.channel, p.date, p.text]);
 
 let made = 0;
 
-/** Makes a selection with `count` surviving posts with generated texts and dates, and says what they are. */
+/** Makes a selection that keeps `count` posts with generated texts and dates and drops the others, and says what was kept. */
 function selectionOf(count: number, seed: number): Stored[] {
   const next = random(seed);
   const d = db.getDb();
@@ -119,6 +119,9 @@ function selectionOf(count: number, seed: number): Stored[] {
   const row = d.prepare('SELECT * FROM selections WHERE id = ?').get(selectionId)! as Record<string, string | number | null>;
   row.id = `sel_oracle_${++made}`;
   d.prepare(`INSERT INTO selections (${Object.keys(row).join(', ')}) VALUES (${Object.keys(row).map(() => '?').join(', ')})`).run(...Object.values(row));
+  d.prepare(
+    `INSERT INTO selection_posts (selection_id, post_id, prefilter) SELECT ?, post_id, 'drop' FROM selection_posts WHERE selection_id = ?`,
+  ).run(row.id, selectionId);
   selectionId = row.id;
   const rows = d
     .prepare(
