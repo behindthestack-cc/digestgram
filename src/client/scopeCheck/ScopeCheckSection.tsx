@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Scale } from 'lucide-react';
 import { api } from '../api';
 import { Button, Callout, formatNumber, formatUsd } from '../ui';
+import { follow } from '../runs/follow';
 import { latestOnly } from '../selection/latestOnly';
 import { AUTO_CHECK_PAUSE_MS } from '../../shared/scopeSettings';
 import type { CheckSwitch } from '../../shared/linkedCheck';
@@ -157,13 +158,17 @@ export function ScopeCheckSection({
   const running = check?.status === 'running';
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(() => {
-      scopeApi.check(check.id).then(
-        (r) => setFound((f) => (f && f.check?.id === r.check.id ? { ...f, check: r.check } : f)),
-        () => {},
-      );
-    }, POLL_MS);
-    return () => clearInterval(timer);
+    return follow({
+      read: () => scopeApi.check(check.id).then((r) => r.check),
+      show: (c) => {
+        // The form may have found another check meanwhile.
+        setFound((f) => (f && f.check?.id === c.id ? { ...f, check: c } : f));
+        return c.status === 'running';
+      },
+      fail: () => {},
+      every: POLL_MS,
+      goesOn: true,
+    }).stop;
   }, [running, check?.id]);
 
   if (!switches || switches.jevOff || !written) return null;

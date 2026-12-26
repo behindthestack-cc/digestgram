@@ -1,0 +1,67 @@
+// Follows something that runs on the server, such as a run or a refresh: asks again and again how it
+// stands, and never lets a late answer replace a newer one.
+
+export interface Followed<A> {
+  read: () => Promise<A>;
+  /** Shows an answer, and says whether it still goes on. */
+  show: (answer: A) => boolean;
+  fail: (err: Error) => void;
+  /** The beat, in milliseconds. */
+  every: number;
+  /** The beat starts anew with every answer shown; otherwise it is steady. */
+  sinceAnswer?: boolean;
+  /** It is known already that it goes on, so the clock starts before the first answer. */
+  goesOn?: boolean;
+}
+
+export interface Following<A> {
+  /** Asks now, besides the clock. Resolves when the answer or the failure was shown or dropped. `fail`, where given, is told of this question's failure. */
+  ask(fail?: (err: Error) => void): Promise<void>;
+  /** Shows an answer that came another way, such as that of a button. What was asked before is late then. */
+  put(answer: A): void;
+  /** The page is left, or shows something else: the clock stops, and whatever still comes is dropped. */
+  stop(): void;
+}
+
+/**
+ * Asks at every beat while the answers say that it goes on, also while one is outstanding or has
+ * failed. An answer or a failure is late, and dropped, once an answer that was asked for later is
+ * shown. A newer question that is only on its way makes nothing late: on a slow server nothing would
+ * be shown at all. A failure makes nothing late either.
+ */
+export function follow<A>({ read, show, fail, every, sinceAnswer = false, goesOn = false }: Followed<A>): Following<A> {
+  let asked = 0;
+  let shown = 0;
+  let left = false;
+  let clock: ReturnType<typeof setInterval> | undefined;
+  const beat = (on: boolean) => {
+    if (!on || sinceAnswer) {
+      clearInterval(clock);
+      clock = undefined;
+    }
+    if (on) clock ??= setInterval(() => void ask(), every);
+  };
+  const take = (number: number, answer: A) => {
+    if (left || number < shown) return;
+    shown = number;
+    beat(show(answer));
+  };
+  const ask = (failed = fail) => {
+    const number = ++asked;
+    return read().then(
+      (answer) => take(number, answer),
+      (err: Error) => {
+        if (!left && number > shown) failed(err);
+      },
+    );
+  };
+  beat(goesOn);
+  return {
+    ask,
+    put: (answer) => take(++asked, answer),
+    stop: () => {
+      left = true;
+      clearInterval(clock);
+    },
+  };
+}

@@ -1,8 +1,9 @@
 // The page of a comment set: what was asked for, how much was read, and the posts with their comments.
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { loadFailure } from '../api';
 import { navigate } from '../navigation/route';
+import { useFollow } from '../runs/useFollow';
 import { AddQuestionCard } from '../comments/AddQuestionCard';
 import { commentsApi, type HeldSet } from '../comments/api';
 import { HowToRead } from '../comments/HowToRead';
@@ -30,28 +31,27 @@ export function CommentsPage({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const { find, onFind } = useFind();
   const held = useRef<HeldSet | null>(null);
-  const load = useCallback(() => {
-    commentsApi.set(id, held.current).then(
-      (r) => {
+  const { ask } = useFollow(
+    () => ({
+      read: () => commentsApi.set(id, held.current),
+      // Only here is it kept: an answer that is dropped leaves no trace.
+      show: (r) => {
         held.current = r;
         setSet(r.set);
         setError(null);
+        // A running fetch or judgement is watched.
+        return r.set.status === 'being_made' || r.set.judgedBy?.status === 'running';
       },
-      (err) => setError(loadFailure(err)),
-    );
-  }, [id]);
-  useEffect(() => load(), [load]);
-  // A running fetch or judgement is watched.
-  const running = set?.status === 'being_made' || set?.judgedBy?.status === 'running';
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(load, 2000);
-    return () => clearInterval(timer);
-  }, [running, load]);
+      // Silent once a set is shown: the page says it only while it has none.
+      fail: (err) => setError(loadFailure(err)),
+      every: 2000,
+    }),
+    [id],
+  );
   const gap = useIncompleteInput(set?.selectionId);
   if (error && !set) return <Callout tone="bad">{error}</Callout>;
   if (!set) return <Spinner />;
-  return <CommentSetPage set={set} gap={gap} onAsked={load} find={find} onFind={onFind} />;
+  return <CommentSetPage set={set} gap={gap} onAsked={() => void ask()} find={find} onFind={onFind} />;
 }
 
 /** How many comments the set holds, of how many its listed posts have; parts of albums have a sentence of their own. */

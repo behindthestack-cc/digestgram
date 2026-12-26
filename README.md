@@ -836,6 +836,7 @@ src/shared/               types and rules that the server and the pages use alik
 src/client/               React UI (setup wizard, project wizard, live run, digest reader); AppVersion.tsx is the navigation sidebar's version footer, DigestVersion.tsx the digest sidebar's version row. Only main.tsx imports App.tsx, and nothing outside pages/ but App.tsx imports from pages/
   navigation/route.ts     the addresses: Route, parseHash, navigate
   appState.ts             the app's state that pages and parts read: useApp
+  runs/follow.ts          asks again how a run, a refresh, a scope check or a comment set stands, and never lets a late answer replace a newer one
 CHANGELOG.md              what changed in each release (Keep a Changelog)
 docs/agents/releasing.md  the release procedure for agents
 tests/                    unit tests + a full pipeline integration test with mocks
