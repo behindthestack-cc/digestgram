@@ -1,5 +1,5 @@
-// A question as something readers can read: made from its snapshot alone, so that the requests of an
-// analysis can be built again later, for the parts that are missing.
+// A question as something readers can read: made from its snapshot, its posts and their stored comments
+// alone, so that the requests of an analysis can be built again later, for the parts that are missing.
 
 import { checkAnswer, type FindingRow } from './answer.js';
 import { systemPrompt, userPrompt } from './prompt.js';
