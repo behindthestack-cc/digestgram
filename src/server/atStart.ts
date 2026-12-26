@@ -1,4 +1,5 @@
-// What the start of the server does, wired: the runs module imports no feature (ADR 0010).
+// What the start of the server does with the runs that a stopped one left, joined to the scope check
+// here because the runs module imports no feature (ADR 0010).
 
 import { checksToStart, closeChecksToStart } from './db/runChecks.js';
 import { getRun } from './db/runs.js';
