@@ -10,7 +10,7 @@ import { MOST_HALVINGS, readerRequest } from '../readers/read.js';
 import type { EntryComment, ReaderPost } from '../readers/split.js';
 import { amongAsked, entriesFor, withComments } from './posts.js';
 import { saidIn, type Stage } from '../reconciler/prompt.js';
-import { CHECK_MAX_TOKENS, checkRequests, MOST_CHECKED_SETS, requestsAtMost, type Evidence, type Material, type Request } from '../reconciler/requests.js';
+import { atMostSteps, CHECK_MAX_TOKENS, checkSteps, MOST_CHECKED_SETS, requestsAtMost, type Evidence, type Material, type Request } from '../reconciler/requests.js';
 import type { OriginMaterial } from '../reconciler/origins.js';
 import { priceOf, type Price } from '../selections/estimate.js';
 import { moreRoom } from '../outputLimit.js';
@@ -22,10 +22,11 @@ import { recorded } from '../snapshot.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { CostRange, QuestionEstimate } from '../../shared/questionForm.js';
 import type { Id } from '../../shared/types.js';
-import { asking, must, questionParts, questionTask, reconcilerSettings } from './task.js';
+import { asking, must, partsInSteps, questionParts, questionTask, reconcilerSettings } from './task.js';
+import { atOnce, each as eachOf, inTurns, type Turns } from '../readers/turns.js';
 import { defaultReader, defaultReconciler, POSTS_OWN } from './snapshotFor.js';
-import { drawPosts } from './draw.js';
-import { keptOf } from './estimateKept.js';
+import { drawing } from './draw.js';
+import { shared, type KeptSelection } from './estimateKept.js';
 import { measuredByTrial, type Measured } from './fromTrial.js';
 import { chatTokens, findingsByLength, findingTokens } from './assumed.js';
 
@@ -126,11 +127,11 @@ const sum = (all: number[]): number => all.reduce((a, b) => a + b, 0);
 const askedOf = (entry: ReaderPost): EntryComment[] => entry.comments?.filter((c) => !c.context) ?? [];
 
 /** The readers' requests at both ends of the range, and what they would write: their thinking and the findings. */
-function readerSizes(snapshot: QuestionSnapshot, parts: ReaderPost[][], measured: Measured | null): Record<End, Sizes[]> {
+function* readerSizes(snapshot: QuestionSnapshot, parts: ReaderPost[][], measured: Measured | null): Turns<Record<End, Sizes[]>> {
   const task = questionTask(snapshot);
   const { columns } = asking(snapshot);
   const assumed = assumedFinding(snapshot);
-  const read = parts.map((part) => {
+  const read = yield* eachOf(parts, (part) => {
     const request = readerRequest(task, part);
     const shared = chatTokens(request.system ?? '');
     return {
@@ -213,23 +214,32 @@ function assumedFinding(snapshot: QuestionSnapshot): (post: ReaderPost, place: n
 const assumedCount = (posts: number, each: number): number => (posts === 0 ? 0 : Math.max(1, Math.round(posts * each)));
 
 /** The findings the answer would be written from, spread evenly over the posts, and over the comments that are read. */
-function assumedEvidence(snapshot: QuestionSnapshot, posts: ReaderPost[], each: number, eachComment: (comment: EntryComment) => number): Evidence[] {
+function* assumedEvidence(snapshot: QuestionSnapshot, posts: ReaderPost[], each: number, eachComment: (comment: EntryComment) => number): Turns<Evidence[]> {
   const count = assumedCount(posts.length, each);
   const assumed = assumedFinding(snapshot);
-  const ofPosts = Array.from({ length: count }, (_, i) => ({ number: i + 1, ...assumed(posts[Math.floor((i * posts.length) / count)]!, i) }));
+  const ofPosts: Evidence[] = [];
+  for (let i = 0; i < count; i++) {
+    ofPosts.push({ number: i + 1, ...assumed(posts[Math.floor((i * posts.length) / count)]!, i) });
+    yield;
+  }
   if (!snapshot.comments) return ofPosts;
-  const comments = entriesFor(snapshot, posts).flatMap((entry) => askedOf(entry).map((comment) => ({ entry, comment })));
+  const comments = (yield* eachOf(entriesFor(snapshot, posts), (entry) => askedOf(entry).map((comment) => ({ entry, comment })))).flat();
   // Spread by what each comment is taken to give, so that the long ones have more of them.
   const sums: number[] = [];
-  for (const { comment } of comments) sums.push((sums.at(-1) ?? 0) + eachComment(comment));
+  for (const { comment } of comments) {
+    sums.push((sums.at(-1) ?? 0) + eachComment(comment));
+    yield;
+  }
   const total = sums.at(-1) ?? 0;
   const more = assumedCount(comments.length, total / comments.length);
   let at = 0;
-  const ofComments = Array.from({ length: more }, (_, i) => {
+  const ofComments: Evidence[] = [];
+  for (let i = 0; i < more; i++) {
     while (at < sums.length - 1 && sums[at]! <= (i * total) / more) at++;
     const { entry, comment } = comments[at]!;
-    return { number: count + i + 1, ...assumed(entry, i, comment) };
-  });
+    ofComments.push({ number: count + i + 1, ...assumed(entry, i, comment) });
+    yield;
+  }
   return [...ofPosts, ...ofComments];
 }
 
@@ -237,12 +247,12 @@ function assumedEvidence(snapshot: QuestionSnapshot, posts: ReaderPost[], each: 
 const CHECKED_EVERY = 10;
 
 /** The requests that check groups, for groups made up of neighbours. */
-function assumedChecks(from: Material): Request[] {
+function* assumedChecks(from: Material): Turns<Request[]> {
   const groups = from.findings.flatMap((f, i) => {
     const next = from.findings[i + 1];
     return i % CHECKED_EVERY === 0 && next ? [{ text: saidIn(f), findings: [f.number, next.number] }] : [];
   });
-  return checkRequests(from, groups).map((r) => r.request);
+  return (yield* checkSteps(from, groups)).map((r) => r.request);
 }
 
 function commentsOf({ comments }: QuestionSnapshot): Pick<Material, 'comments'> {
@@ -252,16 +262,18 @@ function commentsOf({ comments }: QuestionSnapshot): Pick<Material, 'comments'> 
 }
 
 /** All requests that the reconciler is expected to send for these findings; a check only where some may be put together. */
-export const expectedRequests = (snapshot: QuestionSnapshot, findings: Evidence[], read: number, origins?: OriginMaterial): Request[] => {
+export const expectedRequests = (...of: Parameters<typeof expecting>): Request[] => atOnce(expecting(...of));
+
+function* expecting(snapshot: QuestionSnapshot, findings: Evidence[], read: number, origins?: OriginMaterial): Turns<Request[]> {
   if (findings.length === 0) return [];
   const from: Material = { asking: asking(snapshot), findings, read, settings: reconcilerSettings(snapshot), ...commentsOf(snapshot), origins };
-  const unchecked = requestsAtMost(from);
-  return unchecked.some((r) => r.stage === 'group' || r.stage === 'merge') ? [...unchecked, ...assumedChecks(from)] : unchecked;
-};
+  const unchecked = yield* atMostSteps(from);
+  return unchecked.some((r) => r.stage === 'group' || r.stage === 'merge') ? [...unchecked, ...(yield* assumedChecks(from))] : unchecked;
+}
 
 /** The reconciler's requests for the assumed findings, if no two of them say the same. */
 export function answerRequests(snapshot: QuestionSnapshot, posts: ReaderPost[], each: number = FINDINGS_PER_POST.low): Request[] {
-  const findings = assumedEvidence(snapshot, posts, each, perComment('low', null));
+  const findings = atOnce(assumedEvidence(snapshot, posts, each, perComment('low', null)));
   return findings.length === 0 ? [] : requestsAtMost({ asking: asking(snapshot), findings, read: posts.length, settings: reconcilerSettings(snapshot), ...commentsOf(snapshot), origins: materialOf(snapshot, posts) });
 }
 
@@ -288,9 +300,11 @@ export interface Range {
 }
 
 /** What each of these requests would be given and write. */
-function answerSizesOf(requests: Request[], findings: number, snapshot: QuestionSnapshot, end: End): Answered[] {
+const answerSizesOf = (...of: Parameters<typeof sizing>): Answered[] => atOnce(sizing(...of));
+
+function* sizing(requests: Request[], findings: number, snapshot: QuestionSnapshot, end: End): Turns<Answered[]> {
   const grouped = findings / Math.max(1, requests.filter((r) => r.stage === 'group').length);
-  return requests.map((r) => ({ stage: r.stage, size: answerSize(r, findings, grouped, snapshot, end) }));
+  return yield* eachOf(requests, (r) => ({ stage: r.stage, size: answerSize(r, findings, grouped, snapshot, end) }));
 }
 
 /** What asking the reconciler about these findings costs; nothing without a finding, unknown without a price. */
@@ -314,18 +328,18 @@ export interface Prices {
   reconciler: Price | null;
 }
 
-export async function pricesOf(models: { reader?: string; reconciler?: string } | undefined): Promise<Prices> {
+export async function pricesOf(models: { reader?: string; reconciler?: string }): Promise<Prices> {
   const [reader, reconciler] = await Promise.all([
-    priceOf(models?.reader ?? defaultReader(), 'chat'),
-    priceOf(models?.reconciler ?? defaultReconciler(), 'chat'),
+    priceOf(models.reader ?? defaultReader(), 'chat'),
+    priceOf(models.reconciler ?? defaultReconciler(), 'chat'),
   ]);
   return { reader, reconciler };
 }
 
-/** How long these requests take, `atOnce` of them at a time. */
-function secondsOf(all: Sizes[], { wait, speed }: typeof READER, atOnce: number): number {
+/** How long these requests take, `parallel` of them at a time. */
+function secondsOf(all: Sizes[], { wait, speed }: typeof READER, parallel: number): number {
   const each = all.reduce((n, s) => n + wait + s.outputTokens / speed, 0) / Math.max(1, all.length);
-  return Math.ceil(all.length / atOnce) * each;
+  return Math.ceil(all.length / parallel) * each;
 }
 
 export interface Answered {
@@ -334,37 +348,45 @@ export interface Answered {
 }
 
 /** What the reconciler would get and write. */
-function answerSizesAt(snapshot: QuestionSnapshot, posts: ReaderPost[], end: End, measured: Measured | null): Answered[] {
-  const findings = assumedEvidence(snapshot, posts, perPost(end, measured), perComment(end, measured));
-  return answerSizesOf(expectedRequests(snapshot, findings, posts.length, materialOf(snapshot, posts)), findings.length, snapshot, end);
+function* answerSizesAt(snapshot: QuestionSnapshot, posts: ReaderPost[], end: End, measured: Measured | null): Turns<Answered[]> {
+  const findings = yield* assumedEvidence(snapshot, posts, perPost(end, measured), perComment(end, measured));
+  const origins = materialOf(snapshot, posts);
+  yield;
+  return yield* sizing(yield* expecting(snapshot, findings, posts.length, origins), findings.length, snapshot, end);
 }
 
 export type AnswerSizes = Record<End, Answered[]>;
 
-const answerSizes = (snapshot: QuestionSnapshot, posts: ReaderPost[], measured: Measured | null): AnswerSizes => ({
-  low: answerSizesAt(snapshot, posts, 'low', measured),
-  high: answerSizesAt(snapshot, posts, 'high', measured),
-});
+function* answerSizes(snapshot: QuestionSnapshot, posts: ReaderPost[], measured: Measured | null): Turns<AnswerSizes> {
+  return { low: yield* answerSizesAt(snapshot, posts, 'low', measured), high: yield* answerSizesAt(snapshot, posts, 'high', measured) };
+}
 
 /**
- * The same, kept from one pause in typing to the next: made without the typed question and the
- * columns' descriptions, whose letters are added to each request after. A question in its own
- * language is filled in by its first letters, which stay while it is being written.
+ * The snapshot without what is typed, the question and the columns' descriptions, so that its sizes
+ * stay the same while somebody types; `typed` adds their letters to each request. A question in its
+ * own language is filled in by its first letters, which stay while it is being written.
  */
-export function keptAnswerSizes(selectionId: Id, snapshot: QuestionSnapshot, measured: Measured | null = null): AnswerSizes {
+function withoutTyped(snapshot: QuestionSnapshot): { blank: QuestionSnapshot; typed: (made: AnswerSizes) => AnswerSizes } {
   const { question, columns, language } = asking(snapshot);
   const endonym = Object.values(LANGUAGES).some((l) => l.label === language);
   const sample = endonym ? '' : question.trim().slice(0, 30);
   const blank: QuestionSnapshot = {
     ...snapshot,
+    // Where the question came from changes no request.
+    prompt: undefined,
     question: recorded(sample),
     columns: recorded(columns.map((c) => ({ ...c, description: '' }))),
   };
-  const { posts, answers } = keptOf(selectionId);
-  const made = answers.get(JSON.stringify([blank, measured?.findingsPerPost, measured?.withComments?.findings]), () => answerSizes(blank, amongAsked(blank, posts), measured));
-  const typed = chatTokens(question) - chatTokens(sample) + columns.reduce((n, c) => n + chatTokens(c.description), 0);
-  const whole = (all: Answered[]) => all.map(({ stage, size }) => ({ stage, size: { ...size, inputTokens: size.inputTokens + typed } }));
-  return { low: whole(made.low), high: whole(made.high) };
+  const letters = chatTokens(question) - chatTokens(sample) + columns.reduce((n, c) => n + chatTokens(c.description), 0);
+  const whole = (all: Answered[]) => all.map(({ stage, size }) => ({ stage, size: { ...size, inputTokens: size.inputTokens + letters } }));
+  return { blank, typed: (made) => ({ low: whole(made.low), high: whole(made.high) }) };
+}
+
+/** What the reconciler would get and write, kept from one pause in typing to the next. */
+export async function keptAnswerSizes({ posts, answers }: KeptSelection, snapshot: QuestionSnapshot, measured: Measured | null = null): Promise<AnswerSizes> {
+  const { blank, typed } = withoutTyped(snapshot);
+  const key = JSON.stringify([blank, measured?.findingsPerPost, measured?.withComments?.findings]);
+  return typed(await shared(answers, key, () => inTurns(answerSizes(blank, amongAsked(blank, posts), measured))));
 }
 
 /**
@@ -372,17 +394,24 @@ export function keptAnswerSizes(selectionId: Id, snapshot: QuestionSnapshot, mea
  * are fewer where only missing parts are read (#109); the answer is always written from all posts.
  * `measured` is what a trial of this question found.
  */
-export function estimateOf(
+export const estimateOf = (...of: Parameters<typeof estimating>): QuestionEstimate => atOnce(estimating(...of));
+
+export function* estimating(
   snapshot: QuestionSnapshot,
   posts: ReaderPost[],
   prices: Prices,
   {
-    parts = questionParts(snapshot, posts),
+    parts: givenParts,
     measured = null,
-    answer = answerSizes(snapshot, posts, measured),
-  }: { parts?: ReaderPost[][]; answer?: AnswerSizes; measured?: Measured | null } = {},
-): QuestionEstimate {
-  const readers = readerSizes(snapshot, parts, measured);
+    answer: givenAnswer,
+    // How many requests run at once; read by whoever waits before this is done.
+    concurrency = getConfig().llm.maxConcurrency,
+  }: { parts?: ReaderPost[][]; answer?: AnswerSizes; measured?: Measured | null; concurrency?: number } = {},
+): Turns<QuestionEstimate> {
+  // Not as defaults of the parameters: those would be worked out in one go, before anything could yield.
+  const parts = givenParts ?? (yield* partsInSteps(snapshot, posts));
+  const answer = givenAnswer ?? (yield* answerSizes(snapshot, posts, measured));
+  const readers = yield* readerSizes(snapshot, parts, measured);
   const unpriced = [
     ...(prices.reader ? [] : [must(valueOf(snapshot.models.reader))]),
     ...(prices.reconciler ? [] : [must(valueOf(snapshot.models.reconciler))]),
@@ -396,12 +425,12 @@ export function estimateOf(
   const comments = snapshot.comments ? entriesFor(snapshot, posts).flatMap(askedOf) : [];
   const assumed = (end: End) =>
     assumedCount(posts.length, perPost(end, measured)) + assumedCount(comments.length, sum(comments.map(perComment(end, measured))) / comments.length);
-  const atOnce = Math.max(1, getConfig().llm.maxConcurrency);
+  const parallel = Math.max(1, concurrency);
   // Each of these steps waits for the one before.
   const steps: Stage[][] = [['group', 'names'], ['merge'], ['check'], ['write']];
   const seconds = (end: End) =>
-    secondsOf(readers[end], READER, readersAtOnce(getConfig().llm.maxConcurrency)) +
-    steps.reduce((n, stages) => n + secondsOf(answer[end].filter((a) => stages.includes(a.stage)).map((a) => a.size), RECONCILER, atOnce), 0);
+    secondsOf(readers[end], READER, readersAtOnce(concurrency)) +
+    steps.reduce((n, stages) => n + secondsOf(answer[end].filter((a) => stages.includes(a.stage)).map((a) => a.size), RECONCILER, parallel), 0);
   return {
     posts: posts.length,
     parts: parts.length,
@@ -422,48 +451,63 @@ export function estimateOf(
  * these parts, and the answer from the known findings with those the readers are assumed to add. `of` are
  * all posts of the question, those of the known findings among them.
  */
-export function costWithKnown(
+export const costWithKnown = (...of: Parameters<typeof costingWithKnown>): Promise<CostRange> => inTurns(costingWithKnown(...of));
+
+function* costingWithKnown(
   snapshot: QuestionSnapshot,
-  { known, posts, parts = questionParts(snapshot, posts), of }: { known: Evidence[]; posts: ReaderPost[]; parts?: ReaderPost[][]; of: ReaderPost[] },
+  { known, posts, parts: givenParts, of }: { known: Evidence[]; posts: ReaderPost[]; parts?: ReaderPost[][]; of: ReaderPost[] },
   prices: Prices,
-): CostRange {
-  const readers = readerSizes(snapshot, parts, null);
-  const at = (end: End): number | null => {
-    const findings = [...known, ...assumedEvidence(snapshot, posts, perPost(end, null), perComment(end, null))].map((f, i) => ({ ...f, number: i + 1 }));
+): Turns<CostRange> {
+  const parts = givenParts ?? (yield* partsInSteps(snapshot, posts));
+  const readers = yield* readerSizes(snapshot, parts, null);
+  function* at(end: End): Turns<number | null> {
+    const findings = [...known, ...(yield* assumedEvidence(snapshot, posts, perPost(end, null), perComment(end, null)))].map((f, i) => ({ ...f, number: i + 1 }));
     const reading = parts.length === 0 ? 0 : prices.reader && costOf(readers[end], prices.reader);
     const answering =
-      findings.length === 0 ? 0 : prices.reconciler && costOf(answerSizesOf(expectedRequests(snapshot, findings, of.length, materialOf(snapshot, of)), findings.length, snapshot, end).map((a) => a.size), prices.reconciler);
+      findings.length === 0 ? 0 : prices.reconciler && costOf((yield* sizing(yield* expecting(snapshot, findings, of.length, materialOf(snapshot, of)), findings.length, snapshot, end)).map((a) => a.size), prices.reconciler);
     return reading === null || answering === null ? null : reading + answering;
-  };
-  return { costUsd: at('low'), costHighUsd: at('high') };
+  }
+  return { costUsd: yield* at('low'), costHighUsd: yield* at('high') };
 }
 
 /** What a trial of these drawn posts costs: its readers alone, with no written answer. */
 export function trialEstimateOf(snapshot: QuestionSnapshot, drawn: ReaderPost[], price: Price | null): { posts: number; costUsd: number | null; costHighUsd: number | null } {
   if (drawn.length === 0) return { posts: 0, costUsd: 0, costHighUsd: 0 };
   const parts = questionParts(snapshot, drawn);
-  const readers = price && readerSizes(snapshot, parts, null);
+  const readers = price && atOnce(readerSizes(snapshot, parts, null));
   return { posts: drawn.length, costUsd: readers && costOf(readers.low, price), costHighUsd: readers && costOf(readers.high, price) };
 }
 
 const withoutComments = ({ comments: _, ...snapshot }: QuestionSnapshot): QuestionSnapshot => ({ ...snapshot, version: 3 });
 
 /** Of the posts the question would read with the comments of all of them, those that have some of the set. */
-function commentedOf(selectionId: Id, { only, comments }: QuestionSnapshot): { posts: number; of: number } {
-  const offered = amongAsked({ only }, keptOf(selectionId).posts);
+function commentedOf(all: ReaderPost[], { only, comments }: QuestionSnapshot): { posts: number; of: number } {
+  const offered = amongAsked({ only }, all);
   return { posts: withComments(comments!.setId, offered).length, of: offered.length };
 }
 
-export function estimateQuestion(selectionId: Id, snapshot: QuestionSnapshot, prices: Prices, draw: number): QuestionEstimate {
-  const posts = amongAsked(snapshot, keptOf(selectionId).posts);
+/**
+ * The price the form of a question shows. What is read of the database and the config is read before
+ * the first wait, at the moment the snapshot was made; the rest is worked out in turns.
+ */
+export async function estimateQuestion(selectionId: Id, kept: KeptSelection, snapshot: QuestionSnapshot, prices: Prices, draw: number): Promise<QuestionEstimate> {
+  const posts = amongAsked(snapshot, kept.posts);
+  const concurrency = getConfig().llm.maxConcurrency;
   const measured = measuredByTrial(selectionId, snapshot);
+  // Where only the posts with comments are read, the same posts without them are no question to be had.
+  const plain = snapshot.comments && !snapshot.comments.only ? withoutComments(snapshot) : null;
+  const measuredPlain = plain ? measuredByTrial(selectionId, plain) : null;
+  const mixing = mixingOf(selectionId);
+  const commented = snapshot.comments && commentedOf(kept.posts, snapshot);
   // What the same question costs without the comments, so that the difference is seen before the start.
-  const without = snapshot.comments && estimateOf(withoutComments(snapshot), posts, prices, { measured: measuredByTrial(selectionId, withoutComments(snapshot)) });
+  const without = plain && (await inTurns(estimating(plain, posts, prices, { measured: measuredPlain, concurrency })));
+  const answer = await keptAnswerSizes(kept, snapshot, measured);
+  const estimate = await inTurns(estimating(snapshot, posts, prices, { measured, answer, concurrency }));
+  const drawn = await inTurns(drawing(posts, draw, mixing));
   return {
-    // Where only the posts with comments are read, the same posts without them are no question to be had.
-    ...(without && !snapshot.comments!.only ? { without: { costUsd: without.costUsd, costHighUsd: without.costHighUsd } } : {}),
-    ...(snapshot.comments ? { commented: commentedOf(selectionId, snapshot) } : {}),
-    ...estimateOf(snapshot, posts, prices, { measured, answer: keptAnswerSizes(selectionId, snapshot, measured) }),
-    trial: trialEstimateOf(snapshot, drawPosts(posts, draw, mixingOf(selectionId)), prices.reader),
+    ...(without ? { without: { costUsd: without.costUsd, costHighUsd: without.costHighUsd } } : {}),
+    ...(commented ? { commented } : {}),
+    ...estimate,
+    trial: trialEstimateOf(snapshot, drawn, prices.reader),
   };
 }

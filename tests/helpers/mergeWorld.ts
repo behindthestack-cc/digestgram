@@ -14,6 +14,8 @@ export interface SeedPost {
   msgId: number;
   text: string;
   views?: number;
+  /** In seconds; without it every post has the same date. */
+  date?: number;
 }
 
 export interface Spec {
@@ -94,7 +96,7 @@ export async function mergeWorld() {
       spec.posts.map((p) => ({
         channelTgId: p.channel,
         msgId: p.msgId,
-        date: Math.floor(Date.parse(spec.readAt ?? DAY) / 1000) - 3600,
+        date: p.date ?? Math.floor(Date.parse(spec.readAt ?? DAY) / 1000) - 3600,
         text: p.text,
         views: p.views ?? 1,
         forwards: 0,

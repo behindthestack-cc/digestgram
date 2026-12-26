@@ -111,7 +111,7 @@ describe('a collection whose walk selection was deleted', () => {
 describe('what is kept in memory', () => {
   it('is dropped with a deleted selection', async () => {
     const { made } = await setUp();
-    const { stageCounts } = await import('../src/server/db/postPages.js');
+    const { stageCounts } = await import('../src/server/db/selectionPosts.js');
     expect(stageCounts(made.selectionId).read).toBeGreaterThan(0);
     await remove('selections', made.selectionId);
     expect(stageCounts(made.selectionId).read).toBe(0);
@@ -133,7 +133,7 @@ describe('the texts kept for searching', () => {
 describe('what is kept in memory of a project', () => {
   it('is dropped with the project', async () => {
     const { project, walk, made } = await setUp();
-    const { stageCounts } = await import('../src/server/db/postPages.js');
+    const { stageCounts } = await import('../src/server/db/selectionPosts.js');
     const { foundPosts } = await import('../src/server/db/postSearch.js');
     const query = (await import('../src/shared/searchQuery.js')).readQuery('bank');
     expect(stageCounts(made.selectionId).read).toBeGreaterThan(0);

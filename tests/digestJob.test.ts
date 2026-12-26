@@ -396,8 +396,11 @@ describe('the job', () => {
     const started = startDigestJob(walk.selectionId!);
     if (!started.ok) throw new Error(started.error);
     cancelRun(started.runId);
-    expect((await waitForRun(db, started.runId)).status).toBe('cancelled');
+    const cancelled = await waitForRun(db, started.runId);
+    expect(cancelled.status).toBe('cancelled');
     expect(llm.chat).not.toHaveBeenCalled();
+    // It is seen once the posts are read, before the readers' work is planned.
+    expect(cancelled.analysisId).toBeNull();
   });
 
   it('runs beside another of the same selection, each with its own digest, verdicts and cost', async () => {

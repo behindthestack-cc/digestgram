@@ -109,10 +109,20 @@ interface Stored {
 }
 const key = (p: Stored) => JSON.stringify([p.channel, p.date, p.text]);
 
-/** Gives the selection `count` surviving posts with generated texts and dates, and says what they are. */
+let made = 0;
+
+/** Makes a selection that keeps `count` posts with generated texts and dates and drops the others, and says what was kept. */
 function selectionOf(count: number, seed: number): Stored[] {
   const next = random(seed);
   const d = db.getDb();
+  // A finished selection never changes (ADR 0003), so its posts stay kept: every set of posts is of a new one.
+  const row = d.prepare('SELECT * FROM selections WHERE id = ?').get(selectionId)! as Record<string, string | number | null>;
+  row.id = `sel_oracle_${++made}`;
+  d.prepare(`INSERT INTO selections (${Object.keys(row).join(', ')}) VALUES (${Object.keys(row).map(() => '?').join(', ')})`).run(...Object.values(row));
+  d.prepare(
+    `INSERT INTO selection_posts (selection_id, post_id, prefilter) SELECT ?, post_id, 'drop' FROM selection_posts WHERE selection_id = ?`,
+  ).run(row.id, selectionId);
+  selectionId = row.id;
   const rows = d
     .prepare(
       `SELECT p.id, c.title FROM selections s
@@ -126,7 +136,6 @@ function selectionOf(count: number, seed: number): Stored[] {
     const j = next(i + 1);
     [rows[i], rows[j]] = [rows[j]!, rows[i]!];
   }
-  d.prepare("UPDATE selection_posts SET prefilter = 'drop', jev_json = NULL WHERE selection_id = ?").run(selectionId);
   const long = count > 1 ? next(count) : -1;
   return rows.slice(0, count).map((row, i) => {
     // One post longer than all but the largest parts, and many posts of one date.

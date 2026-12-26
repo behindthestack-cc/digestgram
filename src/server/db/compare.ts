@@ -6,7 +6,8 @@ import { compareSnapshots } from '../../shared/snapshotCompare.js';
 import type { Id } from '../../shared/types.js';
 import { getDb, type Row } from '../sqlite.js';
 import { brokeOff } from './parts.js';
-import { postCounts, stageCounts } from './postPages.js';
+import { postCounts } from './postPages.js';
+import { stageCounts } from './selectionPosts.js';
 import { madeBy } from './runs.js';
 import { selectionSnapshot } from './selections.js';
 

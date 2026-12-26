@@ -238,6 +238,7 @@ describe('the price of the readers', () => {
   ])('holds after a trial where %s', async (_, lengths, postLength, wanted) => {
     const { estimateOf, estimateQuestion } = await import('../src/server/questions/estimate.js');
     const { drawPosts } = await import('../src/server/questions/draw.js');
+    const { keptPosts } = await import('../src/server/questions/estimateKept.js');
     const made = await commented(lengths, { postLength });
     const { asked, snapshot, posts, charge } = await readersOf(made);
     let draw = 0;
@@ -246,7 +247,7 @@ describe('the price of the readers', () => {
     reader.charged = MEASURED;
     const { body } = await t.json('POST', `/api/selections/${made.selectionId}/trials`, { ...asked, draw });
     expect((await t.ended(body.runId)).status).toBe('done');
-    const after = estimateQuestion(made.selectionId, snapshot, READERS_ONLY, draw);
+    const after = await estimateQuestion(made.selectionId, await keptPosts(made.selectionId), snapshot, READERS_ONLY, draw);
     expect(after.fromTrial).toBe(true);
     const { costUsd } = await charge(MEASURED);
     expect(costUsd).toBeGreaterThan(after.costUsd!);
@@ -271,6 +272,7 @@ describe('what one set of 74 comments under 3 posts really cost', () => {
     const { SUPPLIED } = await import('../src/server/questions/supplied.js');
     const { estimateQuestion } = await import('../src/server/questions/estimate.js');
     const { snapshotFor } = await import('../src/server/questions/snapshotFor.js');
+    const { keptPosts } = await import('../src/server/questions/estimateKept.js');
     const { parseQuestion } = await import('../src/server/questions/request.js');
     const db = await import('../src/server/db.js');
     // Invented, with lengths that make three parts of about as many tokens as the real ones.
@@ -282,7 +284,7 @@ describe('what one set of 74 comments under 3 posts really cost', () => {
     if (!parsed.ok) throw new Error(parsed.error);
     const snapshot = snapshotFor(parsed.question, db.getProject(made.projectId)!, made.selectionId);
 
-    const before = estimateQuestion(made.selectionId, snapshot, LISTED, 0);
+    const before = await estimateQuestion(made.selectionId, await keptPosts(made.selectionId), snapshot, LISTED, 0);
     expect(before.parts).toBe(3);
     expect(before.trial!.costUsd!).toBeLessThan(Math.min(...TRIALS));
     expect(before.trial!.costHighUsd!).toBeGreaterThan(1.15 * Math.max(...TRIALS));
@@ -293,7 +295,7 @@ describe('what one set of 74 comments under 3 posts really cost', () => {
     reader.charged = { perPost: 0, perComment: [0.63, 0.84, 2.73], thinking: 0.04 };
     const { body } = await t.json('POST', `/api/selections/${made.selectionId}/trials`, { ...asked, draw: 0 });
     expect((await t.ended(body.runId)).status).toBe('done');
-    const after = estimateQuestion(made.selectionId, snapshot, LISTED, 0);
+    const after = await estimateQuestion(made.selectionId, await keptPosts(made.selectionId), snapshot, LISTED, 0);
     expect(after.fromTrial).toBe(true);
     // The questions found 97 and 87.
     expect(after.assumedFindings).toBeLessThan(87);

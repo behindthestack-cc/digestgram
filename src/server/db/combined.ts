@@ -9,7 +9,7 @@ import { getDb, json, nowIso, type Row } from '../sqlite.js';
 import { close, inTransaction, mustStillExist } from './parts.js';
 import { originsOfPosts, isMerged, type PostOrigin } from './merged.js';
 import { insertRun } from './newRun.js';
-import { stageOf } from './postPages.js';
+import { stageOf } from './selectionPosts.js';
 import { createSelection, selectionRecord, selectionSnapshot } from './selections.js';
 import type { SelectionSnapshot } from '../snapshot.js';
 

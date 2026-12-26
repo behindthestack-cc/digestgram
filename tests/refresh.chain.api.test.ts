@@ -1,9 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { broken, call, db, llm, madeOf, refresh, settled } from './helpers/refreshApp.js';
-import { ask, ended, findings, forget, goOn, jev, job, message, portProject, readers, remove, report, rows, telegram, walk } from './helpers/refreshWorld.js';
+import { ask, ended, findings, forget, goOn, jev, job, message, portProject, QUESTION, readers, remove, report, rows, telegram, walk } from './helpers/refreshWorld.js';
 import type { RefreshView } from '../src/shared/refresh.js';
 
 /** The chain of steps where something happens in the middle of it (#161). */
+
+const fetched = { date: 1_790_000_000, text: 'A good day for the harbour.', reactions: 0, replyTo: null, place: 1, sender: { kind: 'admin' as const } };
+vi.mock('../src/server/comments/mtproto.js', () => ({
+  mtprotoComments: () => ({
+    findChannel: async (username: string) => ({ tgId: username === 'alpha' ? '11' : '12' }),
+    readBlock: async (_channel: unknown, _postId: number, { limit }: { limit: number }) => ({ count: 1, comments: limit ? [{ msgId: 900, ...fetched }] : [], offsetRank: 0, length: 1, lastId: 900, older: false }),
+  }),
+}));
 
 const failedAt = (view: RefreshView) => view.steps.find((s) => s.state !== 'done')!;
 const runsOf = (projectId: string) => rows<{ id: string }>('SELECT id FROM runs WHERE project_id = ?', projectId).length;
@@ -162,6 +170,81 @@ describe('something deleted in the middle', () => {
     expect(view.of).toMatchObject({ id: w.collectionId, there: false });
     expect(readers.texts).toEqual([report(9)]);
     expect(await findings(madeOf(view, 'analysis'))).toHaveLength(9);
+  });
+
+  /** Deletes something at once, in the middle of other work. */
+  async function deleting() {
+    const { deletePart, deletionOf } = await import('../src/server/db/deletion.js');
+    return (kind: Parameters<typeof deletePart>[0], id: string) => expect(deletePart(kind, id, deletionOf(kind, id)!.token).ok).toBe(true);
+  }
+
+  /** A refresh in whose question or digest step `then` is called once, in the middle of the work. */
+  async function refreshMeeting(during: 'its posts are read' | 'its price is worked out', then: () => void, collectionId: string, choice: object = {}) {
+    const res = await call<{ refreshId: string }>('POST', `/api/collections/${collectionId}/refresh`, choice);
+    expect(res.status, JSON.stringify(res.body)).toBe(202);
+    // After the preview that the start made, so that only the step is met: its posts are read first, and the origins of the answer are looked up while its price is worked out.
+    const posts = await import('../src/server/db/selectionPosts.js');
+    const origins = await import('../src/server/questions/origins.js');
+    const { survivingPostIds } = posts;
+    const { materialOf } = origins;
+    const met = vi.fn(then);
+    const work =
+      during === 'its posts are read'
+        ? vi.spyOn(posts, 'survivingPostIds').mockImplementationOnce((...of) => {
+            const ids = survivingPostIds(...of);
+            met();
+            return ids;
+          })
+        : vi.spyOn(origins, 'materialOf').mockImplementationOnce((...of) => (met(), materialOf(...of)));
+    const view = await settled(res.body.refreshId);
+    work.mockRestore();
+    expect(met).toHaveBeenCalledTimes(1);
+    return view;
+  }
+
+  const SELECTION_GONE = 'The selection this job would use was deleted. Nothing was started.';
+  const COMMENTS_GONE = 'This question read comments, and they weren’t fetched.';
+  it.each([
+    ['question', 'selection', 'its posts are read', SELECTION_GONE],
+    ['question', 'selection', 'its price is worked out', SELECTION_GONE],
+    ['question', 'comment_set', 'its price is worked out', COMMENTS_GONE],
+    ['digest', 'selection', 'its posts are read', SELECTION_GONE],
+  ] as const)('starts no %s when the new %s is deleted while %s', async (kind, gone, during, said) => {
+    const w = await walk();
+    const withSet = gone === 'comment_set';
+    const old = withSet ? (await job(`/api/selections/${w.selectionId}/comments`)).run.commentSetId! : null;
+    if (kind === 'digest') await job(`/api/selections/${w.selectionId}/digests`);
+    else await ask(w.selectionId, old ? { ...QUESTION, comments: { set: old } } : QUESTION);
+    const started = () => rows('SELECT 1 FROM runs WHERE kind = ?', kind).length;
+    const before = started();
+    // More than the preview expected, so that the step asks unless it sees the deletion first. (Comments would be fetched for them too.)
+    if (!withSet) {
+      telegram.during = () => {
+        telegram.during = undefined;
+        telegram.channels[1]!.posts.push(...Array.from({ length: 40 }, (_, i) => message(20 + i, report(20 + i).repeat(5), 0.1)));
+      };
+    }
+    const goes = await deleting();
+    const newest = () => rows<{ id: string }>(`SELECT id FROM ${withSet ? 'comment_sets' : 'selections'} ORDER BY rowid DESC LIMIT 1`)[0]!.id;
+
+    const view = await refreshMeeting(during, () => goes(gone, newest()), w.collectionId, withSet ? { comments: [w.selectionId] } : {});
+
+    expect(failedAt(view), JSON.stringify(view.steps)).toMatchObject({ kind, state: 'failed', error: said });
+    expect(started()).toBe(before);
+  });
+
+  it('reads every post itself when the analysis it would take findings from is deleted while its price is worked out', async () => {
+    const w = await walk();
+    const old = await ask(w.selectionId);
+    forget();
+    const goes = await deleting();
+
+    const view = await refreshMeeting('its price is worked out', () => goes('analysis', old), w.collectionId);
+
+    expect(view.state, JSON.stringify(view.steps)).toBe('done');
+    expect(await findings(madeOf(view, 'analysis'))).toHaveLength(8);
+    expect(readers.texts.sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map(report).sort());
+    expect(rows('SELECT 1 FROM taken_over_posts WHERE analysis_id = ?', madeOf(view, 'analysis'))).toEqual([]);
   });
 
   it('ends without a trace when the project goes', async () => {

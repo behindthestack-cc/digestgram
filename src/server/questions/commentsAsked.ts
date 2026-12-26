@@ -3,25 +3,25 @@
 
 import { commentTotals, readableSet, setComments } from '../db/commentEntries.js';
 import { sidesByPost } from './sides.js';
-import { listPosts } from '../db/posts.js';
 import { ENTRY_COMMENT_CHARS, ENTRY_COMMENTS, PART_COMMENTS } from '../readers/limits.js';
 import { COMMENT_RECONCILER_WORDING } from '../reconciler/commentPrompt.js';
 import type { CommentsAsked } from '../snapshot.js';
 import type { OnlyPosts } from '../../shared/madeFrom.js';
 import { withComments } from './posts.js';
+import type { ReaderPost } from '../readers/split.js';
 import type { Id } from '../../shared/types.js';
 import { COMMENT_READER_WORDING } from './commentPrompt.js';
 
 export const NO_SUCH_SET = 'That comment set doesn’t exist any more, isn’t finished or isn’t of this selection.';
 
-/** Undefined when the set can't be read for this selection. */
-export function commentsAsked(setId: Id, selectionId: Id, only?: OnlyPosts, onlyPosts?: boolean): CommentsAsked | undefined {
+/** Undefined when the set can't be read for this selection. `surviving` are the selection's surviving posts. */
+export function commentsAsked(setId: Id, selectionId: Id, only: OnlyPosts | undefined, onlyPosts: boolean | undefined, surviving: ReaderPost[]): CommentsAsked | undefined {
   const set = readableSet(setId, selectionId);
   if (!set) return undefined;
   const cited = only && new Set(only.posts);
-  const offered = listPosts(selectionId, { stage: 'jev' }).filter((p) => !cited || cited.has(p.id!));
-  const asked = onlyPosts ? withComments(setId, offered.map((post) => ({ postId: post.id!, post }))).map((c) => c.post) : offered;
-  const posts = asked.map((p) => p.id!);
+  const offered = surviving.filter((p) => !cited || cited.has(p.postId));
+  const asked = onlyPosts ? withComments(setId, offered) : offered;
+  const posts = asked.map((p) => p.postId);
   const comments = setComments(setId);
   const totals = commentTotals(setId);
   const chosen = posts.map((id) => (comments.get(id) ?? []).filter((c) => !c.context));

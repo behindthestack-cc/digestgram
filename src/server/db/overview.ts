@@ -26,7 +26,7 @@ import { brokeOff } from './parts.js';
 import { madeBy } from './runs.js';
 import { incompletePartsOf, madeFromCollection, mergedNames } from './merged.js';
 import { mergedInfo } from '../combine/overview.js';
-import { stageCounts } from './postPages.js';
+import { stageCounts } from './selectionPosts.js';
 import { selectionSnapshot } from './selections.js';
 
 const count = (sql: string, ...params: string[]): number => Number((getDb().prepare(sql).get(...params) as Row).n);

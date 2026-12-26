@@ -3,7 +3,9 @@
 
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
-import { inTransaction } from '../db/parts.js';
+import { readableSet } from '../db/commentEntries.js';
+import { resultExists } from '../db/madeFrom.js';
+import { inTransaction, mustStillExist } from '../db/parts.js';
 import { analysisView, createQuestionRun, evidenceOf } from '../db/questions.js';
 import { setRefreshOf } from '../db/refreshLine.js';
 import { takeOver, type TakenPost } from '../db/takenOver.js';
@@ -11,14 +13,16 @@ import { collectionRow } from '../combine/read.js';
 import { runJob } from '../runs.js';
 import { commentsAsked } from '../questions/commentsAsked.js';
 import { costWithKnown, pricesOf } from '../questions/estimate.js';
-import { askable, read, startAnswerJob, write } from '../questions/job.js';
+import { postsAskedFor, read, startable, startAnswerJob, write } from '../questions/job.js';
 import { startReadJob } from '../questions/missing.js';
-import { postsAsked, withComments } from '../questions/posts.js';
+import { keptPosts } from '../questions/estimateKept.js';
+import { amongAsked, withComments } from '../questions/posts.js';
 import { originsToRecord } from '../questions/origins.js';
 import { READER_WORDING } from '../questions/prompt.js';
 import { wholeParts } from '../questions/reading.js';
-import { questionParts } from '../questions/task.js';
+import { partsInSteps } from '../questions/task.js';
 import { PART_POSTS } from '../readers/limits.js';
+import { inTurns } from '../readers/turns.js';
 import { askedComments, type ReaderPost } from '../readers/split.js';
 import { RECONCILER_WORDING } from '../reconciler/prompt.js';
 import { checkForRun } from '../scopeCheck/attach.js';
@@ -63,12 +67,12 @@ async function checkUsd(selectionId: Id, projectId: Id, s: QuestionSnapshot, ane
 
 /** What applying the question of an old analysis again costs, before anything is known of the new posts; `check` is in it. In the same window the findings of the posts that stayed are there. */
 export async function questionCost(oldId: Id, s: QuestionSnapshot, selectionId: Id, projectId: Id, { times, share }: NewPosts, sameWindow: boolean): Promise<Cost & { check: number | null }> {
-  const posts = postsAsked(s, selectionId);
+  const posts = amongAsked(s, (await keptPosts(selectionId)).posts);
   const prices = await pricesFor(s);
-  const allNew = costWithKnown(s, { known: [], posts, of: posts }, prices);
+  const allNew = await costWithKnown(s, { known: [], posts, of: posts }, prices);
   const check = await checkUsd(selectionId, projectId, s, true);
   // With comments nothing is taken over.
-  const known = s.comments || !sameWindow ? null : costWithKnown(s, { known: evidenceOf(oldId), posts: [], of: posts }, prices);
+  const known = s.comments || !sameWindow ? null : await costWithKnown(s, { known: evidenceOf(oldId), posts: [], of: posts }, prices);
   const { costUsd: low, costHighUsd: high } = allNew;
   if (low === null || high === null || (known && known.costHighUsd === null)) return { most: null, expected: null, check };
   // The answer is written anew from all findings, of which there can be more than are assumed.
@@ -107,6 +111,21 @@ function takenFor(chain: Chain, step: StoredStep, spec: SpecOf<'question'>, snap
   return { from: from.filter((f) => f.posts.length || f.everything), taken, why: taken.size ? null : old.why };
 }
 
+/** What is left to read of these posts after what is taken over, and what that costs now. */
+async function workOf(chain: Chain, step: StoredStep, spec: SpecOf<'question'>, snapshot: QuestionSnapshot, selectionId: Id, all: ReaderPost[]) {
+  const { from: sources, taken, why } = takenFor(chain, step, spec, snapshot, all);
+  step.notes = why && !snapshot.comments ? [why] : [];
+  const known = sources.flatMap((s) => {
+    const now = new Map(s.posts.map((p) => [p.oldPostId, p.postId]));
+    return evidenceOf(s.id).flatMap((f) => (now.has(f.postId) ? [{ ...f, postId: now.get(f.postId)! }] : []));
+  });
+  const posts = all.filter((p) => !taken.has(p.postId));
+  const parts = await inTurns(partsInSteps(snapshot, posts));
+  const cost = await costWithKnown(snapshot, { known, posts, parts, of: all }, await pricesFor(snapshot));
+  const check = await checkUsd(selectionId, chain.projectId, snapshot, false);
+  return { sources, taken, posts, parts, cost, now: { nowUsd: plus(cost.costUsd, check), nowHighUsd: plus(cost.costHighUsd, check) } };
+}
+
 export async function beginQuestion(chain: Chain, step: StoredStep, spec: SpecOf<'question'>): Promise<Begun> {
   const before = step.runId ? db.getRun(step.runId)?.analysisId : null;
   const going = before ? goOnWith(before) : null;
@@ -125,13 +144,25 @@ export async function beginQuestion(chain: Chain, step: StoredStep, spec: SpecOf
   if (nothingKept(selectionId)) return nothing('The selection kept no post');
   const old = spec.snapshot;
   const setId = old.comments ? commentSetFor(chain, spec.oldSelectionId) : null;
-  if (old.comments && !setId) return { error: 'This question read comments, and they weren’t fetched.' };
+  const noComments: Begun = { error: 'This question read comments, and they weren’t fetched.' };
+  if (old.comments && !setId) return noComments;
   const onlyPosts = old.comments?.only !== undefined;
-  if (setId && onlyPosts && withComments(setId, postsAsked({}, selectionId)).length === 0) return nothing('None of the posts has a comment');
-  const from = askable(selectionId, undefined, setId ? { set: setId, onlyPosts } : undefined);
+  /** Both can be deleted during a wait. Without the check a question would be priced without its comments, and could start. */
+  const gone = (): Begun | null => {
+    mustStillExist('selection', selectionId);
+    return setId && !readableSet(setId, selectionId) ? noComments : null;
+  };
+  const kept = await keptPosts(selectionId);
+  const goneWhileRead = gone();
+  if (goneWhileRead) return goneWhileRead;
+  if (setId && onlyPosts && withComments(setId, kept.posts).length === 0) return nothing('None of the posts has a comment');
+  const chosen = setId ? { set: setId, onlyPosts } : undefined;
+  const allowed = startable(selectionId, chosen);
+  if (!allowed.ok) return { error: allowed.error };
+  const from = postsAskedFor(selectionId, kept.posts, undefined, chosen);
   if (!from.ok) return { error: from.error };
 
-  const comments = setId ? commentsAsked(setId, selectionId, undefined, onlyPosts) : undefined;
+  const comments = setId ? commentsAsked(setId, selectionId, undefined, onlyPosts, kept.posts) : undefined;
   const { comments: _old, only: _only, origins: _then, ...rest } = old;
   const origins = originsToRecord(selectionId, from.posts, old.origins?.hidden ?? false);
   const snapshot: QuestionSnapshot = {
@@ -146,18 +177,15 @@ export async function beginQuestion(chain: Chain, step: StoredStep, spec: SpecOf
     ...(comments ? { comments } : {}),
     ...(origins ? { origins } : {}),
   };
-  const { from: sources, taken, why } = takenFor(chain, step, spec, snapshot, from.posts);
-  step.notes = why && !comments ? [why] : [];
-
-  const posts = from.posts.filter((p) => !taken.has(p.postId));
-  const parts = questionParts(snapshot, posts);
-  const known = sources.flatMap((s) => {
-    const now = new Map(s.posts.map((p) => [p.oldPostId, p.postId]));
-    return evidenceOf(s.id).flatMap((f) => (now.has(f.postId) ? [{ ...f, postId: now.get(f.postId)! }] : []));
-  });
-  const cost = costWithKnown(snapshot, { known, posts, parts, of: from.posts }, await pricesFor(snapshot));
-  const check = await checkUsd(selectionId, chain.projectId, snapshot, false);
-  const now = { nowUsd: plus(cost.costUsd, check), nowHighUsd: plus(cost.costHighUsd, check) };
+  let work: Awaited<ReturnType<typeof workOf>>;
+  do {
+    work = await workOf(chain, step, spec, snapshot, selectionId, from.posts);
+    const goneWhilePriced = gone();
+    if (goneWhilePriced) return goneWhilePriced;
+    // The findings of an analysis that was deleted meanwhile can't be taken over, and nobody would read its posts.
+  } while (!work.sources.every((s) => resultExists('analysis', s.id)));
+  // From here to the stored run nothing may wait, or what was just looked up can be deleted.
+  const { sources, taken, posts, parts, cost, now } = work;
   const asking = gate(step, now);
   if (asking) return asking;
 
@@ -172,7 +200,7 @@ export async function beginQuestion(chain: Chain, step: StoredStep, spec: SpecOf
   const { runId, analysisId } = inTransaction(() => {
     const made = createQuestionRun({
       projectId: chain.projectId,
-      collectionId: from.selection.collectionId,
+      collectionId: allowed.selection.collectionId,
       selectionId,
       stats,
       snapshot,

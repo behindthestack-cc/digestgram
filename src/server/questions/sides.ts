@@ -8,22 +8,22 @@ import type { ReaderPost } from '../readers/split.js';
 import { countedStance, standingOf } from '../../shared/commentNumbers.js';
 import { sideLetters, sidesOfLetters, type Side } from '../../shared/commentSide.js';
 import type { CommentSettings } from '../../shared/comments.js';
-import type { Id, PostRecord } from '../../shared/types.js';
+import type { Id } from '../../shared/types.js';
 
 /** A commenter's comment with text under a post with text, that Jev judged; everything else is not judged. */
-export function sidesByPost(setId: Id, settings: CommentSettings, posts: PostRecord[]): Record<string, string> {
+export function sidesByPost(setId: Id, settings: CommentSettings, posts: { postId: number; text: string }[]): Record<string, string> {
   const stored = judgedComments(setId);
   return Object.fromEntries(
     posts.flatMap((post) => {
       const rules = rulesOf(settings, post.text);
       // In the order they were written, those with words: as the entries of the readers take them.
-      const read = (stored.get(post.id!)?.chosen ?? []).filter((c) => c.text);
+      const read = (stored.get(post.postId)?.chosen ?? []).filter((c) => c.text);
       if (read.length === 0) return [];
       const sides = read.map((c): Side => {
         const standing = standingOf(c, rules.postHasText);
         return (standing === 'judged' || standing === 'without' ? countedStance(c, rules) : null) ?? 'none';
       });
-      return [[String(post.id), sideLetters(sides)]];
+      return [[String(post.postId), sideLetters(sides)]];
     }),
   );
 }

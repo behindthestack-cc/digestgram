@@ -3,7 +3,9 @@
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { readerVerdicts } from '../db/analyses.js';
-import { digestReady, shapeDigest, windowEndOf, writeDigestFrom, type DigestShape } from '../pipeline/digest.js';
+import { mustStillExist } from '../db/parts.js';
+import { stageCounts } from '../db/selectionPosts.js';
+import { digestReady, shapeDigest, survivorsOf, windowEndOf, writeDigestFrom, type DigestShape } from '../pipeline/digest.js';
 import { standInVerdict } from '../pipeline/digestCorpus.js';
 import { digestCost, digestPrices } from '../pipeline/digestEstimate.js';
 import { mostOutputOf, writerRoom } from '../pipeline/digestLimits.js';
@@ -135,7 +137,9 @@ export async function beginDigest(chain: Chain, step: StoredStep, spec: SpecOf<'
   }
   const { cfg, shape, selection, range } = await digestFor(selectionId, spec.snapshot, chain.projectId);
   const earlier = step.runId ? db.getRun(step.runId)?.analysisId : null;
-  const survivors = db.listPosts(selectionId, { stage: 'jev' });
+  const survivors = await survivorsOf(selectionId);
+  // It can be deleted while they are read, and then nothing below says so in words.
+  mustStillExist('selection', selectionId);
   const known = earlier ? saidBefore(earlier, survivors) : undefined;
 
   const cost = range(survivors);
@@ -146,7 +150,7 @@ export async function beginDigest(chain: Chain, step: StoredStep, spec: SpecOf<'
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
   stats.models = { planner: '', filter: cfg.llm.filterModel, writer: cfg.llm.writerModel, jev: shape.jevModel ?? '' };
-  stats.funnel.postsFetched = db.listPosts(selectionId).length;
+  stats.funnel.postsFetched = stageCounts(selectionId).read;
   stats.funnel.postsAfterJev = survivors.length;
   stats.funnel.channelsFetched = db.listChannels(selection.collectionId).filter((c) => ['fetched', 'gated_out', 'expanded'].includes(c.status)).length;
   const { collectionId } = selection;
