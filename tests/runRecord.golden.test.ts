@@ -27,16 +27,20 @@ vi.mock('../src/server/comments/mtproto.js', () => ({
 
 /** While Jev is asked about the criteria of a project with a walk topic of its own. */
 const secondQuestion: { during?: () => Promise<void> } = {};
-let commentJev: 'answers' | 'fails' = 'answers';
+let commentJev: 'answers' | 'fails' | 'free' = 'answers';
+/** The moment the walk of “Run now” is stored as finished, before what follows it. */
+const walked: { then?: () => void } = {};
 beforeAll(async () => {
   watchRuns(getDb());
+  getDb().function('walk_is_finished', () => (walked.then?.(), null));
+  getDb().exec("CREATE TEMP TRIGGER walk_finished AFTER UPDATE OF status ON main.collections WHEN NEW.status = 'finished' BEGIN SELECT walk_is_finished(); END");
   // One request at a time, so that the order of the events is the order of the work.
   const file = process.env.CONFIG_PATH!;
   fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('maxConcurrency: 4', 'maxConcurrency: 1'));
   expect((await import('../src/server/config.js')).loadConfig().llm.maxConcurrency).toBe(1);
   const decide = vi.mocked(llm.decide).getMockImplementation()!;
   vi.mocked(llm.decide).mockImplementation(async (o: any) => {
-    const usage = { inputTokens: 400, outputTokens: 10, costUsd: 0.0001 };
+    const usage = { inputTokens: 400, outputTokens: 10, costUsd: o.state.comments && commentJev === 'free' ? 0 : 0.0001 };
     if (o.state.comments) {
       await broken.during?.('comments');
       if (commentJev === 'fails') throw new Error('Jev broke on purpose');
@@ -66,6 +70,7 @@ afterEach(async () => {
   // Also after a failure, so that one difference fails one test.
   delete made.then;
   delete secondQuestion.during;
+  delete walked.then;
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   await call('POST', '/api/scope-check/settings', { automatic: false, automaticDigest: false });
   telegramSays.fail = false;
@@ -193,6 +198,9 @@ describe('the record of a run', () => {
     telegramSays.fail = false;
     telegramSays.during = async () => void (await cancel(running()));
     await run('comments-cancelled', url);
+    telegramSays.during = null;
+    commentJev = 'free';
+    await run('comments-for-nothing', url);
   });
 
   it('of a scope check, of a question and of criteria', async () => {
@@ -227,6 +235,13 @@ describe('the record of a run', () => {
     await run('walk-fails', `/api/projects/${projectId}/runs`, { thenRun: 'digest' });
     broken.during = async (what) => void (what === 'jev' && (await app.inject({ method: 'DELETE', url: `/api/prompts/${prompt}` })));
     await run('walk-prompt-deleted', `/api/projects/${projectId}/runs`, { thenRun: prompt });
+    // Cancelled once the walk is done, with its prompt gone too: what is told is the cancel, since
+    // the run doesn't get as far as looking for the prompt.
+    const another = (await call<any>('POST', '/api/prompts', { name: 'Gate', values: QUESTION })).body.prompt.id;
+    broken.during = async (what) => void (what === 'jev' && (await app.inject({ method: 'DELETE', url: `/api/prompts/${another}` })));
+    const { cancelRun } = await import('../src/server/pipeline/runLedger.js');
+    walked.then = () => cancelRun(running());
+    await run('walk-prompt-cancelled', `/api/projects/${projectId}/runs`, { thenRun: another });
   });
 
   it('of a walk with a topic of its own', async () => {
@@ -265,6 +280,10 @@ describe('the record of a run', () => {
       for (const { id, kind } of getDb().prepare('SELECT id, kind FROM runs WHERE rowid > ? ORDER BY rowid').all(before) as any[]) if (KEPT.includes(`${name}-${kind}`)) same(`${name}-${kind}`, id);
       if (name === 'refresh') await run('change-answer', `/api/analyses/${madeOf(view, 'analysis')}/news/answer`);
     }
+    telegram.during = async () => void (await cancel(running()));
+    const stopped = await refresh(first.collectionId);
+    expect(stopped.state, JSON.stringify(stopped.steps)).toBe('stopped');
+    same('refresh-walk-cancelled', await newest("kind = 'walk'"));
   });
 
   // The last one: its job never goes on, as when a server is stopped.
