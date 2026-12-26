@@ -7,7 +7,7 @@ import { loadSide, type LoadedSide } from '../changes/load.js';
 import { collectionCalled } from '../combined/sides.js';
 import { collectionRow, readAtOf } from '../combine/read.js';
 import { keyOf } from '../db/combined.js';
-import { stageOf } from '../db/postPages.js';
+import { stageOf } from '../db/selectionPosts.js';
 import { lineBefore } from '../db/refreshLine.js';
 import { analysisView, evidenceOf, findingsOf, isAtRest } from '../db/questions.js';
 import { sideNumbers } from './request.js';

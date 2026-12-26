@@ -3,7 +3,7 @@
 
 import { commentTotals, readableSet, setComments } from '../db/commentEntries.js';
 import { sidesByPost } from './sides.js';
-import { listPosts } from '../db/posts.js';
+import { listPosts } from '../db/selectionPosts.js';
 import { ENTRY_COMMENT_CHARS, ENTRY_COMMENTS, PART_COMMENTS } from '../readers/limits.js';
 import { COMMENT_RECONCILER_WORDING } from '../reconciler/commentPrompt.js';
 import type { CommentsAsked } from '../snapshot.js';

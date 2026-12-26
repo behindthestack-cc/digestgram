@@ -23,7 +23,8 @@ export { deleteProject, whenCollectionGoes, whenSelectionGoes } from './db/delet
 export { createDigest, deleteDigest, getDigest, listDigests } from './db/digests.js';
 export { appendEvent, lastWalkEventAt, listEvents } from './db/events.js';
 export { collectionStatus, PART_STATUSES, selectionStatus } from './db/parts.js';
-export { listPosts, postTexts, postsInReadingOrder, type ReadPost } from './db/posts.js';
+export { postTexts, postsInReadingOrder, type ReadPost } from './db/posts.js';
+export { listPosts } from './db/selectionPosts.js';
 export {
   collectionOfRun,
   createCriteriaSelection,

@@ -3,6 +3,7 @@
 import { criteriaOfSelection } from '../combined/criteria.js';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
+import { stageCounts } from '../db/selectionPosts.js';
 import { checkForDigest } from '../scopeCheck/ofCriteria.js';
 import { digestReady, shapeDigest, windowEndOf, writeDigestFrom } from '../pipeline/digest.js';
 import { runJob } from '../runs.js';
@@ -24,14 +25,15 @@ function statsOf(collectionId: Id, selectionId: Id): RunStats {
   const stats = db.emptyStats();
   const channels = db.listChannels(collectionId);
   const read = channels.filter((c) => READ.has(c.status));
-  const posts = db.listPosts(selectionId);
+  const counts = stageCounts(selectionId);
   stats.funnel.channelsDiscovered = channels.length;
   stats.funnel.channelsFetched = read.length;
   stats.funnel.channelsExpanded = channels.filter((c) => c.status === 'expanded').length;
   stats.funnel.channelsGatedOut = channels.filter((c) => c.status === 'gated_out').length;
-  stats.funnel.postsFetched = posts.length;
-  stats.funnel.postsAfterPrefilter = posts.filter((p) => p.prefilter === 'keep').length;
-  stats.funnel.postsAfterJev = posts.filter((p) => p.prefilter === 'keep' && p.jev?.keep).length;
+  stats.funnel.postsFetched = counts.read;
+  // A post that was never judged counts as past the prefilter.
+  stats.funnel.postsAfterPrefilter = counts.read - counts.droppedByPrefilter;
+  stats.funnel.postsAfterJev = counts.kept;
   stats.depthReached = Math.max(0, ...read.map((c) => c.depth));
   return stats;
 }

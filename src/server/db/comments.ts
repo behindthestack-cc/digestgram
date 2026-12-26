@@ -28,7 +28,7 @@ import { accountsOfSet } from './commentAccounts.js';
 import { insertRun } from './newRun.js';
 import { close, inTransaction, mustBeBeingMade, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
-import { stageOf } from './postPages.js';
+import { stageOf } from './selectionPosts.js';
 
 /** The hash that an account is known by in this collection, with a key of its own. */
 export function hashOfCollection(collectionId: Id): (kind: 'user' | 'channel', id: string) => Buffer {

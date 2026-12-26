@@ -2,7 +2,7 @@
 
 import { analysisSnapshotJson, analysisView, evidenceOf, selectionOfAnalysis, storedParts } from '../db/questions.js';
 import { firstRequests, lastRequest, type Material, type Request } from '../reconciler/requests.js';
-import { listPosts } from '../db/posts.js';
+import { listPosts } from '../db/selectionPosts.js';
 import { parseQuestionSnapshot } from '../snapshot.js';
 import type { Id } from '../../shared/types.js';
 import { postsAsked } from './posts.js';

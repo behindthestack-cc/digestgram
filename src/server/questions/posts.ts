@@ -2,7 +2,7 @@
 // because a result cites them (#113), because they have the comments (#125), or both. Everything that
 // splits, counts or rebuilds asks here.
 
-import { listPosts } from '../db/posts.js';
+import { listPosts } from '../db/selectionPosts.js';
 import { readerPosts, type ReaderPost } from '../readers/split.js';
 import { entriesOf } from '../readers/entries.js';
 import { withSides } from './sides.js';

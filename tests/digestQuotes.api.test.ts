@@ -28,10 +28,12 @@ interface Answered {
   /** Whether a paragraph stands before them. */
   intro?: boolean;
   proofread?: (doc: any) => unknown;
+  /** The posts the writer lists as worth opening. */
+  notable?: { postId: string; why: string }[];
 }
 
 /** Runs a project whose writer quotes what `blocks` says; q0 to q3 are the four posts in order. */
-async function digest({ blocks, intro = true, proofread }: Answered, language = 'en') {
+async function digest({ blocks, intro = true, proofread, notable }: Answered, language = 'en') {
   setWorld({
     channels: { quotes: channel('61', 'quotes', 'Pier') },
     similar: {},
@@ -57,6 +59,7 @@ async function digest({ blocks, intro = true, proofread }: Answered, language = 
         title: 'Harbour week',
         summary: 'What the harbour said this week.',
         sections: [{ id: 'a', heading: 'A', blocks: [...(intro ? [{ type: 'paragraph', text: 'Intro.' }] : []), ...blocks] }],
+        notable,
       }),
     };
   });
@@ -112,6 +115,15 @@ describe('quotes in a digest', () => {
     const { quotes, log } = await digest({ blocks: [q(EN, null), q(EN, 'q99')] });
     expect(quotes).toEqual([]);
     expect(log[0]).toContain('2 naming no known post');
+  });
+
+  it.each([
+    ['links a post worth opening', 'q0', true],
+    ['leaves out a post worth opening that nobody knows', 'q99', false],
+  ])('%s', async (_name, postId, linked) => {
+    const { html } = await digest({ blocks: [], notable: [{ postId, why: 'The first word of it.' }] });
+    expect(html.includes('href="https://t.me/quotes/1"')).toBe(linked);
+    expect(html.includes('The first word of it.')).toBe(linked);
   });
 
   it('leaves out and counts a translation that came without the original', async () => {

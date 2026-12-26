@@ -5,9 +5,10 @@ import { recorded, reconstructed, type DigestSnapshot, type Value } from '../sna
 import { paidUsage } from '../usage.js';
 import { appVersion } from '../version.js';
 import { errorMessage, formatUtc } from '../util.js';
+import { citedKeys } from '../db/cited.js';
 import { inTransaction } from '../db/parts.js';
+import { jevGaveNoAnswer } from '../db/selectionPosts.js';
 import { valueOf } from '../../shared/snapshotValue.js';
-import { isWithoutAnswer } from '../../shared/verdicts.js';
 import type { Id, LlmVerdict, PostRecord, Project, ReasoningEffort } from '../../shared/types.js';
 import { topicForProject, type BriefFields } from './brief.js';
 import { hasOwnRoom, inputBudget, mostOutputOf, writerRoom } from './digestLimits.js';
@@ -232,7 +233,7 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
   // ---------------------------------------------------------- corpus
   const survivors: PostRecord[] = db.listPosts(selectionId, { stage: 'jev' });
   if (survivors.length === 0) {
-    throw new Error(noSurvivorsMessage(db.listPosts(selectionId).filter((p) => isWithoutAnswer(p.jev?.reason)).length));
+    throw new Error(noSurvivorsMessage(jevGaveNoAnswer(selectionId)));
   }
   if (cancelled?.()) return null;
 
@@ -317,7 +318,8 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
 
   // ---------------------------------------------------------- render + store
   ledger.phase('render');
-  const sources = sourcesOf(selectionId);
+  // Only the posts it cites have links, and reading all of them would hold the server.
+  const sources = sourcesOf(selectionId, [...citedKeys(doc).keys]);
 
   const meta = {
     projectName: project.name,

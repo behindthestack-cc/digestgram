@@ -22,6 +22,11 @@ Spec: [#186](https://github.com/behindthestack-cc/digestgram/issues/186), the cu
 
 - A database of another program is refused instead of getting Digestgram's tables.
 
+### Fixed
+
+- Other pages keep answering while a digest starts and is stored, also on a large collection.
+- A digest is written even if one stored verdict of its selection can’t be read.
+
 ## [0.9.0] - 2026-12-25
 
 Spec: [#70](https://github.com/behindthestack-cc/digestgram/issues/70), combine collections and selections, refresh them, and see what changed.
