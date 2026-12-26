@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { buildRequest, JEV_WORDING, jevSettings } from '../src/server/pipeline/jev.js';
+import { buildRequest, JEV_WORDING, jevSettings } from '../src/server/filter/jev.js';
 import { getConfig } from '../src/server/config.js';
 
 /**

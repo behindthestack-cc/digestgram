@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { suggestThresholds, type FoundAnswer } from '../src/server/scopeCheck/thresholds.js';
-import { judgeAgain } from '../src/server/pipeline/jev.js';
+import { judgeAgain } from '../src/server/filter/jev.js';
 import type { JevVerdict } from '../src/shared/types.js';
 
 /** Lower thresholds for the posts that matter and were left out (#149): code alone, no model. */

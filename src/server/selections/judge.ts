@@ -2,7 +2,7 @@
 // judge here, so that a preview and the finished selection can't disagree.
 
 import type { SelectionPostRow } from '../db.js';
-import { judgeAgain } from '../pipeline/jev.js';
+import { judgeAgain } from '../filter/jev.js';
 import { madeName, sameSettings, thresholdWords, type SelectionSettings } from '../../shared/selectionSettings.js';
 import type { JevVerdict } from '../../shared/types.js';
 import { isWithoutAnswer } from '../../shared/verdicts.js';

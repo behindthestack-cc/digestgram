@@ -103,8 +103,8 @@ function recAll<T extends Record<string, Value<unknown>>>(values: T) {
 
 /** The requests of a walk, made again from the snapshots and the posts the walk stored. */
 async function rebuildJevRequests(runId: string): Promise<string[]> {
-  const { Prefilter } = await import('../src/server/pipeline/prefilter.js');
-  const { buildBatches, buildRequest } = await import('../src/server/pipeline/jev.js');
+  const { Prefilter } = await import('../src/server/filter/prefilter.js');
+  const { buildBatches, buildRequest } = await import('../src/server/filter/jev.js');
   const { selection } = snapshotsOfRun(runId);
   const rules = recAll(selection.prefilter);
   const jev = { ...recAll(selection.jev), ...recAll(selection.thresholds) };

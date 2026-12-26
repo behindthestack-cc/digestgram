@@ -1,5 +1,5 @@
 import { getConfig } from '../../src/server/config.js';
-import { detectScript } from '../../src/server/pipeline/prefilter.js';
+import { detectScript } from '../../src/server/filter/prefilter.js';
 import { truncate } from '../../src/server/util.js';
 
 /**

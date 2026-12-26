@@ -5,7 +5,7 @@ import { UnusableAnswer, type ParseFailure } from '../structuredChat.js';
 import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import { detectLanguage, instructionSentenceFor, type LanguageCode } from '../../shared/languages.js';
 import { checkQuotes, type QuoteCounts, type WriterQuote } from './quotes.js';
-import { rankedCoverageLine, topicForProject, type BriefFields } from './brief.js';
+import { rankedCoverageLine, topicForProject, type BriefFields } from '../filter/brief.js';
 import { EXPLAINED, GROUP_SECTIONS, INTRO, KEEP_MEANING, NOT_TWICE, ONE_FACT, PLAIN_WORDS, STATE_FACTS, lengthRule, ownInstructions, storiesRule } from './digestPrompt.js';
 import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
 import { leaveOutUnexplained } from './worthReading.js';

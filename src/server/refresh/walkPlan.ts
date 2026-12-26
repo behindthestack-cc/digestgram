@@ -2,8 +2,8 @@
 // recorded, not from the project or the config. What nobody recorded is named, with what is used.
 
 import { getConfig } from '../config.js';
-import { topicForProject } from '../pipeline/brief.js';
-import type { PrefilterRules } from '../pipeline/prefilter.js';
+import { topicForProject } from '../filter/brief.js';
+import type { PrefilterRules } from '../filter/prefilter.js';
 import { planRun, snapshotsOf, type RunPlan } from '../pipeline/runPlan.js';
 import type { CollectionSnapshot, SelectionSnapshot, Value } from '../snapshot.js';
 import type { Assumed, RefreshWindow } from '../../shared/refresh.js';

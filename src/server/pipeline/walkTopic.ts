@@ -3,8 +3,8 @@
 import { cleaned } from '../../shared/brief.js';
 import type { Project } from '../../shared/types.js';
 import { askedNow, questionOf } from '../selections/question.js';
-import type { BriefFields, FilterBrief } from './brief.js';
-import type { JevSettings } from './jev.js';
+import type { BriefFields, FilterBrief } from '../filter/brief.js';
+import type { JevSettings } from '../filter/jev.js';
 
 export interface WalkQuestion {
   /** What the walk asks. It is the criteria where `own` is false. */

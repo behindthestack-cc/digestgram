@@ -1,7 +1,7 @@
 import { getConfig, type AppConfig } from '../config.js';
 import * as db from '../db.js';
 import * as tg from '../telegram.js';
-import { classifyWithJev, judgeAgain } from './jev.js';
+import { classifyWithJev, judgeAgain } from '../filter/jev.js';
 import { planRun, snapshotsOf, type RunPlan } from './runPlan.js';
 import { walkBubble } from './walk.js';
 import { makeCriteriaSelection } from './criteriaSelection.js';

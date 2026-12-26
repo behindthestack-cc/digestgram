@@ -4,7 +4,7 @@
 
 import { inTransaction, close } from '../db/parts.js';
 import { createSelection, insertSelectionPosts, selectionPostRows, selectionSnapshot } from '../db/selections.js';
-import { analysisView, findingsOf } from '../questions/view.js';
+import { analysisView, findingsOf } from './view.js';
 import { recorded, reconstructed, unknown, type SelectionSnapshot, type Value } from '../snapshot.js';
 import { filteredChoice, filterWords, markedChoice } from '../../shared/findingChoice.js';
 import { paramsToFilter } from '../../shared/findingFilter.js';

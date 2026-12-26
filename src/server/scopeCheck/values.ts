@@ -5,7 +5,7 @@ import { CHECK_LIMIT_USD, DEFAULT_LIMITS, type ScopeLimits } from '../../shared/
 import type { ProjectScopeSettings } from '../../shared/scopeSettings.js';
 import type { Id } from '../../shared/types.js';
 import { readerSettings } from './reading.js';
-import type { ReaderSettings } from '../pipeline/secondReader.js';
+import type { ReaderSettings } from '../filter/secondReader.js';
 
 export interface ScopeValues {
   own: ProjectScopeSettings;

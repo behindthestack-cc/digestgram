@@ -5,7 +5,7 @@ import { formatUtc } from '../util.js';
 import * as db from '../db.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id, ReasoningEffort } from '../../shared/types.js';
-import { topicForProject } from './brief.js';
+import { topicForProject } from '../filter/brief.js';
 import { NO_SURVIVORS_MESSAGE, selectWriterPosts } from './digestCorpus.js';
 import { hasOwnRoom } from './digestLimits.js';
 import { NO_USAGE, postKey, selectDigestCorpus, type FilterPort } from './oldSelection.js';

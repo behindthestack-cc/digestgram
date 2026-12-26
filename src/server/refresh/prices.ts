@@ -2,8 +2,8 @@
 // step asks isn't counted a second time.
 
 import { postsForJev } from '../db/refresh.js';
-import type { FilterBrief } from '../pipeline/brief.js';
-import type { JevSettings } from '../pipeline/jev.js';
+import type { FilterBrief } from '../filter/brief.js';
+import type { JevSettings } from '../filter/jev.js';
 import { estimateAsk, jevPrice } from '../selections/estimate.js';
 import { askedNow, questionOf } from '../selections/question.js';
 import type { Cost } from '../../shared/refresh.js';
