@@ -334,9 +334,10 @@ describe('a collection with too little on the question', () => {
 });
 
 describe('a question that fits, about a few posts of a large selection', () => {
+  let selectionId: string;
   let checkId: string;
   beforeAll(async () => {
-    const { selectionId } = await walked([...many(40, { match: true }), ...many(660), ...many(20, LEFT)]);
+    ({ selectionId } = await walked([...many(40, { match: true }), ...many(660), ...many(20, LEFT)]));
     ({ checkId } = await checked(selectionId, { selected: 700, leftOut: 20 }));
   });
 
@@ -353,6 +354,22 @@ describe('a question that fits, about a few posts of a large selection', () => {
   it('says nothing where asking Jev again would cost more than the question', async () => {
     jevPrice = 1000;
     expect(await wayOut(checkId)).toMatchObject({ way: null, sentence: null });
+  });
+
+  // The last one here: it deletes the selection.
+  it('says nothing when the selection is deleted while the question is priced', async () => {
+    const { deletePart, deletionOf } = await import('../src/server/db/deletion.js');
+    const draw = await import('../src/server/questions/draw.js');
+    const { drawing } = draw;
+    // The posts of a trial are drawn last, when all else of the price is worked out.
+    const work = vi.spyOn(draw, 'drawing').mockImplementationOnce((...of) => {
+      expect(deletePart('selection', selectionId, deletionOf('selection', selectionId)!.token).ok).toBe(true);
+      return drawing(...of);
+    });
+    const res = await wayOut(checkId);
+    expect(work).toHaveBeenCalledTimes(1);
+    work.mockRestore();
+    expect(res).toMatchObject({ way: null, sentence: null });
   });
 });
 

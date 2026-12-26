@@ -14,7 +14,6 @@ import {
   type PostScope,
   type PostStage,
   type PostVerdict,
-  type StageCounts,
 } from '../../shared/postPages.js';
 import { readQuery } from '../../shared/searchQuery.js';
 import type { CommentCount, Reactions } from '../../shared/postCounts.js';

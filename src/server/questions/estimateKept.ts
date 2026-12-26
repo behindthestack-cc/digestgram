@@ -1,8 +1,8 @@
-// What the estimate of a form keeps of a selection between two pauses in typing: its posts and the
-// sizes of the reconciler's requests, neither of which the typed text changes. A finished selection
-// never changes, so they can be kept (#110). Without this, each pause reads and counts everything
-// again. Both are read and worked out in turns, so that the server answers others meanwhile (#170);
-// what is kept is the promise, so that two who ask at once share the work.
+// What is kept of a selection for its questions, from one pause in typing to the next and to the start:
+// its posts and the sizes of the reconciler's requests, neither of which the typed text changes. A
+// finished selection never changes, so they can be kept (#110). Without this, each pause reads and
+// counts everything again. Both are read and worked out in turns, so that the server answers others
+// meanwhile (#170); what is kept is the promise, so that two who ask at once share the work.
 
 import * as db from '../db.js';
 import { readablePosts, survivingPostIds } from '../db/selectionPosts.js';
@@ -10,7 +10,7 @@ import { readerPosts, type ReaderPost } from '../readers/split.js';
 import { atOnce, inTurns, type Turns } from '../readers/turns.js';
 import { Kept } from '../selections/kept.js';
 import type { Id } from '../../shared/types.js';
-import { languageOfMost, mostWrittenIn } from './postsLanguage.js';
+import { languageOfMost } from './postsLanguage.js';
 import { withOrigins } from './origins.js';
 import type { AnswerSizes } from './estimate.js';
 
@@ -91,13 +91,7 @@ export function keptOf(selectionId: Id): KeptSelection {
   return kept;
 }
 
-export function postsLanguage(selectionId: Id): string | null {
-  const kept = keptOf(selectionId);
-  if (kept.language === undefined) kept.language = mostWrittenIn(kept.posts.map((p) => p.text));
-  return kept.language;
-}
-
-/** The same in turns. */
+/** The language most of the selection's posts are written in. */
 export async function languageIn(kept: KeptSelection): Promise<string | null> {
   if (kept.language === undefined) kept.language = await inTurns(languageOfMost(kept.posts.map((p) => p.text)));
   return kept.language;

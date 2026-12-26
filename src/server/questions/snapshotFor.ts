@@ -6,12 +6,12 @@ import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS, RECONCILER_TEMPERATURE
 import { getConfig } from '../config.js';
 import { PREFILTER_CODE_RULES } from '../pipeline/prefilter.js';
 import { PART_POSTS } from '../readers/limits.js';
-import { recorded, type CommentsAsked, type QuestionSnapshot } from '../snapshot.js';
+import { recorded, type QuestionSnapshot } from '../snapshot.js';
 import { isLanguageCode, LANGUAGES, type LanguageCode } from '../../shared/languages.js';
 import type { Id, Project } from '../../shared/types.js';
 import type { PromptRef } from '../../shared/prompts.js';
 import { SUPPLIED } from './supplied.js';
-import { keptOf, languageIn, postsLanguage, type KeptSelection } from './estimateKept.js';
+import { keptOf, languageIn, type KeptSelection } from './estimateKept.js';
 import { languageOfMost, mostWrittenIn } from './postsLanguage.js';
 import { inTurns } from '../readers/turns.js';
 import { amongAsked, withComments } from './posts.js';
@@ -51,16 +51,10 @@ export async function askedPostsLanguage(request: QuestionRequest, project: Proj
   return inTurns(languageOfMost(posts.map((p) => p.text)));
 }
 
-/** `known` is the posts' language where the caller has found it. */
-function answerLanguage(code: string, question: string, selectionId: Id, only?: OnlyPosts, comments?: CommentsAsked, known?: string | null): string {
+/** `asked` are the posts that are read, `known` is their language where the caller has found it. */
+function answerLanguage(code: string, question: string, asked: ReaderPost[], known?: string | null): string {
   if (!inPostsLanguage(code, question)) return languageName(code);
-  // Of the posts that are read: where only some are, not those of the whole selection.
-  const name =
-    known !== undefined
-      ? known
-      : only || comments?.only
-        ? mostWrittenIn(amongAsked({ only, comments }, keptOf(selectionId).posts).map((p) => p.text))
-        : postsLanguage(selectionId);
+  const name = known !== undefined ? known : mostWrittenIn(asked.map((p) => p.text));
   return name ? `${name}, ${POSTS_OWN}` : POSTS_OWN;
 }
 
@@ -124,7 +118,8 @@ export function snapshotFor(
   const reconciler = reconcilerNow(models.reconciler);
   const offered = loaded ?? keptOf(selectionId).posts;
   const comments = request.comments && commentsAsked(request.comments.set, selectionId, only, request.comments.onlyPosts, offered);
-  const origins = originsToRecord(selectionId, amongAsked({ only, comments }, offered), request.hideOrigin === true);
+  const asked = amongAsked({ only, comments }, offered);
+  const origins = originsToRecord(selectionId, asked, request.hideOrigin === true);
   return {
     version: origins ? 5 : comments ? 4 : 3,
     kind: 'question',
@@ -133,7 +128,7 @@ export function snapshotFor(
     ...(prompt ? { prompt: recorded(prompt) } : {}),
     instructions: recorded(request.instructions?.reader ?? DEFAULT_INSTRUCTIONS),
     columns: recorded(request.columns),
-    language: recorded(answerLanguage(languageCode(request, project), request.question, selectionId, only, comments, language)),
+    language: recorded(answerLanguage(languageCode(request, project), request.question, asked, language)),
     reasoningEffort: recorded(readerEffort()),
     temperature: recorded(READER_TEMPERATURE),
     models: { reader: recorded(models.reader), reconciler: reconciler.model },
