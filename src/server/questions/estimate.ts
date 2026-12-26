@@ -389,12 +389,6 @@ export async function keptAnswerSizes({ posts, answers }: KeptSelection, snapsho
   return typed(await shared(answers, key, () => inTurns(answerSizes(blank, amongAsked(blank, posts), measured))));
 }
 
-/** The same figures for a caller that can't wait, which keeps nothing. `posts` are those that are asked. */
-export function answerSizesNow(snapshot: QuestionSnapshot, posts: ReaderPost[], measured: Measured | null): AnswerSizes {
-  const { blank, typed } = withoutTyped(snapshot);
-  return typed(atOnce(answerSizes(blank, posts, measured)));
-}
-
 /**
  * The estimate for these posts, readers and answer together. `parts` are the readers' requests, which
  * are fewer where only missing parts are read (#109); the answer is always written from all posts.

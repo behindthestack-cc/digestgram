@@ -323,6 +323,34 @@ describe('the estimate of a question', () => {
     expect(res).toEqual(said);
   });
 
+  /** The default reader is changed in Settings while the models' prices are looked up. */
+  async function changingTheReader<T>(from: string, to: string, work: () => Promise<T>): Promise<T> {
+    const { llm: config } = (await import('../src/server/config.js')).getConfig();
+    const before = config.readerModel;
+    config.readerModel = from;
+    const models = await llm.listModels();
+    vi.mocked(llm.listModels).mockImplementationOnce(async () => ((config.readerModel = to), models));
+    try {
+      return await work();
+    } finally {
+      config.readerModel = before;
+    }
+  }
+
+  it('prices the model that was the default when the form asked', async () => {
+    const id = await walked();
+    const said = await changingTheReader('test/half-priced', 'test/other', () => estimate(id, { question: 'Who?', columns: [], draw: 1 }));
+    expect(said.unpriced).toEqual(['test/half-priced']);
+  });
+
+  it('starts with the model it priced, though the default was changed meanwhile', async () => {
+    const id = await walked();
+    const { analysisId, run } = await changingTheReader('test/reader', 'test/half-priced', () => ask(id, { question: 'Who?', columns: [] }));
+    const { analysisSnapshotJson } = await import('../src/server/db/questions.js');
+    expect(JSON.parse(analysisSnapshotJson(analysisId)).models.reader.recorded).toBe('test/reader');
+    expect(run.stats.estimate!.costUsd).not.toBeNull();
+  });
+
   // What minimax-m3.1-flash was charged for readers' requests with this many letters of each script (#104).
   it.each([
     [{ latin: 14_650, cyrillic: 25_976, other: 587 }, 14_366],

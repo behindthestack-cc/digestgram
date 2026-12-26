@@ -76,6 +76,20 @@ export function defaultReconciler(): string {
   return llm.reconcilerModel || llm.writerModel;
 }
 
+export interface AskedModels {
+  reader: string;
+  reconciler: string;
+}
+
+/**
+ * The models of a request, else the defaults of now. Whoever waits for their prices asks this once,
+ * before, so that what is priced is what reads: a default can be changed meanwhile.
+ */
+export const modelsAsked = (named: QuestionRequest['models']): AskedModels => ({
+  reader: named?.reader ?? defaultReader(),
+  reconciler: named?.reconciler ?? defaultReconciler(),
+});
+
 /** What shapes the reconciler's requests, as it is now, apart from the instructions. */
 export function reconcilerNow(model: string | undefined) {
   const { llm, prefilter } = getConfig();
@@ -94,7 +108,7 @@ export function reconcilerNow(model: string | undefined) {
 
 /**
  * `loaded` are the selection's surviving posts with their origins, where the caller has them: all of
- * them, or those of `only`. `language` is what `askedPostsLanguage` found.
+ * them, or those of `only`. `language` is what `askedPostsLanguage` found, `models` what `modelsAsked` did.
  */
 export function snapshotFor(
   request: QuestionRequest,
@@ -104,9 +118,10 @@ export function snapshotFor(
   only?: OnlyPosts,
   loaded?: ReaderPost[],
   language?: string | null,
+  models: AskedModels = modelsAsked(request.models),
 ): QuestionSnapshot {
   const cfg = getConfig();
-  const reconciler = reconcilerNow(request.models?.reconciler);
+  const reconciler = reconcilerNow(models.reconciler);
   const offered = loaded ?? keptOf(selectionId).posts;
   const comments = request.comments && commentsAsked(request.comments.set, selectionId, only, request.comments.onlyPosts, offered);
   const origins = originsToRecord(selectionId, amongAsked({ only, comments }, offered), request.hideOrigin === true);
@@ -121,7 +136,7 @@ export function snapshotFor(
     language: recorded(answerLanguage(languageCode(request, project), request.question, selectionId, only, comments, language)),
     reasoningEffort: recorded(readerEffort()),
     temperature: recorded(READER_TEMPERATURE),
-    models: { reader: recorded(request.models?.reader ?? defaultReader()), reconciler: reconciler.model },
+    models: { reader: recorded(models.reader), reconciler: reconciler.model },
     limits: { partChars: recorded(request.partChars ?? cfg.analysis.partChars), partPosts: recorded(PART_POSTS) },
     wording: recorded(READER_WORDING),
     ...(comments ? { comments } : {}),

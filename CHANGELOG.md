@@ -28,6 +28,8 @@ Spec: [#186](https://github.com/behindthestack-cc/digestgram/issues/186), the cu
 - The price of a question whose selection or comment set was deleted meanwhile is no longer shown; the form says that it is gone.
 - Other pages keep answering while a digest starts and is stored, also on a large collection.
 - A digest is written even if one stored verdict of its selection can’t be read.
+- Other pages keep answering while a question or a trial starts.
+- Cancelling a run while the prompt after it is being prepared stops that question too.
 
 ## [0.9.0] - 2026-12-25
 

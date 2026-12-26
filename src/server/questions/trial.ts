@@ -15,41 +15,65 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import type { CommentAuthor, FindingView } from '../../shared/questions.js';
 import { commentsByMsg, commentUrl } from '../db/commentEntries.js';
 import type { TrialStatus, TrialView } from '../../shared/trials.js';
-import type { Id } from '../../shared/types.js';
-import { drawPosts, otherDraw } from './draw.js';
-import { trialEstimateOf, type Prices } from './estimate.js';
-import { askable } from './job.js';
+import type { Id, RunStats } from '../../shared/types.js';
+import { drawing, otherDraw } from './draw.js';
+import { trialEstimateOf } from './estimate.js';
+import { askableInTurns, orGone, startable } from './job.js';
 import { endedEarly, partsRead, readInto, wholeParts } from './reading.js';
 import type { QuestionRequest } from './request.js';
+import { inTurns } from '../readers/turns.js';
 import { snapshotFor } from './snapshotFor.js';
 import { questionParts, questionTask } from './task.js';
 
 export type StartTrialResult = { ok: true; runId: Id; trialId: Id } | { ok: false; error: string };
 
-export function startTrialJob(selectionId: Id, request: QuestionRequest & { draw: number }, prices: Prices): StartTrialResult {
-  const from = askable(selectionId, request.only, request.comments);
-  if (!from.ok) return from;
-  const { selection, project, posts, only } = from;
-  const snapshot = snapshotFor(request, project, selectionId, null, only);
-  const reader = valueOf(snapshot.models.reader)!;
-  const drawn = drawPosts(posts, request.draw, mixingOf(selectionId));
-  const parts = questionParts(snapshot, drawn);
+/** A trial that is drawn and priced, and not yet stored. */
+export interface PreparedTrial {
+  ok: true;
+  selectionId: Id;
+  comments: QuestionRequest['comments'];
+  draw: number;
+  selectionPosts: number;
+  snapshot: QuestionSnapshot;
+  parts: ReaderPost[][];
+  stats: RunStats;
+}
 
-  const stats = db.emptyStats();
-  stats.appVersion = appVersion();
-  stats.models = { planner: '', filter: '', writer: '', jev: '', reader };
-  stats.funnel.postsAfterJev = posts.length;
-  const { costUsd, costHighUsd } = trialEstimateOf(snapshot, drawn, prices.reader);
-  stats.estimate = { posts: drawn.length, requests: parts.length, reused: 0, costUsd, costHighUsd };
-  stats.reading = { posts: drawn.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
+/** The first of the two steps of a start, as of a question (job.ts). */
+export async function prepareTrial(selectionId: Id, request: QuestionRequest & { draw: number }): Promise<PreparedTrial | { ok: false; error: string }> {
+  const from = await askableInTurns(selectionId, request);
+  if (!from.ok) return from;
+  const { project, posts, offered, only, models, prices, language } = from;
+  const snapshot = snapshotFor(request, project, selectionId, null, only, offered, language, models);
+  const mixing = mixingOf(selectionId);
+
+  return orGone(selectionId, request.comments, async () => {
+    const drawn = await inTurns(drawing(posts, request.draw, mixing));
+    const parts = questionParts(snapshot, drawn);
+
+    const stats = db.emptyStats();
+    stats.appVersion = appVersion();
+    stats.models = { planner: '', filter: '', writer: '', jev: '', reader: models.reader };
+    stats.funnel.postsAfterJev = posts.length;
+    const { costUsd, costHighUsd } = trialEstimateOf(snapshot, drawn, prices.reader);
+    stats.estimate = { posts: drawn.length, requests: parts.length, reused: 0, costUsd, costHighUsd };
+    stats.reading = { posts: drawn.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
+    return { ok: true as const, selectionId, comments: request.comments, draw: request.draw, selectionPosts: posts.length, snapshot, parts, stats };
+  });
+}
+
+export function startTrial({ selectionId, comments, draw, selectionPosts, snapshot, parts, stats }: PreparedTrial): StartTrialResult {
+  const from = startable(selectionId, comments);
+  if (!from.ok) return from;
+  const { selection, project } = from;
   const { runId, trialId } = createTrialRun({
     projectId: project.id,
     collectionId: selection.collectionId,
     selectionId,
     stats,
     snapshot,
-    draw: request.draw,
-    selectionPosts: posts.length,
+    draw,
+    selectionPosts,
     parts: parts.map((p) => p.map((post) => post.postId)),
     ...(snapshot.comments ? { comments: parts.map((p) => p.map(askedComments)) } : {}),
   });

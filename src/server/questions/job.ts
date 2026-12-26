@@ -51,12 +51,15 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import { countWords } from '../../shared/words.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import { ANSWER_FAILED, type Answer } from '../../shared/answers.js';
-import { answerSizesNow, estimateOf, type Prices } from './estimate.js';
+import { estimating, keptAnswerSizes, pricesOf, type Prices } from './estimate.js';
+import { keptPosts, type KeptSelection } from './estimateKept.js';
+import { inTurns } from '../readers/turns.js';
 import { measuredByTrial } from './fromTrial.js';
 import { promptById, promptRefOf } from './prompts.js';
 import type { QuestionRequest } from './request.js';
-import { reconcilerNow, snapshotFor } from './snapshotFor.js';
-import { asking, questionParts, questionTask, reconcilerSettings } from './task.js';
+import type { OnlyPosts } from '../../shared/madeFrom.js';
+import { askedPostsLanguage, modelsAsked, reconcilerNow, snapshotFor } from './snapshotFor.js';
+import { asking, partsInSteps, questionTask, reconcilerSettings } from './task.js';
 import { endedEarly, partsRead, readInto, wholeParts, type Work } from './reading.js';
 
 export type StartQuestionResult = { ok: true; runId: Id; analysisId: Id } | { ok: false; error: string };
@@ -80,8 +83,8 @@ function nothingToRead(selectionId: Id): string {
 const noneWithComments = (cited?: string): string =>
   `${cited === undefined ? 'None of the posts' : `None of the posts that “${cited}” cites`} has comments in this set, so there is nothing to read. Untick “Only the posts with these comments” or choose another set.`;
 
-/** What a question of this selection can be asked of, with `only` (#113) of the posts that result cites; or why it can't be. */
-export function askable(selectionId: Id, only?: QuestionRequest['only'], comments?: QuestionRequest['comments']) {
+/** What has to hold of a selection and what is around it, whatever is asked; asked again after every wait. */
+export function startable(selectionId: Id, comments?: QuestionRequest['comments']) {
   const selection = db.selectionRecord(selectionId);
   if (!selection) return fail('Selection not found.');
   if (selection.status === 'being_made') return fail('This selection is still being made. Try again when it is done.');
@@ -89,41 +92,117 @@ export function askable(selectionId: Id, only?: QuestionRequest['only'], comment
   if (!project) return fail('Project not found.');
   if (!openRouterKey()) return fail('No OpenRouter key is set, so no reader can be asked. Add one on the Setup page.');
   if (comments && !readableSet(comments.set, selectionId)) return fail(NO_SUCH_SET);
-  const resolved = only ? resolveOnly(only, selectionId) : null;
-  if (resolved && !resolved.ok) return fail(resolved.error);
-  const offered = amongAsked({ only: resolved?.only }, readerPosts(db.listPosts(selectionId, { stage: 'jev' })));
-  if (offered.length === 0) {
-    return fail(resolved ? `“${resolved.only.madeFrom.name}” cites none of the posts, so there is nothing to read.` : nothingToRead(selectionId));
-  }
-  // Origins are attached once: the snapshot is made of the same posts.
-  const attached = withOrigins(selectionId, offered);
-  const posts = comments?.onlyPosts ? withComments(comments.set, attached) : attached;
-  if (posts.length === 0) return fail(noneWithComments(resolved?.only.madeFrom.name));
-  return { ok: true as const, selection, project, offered: attached, posts, only: resolved?.only };
+  return { ok: true as const, selection, project };
 }
 
-/** `prices` are those of the two chosen models. */
-export function startQuestionJob(selectionId: Id, request: QuestionRequest, prices: Prices): StartQuestionResult {
-  const from = askable(selectionId, request.only, request.comments);
+/** The same with `only` (#113) resolved: all that can be said before the posts are read. */
+function askedFor(selectionId: Id, only?: QuestionRequest['only'], comments?: QuestionRequest['comments']) {
+  const from = startable(selectionId, comments);
   if (!from.ok) return from;
-  const { selection, project, posts, offered, only } = from;
+  const resolved = only ? resolveOnly(only, selectionId) : null;
+  if (resolved && !resolved.ok) return fail(resolved.error);
+  return { ...from, only: resolved?.only };
+}
 
-  // Everything that shapes the requests is read here, once: project and config can change meanwhile.
+/** Of the selection's posts with their origins, those that are asked; or why there are none. */
+function postsAskedFor(selectionId: Id, all: ReaderPost[], only?: OnlyPosts, comments?: QuestionRequest['comments']) {
+  const offered = amongAsked({ only }, all);
+  if (offered.length === 0) {
+    return fail(only ? `“${only.madeFrom.name}” cites none of the posts, so there is nothing to read.` : nothingToRead(selectionId));
+  }
+  const posts = comments?.onlyPosts ? withComments(comments.set, offered) : offered;
+  if (posts.length === 0) return fail(noneWithComments(only?.madeFrom.name));
+  return { ok: true as const, offered, posts };
+}
+
+/** What a question of this selection can be asked of, with `only` of the posts that result cites; or why it can't be. */
+export function askable(selectionId: Id, only?: QuestionRequest['only'], comments?: QuestionRequest['comments']) {
+  const from = askedFor(selectionId, only, comments);
+  if (!from.ok) return from;
+  // Origins are attached once: the snapshot is made of the same posts.
+  const all = withOrigins(selectionId, amongAsked({ only: from.only }, readerPosts(db.listPosts(selectionId, { stage: 'jev' }))));
+  const asked = postsAskedFor(selectionId, all, from.only, comments);
+  return asked.ok ? { ...from, ...asked } : asked;
+}
+
+/** `work`, during which the selection or the comment set may be deleted: that is said, whatever it made of the work. */
+export async function orGone<T>(selectionId: Id, comments: QuestionRequest['comments'], work: () => Promise<T>): Promise<T | ReturnType<typeof fail>> {
+  try {
+    return await work();
+  } catch (err) {
+    const now = startable(selectionId, comments);
+    if (!now.ok) return now;
+    throw err;
+  }
+}
+
+/**
+ * `askable` for a start: it waits for the models' prices and the posts, and other requests are answered
+ * meanwhile. From its return to the caller's next wait nothing can change, so what shapes the requests
+ * is to be read there. The posts stay kept, where the page of the run finds them.
+ */
+export async function askableInTurns(selectionId: Id, request: QuestionRequest) {
+  const before = askedFor(selectionId, request.only, request.comments);
+  if (!before.ok) return before;
+  const { only } = before;
+  const models = modelsAsked(request.models);
+  const waited = await orGone(selectionId, request.comments, async () => {
+    const [prices, kept] = await Promise.all([pricesOf(models), keptPosts(selectionId)]);
+    return { ok: true as const, prices, kept, language: await askedPostsLanguage(request, before.project, kept, only) };
+  });
+  if (!waited.ok) return waited;
+  const now = startable(selectionId, request.comments);
+  if (!now.ok) return now;
+  const asked = postsAskedFor(selectionId, waited.kept.posts, only, request.comments);
+  return asked.ok ? { ...now, ...asked, ...waited, models, only } : asked;
+}
+
+/** A question that is worked out and priced, and not yet stored. */
+export interface Prepared {
+  ok: true;
+  selectionId: Id;
+  request: QuestionRequest;
+  snapshot: QuestionSnapshot;
+  parts: ReaderPost[][];
+  stats: RunStats;
+  /** The prompt it was made from is one about comments. */
+  aboutComments: boolean;
+}
+
+export async function prepareQuestion(selectionId: Id, request: QuestionRequest): Promise<Prepared | ReturnType<typeof fail>> {
+  const from = await askableInTurns(selectionId, request);
+  if (!from.ok) return from;
+  const { project, posts, offered, only, models, prices, kept, language } = from;
+
+  // Everything that shapes the requests is read here, in one moment: project, config and trials can change meanwhile.
   const asked = promptRefOf(request, project);
   if (!asked.ok) return fail(asked.error);
-  const snapshot = snapshotFor(request, project, selectionId, asked.prompt, only, offered);
-  const reader = valueOf(snapshot.models.reader)!;
-  const parts = questionParts(snapshot, posts);
-
-  const stats = db.emptyStats();
-  stats.appVersion = appVersion();
-  stats.models = { planner: '', filter: '', writer: '', jev: '', reader, reconciler: valueOf(snapshot.models.reconciler) };
-  stats.funnel.postsAfterJev = posts.length;
-  if (asked.prompt && !asked.prompt.changed) stats.promptId = asked.prompt.id;
+  const snapshot = snapshotFor(request, project, selectionId, asked.prompt, only, offered, language, models);
   const measured = measuredByTrial(selectionId, snapshot);
-  const { costUsd, costHighUsd } = estimateOf(snapshot, posts, prices, { measured, answer: answerSizesNow(snapshot, posts, measured) });
-  stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd, costHighUsd };
-  stats.reading = { posts: posts.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
+  const concurrency = getConfig().llm.maxConcurrency;
+  const aboutComments = Boolean(asked.prompt && promptById(asked.prompt.id)?.needsComments);
+
+  return orGone(selectionId, request.comments, async () => {
+    const answer = await keptAnswerSizes(kept, snapshot, measured);
+    const parts = await inTurns(partsInSteps(snapshot, posts));
+    const { costUsd, costHighUsd } = await inTurns(estimating(snapshot, posts, prices, { parts, answer, measured, concurrency }));
+
+    const stats = db.emptyStats();
+    stats.appVersion = appVersion();
+    stats.models = { planner: '', filter: '', writer: '', jev: '', reader: models.reader, reconciler: valueOf(snapshot.models.reconciler) };
+    stats.funnel.postsAfterJev = posts.length;
+    if (asked.prompt && !asked.prompt.changed) stats.promptId = asked.prompt.id;
+    stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd, costHighUsd };
+    stats.reading = { posts: posts.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
+    return { ok: true as const, selectionId, request, snapshot, parts, stats, aboutComments };
+  });
+}
+
+/** Stores a prepared question and starts its run, in the moment it is called: what was deleted meanwhile is said. */
+export function startQuestion({ selectionId, request, snapshot, parts, stats, aboutComments }: Prepared): StartQuestionResult {
+  const from = startable(selectionId, request.comments);
+  if (!from.ok) return from;
+  const { selection, project } = from;
   const { runId, analysisId } = createQuestionRun({
     projectId: project.id,
     collectionId: selection.collectionId,
@@ -133,7 +212,7 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
     parts: parts.map((p) => p.length),
     ...(snapshot.comments ? { entries: parts.map((p) => p.map((entry) => ({ postId: entry.postId, comments: askedComments(entry) }))) } : {}),
   });
-  checkForRun(runId, selectionId, { question: request.question, columns: request.columns, cited: only !== undefined, off: request.scopeCheck === false, aboutComments: Boolean(asked.prompt && promptById(asked.prompt.id)?.needsComments) });
+  checkForRun(runId, selectionId, { question: request.question, columns: request.columns, cited: snapshot.only !== undefined, off: request.scopeCheck === false, aboutComments });
   runJob(runId, (ledger) => read(ledger, analysisId, snapshot, wholeParts(parts)));
   return { ok: true, runId, analysisId };
 }
