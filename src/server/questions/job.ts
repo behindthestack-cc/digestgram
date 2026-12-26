@@ -35,13 +35,13 @@ import {
 import { inTransaction } from '../db/parts.js';
 import { mostOutputOf } from '../pipeline/digestLimits.js';
 import { runJob, type RunLedger } from '../runs.js';
-import { askedComments, readerPosts, type ReaderPost } from '../readers/split.js';
+import { askedComments, type ReaderPost } from '../readers/split.js';
 import { resolveOnly } from './only.js';
 import { NO_SUCH_SET } from './commentsAsked.js';
 import { readableSet } from '../db/commentEntries.js';
 import { jevGaveNoAnswer } from '../db/selectionPosts.js';
 import { amongAsked, withComments } from './posts.js';
-import { originMaterial, withOrigins } from './origins.js';
+import { originMaterial } from './origins.js';
 import { reconcile } from '../reconciler/reconcile.js';
 import { checkForRun } from '../scopeCheck/attach.js';
 import { openRouterKey } from '../secrets.js';
@@ -105,7 +105,7 @@ function askedFor(selectionId: Id, only?: QuestionRequest['only'], comments?: Qu
 }
 
 /** Of the selection's posts with their origins, those that are asked; or why there are none. */
-function postsAskedFor(selectionId: Id, all: ReaderPost[], only?: OnlyPosts, comments?: QuestionRequest['comments']) {
+export function postsAskedFor(selectionId: Id, all: ReaderPost[], only?: OnlyPosts, comments?: QuestionRequest['comments']) {
   const offered = amongAsked({ only }, all);
   if (offered.length === 0) {
     return fail(only ? `“${only.madeFrom.name}” cites none of the posts, so there is nothing to read.` : nothingToRead(selectionId));
@@ -113,16 +113,6 @@ function postsAskedFor(selectionId: Id, all: ReaderPost[], only?: OnlyPosts, com
   const posts = comments?.onlyPosts ? withComments(comments.set, offered) : offered;
   if (posts.length === 0) return fail(noneWithComments(only?.madeFrom.name));
   return { ok: true as const, offered, posts };
-}
-
-/** What a question of this selection can be asked of, with `only` of the posts that result cites; or why it can't be. */
-export function askable(selectionId: Id, only?: QuestionRequest['only'], comments?: QuestionRequest['comments'], loaded?: ReaderPost[]) {
-  const from = askedFor(selectionId, only, comments);
-  if (!from.ok) return from;
-  // Origins are attached once: the snapshot is made of the same posts.
-  const all = loaded ?? withOrigins(selectionId, amongAsked({ only: from.only }, readerPosts(db.listPosts(selectionId, { stage: 'jev' }))));
-  const asked = postsAskedFor(selectionId, all, from.only, comments);
-  return asked.ok ? { ...from, ...asked } : asked;
 }
 
 /** `work`, during which the selection or the comment set may be deleted: that is said, whatever it made of the work. */
