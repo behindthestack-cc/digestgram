@@ -84,28 +84,40 @@ function limit(vitest: Vitest): void {
   };
   allow(PROCESSES);
   let full: boolean | undefined;
-  let giveBack = () => {};
+  const take = async (specs: readonly TestSpecification[]) => {
+    // In watch mode vitest keeps the processes of its first run, so the later ones need the same places.
+    full ??= specs.length >= (await vitest.globTestSpecifications()).length;
+    if (full) allow(undefined);
+    const began = Date.now();
+    let waited = false;
+    try {
+      const giveBack = await takePlaces(full ? PLACES : 1, FOLDER, () => {
+        waited = true;
+        console.error(`${full ? 'Waiting until no other test run is on this machine' : `Waiting for one of the ${PLACES} places for test runs on this machine`}. Who holds them: lsof ${FOLDER}/*`);
+      });
+      if (waited) console.error(`Waited ${Math.round((Date.now() - began) / 1000)} s for the other test runs. The duration below includes it.`);
+      return giveBack;
+    } catch (err) {
+      // Such as in a sandbox that keeps the run out of the folder.
+      console.error(`This test run can't share the machine with others, because ${FOLDER} can't be used: ${(err as Error).message}`);
+      return () => {};
+    }
+  };
+  // In watch mode a file saved while a run waits starts the next one beside it. They share their places.
+  let runs = 0;
+  let places: Promise<() => void> | undefined;
   // As a reporter, which vitest waits for before it starts the first process. Added here, because a
   // --reporter on the command line replaces those of the config.
   vitest.config.reporters.push({
     async onTestRunStart(specs: readonly TestSpecification[]) {
-      if (specs.length === 0) return;
-      // In watch mode vitest keeps the processes of its first run, so the later ones need the same places.
-      full ??= specs.length >= (await vitest.globTestSpecifications()).length;
-      if (full) allow(undefined);
-      const began = Date.now();
-      let waited = false;
-      try {
-        giveBack = await takePlaces(full ? PLACES : 1, FOLDER, () => {
-          waited = true;
-          console.error(full ? `Waiting until no other test run is on this machine (${FOLDER}).` : `Waiting for one of the ${PLACES} places for test runs on this machine (${FOLDER}).`);
-        });
-      } catch (err) {
-        // Such as in a sandbox that keeps the run out of the folder.
-        console.error(`This test run can't share the machine with others, because ${FOLDER} can't be used: ${(err as Error).message}`);
-      }
-      if (waited) console.error(`Waited ${Math.round((Date.now() - began) / 1000)} s for the other test runs. The duration below includes it.`);
+      runs++;
+      if (specs.length > 0) await (places ??= take(specs));
     },
-    onTestRunEnd: () => giveBack(),
+    async onTestRunEnd() {
+      if (--runs > 0) return;
+      const giveBack = await places;
+      places = undefined;
+      giveBack?.();
+    },
   });
 }
