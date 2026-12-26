@@ -94,7 +94,7 @@ export function reconcilerNow(model: string | undefined) {
 
 /**
  * `loaded` are the selection's surviving posts with their origins, where the caller has them: all of
- * them, or those of `only`.
+ * them, or those of `only`. `language` is what `askedPostsLanguage` found.
  */
 export function snapshotFor(
   request: QuestionRequest,

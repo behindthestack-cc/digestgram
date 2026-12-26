@@ -291,25 +291,36 @@ describe('the estimate of a question', () => {
     expect(await priceOf({ ...ASKED, ...change })).toEqual(variant);
   });
 
+  const NO_SELECTION = { status: 404, body: { error: 'Selection not found.' } };
+  const NO_SET = { status: 400, body: { error: 'That comment set doesn’t exist any more, isn’t finished or isn’t of this selection.' } };
   it.each([
-    ['selection', 404, 'Selection not found.'],
-    ['comment set', 400, 'That comment set doesn’t exist any more, isn’t finished or isn’t of this selection.'],
-  ])('shows no price when the %s is deleted while it is worked out', async (gone, status, said) => {
+    ['selection', 'the prices of the models are looked up', NO_SELECTION],
+    ['selection', 'it is worked out', NO_SELECTION],
+    ['comment_set', 'it is worked out', NO_SET],
+  ] as const)('shows no price when the %s is deleted while %s', async (gone, during, said) => {
     const id = await walked();
     const set = `set_${id}`;
     db.getDb()
       .prepare("INSERT INTO comment_sets (id, selection_id, status, settings, created_at) VALUES (?, ?, 'finished', ?, ?)")
       .run(set, id, JSON.stringify({ version: 1, choose: 'newest', share: null, posts: 'all', most: null, marked: null, perPost: 100, total: 100, hostileFrom: 0.5, sureFrom: 0.5, yesFrom: 0.5 }), new Date().toISOString());
-    const path = gone === 'selection' ? `/api/selections/${id}` : `/api/comments/${set}`;
-    const models = await llm.listModels();
-    // The price of the models is waited for, and it is deleted in that wait.
-    vi.mocked(llm.listModels).mockImplementationOnce(async () => {
-      const { token } = (await call<{ token: string }>('GET', `${path}/deletion`)).body;
-      expect((await app.inject({ method: 'DELETE', url: path, payload: { token } })).statusCode).toBe(200);
-      return models;
+    const { deletePart, deletionOf } = await import('../src/server/db/deletion.js');
+    const remove = vi.fn(() => {
+      const of = gone === 'selection' ? id : set;
+      expect(deletePart(gone, of, deletionOf(gone, of)!.token).ok).toBe(true);
     });
-    const res = await call<{ error: string }>('POST', `/api/selections/${id}/question-estimate`, { question: 'Who?', columns: [], comments: { set }, draw: 1 });
-    expect(res).toMatchObject({ status, body: { error: said } });
+    const draw = await import('../src/server/questions/draw.js');
+    const { drawing } = draw;
+    // The posts of the trial are drawn last, when all else of the price is worked out.
+    const work = vi.spyOn(draw, 'drawing');
+    if (during === 'it is worked out') work.mockImplementationOnce((...of) => (remove(), drawing(...of)));
+    else {
+      const models = await llm.listModels();
+      vi.mocked(llm.listModels).mockImplementationOnce(async () => (remove(), models));
+    }
+    const res = await call('POST', `/api/selections/${id}/question-estimate`, { question: 'Who?', columns: [], comments: { set }, draw: 1 });
+    work.mockRestore();
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(res).toEqual(said);
   });
 
   // What minimax-m3.1-flash was charged for readers' requests with this many letters of each script (#104).

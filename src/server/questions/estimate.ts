@@ -362,9 +362,9 @@ function* answerSizes(snapshot: QuestionSnapshot, posts: ReaderPost[], measured:
 }
 
 /**
- * The same, kept from one pause in typing to the next: made without the typed question and the
- * columns' descriptions, whose letters are added to each request after. A question in its own
- * language is filled in by its first letters, which stay while it is being written.
+ * The snapshot without what is typed, the question and the columns' descriptions, so that its sizes
+ * stay the same while somebody types; `typed` adds their letters to each request. A question in its
+ * own language is filled in by its first letters, which stay while it is being written.
  */
 function withoutTyped(snapshot: QuestionSnapshot): { blank: QuestionSnapshot; typed: (made: AnswerSizes) => AnswerSizes } {
   const { question, columns, language } = asking(snapshot);
@@ -382,6 +382,7 @@ function withoutTyped(snapshot: QuestionSnapshot): { blank: QuestionSnapshot; ty
   return { blank, typed: (made) => ({ low: whole(made.low), high: whole(made.high) }) };
 }
 
+/** What the reconciler would get and write, kept from one pause in typing to the next. */
 export async function keptAnswerSizes({ posts, answers }: KeptSelection, snapshot: QuestionSnapshot, measured: Measured | null = null): Promise<AnswerSizes> {
   const { blank, typed } = withoutTyped(snapshot);
   const key = JSON.stringify([blank, measured?.findingsPerPost, measured?.withComments?.findings]);
@@ -496,7 +497,8 @@ export async function estimateQuestion(selectionId: Id, kept: KeptSelection, sna
   const posts = amongAsked(snapshot, kept.posts);
   const concurrency = getConfig().llm.maxConcurrency;
   const measured = measuredByTrial(selectionId, snapshot);
-  const plain = snapshot.comments && withoutComments(snapshot);
+  // Where only the posts with comments are read, the same posts without them are no question to be had.
+  const plain = snapshot.comments && !snapshot.comments.only ? withoutComments(snapshot) : null;
   const measuredPlain = plain ? measuredByTrial(selectionId, plain) : null;
   const mixing = mixingOf(selectionId);
   const commented = snapshot.comments && commentedOf(kept.posts, snapshot);
@@ -506,8 +508,7 @@ export async function estimateQuestion(selectionId: Id, kept: KeptSelection, sna
   const estimate = await inTurns(estimating(snapshot, posts, prices, { measured, answer, concurrency }));
   const drawn = await inTurns(drawing(posts, draw, mixing));
   return {
-    // Where only the posts with comments are read, the same posts without them are no question to be had.
-    ...(without && !snapshot.comments!.only ? { without: { costUsd: without.costUsd, costHighUsd: without.costHighUsd } } : {}),
+    ...(without ? { without: { costUsd: without.costUsd, costHighUsd: without.costHighUsd } } : {}),
     ...(commented ? { commented } : {}),
     ...estimate,
     trial: trialEstimateOf(snapshot, drawn, prices.reader),

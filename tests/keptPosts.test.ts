@@ -61,9 +61,13 @@ describe('the posts of a selection', () => {
     expect((await m.keptPosts(id)).posts).toEqual([]);
   });
 
-  it('aren’t kept while it is still being made', async () => {
+  it('aren’t kept when it was still being made as they were asked for, also if it is finished while they are read', async () => {
     const id = selection();
-    w.db.getDb().prepare("UPDATE selections SET status = 'being_made' WHERE id = ?").run(id);
-    expect(await m.keptPosts(id)).not.toBe(await m.keptPosts(id));
+    const become = (status: string) => w.db.getDb().prepare('UPDATE selections SET status = ? WHERE id = ?').run(status, id);
+    become('being_made');
+    const asked = m.keptPosts(id);
+    become('finished');
+    const early = await asked;
+    expect(await m.keptPosts(id)).not.toBe(early);
   });
 });
