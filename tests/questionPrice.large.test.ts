@@ -1,20 +1,28 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { combineWorld, type CombineWorld, type SeedPost } from './helpers/combineWorld.js';
 import { longestBlock } from './helpers/longestBlock.js';
 import { key } from './helpers/mergeWorld.js';
+import { expectShortBlock } from './helpers/shortBlock.js';
 
 /** The price and the start of a question and of a trial on a large selection, on a file, while the server goes on answering (#170). */
 
 const LIMIT_MS = 1000;
-/** A trial reads 20 posts, so its start waits for little but the selection's posts. */
-const TRIAL_LIMIT_MS = 350;
+/**
+ * A trial reads 20 posts, so its start waits for little but the selection's posts. Measured on
+ * GitHub's machines (#97), best of three starts: before the fix at least 208 ms, now at most 47.
+ */
+const TRIAL_LIMIT_MS = 150;
+const TRIAL_TRIES = 3;
+/** A trial goes on after its answer; without a pause it would run into the next try's measurement. */
+const TRIAL_PAUSE_MS = 1500;
 
 let w: CombineWorld;
 /** Two selections of the same posts, so that the first price of each reads them; the second has comments. */
 const selections: Record<'plain' | 'commented', string> = { plain: '', commented: '' };
 const COMMENTS = 'set_large';
-/** A selection of its own for every start, so that nothing of it was priced or read before. */
-const starts: Record<'plain' | 'combined' | 'trial', string> = { plain: '', combined: '', trial: '' };
+/** A selection of its own for every try of a start, so that nothing of it was priced or read before. */
+const starts: Record<'plain' | 'combined' | 'trial', string[]> = { plain: [], combined: [], trial: [] };
 
 const posts: SeedPost[] = Array.from({ length: 15_000 }, (_, i) => ({
   channel: String(1 + (i % 40)),
@@ -55,11 +63,11 @@ beforeAll(async () => {
   selections.plain = w.select(collection, 'a', { kept });
   selections.commented = w.select(collection, 'b', { kept });
   comment(selections.commented, collection);
-  starts.plain = w.select(collection, 'c', { kept });
-  starts.trial = w.select(collection, 'd', { kept });
+  starts.plain = [w.select(collection, 'c', { kept })];
+  starts.trial = Array.from({ length: TRIAL_TRIES }, (_, n) => w.select(collection, `d${n}`, { kept }));
   const project = w.project('Lighthouse');
   const [a, b] = ['e', 'f'].map((name) => w.select(w.collection(project, { posts }), name, { kept })) as [string, string];
-  starts.combined = (await w.combine(a, b, 'either')).id;
+  starts.combined = [(await w.combine(a, b, 'either')).id];
   // No model is asked: what the start of a run does after its answer is the job's, not the request's.
   const { setSecret } = await import('../src/server/secrets.js');
   setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
@@ -102,12 +110,16 @@ describe('the start of a question or a trial on 15,000 surviving posts, never pr
     ['a question of a combined selection', 'combined', 'analyses', LIMIT_MS],
     ['a trial', 'trial', 'trials', TRIAL_LIMIT_MS],
   ])('holds the server for no long moment: %s', { timeout: 120_000 }, async (_name, selection, what, limit) => {
-    const { result, blockMs, wallMs } = await longestBlock(() =>
-      w.call('POST', `/api/selections/${starts[selection]}/${what}`, { question: QUESTION, columns: COLUMNS, ...(what === 'trials' ? { draw: 1 } : {}) }),
-    );
-    console.log(`start of ${what} of ${selection}: ${Math.round(wallMs)} ms wall, longest block ${Math.round(blockMs)} ms`);
-    expect(result.status, JSON.stringify(result.body)).toBe(202);
-    expect(blockMs, `the longest block was ${Math.round(blockMs)} ms`).toBeLessThan(limit);
+    // Only the trial has more than one selection, so only it is tried again.
+    await expectShortBlock(limit, starts[selection].length, async (n) => {
+      if (n > 1) await sleep(TRIAL_PAUSE_MS);
+      const { result, blockMs, wallMs } = await longestBlock(() =>
+        w.call('POST', `/api/selections/${starts[selection][n - 1]}/${what}`, { question: QUESTION, columns: COLUMNS, ...(what === 'trials' ? { draw: 1 } : {}) }),
+      );
+      console.log(`start of ${what} of ${selection}, try ${n}: ${Math.round(wallMs)} ms wall, longest block ${Math.round(blockMs)} ms`);
+      expect(result.status, JSON.stringify(result.body)).toBe(202);
+      return blockMs;
+    });
   });
 });
 
