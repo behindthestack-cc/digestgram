@@ -297,7 +297,7 @@ describe('a job and the runs', () => {
   });
 
   it('is marked as failed at the next start when the server stopped under it', async () => {
-    const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
+    const { failInterruptedRuns } = await import('../src/server/atStart.js');
     const { runId, selectionId } = db.createSelectionRun({
       projectId,
       collectionId: db.collectionOfRun(walkRun),
@@ -321,7 +321,7 @@ describe('a job and the runs', () => {
       fromSelectionId: source,
     });
     expect((await call('POST', `/api/selections/${selectionId}/selections`, {})).status).toBe(400);
-    const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
+    const { failInterruptedRuns } = await import('../src/server/atStart.js');
     failInterruptedRuns();
   });
 });

@@ -6,7 +6,7 @@ import { absolutePath, getConfig, ignoredSettings, ignoredSettingsLine, loadConf
 import { DatabaseRefusal, getDb } from './db.js';
 import { buildApp } from './api.js';
 import * as tg from './telegram.js';
-import { failInterruptedRuns } from './pipeline/runLedger.js';
+import { failInterruptedRuns } from './atStart.js';
 import { startupLine } from './version.js';
 
 async function main(): Promise<void> {

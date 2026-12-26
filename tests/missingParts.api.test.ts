@@ -276,7 +276,7 @@ describe('reading the missing parts', () => {
     reader = (req) => (stuck++ < 2 ? goodReader(req) : new Promise(() => {}));
     const { runId, analysisId } = await start();
     await vi.waitFor(async () => expect((await analysisOf(analysisId)).postsRead).toBeGreaterThan(0));
-    const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
+    const { failInterruptedRuns } = await import('../src/server/atStart.js');
     failInterruptedRuns(); // what the next start does
     expect(db.getRun(runId)!.status).toBe('failed');
     reader = goodReader;
@@ -394,7 +394,7 @@ describe('reading the missing parts', () => {
 
   it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])('ends as if nothing had failed, whatever fails in however many rounds (%i)', async (seed) => {
     const config = (await import('../src/server/config.js')).getConfig();
-    const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
+    const { failInterruptedRuns } = await import('../src/server/atStart.js');
     reader = reachingReader;
     const whole = await untroubled();
     read = [];

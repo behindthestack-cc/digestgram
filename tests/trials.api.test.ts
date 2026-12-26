@@ -307,7 +307,7 @@ describe('a trial', () => {
     const left = parts.map((p, i) => (i < 5 ? p : { ...p, state: 'not_reached', error: null, rows: [] }));
     d.prepare('UPDATE trials SET parts_json = ? WHERE id = ?').run(JSON.stringify(left), trialId);
     d.prepare("UPDATE runs SET status = 'running' WHERE id = ?").run(runId);
-    (await import('../src/server/pipeline/runLedger.js')).failInterruptedRuns();
+    (await import('../src/server/atStart.js')).failInterruptedRuns();
     expect(await view(trialId)).toMatchObject({
       status: 'failed',
       postsRead: 5,
