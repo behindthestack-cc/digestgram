@@ -34,8 +34,7 @@ import {
 } from '../db/questions.js';
 import { inTransaction } from '../db/parts.js';
 import { mostOutputOf } from '../pipeline/digestLimits.js';
-import { runJob } from '../pipeline/runJob.js';
-import type { RunLedger } from '../pipeline/runLedger.js';
+import { runJob, type RunLedger } from '../runs.js';
 import { askedComments, readerPosts, type ReaderPost } from '../readers/split.js';
 import { resolveOnly } from './only.js';
 import { NO_SUCH_SET } from './commentsAsked.js';

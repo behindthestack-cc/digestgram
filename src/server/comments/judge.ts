@@ -9,9 +9,7 @@ import { insertQuestions, questionsOfSet, rememberQuestions } from '../db/commen
 import { inTransaction } from '../db/parts.js';
 import { decide } from '../llm.js';
 import { failureWords } from '../pipeline/jev.js';
-import { runJob } from '../pipeline/runJob.js';
-import type { RunLedger } from '../pipeline/runLedger.js';
-import type { RunStatsView } from '../runs.js';
+import { runJob, type RunLedger, type RunStatsView } from '../runs.js';
 import { openRouterKey } from '../secrets.js';
 import { mapPool } from '../util.js';
 import { appVersion } from '../version.js';

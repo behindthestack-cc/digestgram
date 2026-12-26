@@ -7,7 +7,7 @@ import { walkBubble } from './walk.js';
 import { makeCriteriaSelection } from './criteriaSelection.js';
 import { mtprotoTelegram } from './mtprotoTelegram.js';
 import { selectionReady } from '../selections/ready.js';
-import { cancelRun, type RunLedger } from './runLedger.js';
+import type { RunLedger } from '../runs.js';
 import { createRun, type WalkLedger } from './walkLedger.js';
 import { runWalk } from './runWalk.js';
 import { lookbackHoursSchema, rememberDigestLength, rememberThenRun } from '../projects.js';
@@ -18,8 +18,6 @@ import { recorded } from '../snapshot.js';
 import { digestReady, shapeDigest, windowEndOf, writeDigestFrom, type DigestJob } from './digest.js';
 import { NOTHING, type RunThen } from '../../shared/thenRun.js';
 import type { Id, Project } from '../../shared/types.js';
-
-export { cancelRun };
 
 export interface StartRunResult {
   runId: Id;

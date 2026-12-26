@@ -7,7 +7,7 @@ import { digestReady, shapeDigest, windowEndOf, writeDigestFrom, type DigestShap
 import { standInVerdict } from '../pipeline/digestCorpus.js';
 import { digestCost, digestPrices } from '../pipeline/digestEstimate.js';
 import { mostOutputOf, writerRoom } from '../pipeline/digestLimits.js';
-import { runJob } from '../pipeline/runJob.js';
+import { runJob } from '../runs.js';
 import { checkForDigest, digestCheckUsd } from '../scopeCheck/ofCriteria.js';
 import { recorded, type AnalysisSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';

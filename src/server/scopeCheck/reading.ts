@@ -6,7 +6,7 @@ import { hash } from 'node:crypto';
 import { getConfig } from '../config.js';
 import { checkPosts, checkRecord, saveReader, saveReading, type CheckRecord, type GroupablePost, type PostRow } from '../db/scopeChecks.js';
 import { readerPrompt, readPosts, type ReaderOutcome, type ReaderPost, type ReaderQuestion, type ReaderSettings } from '../pipeline/secondReader.js';
-import type { RunLedger } from '../pipeline/runLedger.js';
+import type { RunLedger } from '../runs.js';
 import { roughTokens, type Price } from '../selections/estimate.js';
 import { chunk, mapPool } from '../util.js';
 import { countWords } from '../../shared/words.js';

@@ -5,8 +5,7 @@
 import * as db from '../db.js';
 import * as sets from '../db/comments.js';
 import { getConfig } from '../config.js';
-import { runJob } from '../pipeline/runJob.js';
-import type { RunLedger } from '../pipeline/runLedger.js';
+import { runJob, type RunLedger } from '../runs.js';
 import { status } from '../telegram.js';
 import { countingRequests } from '../telegramCount.js';
 import { appVersion } from '../version.js';
