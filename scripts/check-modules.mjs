@@ -1,0 +1,95 @@
+// Part of `npm run typecheck`: the imports in src/ against modules.mjs (ADR 0012), the rules of the database module
+// (ADR 0011) and those of the client. It is also red for whatever would let it read less than there is.
+import fs from 'node:fs';
+import { cruise } from 'dependency-cruiser';
+import { levels } from '../modules.mjs';
+
+const S = 'src/server/';
+const WAY = 'Use an entry point, move what both need below, or hand it in as an argument.';
+const pattern = (f) => f.replaceAll('.', '\\.').replaceAll('*', '[^/]*') + (f.endsWith('/') ? '' : '$');
+const path = (files) => `^${S}(${files.map(pattern).join('|')})`;
+const modules = levels.flat();
+/** The entry points of a module, from src/server/. */
+const entriesOf = (m) => (m.entries ?? []).map((e) => (m.files.length === 1 && m.files[0].endsWith('/') ? m.files[0] + e : e));
+
+const forbidden = [];
+const rule = (name, comment, from, to) => forbidden.push({ name, severity: 'error', comment: `${comment} ${WAY}`, from, to });
+
+levels.forEach((level, i) => {
+  const below = levels.slice(0, i).flat();
+  for (const m of level) {
+    rule(`order-${m.name}`, `The module ${m.name} may import only itself and: ${below.map((b) => b.name).join(', ') || 'nothing of the server'}.`,
+      { path: path(m.files) }, { path: `^${S}`, pathNot: [m, ...below].map((b) => path(b.files)) });
+    const folders = m.files.filter((f) => f.endsWith('/'));
+    if (folders.length) {
+      rule(`routes-${m.name}`, `The routes of ${m.name} are for src/server/api.ts alone, which puts all routes together.`,
+        { path: `^${S}`, pathNot: [path(m.files), `^${S}api\\.ts$`] }, { path: [`^${S}(${folders.join('|')})(routes|[^/]*Routes)\\.ts$`, `^${S}(${folders.join('|')}).*/(routes|[^/]*Routes)\\.ts$`] });
+    }
+    if (m.entries) {
+      // Routes are left to the rule above.
+      rule(`entry-${m.name}`, `Of ${m.name}, other modules may import only: ${entriesOf(m).join(', ') || 'nothing'} (or add the file to modules.mjs).`,
+        { path: `^${S}`, pathNot: path(m.files) }, { path: path(m.files), pathNot: [...(m.entries.length ? [path(entriesOf(m))] : []), '/(routes|[^/]*Routes)\\.ts$'] });
+    }
+  }
+});
+
+const database = (comment, files, allowed) => rule(files.name, `${comment} (ADR 0011)`,
+  { path: path(files.of) }, { pathNot: ['^src/shared/', ...allowed], dependencyTypesNot: ['core'] });
+database('The database module imports only its own files, sqlite.ts, the snapshot schemas, src/shared/ and Node, no package',
+  { name: 'database-module', of: ['db/', 'db.ts'] }, [path(['db/', 'db.ts', 'sqlite.ts', 'snapshot*.ts'])]);
+database('sqlite.ts imports only config.ts, db/open.ts, db/refusal.ts, src/shared/ and Node',
+  { name: 'database-sqlite', of: ['sqlite.ts'] }, [path(['config.ts', 'db/open.ts', 'db/refusal.ts'])]);
+database('snapshot*.ts and config.ts import only each other, src/shared/, Node, zod and yaml',
+  { name: 'database-formats', of: ['snapshot*.ts', 'config.ts'] }, [path(['snapshot*.ts', 'config.ts']), '^node_modules/(zod|yaml)/']);
+
+rule('client-app', 'Only src/client/main.tsx imports App.tsx: take the state from appState.ts and the addresses from navigation/route.ts.',
+  { path: '^src/client/', pathNot: '^src/client/main\\.tsx$' }, { path: '^src/client/App\\.tsx$' });
+rule('client-pages', 'Nothing outside src/client/pages/ but App.tsx imports from it.',
+  { path: '^src/client/', pathNot: '^src/client/(pages/|App\\.tsx$)' }, { path: '^src/client/pages/' });
+rule('server-from-outside', 'src/shared/ and the client import nothing of the server but snapshot.ts, for the types of the stored snapshots.',
+  { path: '^src/(shared|client)/' }, { path: `^${S}`, pathNot: `^${S}snapshot\\.ts$` });
+
+const wrong = [];
+const files = fs.readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => /\.[cm]?[jt]sx?$/.test(f)).map((f) => `src/${f}`);
+
+for (const file of files) {
+  if (file.startsWith(S)) {
+    const owners = modules.filter((m) => new RegExp(path(m.files)).test(file));
+    if (owners.length !== 1) wrong.push(`one-module: ${file} belongs to ${owners.map((m) => m.name).join(' and ') || 'no module'}. Name it in exactly one module of modules.mjs.`);
+  }
+  // The parser misses a type written in place, so nobody may write one. App.tsx loads its pages this way.
+  if (file !== 'src/client/App.tsx' && /\bimport\s*\(/.test(fs.readFileSync(file, 'utf8'))) {
+    wrong.push(`no-import-call: ${file} holds import(…). Write an import line, which this check can read.`);
+  }
+}
+for (const m of modules) {
+  const own = files.filter((file) => new RegExp(path(m.files)).test(file));
+  for (const name of m.files) if (!own.some((file) => new RegExp(path([name])).test(file))) wrong.push(`name-without-file: modules.mjs names ${name} of ${m.name}, and there is no such file.`);
+  for (const entry of entriesOf(m)) if (!own.includes(S + entry)) wrong.push(`name-without-file: modules.mjs names the entry point ${entry} of ${m.name}, and the module has no such file.`);
+}
+
+const { output } = await cruise(['src'], {
+  parser: 'swc',
+  doNotFollow: { path: 'node_modules' },
+  ruleSet: { forbidden },
+  validate: true,
+  enhancedResolveOptions: { exportsFields: ['exports'], conditionNames: ['types', 'import', 'node', 'default'] },
+});
+
+// Without its parser dependency-cruiser reads nothing and finds nothing wrong.
+const read = new Set(output.modules.map((m) => m.source));
+const unread = files.filter((file) => !read.has(file));
+if (unread.length) wrong.push(`unread: ${unread.length} of ${files.length} files weren't read, such as ${unread[0]}. Is @swc/core installed?`);
+if (!output.modules.some((m) => m.dependencies.length)) wrong.push('unread: not one import was read. Is @swc/core installed?');
+for (const m of output.modules) {
+  for (const d of m.dependencies) if (d.couldNotResolve) wrong.push(`unresolved: ${m.source} imports ${d.module}, which wasn't found.`);
+}
+for (const v of output.summary.violations) wrong.push(`${v.rule.name}: ${v.from} → ${v.to}\n    ${forbidden.find((r) => r.name === v.rule.name).comment}`);
+
+// Not process.exit(), which can cut off what a pipe hasn't taken yet.
+if (wrong.length) {
+  console.error(wrong.map((w) => `✗ ${w}`).join('\n'));
+  process.exitCode = 1;
+} else {
+  console.log(`check-modules: ${files.length} files of src/, ${files.filter((f) => f.startsWith(S)).length} of the server in ${modules.length} modules: every import is allowed.`);
+}
