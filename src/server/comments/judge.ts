@@ -11,10 +11,12 @@ import { decide } from '../llm.js';
 import { failureWords } from '../pipeline/jev.js';
 import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
+import type { RunStatsView } from '../runs.js';
 import { openRouterKey } from '../secrets.js';
 import { mapPool } from '../util.js';
 import { appVersion } from '../version.js';
 import { MAX_QUESTIONS, questionProblem, sameQuestion, tidied, type QuestionDraft } from '../../shared/commentQuestions.js';
+import { countWords } from '../../shared/words.js';
 import type { Id } from '../../shared/types.js';
 import { commentRequests, COMMENTS_WORDING, parseCommentAnswers, type CommentRequest } from './question.js';
 
@@ -104,6 +106,20 @@ export function addQuestion(setId: Id, draft: QuestionDraft): StartResult {
   return { ok: true, runId };
 }
 
+/** What a run of comments did: a fetch, which may have judged too, or a judgement alone. */
+function commentsDone({ comments, judging }: RunStatsView): string {
+  const judged = judging ? `${(judging.done - judging.without).toLocaleString('en-US')} of ${countWords(judging.comments, 'comment')}` : null;
+  if (!comments) return `Jev judged ${judged}`;
+  return `Comments fetched: ${countWords(comments.read, 'comment')}, ${countWords(comments.done, 'post')} done${judged ? `; Jev judged ${judged}` : ''}`;
+}
+
+/** Ends a run of comments. */
+export function endComments(ledger: RunLedger): void {
+  const { comments, judging, cost } = ledger.stats;
+  // A fetch that asked no model tells no cost.
+  ledger.done(commentsDone(ledger.stats), { cost: !comments || !!judging || cost.totalUsd > 0 });
+}
+
 /**
  * Asks about what has no answer and ends the run. The answers of each request are stored as they
  * come, so a cancel or a stopped server keeps them. A request that fails leaves what it asked without
@@ -111,7 +127,7 @@ export function addQuestion(setId: Id, draft: QuestionDraft): StartResult {
  */
 export async function judgeInto(ledger: RunLedger, setId: Id, only?: string[]): Promise<void> {
   const requests = requestsOfSet(setId, { only });
-  if (requests.length === 0) return ledger.done(null);
+  if (requests.length === 0) return endComments(ledger);
   const { model } = getConfig().jev;
   const progress = { comments: commentsIn(requests), done: 0, without: 0 };
   // A comment is done when every request it stands in is back, and without an answer when one of them brought none.
@@ -161,5 +177,5 @@ export async function judgeInto(ledger: RunLedger, setId: Id, only?: string[]): 
       `Jev couldn’t be asked: every request failed, because ${reason}. The comments are kept. Check the key and the credit in Setup, then ask again on the page of the set.`,
     );
   }
-  ledger.done(null);
+  endComments(ledger);
 }

@@ -23,6 +23,7 @@ import { walkBubble, type TelegramPort, type WalkDeps } from '../pipeline/walk.j
 import { estimateAsk, jevPrice } from '../selections/estimate.js';
 import { startSelection } from '../selections/job.js';
 import { planSelection } from '../selections/plan.js';
+import { selectionReady } from '../selections/ready.js';
 import { readSource } from '../selections/source.js';
 import { status } from '../telegram.js';
 import { sleep } from '../util.js';
@@ -142,7 +143,7 @@ async function beginWalk(chain: Chain, step: StoredStep, spec: SpecOf<'walk'>): 
       if (made === null) return;
       if (spec.criteriaSelection) setRefreshOf('selection', made, spec.criteriaSelection);
     }
-    ledger.done(null);
+    ledger.done(selectionReady(ledger.stats));
   });
   return { run: runId };
 }

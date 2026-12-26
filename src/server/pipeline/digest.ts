@@ -32,6 +32,7 @@ import { quotesLine } from './quotes.js';
 import { proofreadDigest } from './proofread.js';
 import { renderDigestHtml } from './renderer.js';
 import { sourcesOf } from './sources.js';
+import type { RunStatsView } from '../runs.js';
 import { INTERRUPTED_MESSAGE, type RunLedger } from './runLedger.js';
 
 /**
@@ -199,6 +200,9 @@ export function windowEndOf(collectionId: Id): ShapeInput['windowEnd'] {
   if (lastEvent !== null) return guess(lastEvent, 'the last event of the run that read the collection');
   return guess(new Date(), 'the time this digest was started');
 }
+
+/** The closing sentence of a run that ends with a digest. */
+export const digestReady = ({ funnel }: RunStatsView): string => `Digest ready (${funnel.postsInDigest} posts from ${funnel.channelsFetched} channels)`;
 
 export interface DigestJob {
   /** Starts the check beside the digest (#148). */

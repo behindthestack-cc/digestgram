@@ -6,6 +6,7 @@ import { pricesOf } from './questions/estimate.js';
 import { startQuestionJob } from './questions/job.js';
 import { promptById } from './questions/prompts.js';
 import { parseQuestion } from './questions/request.js';
+import { selectionReady } from './selections/ready.js';
 import type { Id, Project } from '../shared/types.js';
 import { DIGEST, NOTHING, UNSET_CHOICE, type RunThen } from '../shared/thenRun.js';
 import type { RunLedger } from './runs.js';
@@ -43,5 +44,5 @@ export async function askThen(selectionId: Id, then: RunThen, ledger: RunLedger)
     stats.thenRun = { ...stats.thenRun!, runId: started.runId, analysisId: started.analysisId };
   });
   ledger.event('llm', 'info', `Asking “${prompt.name}” of the selection, in a run of its own`);
-  ledger.done(null);
+  ledger.done(selectionReady(ledger.stats));
 }

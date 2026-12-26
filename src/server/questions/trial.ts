@@ -20,7 +20,7 @@ import type { Id } from '../../shared/types.js';
 import { drawPosts, otherDraw } from './draw.js';
 import { trialEstimateOf, type Prices } from './estimate.js';
 import { askable } from './job.js';
-import { endedEarly, readInto, wholeParts } from './reading.js';
+import { endedEarly, partsRead, readInto, wholeParts } from './reading.js';
 import type { QuestionRequest } from './request.js';
 import { snapshotFor } from './snapshotFor.js';
 import { questionParts, questionTask } from './task.js';
@@ -64,7 +64,7 @@ async function read(ledger: RunLedger, trialId: Id, snapshot: QuestionSnapshot, 
   });
   const trial = trialRecord(trialId);
   if (!trial) throw new Error('The selection was deleted while it was read.');
-  if (!endedEarly(ledger, reading, trial.parts.flatMap(readIn).length, trial.parts)) ledger.done(null);
+  if (!endedEarly(ledger, reading, trial.parts.flatMap(readIn).length, trial.parts)) ledger.done(partsRead(ledger.stats));
 }
 
 export function trialView(id: Id): TrialView | null {

@@ -57,7 +57,7 @@ import { promptById, promptRefOf } from './prompts.js';
 import type { QuestionRequest } from './request.js';
 import { reconcilerNow, snapshotFor } from './snapshotFor.js';
 import { asking, questionParts, questionTask, reconcilerSettings } from './task.js';
-import { endedEarly, readInto, wholeParts, type Work } from './reading.js';
+import { endedEarly, partsRead, readInto, wholeParts, type Work } from './reading.js';
 
 export type StartQuestionResult = { ok: true; runId: Id; analysisId: Id } | { ok: false; error: string };
 
@@ -210,7 +210,8 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
     });
     if (view.postsRead === view.posts) finishQuestion(analysisId);
   });
-  ledger.done(null);
+  // An answer written alone, or again, read no post.
+  ledger.done(ledger.stats.reading ? partsRead(ledger.stats) : 'The answer is written');
 }
 
 /** The snapshot and the run's numbers for asking the reconciler about an analysis, with its settings of now. */

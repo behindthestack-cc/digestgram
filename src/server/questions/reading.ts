@@ -4,6 +4,7 @@
 import { getConfig } from '../config.js';
 import { inTransaction } from '../db/parts.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
+import type { RunStatsView } from '../runs.js';
 import { readersAtOnce } from '../readers/limits.js';
 import { readParts, TOO_MANY_REQUESTS, type PartResult, type ReaderTask, type Span } from '../readers/read.js';
 import type { ReaderPost } from '../readers/split.js';
@@ -127,6 +128,9 @@ export async function readInto(ledger: RunLedger, task: ReaderTask<FindingRow>, 
   if (gaveUp) ledger.event('llm', 'warn', gaveUp);
   return { stopped, gaveUp, newlyRead };
 }
+
+/** The closing sentence of a run that read posts. */
+export const partsRead = (stats: RunStatsView): string => `${stats.reading!.postsRead} of ${stats.reading!.posts} posts read, ${stats.reading!.findings} findings`;
 
 /**
  * Ends the run and says so when the reading was cancelled, stopped or gave nothing. `postsRead` counts

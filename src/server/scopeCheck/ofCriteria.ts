@@ -249,5 +249,5 @@ async function read(ledger: RunLedger, checkId: Id, posts: GroupablePost[], ques
   await turn();
   saveResult(checkId, unjudgedMeasurement(check));
   await turn();
-  ledger.done(null);
+  ledger.done('The scope check is done');
 }

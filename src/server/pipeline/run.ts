@@ -6,6 +6,7 @@ import { planRun, snapshotsOf, type RunPlan } from './runPlan.js';
 import { walkBubble } from './walk.js';
 import { makeCriteriaSelection } from './criteriaSelection.js';
 import { mtprotoTelegram } from './mtprotoTelegram.js';
+import { selectionReady } from '../selections/ready.js';
 import { cancelRun, type RunLedger } from './runLedger.js';
 import { createRun, type WalkLedger } from './walkLedger.js';
 import { runWalk } from './runWalk.js';
@@ -14,7 +15,7 @@ import { UNKNOWN_LENGTH, isRequestedLength, mostOutputOf } from './digestLimits.
 import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
 import { sleep } from '../util.js';
 import { recorded } from '../snapshot.js';
-import { shapeDigest, windowEndOf, writeDigestFrom, type DigestJob } from './digest.js';
+import { digestReady, shapeDigest, windowEndOf, writeDigestFrom, type DigestJob } from './digest.js';
 import { NOTHING, type RunThen } from '../../shared/thenRun.js';
 import type { Id, Project } from '../../shared/types.js';
 
@@ -115,7 +116,7 @@ async function execute(
   }
 
   if (then) {
-    if (then.choice === NOTHING) return ledger.done(null);
+    if (then.choice === NOTHING) return ledger.done(selectionReady(ledger.stats));
     if (ledger.cancelRequested()) return ledger.cancelled();
     return await follows.askThen(selectionId, then, ledger);
   }
@@ -133,5 +134,5 @@ async function execute(
   });
   const digestId = await writeDigestFrom({ startCheck: follows.startCheck, runId, collectionId, selectionId, shape, ledger, cancelled: () => ledger.cancelRequested() });
   if (digestId === null) ledger.cancelled();
-  else ledger.done(digestId);
+  else ledger.done(digestReady(ledger.stats), { digestId });
 }
