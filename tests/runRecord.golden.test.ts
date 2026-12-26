@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app, broken, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
 import { ask, ended, goOn, message, portProject, QUESTION, report, telegram, walk } from './helpers/refreshWorld.js';
 import { expectRecord, made, watchRuns } from './helpers/runRecord.js';
@@ -74,6 +74,16 @@ afterEach(async () => {
   commentJev = 'answers';
 });
 
+/**
+ * A post dated from one instant. `message` reads the clock for each post, so two of the same age could
+ * be a second apart: then their order, and with it the estimated cost of a question, differs.
+ */
+const NOON = Date.parse('2026-03-14T12:00:00Z') / 1000;
+const dated = (id: number, text: string, hoursAgo = id) => ({ ...message(id, text, hoursAgo), date: NOON - hoursAgo * 3600 });
+beforeEach(() => {
+  for (const c of telegram.channels) c.posts = c.posts.map((p) => dated(p.id, p.text));
+});
+
 const same = (name: string, runId: string) => expectRecord(getDb(), name, runId);
 const start = async (url: string, body: object = {}) => {
   const res = await call<any>('POST', url, body);
@@ -119,7 +129,7 @@ describe('the record of a run', () => {
 
   it('of a merge and a combination', async () => {
     const one = await walk();
-    telegram.channels[1]!.posts.push(message(4, report(9)));
+    telegram.channels[1]!.posts.push(dated(4, report(9)));
     const two = await walk(one.projectId);
     await run('combine', '/api/combine', { first: one.selectionId, second: two.selectionId, operation: 'either', names: ['A', 'B'] });
     const collections = [{ id: one.collectionId, name: 'One' }, { id: two.collectionId, name: 'Two' }];
