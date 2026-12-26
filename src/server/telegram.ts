@@ -524,7 +524,7 @@ function extractLinks(msg: Any): string[] {
   return [...links].slice(0, 12);
 }
 
-export type { Reach } from './db/readings.js';
+export type { Reach };
 
 /** Newest posts of a channel inside the lookback window. */
 export async function fetchPosts(ch: TgChannel, opts: { limit: number; sinceUnix: number }): Promise<NewPost[]> {

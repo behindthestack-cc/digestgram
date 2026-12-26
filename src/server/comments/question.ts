@@ -4,7 +4,7 @@
 import type { PostThread, ReadAnswer, ThreadComment } from '../db/commentThread.js';
 import { sentText } from '../pipeline/jev.js';
 import { roughTokens } from '../selections/estimate.js';
-import { STANCES, type CountedComment, type Stance } from '../../shared/commentNumbers.js';
+import { STANCES, type Stance } from '../../shared/commentNumbers.js';
 import { valuesOf, type OwnQuestion } from '../../shared/commentQuestions.js';
 import type { CommentQuestion, StoredAnswer } from '../../shared/comments.js';
 

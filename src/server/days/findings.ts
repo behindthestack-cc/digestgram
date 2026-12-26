@@ -30,7 +30,7 @@ interface Of {
 const known = new Map<string, Fault | null>();
 
 /** Drops everything that is kept here of posts, whatever collection they are from: it is worked out again. */
-export function forgetDays(): void {
+function forgetDays(): void {
   known.clear();
   forgetTexts();
 }

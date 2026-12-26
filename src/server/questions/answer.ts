@@ -9,7 +9,7 @@ import { inTurns } from '../readers/turns.js';
 import type { Side } from '../../shared/commentSide.js';
 import { passageKey, type FindingRow } from '../db/findingRow.js';
 import { withoutCommenterNumbers } from '../commenterNumbers.js';
-import { UNCLEAR, type Column, type FieldValue, type UnverifiedReason } from '../../shared/questions.js';
+import { UNCLEAR, type Column, type FieldValue } from '../../shared/questions.js';
 
 export type { FindingRow };
 

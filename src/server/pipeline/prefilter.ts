@@ -1,7 +1,7 @@
 import { getConfig, type AppConfig } from '../config.js';
 import { compileAdPattern } from '../../shared/adPatterns.js';
 import type { NewPost } from '../db.js';
-import { hamming, normalizeText, PREFILTER_CODE_RULES, simhash } from '../../shared/sameText.js';
+import { normalizeText, PREFILTER_CODE_RULES, simhash } from '../../shared/sameText.js';
 
 export interface PrefilterVerdict {
   keep: boolean;
