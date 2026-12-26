@@ -6,22 +6,9 @@ vi.hoisted(() => {
 });
 
 import { defaultWorld, loadPipeline, setWorld, type Pipeline } from './fixtures/bubble.js';
-import { runScenario } from './helpers/runLedgerOracle.js';
+import { recordRows, runScenario } from './helpers/runLedgerOracle.js';
 
 /** The run-ledger golden for a failing digest renderer. Its own file: the mock is per file. */
-
-vi.mock('../src/server/db.js', async (importOriginal) => {
-  const actual = (await importOriginal()) as typeof import('../src/server/db.js');
-  const { recorded } = await import('./helpers/runLedgerOracle.js');
-  return {
-    ...actual,
-    updateRun: (...args: Parameters<typeof actual.updateRun>) => {
-      actual.updateRun(...args);
-      const row = actual.getRun(args[0]);
-      if (row) recorded.push({ status: row.status, phase: row.phase, error: row.error, digestId: row.digestId, stats: row.stats });
-    },
-  };
-});
 
 vi.mock('../src/server/pipeline/renderer.js', async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
@@ -37,6 +24,7 @@ describe('run ledger golden oracle: render failure', () => {
   let pipeline: Pipeline;
   beforeAll(async () => {
     pipeline = await loadPipeline();
+    recordRows(pipeline.db.getDb());
   });
 
   it('render-fails', { timeout: 30_000 }, async () => {

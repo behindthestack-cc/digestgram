@@ -7,6 +7,7 @@ vi.hoisted(() => {
 });
 
 import { loadPipeline, type Pipeline } from './fixtures/bubble.js';
+import { recordRows } from './helpers/runLedgerOracle.js';
 import { runWalkScenario, walkScenarios } from './helpers/walkOracle.js';
 
 /**
@@ -14,20 +15,6 @@ import { runWalkScenario, walkScenarios } from './helpers/walkOracle.js';
  * pauses, the run row phase by phase, the events, the channel rows, the stored posts with their
  * prefilter and Jev verdicts, and the bubble edges in insertion order.
  */
-
-// Records the run row as read back after every update, not the update's arguments.
-vi.mock('../src/server/db.js', async (importOriginal) => {
-  const actual = (await importOriginal()) as typeof import('../src/server/db.js');
-  const { recorded } = await import('./helpers/runLedgerOracle.js');
-  return {
-    ...actual,
-    updateRun: (...args: Parameters<typeof actual.updateRun>) => {
-      actual.updateRun(...args);
-      const row = actual.getRun(args[0]);
-      if (row) recorded.push({ status: row.status, phase: row.phase, error: row.error, digestId: row.digestId, stats: row.stats });
-    },
-  };
-});
 
 // The real sleep, wrapped in a mock function so every pause enters the ordered call log.
 vi.mock('../src/server/util.js', async (importOriginal) => {
@@ -49,6 +36,7 @@ describe('walk golden oracle', () => {
 
   beforeAll(async () => {
     pipeline = await loadPipeline();
+    recordRows(pipeline.db.getDb());
   });
   afterEach(() => {
     while (restores.length) restores.pop()?.();

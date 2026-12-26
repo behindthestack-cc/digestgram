@@ -1,0 +1,26 @@
+made {"kind":"digest","status":"running","phase":"queued","error":null,"project_id":"<prj 1>","collection_id":"<col 1>","selection_id":"<sel 1>","analysis_id":null,"comment_set_id":null,"from_selection_id":null,"digest_id":null,"created_at":"<time 1>","updated_at":"<time 1>"}
+     {"funnel":{"channelsDiscovered":0,"channelsFetched":2,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":9,"postsAfterPrefilter":0,"postsAfterJev":9,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"<time 2>","finishedAt":null,"durationMs":null,"llmFilterUsed":false,"models":{"planner":"","filter":"test/filter","writer":"test/writer","jev":"typesafe/jev-1.14"},"appVersion":"<version>"}
+row   analysis_id="<ana 1>"
+row   phase="read"
+event phase info "Reading the posts" {"phase":"read"}
+event llm info "Reading 9 posts in 1 part with test/reader"
+row   funnel.postsAfterLlm=9 models.reader="test/reader" reading={"posts":9,"postsRead":0,"parts":1,"partsFailed":0,"findings":0}
+row   cost.chatCalls=1 cost.chatInputTokens=500 cost.chatOutputTokens=200 cost.chatCostUsd=0.0005 cost.totalUsd=0.0005 reading.postsRead=9
+event llm info "Part 1 of 1: 9 posts read"
+row   phase="write"
+event phase info "Writing the digest" {"phase":"write"}
+event llm success "Digest written by test/writer" {"model":"test/writer","posts":9,"gists":0,"costUsd":0.0005}
+event llm info "Quotes: 0 kept after checking them against their posts, 1 left out: 1 not in the post."
+row   funnel.postsInDigest=9 funnel.postsInFull=9 funnel.postsAsGist=0 cost.chatCalls=2 cost.chatInputTokens=1000 cost.chatOutputTokens=400 cost.chatCostUsd=0.001 cost.totalUsd=0.001
+row   phase="proofread"
+event phase info "Proofreading the digest" {"phase":"proofread"}
+event llm success "Digest proofread by test/filter" {"model":"test/filter","costUsd":0.0005}
+row   cost.chatCalls=3 cost.chatInputTokens=1500 cost.chatOutputTokens=600 cost.chatCostUsd=0.0015 cost.totalUsd=0.0015
+row   phase="render"
+event phase info "Rendering the document" {"phase":"render"}
+event cost info "Total cost $0.00150" {"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":3,"chatInputTokens":1500,"chatOutputTokens":600,"chatCostUsd":0.0015,"totalUsd":0.0015}}
+row   status="done" phase="done" digest_id="<dig 1>" finishedAt="<time 3>" durationMs=<ms>
+event done success "Digest ready (9 posts from 2 channels)" {"digestId":"<dig 1>","stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":2,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":9,"postsAfterPrefilter":0,"postsAfterJev":9,"postsAfterLlm":9,"postsInDigest":9,"postsInFull":9,"postsAsGist":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":3,"chatInputTokens":1500,"chatOutputTokens":600,"chatCostUsd":0.0015,"totalUsd":0.0015},"depthReached":0,"startedAt":"<time 2>","finishedAt":"<time 3>","durationMs":<ms>,"llmFilterUsed":false,"models":{"planner":"","filter":"test/filter","writer":"test/writer","jev":"typesafe/jev-1.14","reader":"test/reader"},"appVersion":"<version>","reading":{"posts":9,"postsRead":9,"parts":1,"partsFailed":0,"findings":0}}}
+times {"collection":"<time 4>","selection":"<time 5>","analysis":"<time 6>","comments":null,"check":null,"trial":null}
+ends  {"kind":"digest","status":"done","phase":"done","error":null,"project_id":"<prj 1>","collection_id":"<col 1>","selection_id":"<sel 1>","analysis_id":"<ana 1>","comment_set_id":null,"from_selection_id":null,"digest_id":"<dig 1>"}
+      {"funnel":{"channelsDiscovered":0,"channelsFetched":2,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":9,"postsAfterPrefilter":0,"postsAfterJev":9,"postsAfterLlm":9,"postsInDigest":9,"postsInFull":9,"postsAsGist":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":3,"chatInputTokens":1500,"chatOutputTokens":600,"chatCostUsd":0.0015,"totalUsd":0.0015},"depthReached":0,"startedAt":"<time 2>","finishedAt":"<time 3>","durationMs":<ms>,"llmFilterUsed":false,"models":{"planner":"","filter":"test/filter","writer":"test/writer","jev":"typesafe/jev-1.14","reader":"test/reader"},"appVersion":"<version>","reading":{"posts":9,"postsRead":9,"parts":1,"partsFailed":0,"findings":0}}

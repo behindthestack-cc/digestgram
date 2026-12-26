@@ -1,0 +1,19 @@
+made {"kind":"combine","status":"running","phase":"queued","error":null,"project_id":"<prj 1>","collection_id":null,"selection_id":null,"analysis_id":null,"comment_set_id":null,"from_selection_id":null,"digest_id":null,"created_at":"<time 1>","updated_at":"<time 1>"}
+     {"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"<time 2>","finishedAt":null,"durationMs":null,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":""},"appVersion":"<version>","combine":{"sides":["<sel 1>","<sel 2>"],"collections":["<col 1>","<col 2>"],"operation":"both","names":["A","B"],"collectionNames":["Alpha","Alpha 2"]}}
+row   phase="merge"
+event phase info "Merging the collections" {"phase":"merge"}
+event log info "Reading the posts of “Alpha” (1 of 2)"
+row   the same
+event log info "Reading the posts of “Alpha 2” (2 of 2)"
+row   the same
+event log info "Putting the posts together"
+row   collection_id="<col 3>"
+row   phase="combine"
+event phase info "Combining the selections" {"phase":"combine"}
+row   selection_id="<sel 3>"
+event cost info "Total cost $0.00" {"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0}}
+row   status="done" phase="done" funnel.postsFetched=9 funnel.postsAfterPrefilter=9 funnel.postsAfterJev=8 finishedAt="<time 3>" durationMs=<ms> combine.posts=8
+event done success "Selection ready: 8 posts in the combination" {"digestId":null,"stats":{"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":9,"postsAfterPrefilter":9,"postsAfterJev":8,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"<time 2>","finishedAt":"<time 3>","durationMs":<ms>,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":""},"appVersion":"<version>","combine":{"sides":["<sel 1>","<sel 2>"],"collections":["<col 1>","<col 2>"],"operation":"both","names":["A","B"],"collectionNames":["Alpha","Alpha 2"],"posts":8}}}
+times {"collection":"<time 4>","selection":"<time 5>","analysis":null,"comments":null,"check":null,"trial":null}
+ends  {"kind":"combine","status":"done","phase":"done","error":null,"project_id":"<prj 1>","collection_id":"<col 3>","selection_id":"<sel 3>","analysis_id":null,"comment_set_id":null,"from_selection_id":null,"digest_id":null}
+      {"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":9,"postsAfterPrefilter":9,"postsAfterJev":8,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"<time 2>","finishedAt":"<time 3>","durationMs":<ms>,"llmFilterUsed":false,"models":{"planner":"","filter":"","writer":"","jev":""},"appVersion":"<version>","combine":{"sides":["<sel 1>","<sel 2>"],"collections":["<col 1>","<col 2>"],"operation":"both","names":["A","B"],"collectionNames":["Alpha","Alpha 2"],"posts":8}}
