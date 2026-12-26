@@ -1,6 +1,5 @@
 // The choice of posts the form of a question offers after a result (#113).
 
-import * as db from '../db.js';
 import { analysisSnapshotJson, analysisView } from '../db/questions.js';
 import { stageCounts } from '../db/selectionPosts.js';
 import { parseQuestionSnapshot } from '../snapshot.js';

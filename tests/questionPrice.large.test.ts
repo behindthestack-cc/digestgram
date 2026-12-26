@@ -117,7 +117,6 @@ describe('the price of a refresh’s question on 15,000 surviving posts', () => 
     // Its own selection, so that nothing of it is loaded yet; the snapshot is made from one of a single post.
     const id = w.select(collection, 'refreshed', { kept: posts.map(key) });
     const small = w.select(collection, 'small', { kept: posts.slice(0, 1).map(key) });
-    (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
     const { projectId } = w.db.selectionRecord(id)!;
     const { snapshotFor } = await import('../src/server/questions/snapshotFor.js');
     const snapshot = snapshotFor({ question: QUESTION, columns: [] }, w.db.getProject(projectId)!, small);
