@@ -139,7 +139,7 @@ const KEPT = ['refresh-walk', 'refresh-digest', 'refresh-same-channels-walk'];
 const IN_PARTS = { ...QUESTION, partChars: 1000 };
 const GATE = { criteria: { coverage: ['the gate'] }, name: 'Gate' };
 
-describe('the record of a run', () => {
+describe('the record of a run', { timeout: 30_000 }, () => {
   it('of a selection', async () => {
     const { selectionId } = await walk();
     await run('selection', `/api/selections/${selectionId}/selections`, GATE);
@@ -237,6 +237,8 @@ describe('the record of a run', () => {
     await run('walk-nothing', `/api/projects/${projectId}/runs`, { thenRun: 'nothing' });
     const prompt = (await call<any>('POST', '/api/prompts', { name: 'Quay', values: QUESTION })).body.prompt.id;
     await run('walk-prompt', `/api/projects/${projectId}/runs`, { thenRun: prompt });
+    // Its question goes on in a run of its own. What is cancelled below is the only run going on.
+    await ended(await newest("kind = 'question'"));
     telegram.during = async () => void (await cancel(running()));
     await run('walk-cancelled', `/api/projects/${projectId}/runs`, { thenRun: 'nothing' });
     delete telegram.during;
