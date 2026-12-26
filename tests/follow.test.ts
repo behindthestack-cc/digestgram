@@ -60,11 +60,26 @@ describe('following what runs', () => {
     const { questions, shown, failures } = server({ goesOn: true });
     await wait(BEAT * 2);
     await questions[1].lose('no connection');
-    await questions[0].answer('running');
+    // Before anything is shown: an answer that says "running" would start a stopped clock again.
     await wait(BEAT);
+    expect(questions).toHaveLength(3);
+    await questions[0].answer('running');
     expect(failures).toEqual(['no connection']);
     expect(shown).toEqual(['running']);
-    expect(questions).toHaveLength(3);
+  });
+
+  it('stops asking at the end, and starts again when an answer to a button says that it goes on', async () => {
+    const { following, questions } = server();
+    void following.ask();
+    await questions[0].answer('running');
+    await wait(BEAT);
+    await questions[1].answer('done');
+    await wait(BEAT * 3);
+    expect(questions).toHaveLength(2);
+    void following.ask();
+    await questions[2].answer('running');
+    await wait(BEAT);
+    expect(questions).toHaveLength(4);
   });
 
   it('asks, shows and says nothing any more once it is stopped', async () => {
