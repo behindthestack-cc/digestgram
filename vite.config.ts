@@ -16,7 +16,7 @@ export default defineConfig({
   // Agent worktrees under .claude/ hold copies of the tests; keep them out of the main checkout's run.
   // Spread, because vitest bundles its own vite types, so `test` is not a known key of this defineConfig.
   // Hooks get a minute instead of ten seconds: many load the whole app, which takes longer beside other full runs.
-  ...{ test: { exclude: [...configDefaults.exclude, '.claude/**'], setupFiles: ['tests/helpers/onlyThisMachine.setup.ts'], hookTimeout: 60_000 } },
+  ...{ test: { exclude: [...configDefaults.exclude, '.claude/**'], setupFiles: ['tests/helpers/onlyThisMachine.setup.ts', 'tests/helpers/noPause.setup.ts'], hookTimeout: 60_000 } },
   build: {
     outDir: 'dist/client',
     emptyOutDir: true,

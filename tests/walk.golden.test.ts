@@ -16,16 +16,15 @@ import { runWalkScenario, walkScenarios } from './helpers/walkOracle.js';
  * prefilter and Jev verdicts, and the bubble edges in insertion order.
  */
 
-// The real sleep, wrapped in a mock function so every pause enters the ordered call log.
+// Every pause enters the ordered call log. None takes time.
 vi.mock('../src/server/util.js', async (importOriginal) => {
   const actual = (await importOriginal()) as typeof import('../src/server/util.js');
   const { recorded } = await import('./helpers/runLedgerOracle.js');
   const { pauseWrites } = await import('./helpers/walkOracle.js');
   return {
     ...actual,
-    sleep: vi.fn(async (ms: number) => {
+    sleep: vi.fn(async (_ms: number) => {
       pauseWrites.push(recorded.length);
-      return actual.sleep(ms);
     }),
   };
 });
