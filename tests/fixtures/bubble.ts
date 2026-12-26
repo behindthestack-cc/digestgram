@@ -223,14 +223,14 @@ vi.mock('../../src/server/llm.js', async (importOriginal) => {
 
 export interface Pipeline {
   db: typeof import('../../src/server/db.js');
-  startRun: typeof import('../../src/server/pipeline/run.js').startRun;
+  startRun: typeof import('../../src/server/runNow.js').startRun;
   llm: typeof import('../../src/server/llm.js');
 }
 
 /** Import the pipeline after the fakes are registered. */
 export async function loadPipeline(): Promise<Pipeline> {
   const db = await import('../../src/server/db.js');
-  const run = await import('../../src/server/pipeline/run.js');
+  const run = await import('../../src/server/runNow.js');
   const llm = await import('../../src/server/llm.js');
   return { db, startRun: run.startRun, llm };
 }

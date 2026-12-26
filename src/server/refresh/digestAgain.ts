@@ -8,7 +8,7 @@ import { standInVerdict } from '../pipeline/digestCorpus.js';
 import { digestCost, digestPrices } from '../pipeline/digestEstimate.js';
 import { mostOutputOf, writerRoom } from '../pipeline/digestLimits.js';
 import { runJob } from '../pipeline/runJob.js';
-import { digestCheckUsd } from '../scopeCheck/ofCriteria.js';
+import { checkForDigest, digestCheckUsd } from '../scopeCheck/ofCriteria.js';
 import { recorded, type AnalysisSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { DEFAULT_LENGTH, DIGEST_LENGTHS, type DigestLength } from '../../shared/digestLength.js';
@@ -152,7 +152,7 @@ export async function beginDigest(chain: Chain, step: StoredStep, spec: SpecOf<'
   const { collectionId } = selection;
   const runId = db.createDigestRun({ projectId: chain.projectId, collectionId, selectionId, stats });
   runJob(runId, async (ledger) => {
-    const digestId = await writeDigestFrom({ runId, collectionId, selectionId, shape, ledger, cancelled: () => ledger.cancelRequested(), known });
+    const digestId = await writeDigestFrom({ startCheck: checkForDigest, runId, collectionId, selectionId, shape, ledger, cancelled: () => ledger.cancelRequested(), known });
     if (digestId === null) ledger.cancelled();
     else ledger.done(digestId);
   });

@@ -3,6 +3,7 @@
 import { criteriaOfSelection } from '../combined/criteria.js';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
+import { checkForDigest } from '../scopeCheck/ofCriteria.js';
 import { shapeDigest, windowEndOf, writeDigestFrom } from '../pipeline/digest.js';
 import { runJob } from '../pipeline/runJob.js';
 import { recorded, reconstructed, unknown, type SelectionSnapshot, type Value } from '../snapshot.js';
@@ -89,7 +90,7 @@ export function startDigestJob(selectionId: Id, requested?: unknown, modelMaxOut
   const runId = db.createDigestRun({ projectId: project.id, collectionId: selection.collectionId, selectionId, stats });
   const { collectionId } = selection;
   runJob(runId, async (ledger) => {
-    const digestId = await writeDigestFrom({ runId, collectionId, selectionId, shape, ledger, cancelled: () => ledger.cancelRequested() });
+    const digestId = await writeDigestFrom({ startCheck: checkForDigest, runId, collectionId, selectionId, shape, ledger, cancelled: () => ledger.cancelRequested() });
     if (digestId === null) ledger.cancelled();
     else ledger.done(digestId);
   });

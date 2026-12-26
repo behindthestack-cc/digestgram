@@ -1,4 +1,3 @@
-import { checkForDigest } from '../scopeCheck/ofCriteria.js';
 import { effectiveEffort, readerEffort, globalEffort } from '../appSettings.js';
 import { getConfig, type AppConfig } from '../config.js';
 import * as db from '../db.js';
@@ -202,6 +201,8 @@ export function windowEndOf(collectionId: Id): ShapeInput['windowEnd'] {
 }
 
 export interface DigestJob {
+  /** Starts the check beside the digest (#148). */
+  startCheck(runId: Id, selectionId: Id): void;
   runId: Id;
   collectionId: Id;
   selectionId: Id;
@@ -214,9 +215,9 @@ export interface DigestJob {
 }
 
 /** Writes and stores the digest; returns its id, or null when it was cancelled. Throws when it fails. */
-export async function writeDigestFrom({ runId, collectionId, selectionId, shape, ledger, cancelled, known }: DigestJob): Promise<Id | null> {
+export async function writeDigestFrom({ runId, collectionId, selectionId, shape, ledger, cancelled, known, startCheck }: DigestJob): Promise<Id | null> {
   // Beside the digest (#148): it is never waited for and changes nothing of it.
-  checkForDigest(runId, selectionId);
+  startCheck(runId, selectionId);
   const { cfg, brief, project } = shape;
   const stats = ledger.stats;
   /** A failed call whose model answered was still paid for. */

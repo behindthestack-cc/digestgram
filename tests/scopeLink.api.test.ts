@@ -181,7 +181,7 @@ describe('a question that starts without the form', () => {
     const id = await savedPrompt('Quay');
     const { projectId, selectionId } = await t.walked();
     const release = t.gate.hold();
-    const { startRun } = await import('../src/server/pipeline/run.js');
+    const { startRun } = await import('../src/server/runNow.js');
     const walk = await startRun(projectId, { thenRun: id });
     const questionRun = () => t.db.listRuns().find((r) => r.kind === 'question' && r.projectId === projectId);
     await vi.waitFor(() => expect(questionRun()?.status, t.db.getRun(walk.runId)!.error ?? '').toBe('done'), { timeout: 30_000 });

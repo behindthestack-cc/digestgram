@@ -8,7 +8,7 @@ import type { Id } from '../../shared/types.js';
 /** Starts the work of a job whose run is stored, and returns at once. The work ends the run; an error in it fails the run. */
 export function runJob(runId: Id, work: (ledger: RunLedger) => Promise<void>, around?: Around): void {
   void execute(runId, work, around).catch((err) => {
-    console.error(`[run ${runId}] crashed:`, errorMessage(err));
+    console.error(`[run ${runId}] crashed:`, around?.printWholeCrash ? err : errorMessage(err));
   });
 }
 
