@@ -7,7 +7,7 @@ import { key } from './helpers/mergeWorld.js';
 /** A digest of a large collection, on a file, while the server goes on answering (#166). */
 
 /** At least 3 times what GitHub's machines measure, and at most half of what they measured before. */
-const LIMIT_MS = 265;
+const LIMIT_MS = 260;
 
 let w: CombineWorld;
 beforeAll(async () => {
