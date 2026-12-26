@@ -3,6 +3,7 @@
 import { setImmediate } from 'node:timers/promises';
 import * as db from '../db.js';
 import { getDb } from '../db.js';
+import type { Node, PartPost, Read, Walk } from '../db/mergeTree.js';
 import { partsOf } from '../db/merged.js';
 import { mergedName } from '../../shared/merge.js';
 import type { PartState } from '../../shared/collections.js';
@@ -12,46 +13,7 @@ import { valueOf } from '../../shared/snapshotValue.js';
 /** How many posts are read before the server gets to answer other requests. */
 const BATCH = 500;
 
-/** What one walk did: its channels and edges. */
-export interface Walk {
-  channels: ChannelRecord[];
-  edges: { from: string; to: string }[];
-  readings: db.Reading[];
-}
-
-/** A collection in the tree of what a merge is made of; one that was itself merged has its parts. */
-export interface Node {
-  sourceId: Id;
-  /** The given name, or that of a merged collection; '' where its date and window name it. */
-  name: string;
-  shortName: string;
-  status: PartState;
-  snapshot: string | null;
-  /** When its walk ended, as an ISO time. */
-  readAt: string;
-  createdAt: string;
-  parts: Node[];
-  /** Only of one without parts. */
-  walk: Walk | null;
-}
-
-export interface PartPost {
-  id: number;
-  channel: string;
-  msgId: number;
-  text: string;
-  /** The parts without parts that had it. */
-  origins: Node[];
-  /** The one whose reading the stored row holds. */
-  version: Node;
-  edited: boolean;
-}
-
-export interface Read {
-  node: Node;
-  /** In the order in which they are stored. */
-  posts: PartPost[];
-}
+export type { Node, PartPost, Read, Walk };
 
 export interface CollectionRow {
   id: Id;
@@ -80,13 +42,6 @@ export function collectionRow(id: Id): CollectionRow | null {
 
 /** When the reading of a collection ended: what was noted, else the end of its run, else when it was made. */
 export const readAtOf = (row: CollectionRow): string => valueOf(db.readEndedOf(row.id)) ?? db.walkFinishedAt(row.id) ?? row.createdAt;
-
-/** The unix seconds when the window of a part began; null when nobody knows. */
-export function sinceOf(snapshot: string | null): number | null {
-  if (!snapshot) return null;
-  const since = (JSON.parse(snapshot) as { window?: { sinceUnix?: Parameters<typeof valueOf<number>>[0] } }).window?.sinceUnix;
-  return valueOf(since) ?? null;
-}
 
 function walkOf(collectionId: Id): Walk {
   return { channels: db.listChannels(collectionId), edges: db.listEdges(collectionId), readings: db.readingsOfCollection(collectionId) };

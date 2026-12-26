@@ -2,16 +2,15 @@
 // job on the same analysis: the posts are split as the first time, and only what wasn't read is asked.
 
 import * as db from '../db.js';
-import { analysisSnapshotJson, analysisView, commentsDeleted, createReadRun, storedParts, type Piece } from '../db/questions.js';
+import { analysisSnapshotJson, commentsDeleted, createReadRun, storedAnalysis, type StoredAnalysis, storedParts, type Piece } from '../db/questions.js';
 import { runJob } from '../runs.js';
 import { halfway, type ReaderPost } from '../readers/split.js';
-import { postsAsked } from './posts.js';
+import { postsAsked, postsForReaders } from './posts.js';
 import { openRouterKey } from '../secrets.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { MISSING_PARTS_GONE } from '../../shared/analysisWords.js';
 import { valueOf } from '../../shared/snapshotValue.js';
-import type { AnalysisView } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
 import { estimateOf, pricesOf } from './estimate.js';
 import { BUSY, NO_KEY, read } from './job.js';
@@ -42,9 +41,9 @@ interface Missing {
 }
 
 /** The parts that weren't read, with their posts; null when the posts don't split as they did. */
-function missingOf(analysisId: Id, selectionId: Id): Missing | null {
+function missingOf(analysisId: Id): Missing | null {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
-  const split = questionParts(snapshot, postsAsked(snapshot, selectionId, analysisId));
+  const split = questionParts(snapshot, postsForReaders(analysisId, snapshot));
   const stored = storedParts(analysisId);
   if (split.length !== stored.length || stored.some((p, i) => p.posts !== split[i]!.length)) return null;
   return {
@@ -57,14 +56,14 @@ const workOf = ({ parts }: Missing): Work[] =>
   parts.flatMap(({ number, all, pieces }) => pieces.filter((p) => p.state !== 'read').map(({ from, to }) => ({ part: number, from, to, all })));
 
 /** Why nothing can be read for this analysis now, or what would be. */
-function missing(analysisId: Id): { ok: true; missing: Missing; view: AnalysisView } | { ok: false; error: string; status: number } {
+function missing(analysisId: Id): { ok: true; missing: Missing; view: StoredAnalysis } | { ok: false; error: string; status: number } {
   const refuse = (error: string, status = 400) => ({ ok: false as const, error, status });
-  const view = analysisView(analysisId);
+  const view = storedAnalysis(analysisId);
   if (!view) return refuse('Analysis not found.', 404);
   if (view.status === 'running') return refuse(BUSY, 409);
   if (view.status === 'finished') return refuse(FINISHED, 409);
   if (commentsDeleted(analysisId)) return refuse(MISSING_PARTS_GONE);
-  const found = missingOf(analysisId, view.selectionId);
+  const found = missingOf(analysisId);
   if (!found) return refuse(OTHER_PARTS);
   if (found.parts.length === 0) return refuse('Every post was read. Only the answer can still be written.');
   return { ok: true, missing: found, view };

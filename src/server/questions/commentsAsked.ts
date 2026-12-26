@@ -7,7 +7,7 @@ import { ENTRY_COMMENT_CHARS, ENTRY_COMMENTS, PART_COMMENTS } from '../readers/l
 import { COMMENT_RECONCILER_WORDING } from '../reconciler/commentPrompt.js';
 import type { CommentsAsked } from '../snapshot.js';
 import type { OnlyPosts } from '../../shared/madeFrom.js';
-import { withComments } from './posts.js';
+import { chosenPosts } from './posts.js';
 import type { ReaderPost } from '../readers/split.js';
 import type { Id } from '../../shared/types.js';
 import { COMMENT_READER_WORDING } from './commentPrompt.js';
@@ -18,9 +18,7 @@ export const NO_SUCH_SET = 'That comment set doesn’t exist any more, isn’t f
 export function commentsAsked(setId: Id, selectionId: Id, only: OnlyPosts | undefined, onlyPosts: boolean | undefined, surviving: ReaderPost[]): CommentsAsked | undefined {
   const set = readableSet(setId, selectionId);
   if (!set) return undefined;
-  const cited = only && new Set(only.posts);
-  const offered = surviving.filter((p) => !cited || cited.has(p.postId));
-  const asked = onlyPosts ? withComments(setId, offered) : offered;
+  const { offered, asked } = chosenPosts({ only, commentedIn: onlyPosts ? setId : null }, surviving);
   const posts = asked.map((p) => p.postId);
   const comments = setComments(setId);
   const totals = commentTotals(setId);

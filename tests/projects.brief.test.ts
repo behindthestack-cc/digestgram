@@ -74,7 +74,7 @@ describe('the brief at the project module edge', () => {
   it('loads both real rows exactly as stored', () => {
     for (const f of FIXTURES) {
       insertFixture(f);
-      const p = projects.getProject(f.id)!;
+      const p = db.getProject(f.id)!;
       expect(p.brief).toEqual(JSON.parse(f.brief_json));
       expect(p.seeds).toEqual(JSON.parse(f.seeds_json));
       expect(p.settings).toEqual(JSON.parse(f.settings_json));
@@ -90,7 +90,7 @@ describe('the brief at the project module edge', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.project.brief).toEqual(NEW_BRIEF);
-    expect(projects.getProject(r.project.id)!.brief).toEqual(NEW_BRIEF);
+    expect(db.getProject(r.project.id)!.brief).toEqual(NEW_BRIEF);
   });
 
   it('patches a brief in the new shape and it round-trips', () => {
@@ -98,7 +98,7 @@ describe('the brief at the project module edge', () => {
     insertFixture(f);
     const r = projects.patchProject(f.id, { brief: NEW_BRIEF });
     expect(r.ok).toBe(true);
-    expect(projects.getProject(f.id)!.brief).toEqual(NEW_BRIEF);
+    expect(db.getProject(f.id)!.brief).toEqual(NEW_BRIEF);
   });
 
   it('a patch replaces the whole brief, keeping no new field from before (ADR 0001)', () => {
@@ -107,7 +107,7 @@ describe('the brief at the project module edge', () => {
     const slim = { description: 'Only this', answers: [], keywords: [], topicStatement: 'One.' };
     const r = projects.patchProject(created.project.id, { brief: slim });
     expect(r.ok).toBe(true);
-    const stored = projects.getProject(created.project.id)!.brief;
+    const stored = db.getProject(created.project.id)!.brief;
     expect(stored).not.toHaveProperty('coverage');
     expect(stored).not.toHaveProperty('sections');
     expect(stored).not.toHaveProperty('filterRules');
@@ -125,10 +125,10 @@ describe('the brief at the project module edge', () => {
     const created = projects.createProjectFrom(body({ ...NEW_BRIEF, coverage: six }));
     expect(created.ok).toBe(true);
     if (!created.ok) return;
-    expect(projects.getProject(created.project.id)!.brief.coverage).toEqual(six);
+    expect(db.getProject(created.project.id)!.brief.coverage).toEqual(six);
     const patched = projects.patchProject(created.project.id, { brief: { ...NEW_BRIEF, coverage: [...six, '7'] } });
     expect(patched.ok).toBe(true);
-    expect(projects.getProject(created.project.id)!.brief.coverage).toEqual([...six, '7']);
+    expect(db.getProject(created.project.id)!.brief.coverage).toEqual([...six, '7']);
   });
 
   it('refuses an unknown answer how', () => {
@@ -141,7 +141,7 @@ describe('the brief at the project module edge', () => {
       const copy = { ...f, id: `${f.id}_legacy` };
       insertFixture(copy);
       const stored = JSON.parse(f.brief_json) as ProjectBrief;
-      expect(briefs.briefFilterRules(projects.getProject(copy.id)!.brief)).toEqual(stored.exclusions);
+      expect(briefs.briefFilterRules(db.getProject(copy.id)!.brief)).toEqual(stored.exclusions);
     }
     expect(briefs.briefFilterRules({ ...NEW_BRIEF, exclusions: ['old'] })).toEqual(['Drop posts that promote crypto.']);
     expect(briefs.briefFilterRules({ ...NEW_BRIEF, filterRules: undefined, exclusions: ['old'] })).toEqual(['old']);

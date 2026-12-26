@@ -9,7 +9,7 @@ import { fromIranian, toIranian } from './iranian.js';
 import { daysIn, readPhrase, speaksOfAnotherYear, yearsIn, type Reading, type Said } from './words.js';
 
 /** A text beside the one a day is from, and when it was written (unix seconds). */
-export interface Beside {
+interface Beside {
   text: string;
   date: number;
 }

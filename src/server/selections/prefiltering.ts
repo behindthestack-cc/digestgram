@@ -5,7 +5,8 @@
 import vm from 'node:vm';
 import * as db from '../db.js';
 import { Kept } from './kept.js';
-import { Prefilter, PREFILTER_CODE_RULES, type PostFacts, type PrefilterRules, type PrefilterVerdict } from '../pipeline/prefilter.js';
+import { PREFILTER_CODE_RULES } from '../../shared/sameText.js';
+import { Prefilter, type PostFacts, type PrefilterRules, type PrefilterVerdict } from '../pipeline/prefilter.js';
 import type { SelectionSnapshot } from '../snapshot.js';
 import { compileAdPattern, patternError } from '../../shared/adPatterns.js';
 import type { PrefilterSettings } from '../../shared/prefilterSettings.js';

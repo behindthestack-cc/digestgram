@@ -8,7 +8,7 @@ import { getConfig } from '../config.js';
 import { readersAtOnce } from '../readers/limits.js';
 import { MOST_HALVINGS, readerRequest } from '../readers/read.js';
 import type { EntryComment, ReaderPost } from '../readers/split.js';
-import { amongAsked, entriesFor, withComments } from './posts.js';
+import { amongAsked, chosenPosts, type KeptSelection } from './posts.js';
 import { saidIn, type Stage } from '../reconciler/prompt.js';
 import { atMostSteps, CHECK_MAX_TOKENS, checkSteps, MOST_CHECKED_SETS, requestsAtMost, type Evidence, type Material, type Request } from '../reconciler/requests.js';
 import type { OriginMaterial } from '../reconciler/origins.js';
@@ -22,11 +22,12 @@ import { recorded } from '../snapshot.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { CostRange, QuestionEstimate } from '../../shared/questionForm.js';
 import type { Id } from '../../shared/types.js';
-import { asking, must, partsInSteps, questionParts, questionTask, reconcilerSettings } from './task.js';
+import { asking, entriesFor, must, partsInSteps, questionParts, questionTask, reconcilerSettings } from './task.js';
 import { atOnce, each as eachOf, inTurns, type Turns } from '../readers/turns.js';
 import { defaultReader, defaultReconciler, POSTS_OWN } from './snapshotFor.js';
 import { drawing } from './draw.js';
-import { shared, type KeptSelection } from './estimateKept.js';
+import { shared } from './shared.js';
+import { Kept } from '../selections/kept.js';
 import { measuredByTrial, type Measured } from './fromTrial.js';
 import { chatTokens, findingsByLength, findingTokens } from './assumed.js';
 
@@ -355,7 +356,7 @@ function* answerSizesAt(snapshot: QuestionSnapshot, posts: ReaderPost[], end: En
   return yield* sizing(yield* expecting(snapshot, findings, posts.length, origins), findings.length, snapshot, end);
 }
 
-export type AnswerSizes = Record<End, Answered[]>;
+type AnswerSizes = Record<End, Answered[]>;
 
 function* answerSizes(snapshot: QuestionSnapshot, posts: ReaderPost[], measured: Measured | null): Turns<AnswerSizes> {
   return { low: yield* answerSizesAt(snapshot, posts, 'low', measured), high: yield* answerSizesAt(snapshot, posts, 'high', measured) };
@@ -382,11 +383,16 @@ function withoutTyped(snapshot: QuestionSnapshot): { blank: QuestionSnapshot; ty
   return { blank, typed: (made) => ({ low: whole(made.low), high: whole(made.high) }) };
 }
 
+/** Of each kept selection the sizes by the snapshot they were made for, the last one: they go when it goes. */
+const sizesOf = new WeakMap<KeptSelection, Kept<Promise<AnswerSizes>>>();
+
 /** What the reconciler would get and write, kept from one pause in typing to the next. */
-export async function keptAnswerSizes({ posts, answers }: KeptSelection, snapshot: QuestionSnapshot, measured: Measured | null = null): Promise<AnswerSizes> {
+export async function keptAnswerSizes(kept: KeptSelection, snapshot: QuestionSnapshot, measured: Measured | null = null): Promise<AnswerSizes> {
   const { blank, typed } = withoutTyped(snapshot);
   const key = JSON.stringify([blank, measured?.findingsPerPost, measured?.withComments?.findings]);
-  return typed(await shared(answers, key, () => inTurns(answerSizes(blank, amongAsked(blank, posts), measured))));
+  let sizes = sizesOf.get(kept);
+  if (!sizes) sizesOf.set(kept, (sizes = new Kept(1)));
+  return typed(await shared(sizes, key, () => inTurns(answerSizes(blank, amongAsked(blank, kept.posts), measured))));
 }
 
 /**
@@ -482,8 +488,8 @@ const withoutComments = ({ comments: _, ...snapshot }: QuestionSnapshot): Questi
 
 /** Of the posts the question would read with the comments of all of them, those that have some of the set. */
 function commentedOf(all: ReaderPost[], { only, comments }: QuestionSnapshot): { posts: number; of: number } {
-  const offered = amongAsked({ only }, all);
-  return { posts: withComments(comments!.setId, offered).length, of: offered.length };
+  const { offered, asked } = chosenPosts({ only, commentedIn: comments!.setId }, all);
+  return { posts: asked.length, of: offered.length };
 }
 
 /**

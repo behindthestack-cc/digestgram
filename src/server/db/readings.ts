@@ -1,9 +1,11 @@
 // How far each walk really read each channel (#163): to the start of the window or the first post, or
 // only until a limit cut it. A walk from before this has nothing here.
 
-import type { Reach } from '../telegram.js';
 import type { Id } from '../../shared/types.js';
 import { getDb, type Row } from '../sqlite.js';
+
+/** Whether a reading reached the start of its window or the first post, or a limit cut it (#163). */
+export type Reach = 'whole' | 'cut';
 
 export interface Reading {
   tgId: string;

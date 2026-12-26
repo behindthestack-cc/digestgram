@@ -3,8 +3,7 @@
 // statements and holds the server only for a moment.
 
 import { setImmediate } from 'node:timers/promises';
-import type { Merged } from '../combine/merge.js';
-import type { Node, Read } from '../combine/read.js';
+import type { Merged, Node, Read } from './mergeTree.js';
 import type { Id } from '../../shared/types.js';
 import { getDb, newId, nowIso } from '../sqlite.js';
 import { DeletedMeanwhile, inTransaction, mustStillExist } from './parts.js';

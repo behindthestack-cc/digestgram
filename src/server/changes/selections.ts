@@ -2,7 +2,8 @@
 // anything said to be new among the kept; a post judged otherwise with the same text stands apart.
 
 import { setImmediate } from 'node:timers/promises';
-import { keyOf, sidePosts } from '../db/combined.js';
+import { sidePosts } from '../db/combined.js';
+import { keyOf } from '../db/postKey.js';
 import { commentSetsOfSelection, commentSetView } from '../db/comments.js';
 import { lineBefore } from '../db/refreshLine.js';
 import { selectionRecord, selectionSnapshot } from '../db/selections.js';

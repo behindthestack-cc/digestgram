@@ -11,7 +11,10 @@ import { chatJson, repairFor } from '../structuredChat.js';
 import { paidUsage, type Usage } from '../usage.js';
 import { errorMessage, mapPool } from '../util.js';
 import type { ReadingState } from '../../shared/reading.js';
+import type { PartResult } from '../db/partResult.js';
 import { halfway, type ReaderPost } from './split.js';
+
+export type { PartResult };
 
 export interface ReaderTask<Row> {
   model: string;
@@ -25,19 +28,6 @@ export interface ReaderTask<Row> {
 }
 
 type Checked<Row> = { ok: true; rows: Row[] } | { ok: false; reason: string };
-
-export interface PartResult<Row> {
-  /** The part's place among all parts, from 1. */
-  number: number;
-  state: ReadingState;
-  rows: Row[];
-  /** Why it failed or wasn't reached. */
-  error: string | null;
-  /** Its answer didn't fit, also with more room: asked again as it is, it wouldn't fit either. */
-  cutOff?: boolean;
-  /** The model is gone or won't take this request: asked again as it is, it is refused again. */
-  refused?: boolean;
-}
 
 /**
  * How often a part is halved in one go: 1, 2, 4 and 8 pieces, so at most 15 requests with the

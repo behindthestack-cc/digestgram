@@ -18,20 +18,8 @@
 
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
-import {
-  analysisSnapshotJson,
-  analysisView,
-  anythingRead,
-  cannotCount,
-  createAnswerRun,
-  createQuestionRun,
-  evidenceOf,
-  heldBackOf,
-  finishQuestion,
-  halvePiece,
-  saveAnswer,
-  savePart,
-} from '../db/questions.js';
+import { analysisSnapshotJson, anythingRead, cannotCount, createAnswerRun, createQuestionRun, finishQuestion, halvePiece, heldBackOf, saveAnswer, savePart, storedAnalysis } from '../db/questions.js';
+import { evidenceOf } from './view.js';
 import { inTransaction } from '../db/parts.js';
 import { mostOutputOf } from '../pipeline/digestLimits.js';
 import { runJob, type RunLedger } from '../runs.js';
@@ -40,7 +28,7 @@ import { resolveOnly } from './only.js';
 import { NO_SUCH_SET } from './commentsAsked.js';
 import { readableSet } from '../db/commentEntries.js';
 import { jevGaveNoAnswer } from '../db/selectionPosts.js';
-import { amongAsked, withComments } from './posts.js';
+import { chosenPosts, keptPosts } from './posts.js';
 import { originMaterial } from './origins.js';
 import { reconcile } from '../reconciler/reconcile.js';
 import { checkForRun } from '../scopeCheck/attach.js';
@@ -52,7 +40,6 @@ import { countWords } from '../../shared/words.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import { ANSWER_FAILED, type Answer } from '../../shared/answers.js';
 import { estimating, keptAnswerSizes, pricesOf } from './estimate.js';
-import { keptPosts } from './estimateKept.js';
 import { inTurns } from '../readers/turns.js';
 import { measuredByTrial } from './fromTrial.js';
 import { promptById, promptRefOf } from './prompts.js';
@@ -106,11 +93,10 @@ function askedFor(selectionId: Id, only?: QuestionRequest['only'], comments?: Qu
 
 /** Of the selection's posts with their origins, those that are asked; or why there are none. */
 export function postsAskedFor(selectionId: Id, all: ReaderPost[], only?: OnlyPosts, comments?: QuestionRequest['comments']) {
-  const offered = amongAsked({ only }, all);
+  const { offered, asked: posts } = chosenPosts({ only, commentedIn: comments?.onlyPosts ? comments.set : null }, all);
   if (offered.length === 0) {
     return fail(only ? `“${only.madeFrom.name}” cites none of the posts, so there is nothing to read.` : nothingToRead(selectionId));
   }
-  const posts = comments?.onlyPosts ? withComments(comments.set, offered) : offered;
   if (posts.length === 0) return fail(noneWithComments(only?.madeFrom.name));
   return { ok: true as const, offered, posts };
 }
@@ -213,12 +199,12 @@ export function startQuestion({ selectionId, request, snapshot, parts, stats, ab
  * is missing of one. Where nothing was newly read, an answer that is there stays as it is.
  */
 export async function read(ledger: RunLedger, analysisId: Id, snapshot: QuestionSnapshot, work: Work[]): Promise<void> {
-  const of = analysisView(analysisId)!.parts.length;
+  const of = storedAnalysis(analysisId)!.parts.length;
   const reading = await readInto(ledger, questionTask(snapshot), work, of, {
     halved: (piece, at) => halvePiece(analysisId, piece.part, piece, at),
     piece: (result, piece) => savePart(analysisId, result, piece),
   });
-  const view = analysisView(analysisId);
+  const view = storedAnalysis(analysisId);
   if (!view) throw new Error('The selection was deleted while it was read.');
   // After a cancel, a refused key or when nothing was read, the reconciler isn't asked.
   if (endedEarly(ledger, reading, view.postsRead, view.parts)) return;
@@ -231,7 +217,7 @@ export async function read(ledger: RunLedger, analysisId: Id, snapshot: Question
  */
 export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
-  const view = analysisView(analysisId);
+  const view = storedAnalysis(analysisId);
   if (!view) throw new Error('The selection was deleted while its answer was written.');
   const gone = cannotCount(analysisId);
   if (gone) return ledger.fail(`${ANSWER_FAILED} ${gone}`);
@@ -310,7 +296,7 @@ export type StartAnswerResult = { ok: true; runId: Id } | { ok: false; error: st
 /** Asks the reconciler alone for an analysis whose answer is missing. The readers aren't asked again. */
 export function startAnswerJob(analysisId: Id): StartAnswerResult {
   const refuse = (error: string, status = 400): StartAnswerResult => ({ ok: false, error, status });
-  const view = analysisView(analysisId);
+  const view = storedAnalysis(analysisId);
   if (!view) return refuse('Analysis not found.', 404);
   if (view.status === 'running') return refuse(BUSY, 409);
   if (view.status === 'finished' || view.answer) return refuse('Its answer is written already. For a new one, ask the question again.', 409);

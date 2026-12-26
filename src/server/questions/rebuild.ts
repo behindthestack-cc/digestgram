@@ -1,10 +1,11 @@
 // The requests of a stored analysis, built again from its snapshot and the stored posts.
 
-import { analysisSnapshotJson, analysisView, evidenceOf, selectionOfAnalysis, storedParts } from '../db/questions.js';
+import { analysisSnapshotJson, storedAnalysis, storedParts } from '../db/questions.js';
+import { evidenceOf } from './view.js';
 import { firstRequests, lastRequest, type Material, type Request } from '../reconciler/requests.js';
 import { parseQuestionSnapshot } from '../snapshot.js';
 import type { Id } from '../../shared/types.js';
-import { postsAsked } from './posts.js';
+import { postsForReaders } from './posts.js';
 import { originMaterial } from './origins.js';
 import { readerRequest } from '../readers/read.js';
 import { asking, questionParts, questionTask, reconcilerSettings } from './task.js';
@@ -13,7 +14,7 @@ import { asking, questionParts, questionTask, reconcilerSettings } from './task.
 export function rebuildRequests(analysisId: Id): ReturnType<typeof readerRequest>[] {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
   const task = questionTask(snapshot);
-  const parts = questionParts(snapshot, postsAsked(snapshot, selectionOfAnalysis(analysisId), analysisId));
+  const parts = questionParts(snapshot, postsForReaders(analysisId, snapshot));
   return storedParts(analysisId).flatMap((stored, i) => stored.pieces.map((p) => readerRequest(task, parts[i]!.slice(p.from, p.to))));
 }
 
@@ -24,7 +25,7 @@ export function rebuildRequests(analysisId: Id): ReturnType<typeof readerRequest
  */
 export function rebuildReconcilerRequests(analysisId: Id): Request[] {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
-  const { postsRead: read, answer, comments } = analysisView(analysisId)!;
+  const { postsRead: read, answer, comments } = storedAnalysis(analysisId)!;
   const from: Material = { asking: asking(snapshot), findings: evidenceOf(analysisId), read, settings: reconcilerSettings(snapshot), ...(comments ? { comments } : {}), origins: originMaterial(analysisId, snapshot) };
   if (from.findings.length === 0) return [];
   const first = firstRequests(from);

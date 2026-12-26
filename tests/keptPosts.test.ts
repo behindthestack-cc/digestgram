@@ -6,10 +6,10 @@ import { Kept } from '../src/server/selections/kept.js';
 /** What two who ask for the price of a question at once share: the posts and the sizes (#170). */
 
 let w: CombineWorld;
-let m: typeof import('../src/server/questions/estimateKept.js');
+let m: typeof import('../src/server/questions/posts.js') & typeof import('../src/server/questions/shared.js');
 beforeAll(async () => {
   w = await combineWorld();
-  m = await import('../src/server/questions/estimateKept.js');
+  m = { ...(await import('../src/server/questions/posts.js')), ...(await import('../src/server/questions/shared.js')) };
 });
 afterAll(() => w.close());
 

@@ -7,29 +7,11 @@
 import { passageFinder } from '../readers/closest.js';
 import { inTurns } from '../readers/turns.js';
 import type { Side } from '../../shared/commentSide.js';
+import { passageKey, type FindingRow } from '../db/findingRow.js';
 import { withoutCommenterNumbers } from '../commenterNumbers.js';
-import { UNCLEAR, type Column, type FieldValue, type UnverifiedReason } from '../../shared/questions.js';
+import { UNCLEAR, type Column, type FieldValue } from '../../shared/questions.js';
 
-export interface FindingRow {
-  /** Null when the model named a post that wasn't in the part. */
-  postId: number | null;
-  /** The stored wording of a verified quote; otherwise what the model said. */
-  quote: string;
-  /** What the model wrote, where the stored passage is close to it and not word for word the same. */
-  readerQuote: string | null;
-  quoteStart: number | null;
-  quoteEnd: number | null;
-  translation: string;
-  verified: boolean;
-  reason: UnverifiedReason | null;
-  /** Its place among the findings of the part: by post, then by place in the answer. */
-  position: number;
-  values: FieldValue[];
-  /** Of a finding of a comment (#125): which one, under its post. Absent for a finding of a post. */
-  commentMsgId?: number;
-  /** Of one of a comment: its side towards the post, where it is recorded. Never from the reader. */
-  side?: Side;
-}
+export type { FindingRow };
 
 export type CheckedAnswer = { ok: true; rows: FindingRow[] } | { ok: false; reason: string };
 
@@ -155,10 +137,6 @@ function* rowOf(item: unknown, { columns, posts, comments }: Asked, finderOf: Fi
 
 /** How much a finding's quote is trusted: the post's wording, then another form of it, then the rest. */
 const rank = (row: PlacedRow['row']): number => (row.readerQuote === null ? 2 : row.verified ? 1 : 0);
-
-/** What tells a finding from others of the same post or comment, however it was translated. */
-export const passageKey = (r: Pick<FindingRow, 'postId' | 'commentMsgId' | 'quote' | 'quoteStart'>): string =>
-  JSON.stringify([r.postId, r.commentMsgId ?? null, r.quote, r.quoteStart]);
 
 /**
  * A text that stands in several entries is read as often, and each time in other words: of a passage,

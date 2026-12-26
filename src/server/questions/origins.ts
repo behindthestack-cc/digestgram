@@ -1,18 +1,16 @@
-// The origins of the posts a question reads (#162): attached to them, counted for its snapshot, and
-// counted again of what was read for the request that writes.
+// The origins of the posts a question reads (#162), which posts.ts attaches to them: counted for its
+// snapshot, and counted again of what was read for the request that writes.
 
-import { sharedTimeOf } from '../combine/overview.js';
+import { sharedTimeOf } from '../db/mergedInfo.js';
 import { partsOf } from '../db/merged.js';
 import { selectionRecord, selectionSnapshot } from '../db/selections.js';
 import { hasIncompleteSide } from '../../shared/combine.js';
 import { combinationOf } from '../../shared/madeFrom.js';
 import type { OriginsView } from '../../shared/origin.js';
-import type { FindingView } from '../../shared/questions.js';
 import { originsOfSelection } from '../db/combined.js';
 import { originRepeats } from '../db/originRepeats.js';
 import { originsOfASelection } from '../db/origins.js';
-import { readPostIds, selectionOfAnalysis, storedParts } from '../db/questions.js';
-import { takenPosts } from '../db/takenOver.js';
+import { selectionOfAnalysis } from '../db/questions.js';
 import type { ReaderPost } from '../readers/split.js';
 import type { Id } from '../../shared/types.js';
 import type { OriginMaterial } from '../reconciler/origins.js';
@@ -20,16 +18,7 @@ import type { QuestionSnapshot } from '../snapshot.js';
 import { namesTold, type OriginsSnapshot } from '../snapshotOrigins.js';
 import { ORIGIN_RECONCILER_WORDING } from '../reconciler/origins.js';
 import { ORIGIN_READER_WORDING } from './originPrompt.js';
-import { keptOf } from './estimateKept.js';
-import { amongAsked } from './posts.js';
-import { questionParts } from './task.js';
-
-/** These posts, each with the names of its origins; unchanged where the selection has none. */
-export function withOrigins(selectionId: Id, posts: ReaderPost[]): ReaderPost[] {
-  if (!originsOfASelection(selectionId)) return posts;
-  const of = originsOfSelection(selectionId, posts.map((p) => p.postId));
-  return posts.map((p) => ({ ...p, origin: of.get(p.postId)?.names ?? [] }));
-}
+import { postsRead } from './posts.js';
 
 /** What the snapshot of a question records of these posts' origins; nothing where they have none. */
 export function originsToRecord(selectionId: Id, posts: ReaderPost[], hidden: boolean): OriginsSnapshot | undefined {
@@ -40,22 +29,6 @@ export function originsToRecord(selectionId: Id, posts: ReaderPost[], hidden: bo
     return { posts: own.length, channels: new Set(own.map((p) => p.channelTgId)).size, shared: own.filter((p) => p.origin!.length > 1).length };
   });
   return { ...origins, hidden, asked, wording: ORIGIN_READER_WORDING, reconcilerWording: ORIGIN_RECONCILER_WORDING };
-}
-
-/** The posts of an analysis that were read, every entry of them. A page asks while it runs, so the selection's posts are kept. */
-export function postsRead(analysisId: Id, snapshot: QuestionSnapshot): ReaderPost[] {
-  const posts = amongAsked(snapshot, keptOf(selectionOfAnalysis(analysisId)).posts);
-  let ids = readPostIds(analysisId);
-  if (!ids) {
-    // What was taken over was read, and no part holds it.
-    const taken = takenPosts(analysisId);
-    const parts = questionParts(snapshot, posts.filter((p) => !taken.has(p.postId)));
-    ids = new Set([
-      ...taken.keys(),
-      ...storedParts(analysisId).flatMap((stored, i) => stored.pieces.filter((p) => stored.state === 'read' || p.state === 'read').flatMap((p) => parts[i]!.slice(p.from, p.to).map((e) => e.postId))),
-    ]);
-  }
-  return posts.filter((p) => ids.has(p.postId));
 }
 
 /** What the request that writes is told of origins where these posts were read; nothing where they have none. */
@@ -98,9 +71,9 @@ function lackingOf(selectionId: Id, names: string[]): Pick<OriginsView, 'incompl
 }
 
 /** What the analysis's page says of the origins of the posts it asked; `complete` spares counting what was read of one that is. */
-export function originsView(analysisId: Id, snapshot: QuestionSnapshot, { complete, posts }: { complete: boolean; posts: number }): { origins?: OriginsView } {
+export function originsView(analysisId: Id, snapshot: QuestionSnapshot, { complete, posts }: { complete: boolean; posts: number }): OriginsView | undefined {
   const { origins } = snapshot;
-  if (!origins) return {};
+  if (!origins) return undefined;
   const selectionId = selectionOfAnalysis(analysisId);
   let read = origins.asked.map((a) => a.posts);
   if (!complete) {
@@ -111,14 +84,14 @@ export function originsView(analysisId: Id, snapshot: QuestionSnapshot, { comple
   const { of, names, hidden, asked } = origins;
   // Every post of a merged collection is of some part of it; of two sides, a post of both counts under each.
   const none = of === 'sides' ? posts - (asked[0]!.posts + asked[1]!.posts - asked[0]!.shared) : 0;
-  return { origins: { of, names, hidden, asked, read, ...(none > 0 ? { none } : {}), ...lackingOf(selectionId, names), ...(repeats ? { repeats } : {}) } };
+  return { of, names, hidden, asked, read, ...(none > 0 ? { none } : {}), ...lackingOf(selectionId, names), ...(repeats ? { repeats } : {}) };
 }
 
-/** Each finding of a question asked of this selection, with the places of its post's origins. */
-export function withFindingOrigins(selectionId: Id, { origins }: QuestionSnapshot, findings: FindingView[]): FindingView[] {
-  if (!origins) return findings;
-  const of = originsOfSelection(selectionId, findings.flatMap((f) => f.postId ?? []));
-  return findings.map((f) => (f.postId === null ? f : { ...f, origins: (of.get(f.postId)?.names ?? []).map((n) => origins.names.indexOf(n)) }));
+/** For the post of a finding of a question asked of this selection, the places of its origins; undefined where there are none. */
+export function findingOrigins(selectionId: Id, { origins }: QuestionSnapshot, postIds: number[]): (postId: number | null) => number[] | undefined {
+  if (!origins) return () => undefined;
+  const of = originsOfSelection(selectionId, postIds);
+  return (postId) => (postId === null ? undefined : (of.get(postId)?.names ?? []).map((n) => origins.names.indexOf(n)));
 }
 
 /** How a trial's draw of a combined selection is mixed (#162); undefined for every other selection. */

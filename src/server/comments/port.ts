@@ -1,23 +1,9 @@
 // The port of the comments: finding a channel and reading one block of a post's comments. It is its
 // own and not part of the walk's, which can join channels. It has no call that changes anything.
 
-/** Who wrote a comment. A commenter is known by a keyed hash; nothing else of them leaves the adapter. */
-export type Sender = { kind: 'commenter'; hash: Buffer } | { kind: 'channel' | 'admin' | 'bot' };
+import type { FetchedComment, Sender } from '../db/fetchedComment.js';
 
-/** A comment as the app keeps it. */
-export interface FetchedComment {
-  msgId: number;
-  date: number;
-  /** As written. */
-  text: string;
-  /** The sum of its reactions. */
-  reactions: number;
-  /** The comment it answers; null for an answer to the post. */
-  replyTo: number | null;
-  /** 1 is the oldest comment of the thread. */
-  place: number;
-  sender: Sender;
-}
+export type { FetchedComment, Sender };
 
 export interface CommentBlock {
   /** How many comments the thread has. */
