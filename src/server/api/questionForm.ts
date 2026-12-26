@@ -9,7 +9,8 @@ import { parseEstimated } from '../questions/request.js';
 import { formDefaults } from '../questions/formDefaults.js';
 import { fromAnalysis } from '../questions/from.js';
 import { allPrompts } from '../questions/prompts.js';
-import { snapshotFor } from '../questions/snapshotFor.js';
+import { askedPostsLanguage, snapshotFor } from '../questions/snapshotFor.js';
+import { keptPosts } from '../questions/estimateKept.js';
 import { suggestColumns } from '../questions/suggest.js';
 import { resolveOnly } from '../questions/only.js';
 import { NO_SUCH_SET } from '../questions/commentsAsked.js';
@@ -61,9 +62,27 @@ export function registerQuestionForm(app: FastifyInstance): void {
     if (!parsed.ok) return fail(reply, parsed.error);
     const only = parsed.question.only ? resolveOnly(parsed.question.only, id) : null;
     if (only && !only.ok) return fail(reply, only.error);
-    if (parsed.question.comments && !readableSet(parsed.question.comments.set, id)) return fail(reply, NO_SUCH_SET);
-    const snapshot = snapshotFor(parsed.question, project, id, null, only?.only);
-    return reply.send({ estimate: estimateQuestion(id, snapshot, await pricesOf(parsed.question.models), parsed.question.draw) });
+    const set = parsed.question.comments?.set;
+    const setGone = () => set !== undefined && !readableSet(set, id);
+    if (setGone()) return fail(reply, NO_SUCH_SET);
+    // What may have been deleted while this request waited. The comments are read while the price is
+    // worked out, so without their set it would be a price that leaves them out.
+    const gone = () => (!selectionExists(id) ? fail(reply, 'Selection not found.', 404) : setGone() ? fail(reply, NO_SUCH_SET) : null);
+    try {
+      const prices = await pricesOf(parsed.question.models);
+      const kept = await keptPosts(id);
+      const language = await askedPostsLanguage(parsed.question, project, kept, only?.only);
+      // From here to the first wait of the estimate, everything is read at one moment.
+      const now = selectionProject(id);
+      if (!now) return gone();
+      const snapshot = snapshotFor(parsed.question, now, id, null, only?.only, kept.posts, language);
+      const estimate = await estimateQuestion(id, kept, snapshot, prices, parsed.question.draw);
+      return gone() ?? reply.send({ estimate });
+    } catch (err) {
+      const said = gone();
+      if (said) return said;
+      throw err;
+    }
   });
 
   app.post('/api/selections/:id/column-suggestion', async (req, reply) => {

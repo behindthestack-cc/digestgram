@@ -159,3 +159,36 @@ export function listPosts(
     .all(...params) as Row[];
   return rows.map(rowToPost);
 }
+
+/** The ids of the surviving posts, in the order `listPosts` gives them. */
+export function survivingPostIds(selectionId: Id): number[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT p.id FROM selections s JOIN collection_posts p ON p.collection_id = s.collection_id
+       WHERE s.id = ? AND p.id IN (SELECT w.post_id FROM selection_posts w WHERE w.selection_id = ? AND ${stageOf('w')} = 'kept')
+       ORDER BY p.date DESC, p.id`,
+    )
+    .all(selectionId, selectionId) as Row[];
+  return rows.map((r) => Number(r.id));
+}
+
+/** What a reader gets of these posts, in the order of `ids`. */
+export function readablePosts(ids: number[]): Pick<PostRecord, 'id' | 'channelTgId' | 'channelTitle' | 'msgId' | 'date' | 'text'>[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT p.id, p.channel_tg_id, p.msg_id, p.date, p.text, c.title AS channel_title
+       FROM json_each(?) j
+       JOIN collection_posts p ON p.id = j.value
+       LEFT JOIN collection_channels c ON c.collection_id = p.collection_id AND c.tg_id = p.channel_tg_id
+       ORDER BY j.key`,
+    )
+    .all(JSON.stringify(ids)) as Row[];
+  return rows.map((r) => ({
+    id: Number(r.id),
+    channelTgId: r.channel_tg_id as string,
+    channelTitle: (r.channel_title as string) ?? undefined,
+    msgId: r.msg_id as number,
+    date: r.date as number,
+    text: r.text as string,
+  }));
+}

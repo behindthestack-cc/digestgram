@@ -43,7 +43,7 @@ export interface EntryComment {
 }
 
 /** Stored posts as the readers get them. */
-export const readerPosts = (posts: PostRecord[]): ReaderPost[] =>
+export const readerPosts = (posts: Pick<PostRecord, 'id' | 'channelTgId' | 'channelTitle' | 'msgId' | 'date' | 'text'>[]): ReaderPost[] =>
   posts.map((p) => ({
     postId: p.id!,
     channelTgId: p.channelTgId,

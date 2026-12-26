@@ -23,10 +23,10 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import type { CostRange, QuestionEstimate } from '../../shared/questionForm.js';
 import type { Id } from '../../shared/types.js';
 import { asking, must, partsInSteps, questionParts, questionTask, reconcilerSettings } from './task.js';
-import { atOnce, each as eachOf, type Turns } from '../readers/turns.js';
+import { atOnce, each as eachOf, inTurns, type Turns } from '../readers/turns.js';
 import { defaultReader, defaultReconciler, POSTS_OWN } from './snapshotFor.js';
-import { drawPosts } from './draw.js';
-import { keptOf } from './estimateKept.js';
+import { drawing } from './draw.js';
+import { shared, type KeptSelection } from './estimateKept.js';
 import { measuredByTrial, type Measured } from './fromTrial.js';
 import { chatTokens, findingsByLength, findingTokens } from './assumed.js';
 
@@ -362,11 +362,11 @@ function* answerSizes(snapshot: QuestionSnapshot, posts: ReaderPost[], measured:
 }
 
 /**
- * The same, kept from one pause in typing to the next: made without the typed question and the
- * columns' descriptions, whose letters are added to each request after. A question in its own
- * language is filled in by its first letters, which stay while it is being written.
+ * The snapshot without what is typed, the question and the columns' descriptions, so that its sizes
+ * stay the same while somebody types; `typed` adds their letters to each request. A question in its
+ * own language is filled in by its first letters, which stay while it is being written.
  */
-export function keptAnswerSizes(selectionId: Id, snapshot: QuestionSnapshot, measured: Measured | null = null): AnswerSizes {
+function withoutTyped(snapshot: QuestionSnapshot): { blank: QuestionSnapshot; typed: (made: AnswerSizes) => AnswerSizes } {
   const { question, columns, language } = asking(snapshot);
   const endonym = Object.values(LANGUAGES).some((l) => l.label === language);
   const sample = endonym ? '' : question.trim().slice(0, 30);
@@ -377,11 +377,22 @@ export function keptAnswerSizes(selectionId: Id, snapshot: QuestionSnapshot, mea
     question: recorded(sample),
     columns: recorded(columns.map((c) => ({ ...c, description: '' }))),
   };
-  const { posts, answers } = keptOf(selectionId);
-  const made = answers.get(JSON.stringify([blank, measured?.findingsPerPost, measured?.withComments?.findings]), () => atOnce(answerSizes(blank, amongAsked(blank, posts), measured)));
-  const typed = chatTokens(question) - chatTokens(sample) + columns.reduce((n, c) => n + chatTokens(c.description), 0);
-  const whole = (all: Answered[]) => all.map(({ stage, size }) => ({ stage, size: { ...size, inputTokens: size.inputTokens + typed } }));
-  return { low: whole(made.low), high: whole(made.high) };
+  const letters = chatTokens(question) - chatTokens(sample) + columns.reduce((n, c) => n + chatTokens(c.description), 0);
+  const whole = (all: Answered[]) => all.map(({ stage, size }) => ({ stage, size: { ...size, inputTokens: size.inputTokens + letters } }));
+  return { blank, typed: (made) => ({ low: whole(made.low), high: whole(made.high) }) };
+}
+
+/** What the reconciler would get and write, kept from one pause in typing to the next. */
+export async function keptAnswerSizes({ posts, answers }: KeptSelection, snapshot: QuestionSnapshot, measured: Measured | null = null): Promise<AnswerSizes> {
+  const { blank, typed } = withoutTyped(snapshot);
+  const key = JSON.stringify([blank, measured?.findingsPerPost, measured?.withComments?.findings]);
+  return typed(await shared(answers, key, () => inTurns(answerSizes(blank, amongAsked(blank, posts), measured))));
+}
+
+/** The same figures for a caller that can't wait, which keeps nothing. `posts` are those that are asked. */
+export function answerSizesNow(snapshot: QuestionSnapshot, posts: ReaderPost[], measured: Measured | null): AnswerSizes {
+  const { blank, typed } = withoutTyped(snapshot);
+  return typed(atOnce(answerSizes(blank, posts, measured)));
 }
 
 /**
@@ -395,7 +406,13 @@ export function* estimating(
   snapshot: QuestionSnapshot,
   posts: ReaderPost[],
   prices: Prices,
-  { parts: givenParts, measured = null, answer: givenAnswer }: { parts?: ReaderPost[][]; answer?: AnswerSizes; measured?: Measured | null } = {},
+  {
+    parts: givenParts,
+    measured = null,
+    answer: givenAnswer,
+    // How many requests run at once; read by whoever waits before this is done.
+    concurrency = getConfig().llm.maxConcurrency,
+  }: { parts?: ReaderPost[][]; answer?: AnswerSizes; measured?: Measured | null; concurrency?: number } = {},
 ): Turns<QuestionEstimate> {
   // Not as defaults of the parameters: those would be worked out in one go, before anything could yield.
   const parts = givenParts ?? (yield* partsInSteps(snapshot, posts));
@@ -414,11 +431,11 @@ export function* estimating(
   const comments = snapshot.comments ? entriesFor(snapshot, posts).flatMap(askedOf) : [];
   const assumed = (end: End) =>
     assumedCount(posts.length, perPost(end, measured)) + assumedCount(comments.length, sum(comments.map(perComment(end, measured))) / comments.length);
-  const parallel = Math.max(1, getConfig().llm.maxConcurrency);
+  const parallel = Math.max(1, concurrency);
   // Each of these steps waits for the one before.
   const steps: Stage[][] = [['group', 'names'], ['merge'], ['check'], ['write']];
   const seconds = (end: End) =>
-    secondsOf(readers[end], READER, readersAtOnce(getConfig().llm.maxConcurrency)) +
+    secondsOf(readers[end], READER, readersAtOnce(concurrency)) +
     steps.reduce((n, stages) => n + secondsOf(answer[end].filter((a) => stages.includes(a.stage)).map((a) => a.size), RECONCILER, parallel), 0);
   return {
     posts: posts.length,
@@ -467,21 +484,33 @@ export function trialEstimateOf(snapshot: QuestionSnapshot, drawn: ReaderPost[],
 const withoutComments = ({ comments: _, ...snapshot }: QuestionSnapshot): QuestionSnapshot => ({ ...snapshot, version: 3 });
 
 /** Of the posts the question would read with the comments of all of them, those that have some of the set. */
-function commentedOf(selectionId: Id, { only, comments }: QuestionSnapshot): { posts: number; of: number } {
-  const offered = amongAsked({ only }, keptOf(selectionId).posts);
+function commentedOf(all: ReaderPost[], { only, comments }: QuestionSnapshot): { posts: number; of: number } {
+  const offered = amongAsked({ only }, all);
   return { posts: withComments(comments!.setId, offered).length, of: offered.length };
 }
 
-export function estimateQuestion(selectionId: Id, snapshot: QuestionSnapshot, prices: Prices, draw: number): QuestionEstimate {
-  const posts = amongAsked(snapshot, keptOf(selectionId).posts);
+/**
+ * The price the form of a question shows. What is read of the database and the config is read before
+ * the first wait, at the moment the snapshot was made; the rest is worked out in turns.
+ */
+export async function estimateQuestion(selectionId: Id, kept: KeptSelection, snapshot: QuestionSnapshot, prices: Prices, draw: number): Promise<QuestionEstimate> {
+  const posts = amongAsked(snapshot, kept.posts);
+  const concurrency = getConfig().llm.maxConcurrency;
   const measured = measuredByTrial(selectionId, snapshot);
+  // Where only the posts with comments are read, the same posts without them are no question to be had.
+  const plain = snapshot.comments && !snapshot.comments.only ? withoutComments(snapshot) : null;
+  const measuredPlain = plain ? measuredByTrial(selectionId, plain) : null;
+  const mixing = mixingOf(selectionId);
+  const commented = snapshot.comments && commentedOf(kept.posts, snapshot);
   // What the same question costs without the comments, so that the difference is seen before the start.
-  const without = snapshot.comments && estimateOf(withoutComments(snapshot), posts, prices, { measured: measuredByTrial(selectionId, withoutComments(snapshot)) });
+  const without = plain && (await inTurns(estimating(plain, posts, prices, { measured: measuredPlain, concurrency })));
+  const answer = await keptAnswerSizes(kept, snapshot, measured);
+  const estimate = await inTurns(estimating(snapshot, posts, prices, { measured, answer, concurrency }));
+  const drawn = await inTurns(drawing(posts, draw, mixing));
   return {
-    // Where only the posts with comments are read, the same posts without them are no question to be had.
-    ...(without && !snapshot.comments!.only ? { without: { costUsd: without.costUsd, costHighUsd: without.costHighUsd } } : {}),
-    ...(snapshot.comments ? { commented: commentedOf(selectionId, snapshot) } : {}),
-    ...estimateOf(snapshot, posts, prices, { measured, answer: keptAnswerSizes(selectionId, snapshot, measured) }),
-    trial: trialEstimateOf(snapshot, drawPosts(posts, draw, mixingOf(selectionId)), prices.reader),
+    ...(without ? { without: { costUsd: without.costUsd, costHighUsd: without.costHighUsd } } : {}),
+    ...(commented ? { commented } : {}),
+    ...estimate,
+    trial: trialEstimateOf(snapshot, drawn, prices.reader),
   };
 }

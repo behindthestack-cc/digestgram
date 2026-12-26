@@ -24,6 +24,8 @@ Spec: [#186](https://github.com/behindthestack-cc/digestgram/issues/186), the cu
 
 ### Fixed
 
+- Other pages keep answering while the price of a question is worked out, also on a large selection and with comments.
+- The price of a question whose selection or comment set was deleted meanwhile is no longer shown; the form says that it is gone.
 - Other pages keep answering while a digest starts and is stored, also on a large collection.
 - A digest is written even if one stored verdict of its selection can’t be read.
 

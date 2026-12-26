@@ -11,10 +11,11 @@ import { isLanguageCode, LANGUAGES, type LanguageCode } from '../../shared/langu
 import type { Id, Project } from '../../shared/types.js';
 import type { PromptRef } from '../../shared/prompts.js';
 import { SUPPLIED } from './supplied.js';
-import { keptOf, postsLanguage } from './estimateKept.js';
-import { mostWrittenIn } from './postsLanguage.js';
-import { amongAsked } from './posts.js';
-import { originsToRecord, withOrigins } from './origins.js';
+import { keptOf, languageIn, postsLanguage, type KeptSelection } from './estimateKept.js';
+import { languageOfMost, mostWrittenIn } from './postsLanguage.js';
+import { inTurns } from '../readers/turns.js';
+import { amongAsked, withComments } from './posts.js';
+import { originsToRecord } from './origins.js';
 import type { ReaderPost } from '../readers/split.js';
 import { commentsAsked } from './commentsAsked.js';
 import type { OnlyPosts } from '../../shared/madeFrom.js';
@@ -32,10 +33,34 @@ export const POSTS_OWN = 'the language most of the posts are written in';
 
 export const languageName = (code: string): string => LANGUAGES[code as LanguageCode]?.label ?? QUESTIONS_OWN;
 
-function answerLanguage(code: string, question: string, selectionId: Id, only?: OnlyPosts, comments?: CommentsAsked): string {
-  if (isLanguageCode(code) || !SUPPLIED.some((s) => s.values.question === question.trim())) return languageName(code);
+/** Whether the answer is in the posts' language, which takes a look at all of them. */
+const inPostsLanguage = (code: string, question: string): boolean => !isLanguageCode(code) && SUPPLIED.some((s) => s.values.question === question.trim());
+
+const languageCode = (request: QuestionRequest, project: Project): string => request.language ?? (project.settings.language || getConfig().digest.language);
+
+/**
+ * The posts' language for `snapshotFor`, found in turns, of the posts that are read; undefined where
+ * the answer's language isn't theirs, for it takes long.
+ */
+export async function askedPostsLanguage(request: QuestionRequest, project: Project, kept: KeptSelection, only?: OnlyPosts): Promise<string | null | undefined> {
+  if (!inPostsLanguage(languageCode(request, project), request.question)) return undefined;
+  const commented = request.comments?.onlyPosts ? request.comments.set : null;
+  if (!only && !commented) return languageIn(kept);
+  const offered = amongAsked({ only }, kept.posts);
+  const posts = commented ? withComments(commented, offered) : offered;
+  return inTurns(languageOfMost(posts.map((p) => p.text)));
+}
+
+/** `known` is the posts' language where the caller has found it. */
+function answerLanguage(code: string, question: string, selectionId: Id, only?: OnlyPosts, comments?: CommentsAsked, known?: string | null): string {
+  if (!inPostsLanguage(code, question)) return languageName(code);
   // Of the posts that are read: where only some are, not those of the whole selection.
-  const name = only || comments?.only ? mostWrittenIn(amongAsked({ only, comments }, keptOf(selectionId).posts).map((p) => p.text)) : postsLanguage(selectionId);
+  const name =
+    known !== undefined
+      ? known
+      : only || comments?.only
+        ? mostWrittenIn(amongAsked({ only, comments }, keptOf(selectionId).posts).map((p) => p.text))
+        : postsLanguage(selectionId);
   return name ? `${name}, ${POSTS_OWN}` : POSTS_OWN;
 }
 
@@ -67,11 +92,24 @@ export function reconcilerNow(model: string | undefined) {
   };
 }
 
-export function snapshotFor(request: QuestionRequest, project: Project, selectionId: Id, prompt: PromptRef | null = null, only?: OnlyPosts, posts?: ReaderPost[]): QuestionSnapshot {
+/**
+ * `loaded` are the selection's surviving posts with their origins, where the caller has them: all of
+ * them, or those of `only`. `language` is what `askedPostsLanguage` found.
+ */
+export function snapshotFor(
+  request: QuestionRequest,
+  project: Project,
+  selectionId: Id,
+  prompt: PromptRef | null = null,
+  only?: OnlyPosts,
+  loaded?: ReaderPost[],
+  language?: string | null,
+): QuestionSnapshot {
   const cfg = getConfig();
   const reconciler = reconcilerNow(request.models?.reconciler);
-  const comments = request.comments && commentsAsked(request.comments.set, selectionId, only, request.comments.onlyPosts);
-  const origins = originsToRecord(selectionId, posts ?? amongAsked({ only, comments }, withOrigins(selectionId, keptOf(selectionId).posts)), request.hideOrigin === true);
+  const offered = loaded ?? keptOf(selectionId).posts;
+  const comments = request.comments && commentsAsked(request.comments.set, selectionId, only, request.comments.onlyPosts, offered);
+  const origins = originsToRecord(selectionId, amongAsked({ only, comments }, offered), request.hideOrigin === true);
   return {
     version: origins ? 5 : comments ? 4 : 3,
     kind: 'question',
@@ -80,7 +118,7 @@ export function snapshotFor(request: QuestionRequest, project: Project, selectio
     ...(prompt ? { prompt: recorded(prompt) } : {}),
     instructions: recorded(request.instructions?.reader ?? DEFAULT_INSTRUCTIONS),
     columns: recorded(request.columns),
-    language: recorded(answerLanguage(request.language ?? (project.settings.language || cfg.digest.language), request.question, selectionId, only, comments)),
+    language: recorded(answerLanguage(languageCode(request, project), request.question, selectionId, only, comments, language)),
     reasoningEffort: recorded(readerEffort()),
     temperature: recorded(READER_TEMPERATURE),
     models: { reader: recorded(request.models?.reader ?? defaultReader()), reconciler: reconciler.model },
