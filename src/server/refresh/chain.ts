@@ -3,8 +3,7 @@
 
 import * as db from '../db.js';
 import { getRefresh, saveStep } from '../db/refresh.js';
-import { subscribe } from '../events.js';
-import { cancelRun } from '../pipeline/runLedger.js';
+import { subscribe, cancelRun } from '../runs.js';
 import { errorMessage } from '../util.js';
 import type { RefreshState } from '../../shared/refresh.js';
 import type { Id, RunSummary } from '../../shared/types.js';

@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import * as db from '../db.js';
 import { deletePart, deletionOf } from '../db/deletion.js';
 import { refuseDeletion } from './deletion.js';
-import { jobGoingIn } from '../pipeline/runLedger.js';
+import { jobGoingIn } from '../runs.js';
 import { createProjectFrom, patchProject } from '../projects.js';
 import { inUseWords } from '../../shared/deletion.js';
 import type { Id } from '../../shared/types.js';

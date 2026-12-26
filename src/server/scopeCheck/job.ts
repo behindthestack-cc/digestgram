@@ -11,7 +11,7 @@ import { stopsAll } from '../failureWords.js';
 import { decide, type LlmError } from '../llm.js';
 import { buildBatches, failureWords, jevSettings, type JevInput, type JevSettings } from '../pipeline/jev.js';
 import { runCheckJob } from './runCheck.js';
-import type { RunLedger } from '../pipeline/runLedger.js';
+import type { RunLedger } from '../runs.js';
 import { openRouterKey } from '../secrets.js';
 import { costOfRequests, roughTokens, type Price } from '../selections/estimate.js';
 import { appVersion } from '../version.js';

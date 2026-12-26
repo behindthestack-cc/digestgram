@@ -390,7 +390,7 @@ describe('the job', () => {
   it('can be cancelled before it began, and then asks no model', async () => {
     const project = makeProject('Omicron money');
     const walk = await runNow(project.id);
-    const { cancelRun } = await import('../src/server/pipeline/run.js');
+    const { cancelRun } = await import('../src/server/runs.js');
     const { startDigestJob } = await import('../src/server/analyses/job.js');
     vi.mocked(llm.chat).mockClear();
     const started = startDigestJob(walk.selectionId!);
@@ -415,7 +415,7 @@ describe('the job', () => {
 
   it('that was stopped with the server is marked as failed, and its selection stays as it was', async () => {
     const { failInterruptedRuns } = await import('../src/server/atStart.js');
-    const { INTERRUPTED_MESSAGE } = await import('../src/server/pipeline/runLedger.js');
+    const { INTERRUPTED_MESSAGE } = await import('../src/server/runs.js');
     const project = makeProject('Rho money');
     const walk = await runNow(project.id);
     const runId = db.createDigestRun({ projectId: project.id, collectionId: walk.collectionId!, selectionId: walk.selectionId!, stats: db.emptyStats() });
@@ -429,7 +429,7 @@ describe('the job', () => {
     const project = makeProject('Sigma money');
     const walk = await runNow(project.id);
     // As a walk that a server was stopped under two days ago, and that the next start marked today.
-    const { INTERRUPTED_MESSAGE } = await import('../src/server/pipeline/runLedger.js');
+    const { INTERRUPTED_MESSAGE } = await import('../src/server/runs.js');
     const d = db.getDb();
     const last = Date.now() - 48 * 3600_000;
     d.prepare('UPDATE collections SET read_ended = NULL WHERE id = ?').run(walk.collectionId!);

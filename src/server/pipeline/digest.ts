@@ -32,8 +32,7 @@ import { quotesLine } from './quotes.js';
 import { proofreadDigest } from './proofread.js';
 import { renderDigestHtml } from './renderer.js';
 import { sourcesOf } from './sources.js';
-import type { RunStatsView } from '../runs.js';
-import { INTERRUPTED_MESSAGE, type RunLedger } from './runLedger.js';
+import { INTERRUPTED_MESSAGE, type RunStatsView, type RunLedger } from '../runs.js';
 
 /**
  * The last part of a run: from a selection's surviving posts to a stored digest. "Run now" and the

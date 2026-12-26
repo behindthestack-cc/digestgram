@@ -4,8 +4,7 @@
 import { setImmediate } from 'node:timers/promises';
 import * as db from '../db.js';
 import { classifyWithJev, JEV_WORDING, judgeAgain } from '../pipeline/jev.js';
-import { runJob } from '../pipeline/runJob.js';
-import type { RunLedger } from '../pipeline/runLedger.js';
+import { runJob, type RunLedger } from '../runs.js';
 import { recorded, unknown, type SelectionSnapshot, type Value } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import type { StartedSelection } from '../../shared/newSelection.js';

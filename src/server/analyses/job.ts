@@ -5,7 +5,7 @@ import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { checkForDigest } from '../scopeCheck/ofCriteria.js';
 import { digestReady, shapeDigest, windowEndOf, writeDigestFrom } from '../pipeline/digest.js';
-import { runJob } from '../pipeline/runJob.js';
+import { runJob } from '../runs.js';
 import { recorded, reconstructed, unknown, type SelectionSnapshot, type Value } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';

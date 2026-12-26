@@ -25,7 +25,7 @@ describe('run ledger golden oracle', () => {
   beforeAll(async () => {
     pipeline = await loadPipeline();
     recordRows(pipeline.db.getDb());
-    cancelRun = (await import('../src/server/pipeline/run.js')).cancelRun;
+    cancelRun = (await import('../src/server/runs.js')).cancelRun;
   });
   afterEach(() => {
     while (restores.length) restores.pop()?.();

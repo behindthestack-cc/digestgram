@@ -158,7 +158,7 @@ describe('the record of a run', { timeout: 30_000 }, () => {
     await run('combine', '/api/combine', { first: one.selectionId, second: two.selectionId, operation: 'both', names: ['A', 'B'] });
     const collections = [{ id: one.collectionId, name: 'One' }, { id: two.collectionId, name: 'Two' }];
     await run('merge', `/api/projects/${one.projectId}/merge`, { collections });
-    const { cancelRun } = await import('../src/server/pipeline/runLedger.js');
+    const { cancelRun } = await import('../src/server/runs.js');
     made.then = cancelRun;
     await run('merge-cancelled-at-once', `/api/projects/${one.projectId}/merge`, { collections });
   });
@@ -251,7 +251,7 @@ describe('the record of a run', { timeout: 30_000 }, () => {
     // the run doesn't get as far as looking for the prompt.
     const another = (await call<any>('POST', '/api/prompts', { name: 'Gate', values: QUESTION })).body.prompt.id;
     broken.during = async (what) => void (what === 'jev' && (await app.inject({ method: 'DELETE', url: `/api/prompts/${another}` })));
-    const { cancelRun } = await import('../src/server/pipeline/runLedger.js');
+    const { cancelRun } = await import('../src/server/runs.js');
     walked.then = () => cancelRun(running());
     await run('walk-prompt-cancelled', `/api/projects/${projectId}/runs`, { thenRun: another });
     // Cancelled later, while the prompt is about to be asked: nothing is started or paid for.

@@ -49,7 +49,7 @@ beforeAll(async () => {
   ({ db, llm } = await loadPipeline());
   app = (await import('../src/server/api.js')).buildApp();
   setSecret = (await import('../src/server/secrets.js')).setSecret;
-  cancelRun = (await import('../src/server/pipeline/run.js')).cancelRun;
+  cancelRun = (await import('../src/server/runs.js')).cancelRun;
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {

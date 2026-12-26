@@ -15,7 +15,6 @@ export {
   insertPosts,
   listChannels,
   listEdges,
-  noteReadEnded,
   readEndedOf,
   upsertChannel,
   type NewPost,
@@ -23,7 +22,7 @@ export {
 export { deleteProject, whenCollectionGoes, whenSelectionGoes } from './db/deletion.js';
 export { createDigest, deleteDigest, getDigest, listDigests } from './db/digests.js';
 export { appendEvent, lastWalkEventAt, listEvents } from './db/events.js';
-export { collectionStatus, PART_STATUSES, selectionStatus, withDatabaseToItself } from './db/parts.js';
+export { collectionStatus, PART_STATUSES, selectionStatus } from './db/parts.js';
 export { listPosts, postTexts, postsInReadingOrder, type ReadPost } from './db/posts.js';
 export {
   collectionOfRun,
@@ -36,7 +35,6 @@ export {
   getRun,
   listRuns,
   listWalks,
-  runningRunIds,
   secondsPerJevRequest,
   selectionOfRun,
   updateRun,
