@@ -23,18 +23,21 @@ describe('the events a run page shows', () => {
 });
 
 describe('the stream of a run’s events', () => {
-  it('tells the end at “done” and at “error”, and skips a broken message', () => {
-    const sources: { onmessage?: (e: { data: string }) => void }[] = [];
+  it('tells the end at “done” and at “error”, skips a broken message, and is closed when the page is left', () => {
+    const sources: { url: string; open: boolean; onmessage?: (e: { data: string }) => void }[] = [];
     vi.stubGlobal('EventSource', class {
       onmessage?: (e: { data: string }) => void;
-      constructor() {
+      open = true;
+      constructor(readonly url: string) {
         sources.push(this);
       }
-      close() {}
+      close() {
+        this.open = false;
+      }
     });
     const added: number[] = [];
     let ends = 0;
-    listen('r1', (e) => added.push(e.id), () => ends++);
+    const stop = listen('r1', (e) => added.push(e.id), () => ends++);
     const send = (data: string) => sources[0].onmessage!({ data });
     send(JSON.stringify(event(1, 'phase', 'Writing')));
     send('{broken');
@@ -42,6 +45,10 @@ describe('the stream of a run’s events', () => {
     send(JSON.stringify(event(3, 'error', 'It failed.')));
     expect(added).toEqual([1, 2, 3]);
     expect(ends).toBe(2);
+    expect(sources).toMatchObject([{ url: '/api/runs/r1/events', open: true }]);
+    // A browser has only a few connections to one server: pages that kept theirs would stop the next ones.
+    stop();
+    expect(sources[0].open).toBe(false);
     vi.unstubAllGlobals();
   });
 });
