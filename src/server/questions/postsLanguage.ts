@@ -1,6 +1,7 @@
 // The language most of a selection's posts are written in. It is told once, by code: readers see only
 // their own part, which is often one channel, and each would come to a language of its own.
 
+import { atOnce, type Turns } from '../readers/turns.js';
 import { detectConfidently, LANGUAGES } from '../../shared/languages.js';
 
 /** Enough of a post to tell its language by. */
@@ -31,11 +32,14 @@ function languageOf(post: string): string | null {
 }
 
 /** Null when no post shows its language, or most are in one that has no name here. */
-export function mostWrittenIn(posts: string[]): string | null {
+export const mostWrittenIn = (posts: string[]): string | null => atOnce(languageOfMost(posts));
+
+export function* languageOfMost(posts: string[]): Turns<string | null> {
   const counts = new Map<string, number>();
   for (const post of posts) {
     const language = languageOf(post);
     if (language) counts.set(language, (counts.get(language) ?? 0) + 1);
+    yield;
   }
   const most = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
   return most === undefined || most === OTHER ? null : most;

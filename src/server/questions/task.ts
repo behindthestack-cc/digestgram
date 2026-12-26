@@ -10,7 +10,8 @@ import { ORIGIN_COMMENTS_FIXED, ORIGIN_FIXED } from './originPrompt.js';
 import { namesTold } from '../snapshotOrigins.js';
 import { READER_MAX_TOKENS } from '../readers/limits.js';
 import { readerRequest, type ReaderTask } from '../readers/read.js';
-import { splitParts, type ReaderPost } from '../readers/split.js';
+import { splitting, type ReaderPost } from '../readers/split.js';
+import { atOnce, type Turns } from '../readers/turns.js';
 import type { Asking } from '../reconciler/prompt.js';
 import type { ReconcilerSettings } from '../reconciler/reconcile.js';
 import type { QuestionSnapshot } from '../snapshot.js';
@@ -41,8 +42,10 @@ export function questionTask(snapshot: QuestionSnapshot): ReaderTask<FindingRow>
 }
 
 /** The parts that are read: of the posts, or with comments of their entries. */
-export const questionParts = (snapshot: QuestionSnapshot, posts: ReaderPost[]): ReaderPost[][] =>
-  splitParts(entriesFor(snapshot, posts), {
+export const questionParts = (snapshot: QuestionSnapshot, posts: ReaderPost[]): ReaderPost[][] => atOnce(partsInSteps(snapshot, posts));
+
+export const partsInSteps = (snapshot: QuestionSnapshot, posts: ReaderPost[]): Turns<ReaderPost[][]> =>
+  splitting(entriesFor(snapshot, posts), {
     partChars: must(valueOf(snapshot.limits.partChars)),
     partPosts: must(valueOf(snapshot.limits.partPosts)),
     ...(snapshot.comments ? { partComments: snapshot.comments.partComments } : {}),

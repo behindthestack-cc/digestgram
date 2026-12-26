@@ -30,6 +30,8 @@ export interface Sourced {
 /** The posts of the findings, each once, and for each the place of the first post that has its text. */
 function postsByText(findings: Sourced[], nearDistance: number): { posts: Sourced[]; textOf: number[] } {
   const posts = [...new Map(findings.map((f) => [f.postId, f])).values()];
+  // One post has its own text only, so there is nothing to compare.
+  if (posts.length === 1) return { posts, textOf: [0] };
   const texts = posts.map((post) => normalizeText(post.text));
   const hashes = texts.map((text) => simhash(text));
   // Posts of one text as sets that are joined; the first post of a set stands for it.
