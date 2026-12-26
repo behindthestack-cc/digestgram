@@ -3,14 +3,18 @@ import { combineWorld, type CombineWorld, type SeedPost } from './helpers/combin
 import { longestBlock } from './helpers/longestBlock.js';
 import { key } from './helpers/mergeWorld.js';
 
-/** The price of a question on a large selection, on a file, while the server goes on answering (#170). */
+/** The price and the start of a question and of a trial on a large selection, on a file, while the server goes on answering (#170). */
 
 const LIMIT_MS = 1000;
+/** A trial reads 20 posts, so its start waits for little but the selection's posts. */
+const TRIAL_LIMIT_MS = 350;
 
 let w: CombineWorld;
 /** Two selections of the same posts, so that the first price of each reads them; the second has comments. */
 const selections: Record<'plain' | 'commented', string> = { plain: '', commented: '' };
 const COMMENTS = 'set_large';
+/** A selection of its own for every start, so that nothing of it was priced or read before. */
+const starts: Record<'plain' | 'combined' | 'trial', string> = { plain: '', combined: '', trial: '' };
 
 const posts: SeedPost[] = Array.from({ length: 15_000 }, (_, i) => ({
   channel: String(1 + (i % 40)),
@@ -51,7 +55,17 @@ beforeAll(async () => {
   selections.plain = w.select(collection, 'a', { kept });
   selections.commented = w.select(collection, 'b', { kept });
   comment(selections.commented, collection);
-}, 120_000);
+  starts.plain = w.select(collection, 'c', { kept });
+  starts.trial = w.select(collection, 'd', { kept });
+  const project = w.project('Lighthouse');
+  const [a, b] = ['e', 'f'].map((name) => w.select(w.collection(project, { posts }), name, { kept })) as [string, string];
+  starts.combined = (await w.combine(a, b, 'either')).id;
+  // No model is asked: what the start of a run does after its answer is the job's, not the request's.
+  const { setSecret } = await import('../src/server/secrets.js');
+  setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  vi.spyOn(llm, 'chat').mockImplementation(() => new Promise(() => {}));
+  vi.spyOn(llm, 'decide').mockImplementation(() => new Promise(() => {}));
+}, 240_000);
 afterAll(() => w.close());
 
 const QUESTION = 'What do the fishermen say about the old harbour wall and the winter?';
@@ -79,5 +93,20 @@ describe('the price of a question on 15,000 surviving posts', () => {
     const next = await price(selection, { ...body, question: `${QUESTION} x` });
     held(first);
     held(next);
+  });
+});
+
+describe('the start of a question or a trial on 15,000 surviving posts, never priced', () => {
+  it.each<[string, keyof typeof starts, string, number]>([
+    ['a question', 'plain', 'analyses', LIMIT_MS],
+    ['a question of a combined selection', 'combined', 'analyses', LIMIT_MS],
+    ['a trial', 'trial', 'trials', TRIAL_LIMIT_MS],
+  ])('holds the server for no long moment: %s', { timeout: 120_000 }, async (_name, selection, what, limit) => {
+    const { result, blockMs, wallMs } = await longestBlock(() =>
+      w.call('POST', `/api/selections/${starts[selection]}/${what}`, { question: QUESTION, columns: COLUMNS, ...(what === 'trials' ? { draw: 1 } : {}) }),
+    );
+    console.log(`start of ${what} of ${selection}: ${Math.round(wallMs)} ms wall, longest block ${Math.round(blockMs)} ms`);
+    expect(result.status, JSON.stringify(result.body)).toBe(202);
+    expect(blockMs, `the longest block was ${Math.round(blockMs)} ms`).toBeLessThan(limit);
   });
 });

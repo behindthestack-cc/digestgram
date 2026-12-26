@@ -294,6 +294,21 @@ describe('a failure or a cancel in what follows the selection', () => {
     }
   });
 
+  it('starts no question when the walk is cancelled while the question is prepared', async () => {
+    const snapshotFor = await import('../src/server/questions/snapshotFor.js');
+    const make = snapshotFor.snapshotFor;
+    const preparing = vi.spyOn(snapshotFor, 'snapshotFor').mockImplementationOnce((...of) => {
+      cancelRun(db.listRuns().find((r) => r.status === 'running')!.id);
+      return make(...of);
+    });
+    const project = await newProject();
+    const run = await start(project.id, { thenRun: 'positions' });
+    preparing.mockRestore();
+    expect(run.status, run.error ?? '').toBe('cancelled');
+    expect(db.listRuns(project.id).map((r) => r.kind)).not.toContain('question');
+    expect((await call<{ analyses: unknown[] }>('GET', `/api/projects/${project.id}/analyses`)).body.analyses).toEqual([]);
+  });
+
   it('cancels the question on its own run and keeps the selection', async () => {
     during = () => cancelRun(db.listRuns().find((r) => r.status === 'running' && r.kind === 'question')!.id);
     const run = await start((await newProject()).id, { thenRun: 'positions' });
