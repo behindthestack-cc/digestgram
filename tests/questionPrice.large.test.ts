@@ -1,0 +1,83 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { combineWorld, type CombineWorld, type SeedPost } from './helpers/combineWorld.js';
+import { longestBlock } from './helpers/longestBlock.js';
+import { key } from './helpers/mergeWorld.js';
+
+/** The price of a question on a large selection, on a file, while the server goes on answering (#170). */
+
+const LIMIT_MS = 1000;
+
+let w: CombineWorld;
+/** Two selections of the same posts, so that the first price of each reads them; the second has comments. */
+const selections: Record<'plain' | 'commented', string> = { plain: '', commented: '' };
+const COMMENTS = 'set_large';
+
+const posts: SeedPost[] = Array.from({ length: 15_000 }, (_, i) => ({
+  channel: String(1 + (i % 40)),
+  msgId: i,
+  text: `Post ${i}. ${'The harbour council met again about the dredging plans and the budget. '.repeat(6)}`,
+}));
+
+/** 5,000 comments, five under every 15th post, as a finished set of the selection. */
+function comment(selectionId: string, collectionId: string): void {
+  const d = w.db.getDb();
+  const rows = d.prepare('SELECT id, date FROM collection_posts WHERE collection_id = ? ORDER BY id').all(collectionId) as { id: number; date: number }[];
+  d.exec('BEGIN');
+  const number = d.prepare('INSERT INTO commenters (collection_id, hash, number) VALUES (?, ?, ?)');
+  for (let n = 1; n <= 300; n++) number.run(collectionId, Buffer.from(`h${n}`), n);
+  const who = d.prepare('SELECT id FROM commenters WHERE collection_id = ? ORDER BY number').all(collectionId) as { id: number }[];
+  const settings = { version: 1, choose: 'newest', share: null, posts: 'all', most: null, marked: null, perPost: 100, total: 5000, hostileFrom: 0.5, sureFrom: 0.5, yesFrom: 0.5 };
+  d.prepare("INSERT INTO comment_sets (id, selection_id, status, settings, created_at) VALUES (?, ?, 'finished', ?, ?)").run(COMMENTS, selectionId, JSON.stringify(settings), new Date().toISOString());
+  const post = d.prepare('INSERT INTO comment_posts (set_id, post_id, position, state, number, total, whole) VALUES (?, ?, ?, ?, ?, ?, 1)');
+  const one = d.prepare("INSERT INTO comments (set_id, post_id, msg_id, date, text, reactions, reply_to, place, sender, commenter_id, replies, context) VALUES (?, ?, ?, ?, ?, 0, NULL, ?, 'commenter', ?, 0, 0)");
+  rows.forEach((p, i) => {
+    const n = i % 15 === 0 ? 5 : 0;
+    post.run(COMMENTS, p.id, i, n ? 'read' : 'none', n, n);
+    for (let c = 1; c <= n; c++) one.run(COMMENTS, p.id, c, p.date + c, `Comment ${c}: ${'the pier is closed again and nobody says why. '.repeat(1 + ((i + c) % 5))}`, c, who[(i + c) % 300]!.id);
+  });
+  d.exec('COMMIT');
+}
+
+beforeAll(async () => {
+  w = await combineWorld();
+  const llm = await import('../src/server/llm.js');
+  const { llm: config } = (await import('../src/server/config.js')).getConfig();
+  vi.spyOn(llm, 'listModels').mockResolvedValue({
+    chat: [config.readerModel || config.filterModel, config.reconcilerModel || config.writerModel].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.1, completionPrice: 0.4, description: '' })),
+    decisions: [],
+  });
+  const collection = w.collection(w.project(), { posts });
+  const kept = posts.map(key);
+  selections.plain = w.select(collection, 'a', { kept });
+  selections.commented = w.select(collection, 'b', { kept });
+  comment(selections.commented, collection);
+}, 120_000);
+afterAll(() => w.close());
+
+const QUESTION = 'What do the fishermen say about the old harbour wall and the winter?';
+const COLUMNS = [{ name: 'who', type: 'text', description: 'Who says it' }];
+
+/** One request for a price, as the form sends it, and the longest the server was held meanwhile. */
+async function price(selection: keyof typeof selections, body: object) {
+  const { result, blockMs, wallMs } = await longestBlock(() =>
+    w.call('POST', `/api/selections/${selections[selection]}/question-estimate`, { question: QUESTION, columns: COLUMNS, draw: 1, ...body }),
+  );
+  console.log(`price of ${selection}: ${Math.round(wallMs)} ms wall, longest block ${Math.round(blockMs)} ms`);
+  expect(result.status, JSON.stringify(result.body)).toBe(200);
+  expect(result.body.estimate.posts).toBe(15_000);
+  return blockMs;
+}
+
+const held = (blockMs: number) => expect(blockMs, `the longest block was ${Math.round(blockMs)} ms`).toBeLessThan(LIMIT_MS);
+
+describe('the price of a question on 15,000 surviving posts', () => {
+  it.each<[string, keyof typeof selections, object]>([
+    ['plain', 'plain', {}],
+    ['with 5,000 comments', 'commented', { comments: { set: COMMENTS } }],
+  ])('holds the server for no long moment, the first and the next, %s', { timeout: 120_000 }, async (_name, selection, body) => {
+    const first = await price(selection, body);
+    const next = await price(selection, { ...body, question: `${QUESTION} x` });
+    held(first);
+    held(next);
+  });
+});
