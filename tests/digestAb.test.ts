@@ -59,7 +59,6 @@ describe('the old digest', () => {
 });
 
 describe('the comparison', () => {
-  // Several digests are written and compared: about a second and a half alone, past the usual 5 beside other work.
   it('writes both from the same posts, the asked number of times, and reports them side by side', async () => {
     vi.mocked(pipeline.llm.chat).mockClear();
     const result = await ab.compareDigests(ab.selectionContext(selectionId), { times: 2, limitUsd: 1 });
@@ -123,7 +122,6 @@ describe('the comparison', () => {
     expect(result.stopped).toContain('limit');
   });
 
-  // Several digests are written and compared: about a second and a half alone, past the usual 5 beside other work.
   it('counts with the dearest digest so far, so that one that costs more than the estimate doesn’t carry the next past the limit', async () => {
     const one = await ab.compareDigests(ab.selectionContext(selectionId), { times: 1, limitUsd: 1 });
     // Room for a round and a half; an estimate far too low would let a fourth digest begin.
