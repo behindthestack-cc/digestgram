@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commentsApp } from './helpers/commentsApp.js';
-import { seedSelection, type SeedPost } from './helpers/commentedSelection.js';
+import { answerPlaces, seedSelection, type SeedPost } from './helpers/commentedSelection.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
 import type { CommentSpec } from './helpers/fake-comments-telegram.js';
 import type { AnalysisView } from '../src/shared/questions.js';
@@ -65,18 +65,33 @@ interface Kind {
   /** Comments with words, and ones without (a sticker). */
   words: number;
   wordless?: number;
+  /** One more with words that isn't chosen: it is there because a chosen one without words answers it. */
+  answered?: boolean;
   cite?: boolean;
   kept?: boolean;
 }
 
+/** In every selection. Each narrowing keeps some and leaves out some, and each another number: of 6 kept posts, 4 are cited, 3 have comments, 2 both. */
+const EACH: Kind[] = [
+  { words: 2, cite: true },
+  { words: 0, answered: true, cite: true },
+  { words: 1, cite: true },
+  { words: 0, wordless: 1, cite: true },
+  { words: 1 },
+  { words: 0 },
+  { words: 2, cite: true, kept: false },
+];
+
 let next = 0;
-/** Posts of two channels whose times interleave, so that the readers' order isn't the one of their times. */
+/** Posts of two channels whose times interleave, stored the other way round: the readers' order is neither that of the times nor that of the rows. */
 async function selection(kinds: Kind[]) {
   const n = ++next;
   const posts = kinds.map((k, i): SeedPost => {
     const comments: CommentSpec[] = [
       ...Array.from({ length: k.words }, (_, c) => ({ text: `Comment ${c} under post ${i + 1} of ${n}.` })),
       ...Array.from({ length: k.wordless ?? 0 }, () => ({ text: '' })),
+      // Two of each post are chosen, those with the most reactions.
+      ...(k.answered ? [{ text: `Comment under post ${i + 1} of ${n}.` }, { text: '', reactions: [9] }, { text: '', reactions: [9] }] : []),
     ];
     return {
       msgId: i + 1,
@@ -86,12 +101,18 @@ async function selection(kinds: Kind[]) {
       ...(k.kept === false ? { kept: false } : {}),
     };
   });
-  const made = await seedSelection(t.fake, [
+  const channels = [
     { username: `tern${n}`, tgId: `${2000 + n}`, posts: posts.filter((_, i) => i % 2 === 0) },
-    { username: `auk${n}`, tgId: `${3000 + n}`, posts: posts.filter((_, i) => i % 2 === 1) },
-  ]);
-  const { setId } = await t.fetchComments(made.selectionId, { perPost: 1000, total: 5000 });
-  return { ...made, setId, n };
+    { username: `heron${n}`, tgId: `${3000 + n}`, posts: posts.filter((_, i) => i % 2 === 1) },
+  ];
+  const made = await seedSelection(t.fake, channels.map((c) => ({ ...c, posts: c.posts.toReversed() })).toReversed());
+  for (const { username, posts: own } of channels) {
+    for (const p of own) if (kinds[p.msgId - 1]!.answered) answerPlaces(t.fake, username, p.msgId, p.thread!.comments!, [[2, 0]]);
+  }
+  const { setId, set } = await t.fetchComments(made.selectionId, { choose: 'most', perPost: 2, total: 5000 });
+  // A post whose comments couldn't be read would pass for one without any.
+  expect(set.posts.map((p: { state: string }) => p.state)).not.toContain('error');
+  return { ...made, setId };
 }
 
 /** The texts of the posts the selection kept, by channel and date as readers get them, narrowed to those with a chosen comment with words, and to the marked ones. */
@@ -126,9 +147,9 @@ async function readsExactly(selectionId: string, more: object, expected: string[
   // The price.
   expect((await estimate(selectionId, more)).posts).toBe(expected.length);
 
-  // The start: every post a part of its own, and only the first one answered.
+  // The start: every post a part of its own, and only the second one answered.
   models.sent.length = 0;
-  models.reads = (texts) => texts.includes(expected[0]!);
+  models.reads = (texts) => texts.includes(expected[1]!);
   const { id } = await ask(selectionId, { ...more, partChars: 1 });
   expect(sentSince()).toEqual(expected);
   // The page.
@@ -138,7 +159,7 @@ async function readsExactly(selectionId: string, more: object, expected: string[
   models.reads = null;
   const { body } = await t.json('POST', `/api/analyses/${id}/missing-parts`);
   expect((await t.ended(body.runId)).status, JSON.stringify(body)).toBe('done');
-  expect(sentSince()).toEqual(expected.slice(1));
+  expect(sentSince()).toEqual(expected.filter((_, i) => i !== 1));
   expect(await view(id)).toMatchObject({ status: 'finished', posts: expected.length, postsRead: expected.length });
 
   // The rebuilt requests.
@@ -163,16 +184,13 @@ describe('the posts a question reads', () => {
   it('asks exactly the posts a count of the stored rows gives, for generated selections', async () => {
     const roll = random(125);
     for (let seed = 0; seed < 6; seed++) {
-      const kinds: Kind[] = Array.from({ length: 4 + roll(5) }, () => ({
+      const more: Kind[] = Array.from({ length: roll(4) }, () => ({
         words: roll(2) * roll(4),
         wordless: roll(3) === 0 ? 1 : 0,
         cite: roll(2) === 0,
         kept: roll(5) !== 0,
       }));
-      kinds[0] = { words: 2, cite: true };
-      kinds[1] = { words: 0, wordless: 1, cite: true };
-      kinds[2] = { words: 1, cite: true };
-      const made = await selection(kinds);
+      const made = await selection([...EACH, ...more]);
       const all = await stored(made.selectionId);
       const commented = await stored(made.selectionId, { commentedIn: made.setId });
       const cited = await stored(made.selectionId, { cited: true });

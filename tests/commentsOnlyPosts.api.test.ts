@@ -64,27 +64,21 @@ const sentTexts = () => [...new Set(readerCalls().flatMap((c) => c.posts!.map((p
 const db = async () => (await import('../src/server/db.js')).getDb();
 
 interface Kind {
-  /** Comments with words, and ones without (a sticker). */
+  /** Comments with words. */
   words: number;
-  wordless?: number;
   cite?: boolean;
-  kept?: boolean;
 }
 
 let next = 0;
 async function selection(kinds: Kind[]) {
   const n = ++next;
   const posts = kinds.map((k, i): SeedPost => {
-    const comments: CommentSpec[] = [
-      ...Array.from({ length: k.words }, (_, c) => ({ text: `Comment ${c} under post ${i + 1} of ${n}.` })),
-      ...Array.from({ length: k.wordless ?? 0 }, () => ({ text: '' })),
-    ];
+    const comments: CommentSpec[] = Array.from({ length: k.words }, (_, c) => ({ text: `Comment ${c} under post ${i + 1} of ${n}.` }));
     return {
       msgId: i + 1,
       comments: comments.length || 'none',
       ...(comments.length > 0 ? { thread: { comments, size: comments.length } } : {}),
       text: `Post ${i + 1} of ${n}${k.cite ? ' CITE' : ''} says the pier is closed.`,
-      ...(k.kept === false ? { kept: false } : {}),
     };
   });
   const made = await seedSelection(t.fake, [{ username: `tern${n}`, tgId: `${2000 + n}`, posts }]);

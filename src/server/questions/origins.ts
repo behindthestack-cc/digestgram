@@ -1,5 +1,5 @@
-// The origins of the posts a question reads (#162): attached to them, counted for its snapshot, and
-// counted again of what was read for the request that writes.
+// The origins of the posts a question reads (#162), which posts.ts attaches to them: counted for its
+// snapshot, and counted again of what was read for the request that writes.
 
 import { sharedTimeOf } from '../combine/overview.js';
 import { partsOf } from '../db/merged.js';
@@ -7,10 +7,10 @@ import { selectionRecord, selectionSnapshot } from '../db/selections.js';
 import { hasIncompleteSide } from '../../shared/combine.js';
 import { combinationOf } from '../../shared/madeFrom.js';
 import type { OriginsView } from '../../shared/origin.js';
+import type { FindingView } from '../../shared/questions.js';
 import { originsOfSelection } from '../db/combined.js';
 import { originRepeats } from '../db/originRepeats.js';
 import { originsOfASelection } from '../db/origins.js';
-import type { FindingView } from '../../shared/questions.js';
 import { selectionOfAnalysis } from '../db/questions.js';
 import type { ReaderPost } from '../readers/split.js';
 import type { Id } from '../../shared/types.js';

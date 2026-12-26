@@ -98,7 +98,7 @@ describe('the posts a question reads, of a merged collection', () => {
     expect(expected).toHaveLength(5);
     await priceAndTrial(selectionId, hidden, expected);
 
-    readsOnly(expected[0]!);
+    readsOnly(OTHER);
     const id = await start(selectionId, { ...hidden, partChars: 1 });
     expect([...new Set(sentSince())]).toEqual(expected);
     // Counted for each origin: the late posts are of the second only.
@@ -106,11 +106,11 @@ describe('the posts a question reads, of a merged collection', () => {
     const page = await view(id);
     expect(page).toMatchObject({ status: 'incomplete', posts: 5, postsRead: 1 });
     expect(page.origins!.asked.map((a) => a.posts)).toEqual(of(expected));
-    expect(page.origins!.read).toEqual(of(expected.slice(0, 1)));
+    expect(page.origins!.read).toEqual(of([OTHER]));
 
     readsOnly(null);
     await missing(id);
-    expect(sentSince()).toEqual(expected.slice(1));
+    expect(sentSince()).toEqual(expected.filter((t) => t !== OTHER));
     expect(await view(id)).toMatchObject({ status: 'finished', posts: 5, postsRead: 5 });
     expect(await rebuilt(id)).toEqual(expected);
   });
