@@ -116,11 +116,11 @@ function postsAskedFor(selectionId: Id, all: ReaderPost[], only?: OnlyPosts, com
 }
 
 /** What a question of this selection can be asked of, with `only` of the posts that result cites; or why it can't be. */
-export function askable(selectionId: Id, only?: QuestionRequest['only'], comments?: QuestionRequest['comments']) {
+export function askable(selectionId: Id, only?: QuestionRequest['only'], comments?: QuestionRequest['comments'], loaded?: ReaderPost[]) {
   const from = askedFor(selectionId, only, comments);
   if (!from.ok) return from;
   // Origins are attached once: the snapshot is made of the same posts.
-  const all = withOrigins(selectionId, amongAsked({ only: from.only }, readerPosts(db.listPosts(selectionId, { stage: 'jev' }))));
+  const all = loaded ?? withOrigins(selectionId, amongAsked({ only: from.only }, readerPosts(db.listPosts(selectionId, { stage: 'jev' }))));
   const asked = postsAskedFor(selectionId, all, from.only, comments);
   return asked.ok ? { ...from, ...asked } : asked;
 }
@@ -137,7 +137,8 @@ export async function orGone<T>(selectionId: Id, comments: QuestionRequest['comm
 }
 
 /**
- * `askable` for a start: it waits for the models' prices and the posts, and other requests are answered
+ * What a question of this selection can be asked of, with `only` (#113) of the posts that result cites;
+ * or why it can't be. It waits for the models' prices and the posts, and other requests are answered
  * meanwhile. From its return to the caller's next wait nothing can change, so what shapes the requests
  * is to be read there. The posts stay kept, where the page of the run finds them.
  */

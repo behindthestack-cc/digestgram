@@ -451,20 +451,23 @@ export function* estimating(
  * these parts, and the answer from the known findings with those the readers are assumed to add. `of` are
  * all posts of the question, those of the known findings among them.
  */
-export function costWithKnown(
+export const costWithKnown = (...of: Parameters<typeof costingWithKnown>): Promise<CostRange> => inTurns(costingWithKnown(...of));
+
+function* costingWithKnown(
   snapshot: QuestionSnapshot,
-  { known, posts, parts = questionParts(snapshot, posts), of }: { known: Evidence[]; posts: ReaderPost[]; parts?: ReaderPost[][]; of: ReaderPost[] },
+  { known, posts, parts: givenParts, of }: { known: Evidence[]; posts: ReaderPost[]; parts?: ReaderPost[][]; of: ReaderPost[] },
   prices: Prices,
-): CostRange {
-  const readers = atOnce(readerSizes(snapshot, parts, null));
-  const at = (end: End): number | null => {
-    const findings = [...known, ...atOnce(assumedEvidence(snapshot, posts, perPost(end, null), perComment(end, null)))].map((f, i) => ({ ...f, number: i + 1 }));
+): Turns<CostRange> {
+  const parts = givenParts ?? (yield* partsInSteps(snapshot, posts));
+  const readers = yield* readerSizes(snapshot, parts, null);
+  function* at(end: End): Turns<number | null> {
+    const findings = [...known, ...(yield* assumedEvidence(snapshot, posts, perPost(end, null), perComment(end, null)))].map((f, i) => ({ ...f, number: i + 1 }));
     const reading = parts.length === 0 ? 0 : prices.reader && costOf(readers[end], prices.reader);
     const answering =
-      findings.length === 0 ? 0 : prices.reconciler && costOf(answerSizesOf(expectedRequests(snapshot, findings, of.length, materialOf(snapshot, of)), findings.length, snapshot, end).map((a) => a.size), prices.reconciler);
+      findings.length === 0 ? 0 : prices.reconciler && costOf((yield* sizing(yield* expecting(snapshot, findings, of.length, materialOf(snapshot, of)), findings.length, snapshot, end)).map((a) => a.size), prices.reconciler);
     return reading === null || answering === null ? null : reading + answering;
-  };
-  return { costUsd: at('low'), costHighUsd: at('high') };
+  }
+  return { costUsd: yield* at('low'), costHighUsd: yield* at('high') };
 }
 
 /** What a trial of these drawn posts costs: its readers alone, with no written answer. */

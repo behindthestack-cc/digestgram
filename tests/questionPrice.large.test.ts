@@ -110,3 +110,28 @@ describe('the start of a question or a trial on 15,000 surviving posts, never pr
     expect(blockMs, `the longest block was ${Math.round(blockMs)} ms`).toBeLessThan(limit);
   });
 });
+
+describe('the price of a refresh’s question on 15,000 surviving posts', () => {
+  it('holds the server for no long moment until it asks', { timeout: 120_000 }, async () => {
+    const collection = w.db.selectionRecord(selections.plain)!.collectionId;
+    // Its own selection, so that nothing of it is loaded yet; the snapshot is made from one of a single post.
+    const id = w.select(collection, 'refreshed', { kept: posts.map(key) });
+    const small = w.select(collection, 'small', { kept: posts.slice(0, 1).map(key) });
+    (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+    const { projectId } = w.db.selectionRecord(id)!;
+    const { snapshotFor } = await import('../src/server/questions/snapshotFor.js');
+    const snapshot = snapshotFor({ question: QUESTION, columns: [] }, w.db.getProject(projectId)!, small);
+    const { newStep } = await import('../src/server/refresh/types.js');
+    const { beginQuestion } = await import('../src/server/refresh/questionAgain.js');
+    const spec = { kind: 'question' as const, of: { id: 'an_earlier', name: 'Earlier', createdAt: '2026-01-01' }, oldSelectionId: 'sel_earlier', snapshot };
+    // Less was shown before the start than it costs now, so it asks.
+    const step = newStep('Question', spec, { most: 0.000001, expected: 0.000001 });
+    const chain = { refreshId: 'ref_large', projectId, steps: [{ ...step, made: { sel_earlier: id } }, step] };
+
+    const { result, blockMs, wallMs } = await longestBlock(() => beginQuestion(chain, step, spec));
+
+    console.log(`a refresh’s question: ${Math.round(wallMs)} ms wall, longest block ${Math.round(blockMs)} ms`);
+    expect(result).toHaveProperty('ask');
+    held(blockMs);
+  });
+});
