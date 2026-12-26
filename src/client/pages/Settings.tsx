@@ -2,7 +2,7 @@ import { AppScopeCard } from '../settings/AppScope';
 import React, { useCallback, useEffect, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { api } from '../api';
-import { useApp } from '../App';
+import { useApp } from '../appState';
 import { Button, Callout, Card, CardHeader, Field, SectionTitle, Select, Spinner, formatNumber } from '../ui';
 import { Thresholds } from '../settings/Thresholds';
 import { GLOBAL_EFFORT_OPTIONS, GLOBAL_INFO, WRITER_EFFORT_HINT } from '../settingsCopy';

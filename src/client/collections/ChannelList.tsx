@@ -3,7 +3,7 @@
 import React from 'react';
 import { Card, CardHeader, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
-import { ChannelStatus } from '../pages/Run';
+import { ChannelStatus } from './ChannelStatus';
 import type { ChannelRecord } from '../../shared/types';
 
 const NOT_READ: ChannelRecord['status'][] = ['queued', 'failed', 'skipped'];

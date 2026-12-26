@@ -9,7 +9,7 @@ import { Warnings } from '../warnings/Warnings';
 import { QuietGap, SelectionBadge, selectionWarnings } from '../warnings/ofSelection';
 import { Rename } from '../Rename';
 import { DeleteButton } from '../deletion/DeleteButton';
-import { navigate } from '../App';
+import { navigate } from '../navigation/route';
 import { StageCountsCard } from '../collections/StageCountsCard';
 import { SelectionFacts } from '../collections/SelectionFacts';
 import { DigestRow } from '../collections/SelectionRow';

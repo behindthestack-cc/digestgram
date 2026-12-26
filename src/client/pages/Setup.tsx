@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, ExternalLink, KeyRound, LogOut, Phone, ShieldCheck, Sparkles, ArrowRight, RefreshCw } from 'lucide-react';
 import { api } from '../api';
-import { navigate, useApp } from '../App';
+import { useApp } from '../appState';
+import { navigate } from '../navigation/route';
 import { Button, Callout, Card, CardHeader, Field, Input, Pill, Spinner, Stepper, formatUsd } from '../ui';
 
 const STEPS = ['Telegram app', 'Telegram login', 'OpenRouter key', 'Pipeline'];

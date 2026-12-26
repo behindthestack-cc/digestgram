@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { ArrowRight, Ban } from 'lucide-react';
-import { RunStatus } from '../pages/Project';
+import { RunStatus } from './RunStatus';
 import { Button, Callout, Card, formatDateTime } from '../ui';
 import { RunLog } from './RunLog';
 import { deletedSentence } from './RunResults';

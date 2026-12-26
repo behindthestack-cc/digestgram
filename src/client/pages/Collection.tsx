@@ -7,7 +7,7 @@ import { PART_STATE_WORDS, collectionName, madeCollectionName } from '../names';
 import { Rename } from '../Rename';
 import { RefreshBox } from '../refresh/CollectionLine';
 import { DeleteButton } from '../deletion/DeleteButton';
-import { navigate } from '../App';
+import { navigate } from '../navigation/route';
 import { CollectionFacts } from '../collections/CollectionFacts';
 import { SeedLine } from '../seeds/SeedLine';
 import { ChannelList } from '../collections/ChannelList';
