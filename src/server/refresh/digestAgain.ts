@@ -4,7 +4,7 @@ import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { readerVerdicts } from '../db/analyses.js';
 import { stageCounts } from '../db/selectionPosts.js';
-import { digestReady, shapeDigest, windowEndOf, writeDigestFrom, type DigestShape } from '../pipeline/digest.js';
+import { digestReady, shapeDigest, survivorsOf, windowEndOf, writeDigestFrom, type DigestShape } from '../pipeline/digest.js';
 import { standInVerdict } from '../pipeline/digestCorpus.js';
 import { digestCost, digestPrices } from '../pipeline/digestEstimate.js';
 import { mostOutputOf, writerRoom } from '../pipeline/digestLimits.js';
@@ -136,7 +136,7 @@ export async function beginDigest(chain: Chain, step: StoredStep, spec: SpecOf<'
   }
   const { cfg, shape, selection, range } = await digestFor(selectionId, spec.snapshot, chain.projectId);
   const earlier = step.runId ? db.getRun(step.runId)?.analysisId : null;
-  const survivors = db.listPosts(selectionId, { stage: 'jev' });
+  const survivors = await survivorsOf(selectionId);
   const known = earlier ? saidBefore(earlier, survivors) : undefined;
 
   const cost = range(survivors);

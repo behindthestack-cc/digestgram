@@ -42,6 +42,25 @@ async function selectionOf(row: (typeof KINDS)[number]['row']): Promise<string> 
   return id;
 }
 
+describe('the survivors as a digest reads them, in slices', () => {
+  it('are those of listPosts in its order, with everything stored of each', async () => {
+    const { createSelection } = await import('../src/server/db/selections.js');
+    const { survivorsOf } = await import('../src/server/pipeline/digest.js');
+    // Several slices, seven posts to a date, and the oldest read first: every order but the right one shows.
+    const posts = Array.from({ length: 1200 }, (_, i) => ({ channel: String(i % 3), msgId: i, text: `Post ${i}.`, date: 1_770_000_000 + Math.floor(i / 7) }));
+    const collectionId = w.collection(w.project(), { posts });
+    const id = createSelection(collectionId);
+    w.db
+      .getDb()
+      .prepare("INSERT INTO selection_posts (selection_id, post_id, prefilter, prefilter_reason, jev_json) SELECT ?, id, 'keep', 'long_enough', ? FROM collection_posts WHERE collection_id = ?")
+      .run(id, JSON.stringify({ relevance: 0.9, signal: 0.8, kind: 'news', keep: true, reason: 'on_topic' }), collectionId);
+
+    const survivors = await survivorsOf(id);
+    expect(survivors).toHaveLength(1200);
+    expect(survivors).toEqual(w.db.listPosts(id, { stage: 'jev' }));
+  });
+});
+
 describe('the counts of a selection', () => {
   it.each(KINDS)('count a post that $kind', async ({ row, stage, unanswered }) => {
     const { jevGaveNoAnswer, stageCounts } = await import('../src/server/db/selectionPosts.js');

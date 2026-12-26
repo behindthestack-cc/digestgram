@@ -29,7 +29,7 @@ const posts: SeedPost[] = Array.from({ length: 30_000 }, (_, i) => ({
 // Each limit is at least 3 times what GitHub's machines measure, and below what they measured before.
 const SELECTIONS = [
   { surviving: 2000, every: 15, limitMs: 260 }, // at most half of before
-  { surviving: 30_000, every: 1, limitMs: 900 }, // the survivors were read in one go
+  { surviving: 30_000, every: 1, limitMs: 270 }, // the survivors were read in one go: 318 ms on GitHub
 ];
 
 describe.each(SELECTIONS)('a digest of 30,000 posts, $surviving of them surviving', ({ surviving, every, limitMs }) => {

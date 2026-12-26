@@ -396,8 +396,11 @@ describe('the job', () => {
     const started = startDigestJob(walk.selectionId!);
     if (!started.ok) throw new Error(started.error);
     cancelRun(started.runId);
-    expect((await waitForRun(db, started.runId)).status).toBe('cancelled');
+    const cancelled = await waitForRun(db, started.runId);
+    expect(cancelled.status).toBe('cancelled');
     expect(llm.chat).not.toHaveBeenCalled();
+    // The posts are read in turns: a cancel that falls into that leaves no analysis behind.
+    expect(cancelled.analysisId).toBeFalsy();
   });
 
   it('runs beside another of the same selection, each with its own digest, verdicts and cost', async () => {

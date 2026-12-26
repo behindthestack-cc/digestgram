@@ -34,6 +34,18 @@ export function atOnce<T>(work: Turns<T>): T {
   }
 }
 
+const SLICE = 500;
+
+/** What `of` makes of a long list, 500 items at a time, with a yield after each slice. */
+export function* slices<T, R>(items: readonly T[], of: (slice: T[]) => R[]): Turns<R[]> {
+  const made: R[] = [];
+  for (let i = 0; i < items.length; i += SLICE) {
+    made.push(...of(items.slice(i, i + SLICE)));
+    yield;
+  }
+  return made;
+}
+
 /** `map` that yields after every item. */
 export function* each<T, R>(items: readonly T[], of: (item: T, i: number) => R): Turns<R[]> {
   const made: R[] = [];

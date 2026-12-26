@@ -7,7 +7,7 @@
 import * as db from '../db.js';
 import { readablePosts, survivingPostIds } from '../db/selectionPosts.js';
 import { readerPosts, type ReaderPost } from '../readers/split.js';
-import { atOnce, inTurns, type Turns } from '../readers/turns.js';
+import { atOnce, inTurns, slices, type Turns } from '../readers/turns.js';
 import { Kept } from '../selections/kept.js';
 import type { Id } from '../../shared/types.js';
 import { languageOfMost } from './postsLanguage.js';
@@ -43,16 +43,10 @@ export function shared<T>(kept: Kept<Promise<T>>, key: string, make: () => Promi
   );
 }
 
-const SLICE = 500;
-
 function* loading(selectionId: Id): Turns<KeptSelection> {
   const ids = survivingPostIds(selectionId);
   yield;
-  const posts: ReaderPost[] = [];
-  for (let i = 0; i < ids.length; i += SLICE) {
-    posts.push(...withOrigins(selectionId, readerPosts(readablePosts(ids.slice(i, i + SLICE)))));
-    yield;
-  }
+  const posts = yield* slices(ids, (slice) => withOrigins(selectionId, readerPosts(readablePosts(slice))));
   return { posts, answers: new Kept(1) };
 }
 
