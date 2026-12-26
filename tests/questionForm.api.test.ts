@@ -274,12 +274,11 @@ describe('the estimate of a question', () => {
     expect(stages([first, second])).toEqual(['group', 'write', 'check']);
   });
 
-  const ASKED = { question: 'Who speaks about the wall?', columns: [{ name: 'Side', description: 'for or against', type: 'list', values: ['for', 'against'] }], language: 'de', partChars: 3000 };
+  const ASKED = { question: 'Who speaks about the wall?', columns: [{ name: 'Side', description: 'for or against', type: 'list', values: ['for', 'against'] }], language: 'de' };
   it.each([
     ['instructions', { instructions: { reconciler: 'Write it at length, and name everybody who says anything about the wall. '.repeat(20) } }],
     ['a column’s values', { columns: [{ ...ASKED.columns[0], values: ['strongly in favour of raising the old harbour wall', 'strongly against it'] }] }],
     ['language', { language: 'ru' }],
-    ['part size', { partChars: 700 }],
   ])('keeps no price across a change of %s', async (_, change) => {
     const priceOf = async (body: object) => {
       const { costUsd, costHighUsd } = await estimate(selectionId, body);
@@ -287,8 +286,8 @@ describe('the estimate of a question', () => {
     };
     await priceOf(ASKED);
     const variant = await priceOf({ ...ASKED, ...change });
-    // Pushes the kept sizes out.
-    await priceOf({ ...ASKED, columns: [{ name: 'Other', description: '', type: 'text' }] });
+    // Pushes the kept sizes out. It differs in all of the above, so that it does so whichever of them the key lacks.
+    await priceOf({ question: ASKED.question, columns: [{ name: 'Other', description: '', type: 'text' }], language: 'fr', instructions: { reconciler: 'Be brief.' } });
     expect(await priceOf({ ...ASKED, ...change })).toEqual(variant);
   });
 

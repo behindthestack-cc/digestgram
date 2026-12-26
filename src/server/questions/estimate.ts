@@ -336,10 +336,10 @@ export async function pricesOf(models: { reader?: string; reconciler?: string } 
   return { reader, reconciler };
 }
 
-/** How long these requests take, `atOnce` of them at a time. */
-function secondsOf(all: Sizes[], { wait, speed }: typeof READER, atOnce: number): number {
+/** How long these requests take, `parallel` of them at a time. */
+function secondsOf(all: Sizes[], { wait, speed }: typeof READER, parallel: number): number {
   const each = all.reduce((n, s) => n + wait + s.outputTokens / speed, 0) / Math.max(1, all.length);
-  return Math.ceil(all.length / atOnce) * each;
+  return Math.ceil(all.length / parallel) * each;
 }
 
 export interface Answered {
@@ -414,12 +414,12 @@ export function* estimating(
   const comments = snapshot.comments ? entriesFor(snapshot, posts).flatMap(askedOf) : [];
   const assumed = (end: End) =>
     assumedCount(posts.length, perPost(end, measured)) + assumedCount(comments.length, sum(comments.map(perComment(end, measured))) / comments.length);
-  const atOnce = Math.max(1, getConfig().llm.maxConcurrency);
+  const parallel = Math.max(1, getConfig().llm.maxConcurrency);
   // Each of these steps waits for the one before.
   const steps: Stage[][] = [['group', 'names'], ['merge'], ['check'], ['write']];
   const seconds = (end: End) =>
     secondsOf(readers[end], READER, readersAtOnce(getConfig().llm.maxConcurrency)) +
-    steps.reduce((n, stages) => n + secondsOf(answer[end].filter((a) => stages.includes(a.stage)).map((a) => a.size), RECONCILER, atOnce), 0);
+    steps.reduce((n, stages) => n + secondsOf(answer[end].filter((a) => stages.includes(a.stage)).map((a) => a.size), RECONCILER, parallel), 0);
   return {
     posts: posts.length,
     parts: parts.length,
