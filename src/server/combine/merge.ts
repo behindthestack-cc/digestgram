@@ -2,25 +2,10 @@
 // the order in which the posts are stored. No database: what it needs is read before.
 
 import { lowest, type Node, type PartPost, type Read } from './read.js';
+import type { Merged, MergedPost } from '../db/mergeTree.js';
 import type { ChannelRecord } from '../../shared/types.js';
 
-export interface MergedPost {
-  /** The stored row of a part's collection whose reading counts. */
-  sourcePostId: number;
-  channel: string;
-  msgId: number;
-  version: Node;
-  origins: Set<Node>;
-  /** The texts that were read of it differ. */
-  edited: boolean;
-}
-
-export interface Merged {
-  /** In the order in which they are stored. */
-  posts: MergedPost[];
-  channels: ChannelRecord[];
-  edges: { from: string; to: string }[];
-}
+export type { Merged, MergedPost };
 
 /** Which of two walks was later; the same time is decided by the collection's number, always the same way. */
 const later = (a: Node, b: Node): number => a.readAt.localeCompare(b.readAt) || a.sourceId.localeCompare(b.sourceId);

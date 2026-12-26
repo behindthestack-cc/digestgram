@@ -432,6 +432,7 @@ export function analysisView(analysisId: Id): AnalysisView | null {
     ...(takenOver.length ? { takenOver } : {}),
     ...summary,
     ...commentsView(analysisId, snapshot),
+    origins: undefined,
     ...originsView(analysisId, snapshot, { complete: row.status === 'done', posts: summary.posts }),
     estimate: json<AnalysisView['estimate']>(first?.estimate ?? null, null),
     projectId: row.project_id as string,
@@ -492,6 +493,8 @@ export function findingsOf(analysisId: Id): FindingView[] {
     )
     .all(analysisId) as Row[];
   const findings = rows.map((r) => withDayMarks(sourceOfDays(r), {
+    dayMarks: undefined,
+    origins: undefined,
     id: Number(r.id),
     number: Number(r.number),
     part: Number(r.part),

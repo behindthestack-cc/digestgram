@@ -107,6 +107,8 @@ export function trialView(id: Id): TrialView | null {
     const commentOf = (msgId: number | null | undefined) => comments.get(`${r.postId}:${msgId}`);
     const comment = commentOf(r.commentMsgId);
     return withDayMarks(daysSource(r.reason, post, r.commentMsgId === undefined ? undefined : (comment ?? null), commentOf(comment?.replyTo)), {
+      dayMarks: undefined,
+      origins: undefined,
       id: i + 1,
       number: i + 1,
       part: r.part,

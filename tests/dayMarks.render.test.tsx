@@ -11,7 +11,7 @@ import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 const analysis = (patch: Partial<AnalysisView> = {}): AnalysisView => ({
   id: 'ana_1', selectionId: 'sel_1', runId: 'run_1', createdAt: '2026-01-02T10:00:00.000Z', status: 'finished',
   question: 'What happened?', posts: 4, postsRead: 4, findings: 2, unverified: 0, corrected: 0, postsWithFindings: 2,
-  madeFrom: null, excluded: 0, excludedSince: 0, projectId: 'pro_1', projectName: 'Harbour', collectionId: 'col_1',
+  madeFrom: null, origins: undefined, excluded: 0, excludedSince: 0, projectId: 'pro_1', projectName: 'Harbour', collectionId: 'col_1',
   selectionName: null, columns: [{ name: 'when', description: 'the day', type: 'text', values: [] }], language: 'English',
   reader: 'test/reader', parts: [{ number: 1, posts: 4, state: 'read', error: null }], reconciler: 'test/reconciler',
   answer: null, costUsd: 0.01, reading: { status: 'done', error: null }, ...patch,
@@ -21,7 +21,7 @@ const long = 'The day doesn’t fit the post: it says ۵ دی, which is 26 Decem
 const finding = (patch: Partial<FindingView> = {}): FindingView => ({
   id: 1, number: 1, part: 1, excluded: false, excludedReason: null, channelId: '5', postId: 7, quote: '۵ دی برگزار شد',
   readerQuote: null, quoteStart: 0, quoteEnd: 3, translation: 'It was held', verified: true, reason: null,
-  values: [{ value: '2026-11-26 (۵ دی)' }], channel: 'Harbour news', date: 1_798_000_000, url: 'https://t.me/harbour/7', ...patch,
+  values: [{ value: '2026-11-26 (۵ دی)' }], dayMarks: undefined, origins: undefined, channel: 'Harbour news', date: 1_798_000_000, url: 'https://t.me/harbour/7', ...patch,
 });
 const marked = finding({ dayMarks: [{ column: 0, rule: 'converted', words: '۵ دی', expected: ['2026-12-26'], short: 'the post says 26 Dec 2026', long }] });
 const right = finding({ id: 2, number: 2, values: [{ value: '2026-12-26 (۵ دی)' }] });

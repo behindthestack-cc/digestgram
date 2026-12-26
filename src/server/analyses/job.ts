@@ -13,7 +13,7 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id, RunStats, Project } from '../../shared/types.js';
 import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
 import { UNKNOWN_LENGTH, isRequestedLength } from '../pipeline/digestLimits.js';
-import { rememberDigestLength } from '../projects.js';
+import { rememberDigestLength } from '../db/projects.js';
 
 export type StartDigestResult = { ok: true; runId: Id } | { ok: false; error: string };
 
