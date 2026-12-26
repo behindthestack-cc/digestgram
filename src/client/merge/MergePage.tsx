@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { api, loadFailure } from '../api';
-import { navigate } from '../App';
+import { navigate } from '../navigation/route';
 import { PART_STATE_WORDS, collectionName } from '../names';
 import { mergeable, shownCollections } from '../collections/ProjectCollections';
 import { Button, Callout, Card, CardHeader, Input, Pill, Spinner, formatNumber } from '../ui';

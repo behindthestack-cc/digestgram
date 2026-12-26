@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseHash } from '../src/client/App.js';
+import { parseHash } from '../src/client/navigation/route.js';
 
 /**
  * Every address a page of a released version could have had still names its page (#165). The patterns

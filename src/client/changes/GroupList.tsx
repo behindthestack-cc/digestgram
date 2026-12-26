@@ -2,7 +2,7 @@
 
 import React, { useRef, useState } from 'react';
 import { Button, Callout } from '../ui';
-import { navigate } from '../App';
+import { navigate } from '../navigation/route';
 import { PostList } from '../posts/PostList';
 import { changesApi, type GroupPage } from './api';
 import { EditedPost } from './EditedPost';

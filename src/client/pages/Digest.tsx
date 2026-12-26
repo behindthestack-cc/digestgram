@@ -2,7 +2,7 @@ import { ResultCheck } from '../scopeCheck/ResultCheck';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, ExternalLink, Printer, Trash2, ArrowLeft } from 'lucide-react';
 import { api, loadFailure } from '../api';
-import { navigate } from '../App';
+import { navigate } from '../navigation/route';
 import { Button, Callout, Card, CardHeader, InlineList, SectionTitle, Spinner, formatDateTime, formatNumber, formatUsd } from '../ui';
 import { DigestOrigins } from '../digests/DigestOrigins';
 import { DigestVersion } from '../DigestVersion';

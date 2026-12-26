@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
-import { navigate } from '../App';
+import { navigate } from '../navigation/route';
 import { selectionName, collectionName, PART_STATE_WORDS } from '../names';
 import { Button, Callout, Card, CardHeader, Input, Select, Spinner, formatNumber } from '../ui';
 import { SharedTime } from '../merge/words';

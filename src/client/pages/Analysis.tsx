@@ -12,7 +12,7 @@ import { writtenBeforeDays } from '../../shared/dayMark';
 import { useIncompleteInput } from '../warnings/useIncompleteInput';
 import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { CostRange } from '../../shared/questionForm';
-import { navigate } from '../App';
+import { navigate } from '../navigation/route';
 import { withEvent } from '../runs/runEvents';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import type { RunEvent, RunSummary } from '../../shared/types';
