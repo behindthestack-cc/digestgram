@@ -3,7 +3,7 @@
 
 import * as db from '../db.js';
 import { analysisSnapshotJson, analysisView, commentsDeleted, createReadRun, storedParts, type Piece } from '../db/questions.js';
-import { runJob } from '../pipeline/runJob.js';
+import { runJob } from '../runs.js';
 import { halfway, type ReaderPost } from '../readers/split.js';
 import { postsAsked } from './posts.js';
 import { openRouterKey } from '../secrets.js';

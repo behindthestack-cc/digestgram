@@ -42,7 +42,7 @@ describe('a digest’s check', () => {
   it('is not made by “Run now” either', async () => {
     const { projectId } = await t.walked();
     t.gate.reset();
-    const { startRun } = await import('../src/server/pipeline/run.js');
+    const { startRun } = await import('../src/server/runNow.js');
     const run = await startRun(projectId, { thenRun: 'digest' });
     await vi.waitFor(() => expect(t.db.getRun(run.runId)!.status).toBe('done'), { timeout: 30_000 });
     await t.settled();

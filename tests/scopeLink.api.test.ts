@@ -127,7 +127,7 @@ describe('a question that starts', () => {
     const res = await ask(selectionId, { question: 'Who?', scopeCheck: false });
     await t.settled();
     (await import('../src/server/sqlite.js')).getDb().prepare('UPDATE checks_of_runs SET why = NULL WHERE run_id = ?').run(res.body.runId);
-    (await import('../src/server/pipeline/runLedger.js')).failInterruptedRuns();
+    (await import('../src/server/atStart.js')).failInterruptedRuns();
     expect((await linked(res.body.analysisId)).why).toBe('The server stopped before the check could start.');
   });
 
@@ -165,7 +165,7 @@ describe('a question that starts', () => {
     const release = t.gate.hold();
     const res = await ask(selectionId, { question: 'Who speaks of the net?' });
     await vi.waitFor(async () => expect((await linked(res.body.analysisId)).check).toMatchObject({ status: 'running' }));
-    const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
+    const { failInterruptedRuns } = await import('../src/server/atStart.js');
     failInterruptedRuns();
     expect((await linked(res.body.analysisId)).check).toMatchObject({ status: 'failed', error: expect.stringMatching(/server stopped/) });
     release();
@@ -181,7 +181,7 @@ describe('a question that starts without the form', () => {
     const id = await savedPrompt('Quay');
     const { projectId, selectionId } = await t.walked();
     const release = t.gate.hold();
-    const { startRun } = await import('../src/server/pipeline/run.js');
+    const { startRun } = await import('../src/server/runNow.js');
     const walk = await startRun(projectId, { thenRun: id });
     const questionRun = () => t.db.listRuns().find((r) => r.kind === 'question' && r.projectId === projectId);
     await vi.waitFor(() => expect(questionRun()?.status, t.db.getRun(walk.runId)!.error ?? '').toBe('done'), { timeout: 30_000 });

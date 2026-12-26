@@ -3,7 +3,7 @@
 
 import { getConfig } from '../config.js';
 import { inTransaction } from '../db/parts.js';
-import type { RunLedger } from '../pipeline/runLedger.js';
+import type { RunLedger, RunStatsView } from '../runs.js';
 import { readersAtOnce } from '../readers/limits.js';
 import { readParts, TOO_MANY_REQUESTS, type PartResult, type ReaderTask, type Span } from '../readers/read.js';
 import type { ReaderPost } from '../readers/split.js';
@@ -108,7 +108,12 @@ export async function readInto(ledger: RunLedger, task: ReaderTask<FindingRow>, 
         const added = store.piece({ ...result, error, number: w.part, rows }, w);
         const failed = result.state === 'failed' && !failedParts.has(result.number);
         if (failed) failedParts.add(result.number);
-        ledger.partRead(result.state === 'read' ? completed(posts) : 0, failed ? 1 : 0, added ?? result.rows.length);
+        ledger.count((stats) => {
+          const reading = stats.reading!;
+          reading.postsRead += result.state === 'read' ? completed(posts) : 0;
+          reading.partsFailed += failed ? 1 : 0;
+          reading.findings += added ?? result.rows.length;
+        });
         ledger.checkpoint();
       });
       if (result.state === 'read') {
@@ -122,6 +127,9 @@ export async function readInto(ledger: RunLedger, task: ReaderTask<FindingRow>, 
   if (gaveUp) ledger.event('llm', 'warn', gaveUp);
   return { stopped, gaveUp, newlyRead };
 }
+
+/** The closing sentence of a run that read posts. */
+export const partsRead = (stats: RunStatsView): string => `${stats.reading!.postsRead} of ${stats.reading!.posts} posts read, ${stats.reading!.findings} findings`;
 
 /**
  * Ends the run and says so when the reading was cancelled, stopped or gave nothing. `postsRead` counts

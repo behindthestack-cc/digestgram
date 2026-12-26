@@ -185,7 +185,7 @@ describe('answers to different questions', () => {
     planted((s) => Object.assign(s.jev, { maxCharsPerPost: { origin: 'unknown' } }));
     planted((s) => Object.assign(s.criteria, { coverage: { origin: 'unknown' }, filterRules: { origin: 'unknown' } }));
     let known = answeredQuestions();
-    const { cancelRun } = await import('../src/server/pipeline/runLedger.js');
+    const { cancelRun } = await import('../src/server/runs.js');
 
     const change = () => ({
       ...(chance(0.6)

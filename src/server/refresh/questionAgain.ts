@@ -8,7 +8,7 @@ import { analysisView, createQuestionRun, evidenceOf } from '../db/questions.js'
 import { setRefreshOf } from '../db/refreshLine.js';
 import { takeOver, type TakenPost } from '../db/takenOver.js';
 import { collectionRow } from '../combine/read.js';
-import { runJob } from '../pipeline/runJob.js';
+import { runJob } from '../runs.js';
 import { commentsAsked } from '../questions/commentsAsked.js';
 import { costWithKnown, pricesOf } from '../questions/estimate.js';
 import { askable, read, startAnswerJob, write } from '../questions/job.js';

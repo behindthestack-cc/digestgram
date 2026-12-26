@@ -286,7 +286,7 @@ describe('a job and the runs', () => {
 
   it('can be cancelled, and its selection is then incomplete', async () => {
     const { startSelectionJob } = await import('../src/server/selections/job.js');
-    const { cancelRun } = await import('../src/server/pipeline/runLedger.js');
+    const { cancelRun } = await import('../src/server/runs.js');
     const { readSource } = await import('../src/server/selections/source.js');
     const settings = { ...readSource(source)!.start.settings, relevanceThreshold: 0.2, dropKinds: [] };
     const job = startSelectionJob(source, settings);
@@ -297,7 +297,7 @@ describe('a job and the runs', () => {
   });
 
   it('is marked as failed at the next start when the server stopped under it', async () => {
-    const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
+    const { failInterruptedRuns } = await import('../src/server/atStart.js');
     const { runId, selectionId } = db.createSelectionRun({
       projectId,
       collectionId: db.collectionOfRun(walkRun),
@@ -321,14 +321,14 @@ describe('a job and the runs', () => {
       fromSelectionId: source,
     });
     expect((await call('POST', `/api/selections/${selectionId}/selections`, {})).status).toBe(400);
-    const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
+    const { failInterruptedRuns } = await import('../src/server/atStart.js');
     failInterruptedRuns();
   });
 });
 
 describe('a collection whose walk was cancelled', () => {
   it('can be selected from, and the preview says it is incomplete', async () => {
-    const { cancelRun } = await import('../src/server/pipeline/run.js');
+    const { cancelRun } = await import('../src/server/runs.js');
     vi.mocked(tg.status).mockResolvedValue({ hasCredentials: true, authorized: true, user: null, pendingAuth: false } as never);
     const { runId } = await startRun(projectId);
     cancelRun(runId);

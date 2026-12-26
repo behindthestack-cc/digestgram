@@ -5,10 +5,10 @@ import { setImmediate } from 'node:timers/promises';
 import * as db from '../db.js';
 import { createMergeRun } from '../db/mergeRuns.js';
 import { writeMerged } from '../db/mergedWrite.js';
-import { runJob } from '../pipeline/runJob.js';
-import type { RunLedger } from '../pipeline/runLedger.js';
+import { runJob, type RunLedger } from '../runs.js';
 import { appVersion } from '../version.js';
 import type { Id } from '../../shared/types.js';
+import { countWords } from '../../shared/words.js';
 import { mergeReads } from './merge.js';
 import { lowest, readForMerge, type CollectionRow, type Read } from './read.js';
 import { mergedSnapshot } from './snapshot.js';
@@ -30,7 +30,8 @@ export function startMerge(projectId: Id, sources: MergeSource[]): Id {
 async function merge(ledger: RunLedger, projectId: Id, runId: Id, sources: MergeSource[]): Promise<void> {
   ledger.phase('merge');
   if ((await mergeInto(ledger, projectId, runId, sources)) === null) return ledger.cancelled();
-  ledger.done(null);
+  const merged = ledger.stats.merge!;
+  ledger.done(`Collections merged: ${countWords(merged.posts ?? 0, 'post')} from ${countWords(merged.channels ?? 0, 'channel')}`);
 }
 
 /** Merges under way by the collections they put together, whichever job makes them. */
@@ -72,6 +73,8 @@ async function readAndWrite(ledger: RunLedger, projectId: Id, runId: Id, sources
     snapshot: JSON.stringify(mergedSnapshot(walks)),
     readAt: walks.map((w) => w.readAt).sort().at(-1)!,
   });
-  ledger.merged(merged.posts.length, merged.channels.length);
+  ledger.count((stats) => {
+    if (stats.merge) stats.merge = { ...stats.merge, posts: merged.posts.length, channels: merged.channels.length };
+  });
   return id;
 }

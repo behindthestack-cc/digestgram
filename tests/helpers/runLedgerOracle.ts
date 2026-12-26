@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 import { expect } from 'vitest';
 import { defaultWorld, patchedConfig, tmp, waitForRun, type Pipeline } from '../fixtures/bubble.js';
 
 /**
  * Shared machinery of the run-ledger golden tests. Per scenario it records, against
  * tests/golden/run-ledger/<scenario>.json:
- *  - the run row as read back after every database run row update, in call order;
+ *  - the run row after every update of its state, in order;
  *  - the final run row and the final channel rows;
  *  - the ordered run_events stream (type, level, message, data).
  * Ids and timestamps are normalised. Set CAPTURE_GOLDEN=1 (scripts/capture-golden.ts) to write
@@ -45,10 +46,20 @@ export interface RunRowSnapshot {
   stats: unknown;
 }
 
-/** Collects the run row as read back after each update. Reset it per scenario. */
+/** Collects the run row after each update of its state. Reset it per scenario. */
 export const recorded: RunRowSnapshot[] = [];
 
-/** The run still `running`: a trigger fires before startRun has returned the id. */
+/** Fills it from the database itself, whichever module writes the row. */
+export function recordRows(d: DatabaseSync): void {
+  d.function('record_row', { varargs: true }, (status, phase, error, digestId, stats) => {
+    recorded.push({ status, phase, error, digestId, stats: JSON.parse(stats as string) } as RunRowSnapshot);
+    return null;
+  });
+  d.exec(`CREATE TEMP TRIGGER row_written AFTER UPDATE OF status, phase, stats_json, error, digest_id ON main.runs
+    BEGIN SELECT record_row(NEW.status, NEW.phase, NEW.error, NEW.digest_id, NEW.stats_json); END`);
+}
+
+/** The run still `running`: a scenario that cancels it isn't given its id. */
 export function runningRunId(db: Pipeline['db']): string {
   const running = db.listRuns().filter((r) => r.status === 'running');
   if (running.length !== 1) throw new Error(`expected exactly one running run, found ${running.length}`);

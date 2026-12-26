@@ -4,7 +4,7 @@
 import * as db from '../db.js';
 import { createRewriteRun } from '../db/findings.js';
 import { analysisView, cannotCount, evidenceOf } from '../db/questions.js';
-import { runJob } from '../pipeline/runJob.js';
+import { runJob } from '../runs.js';
 import { openRouterKey } from '../secrets.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id } from '../../shared/types.js';

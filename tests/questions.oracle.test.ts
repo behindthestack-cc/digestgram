@@ -316,7 +316,7 @@ describe('whatever happens to the readers', () => {
     answer = (req, nth) => (nth <= 2 ? { findings: [{ post: 1, quote: req.posts[0]!.text, translation: 't', values: {} }] } : new Promise(() => {}));
     const res = await start();
     await vi.waitFor(() => expect(calls).toHaveLength(3));
-    const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
+    const { failInterruptedRuns } = await import('../src/server/atStart.js');
     failInterruptedRuns(); // what the next start does
     const run = db.getRun(res.body.runId)!;
     expect(run.status).toBe('failed');

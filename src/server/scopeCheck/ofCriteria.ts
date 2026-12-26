@@ -10,8 +10,8 @@ import { setImmediate as turn } from 'node:timers/promises';
 import * as db from '../db.js';
 import { checkPosts, checkRecord, checksOf, createCheckRun, readerAnswersOfPair, REFUSED, saveResult, stands, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
 import { digestRuns, insertRunCheck, runCheckOfDigest, selectionOfDigest, setRunCheck, wantsCheck } from '../db/runChecks.js';
-import { runJob } from '../pipeline/runJob.js';
-import type { RunLedger } from '../pipeline/runLedger.js';
+import { runCheckJob } from './runCheck.js';
+import type { RunLedger } from '../runs.js';
 import { questionFromBrief, type ReaderQuestion } from '../pipeline/secondReader.js';
 import type { FilterBrief } from '../pipeline/brief.js';
 import { openRouterKey } from '../secrets.js';
@@ -232,7 +232,7 @@ function start(selectionId: Id, criteria: Criteria, values: ScopeValues, price: 
     posts,
   });
   const question = questionFromBrief(criteria.brief);
-  runJob(runId, (ledger) => read(ledger, checkId, [...groups.selected, ...groups.leftOut], question, values, price));
+  runCheckJob(runId, (ledger) => read(ledger, checkId, [...groups.selected, ...groups.leftOut], question, values, price));
   return checkId;
 }
 
@@ -249,5 +249,5 @@ async function read(ledger: RunLedger, checkId: Id, posts: GroupablePost[], ques
   await turn();
   saveResult(checkId, unjudgedMeasurement(check));
   await turn();
-  ledger.done(null);
+  ledger.done('The scope check is done');
 }

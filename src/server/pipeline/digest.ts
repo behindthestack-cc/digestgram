@@ -1,4 +1,3 @@
-import { checkForDigest } from '../scopeCheck/ofCriteria.js';
 import { effectiveEffort, readerEffort, globalEffort } from '../appSettings.js';
 import { getConfig, type AppConfig } from '../config.js';
 import * as db from '../db.js';
@@ -33,7 +32,7 @@ import { quotesLine } from './quotes.js';
 import { proofreadDigest } from './proofread.js';
 import { renderDigestHtml } from './renderer.js';
 import { sourcesOf } from './sources.js';
-import { INTERRUPTED_MESSAGE, type RunLedger } from './runLedger.js';
+import { INTERRUPTED_MESSAGE, type RunStatsView, type RunLedger } from '../runs.js';
 
 /**
  * The last part of a run: from a selection's surviving posts to a stored digest. "Run now" and the
@@ -201,7 +200,12 @@ export function windowEndOf(collectionId: Id): ShapeInput['windowEnd'] {
   return guess(new Date(), 'the time this digest was started');
 }
 
+/** The closing sentence of a run that ends with a digest. */
+export const digestReady = ({ funnel }: RunStatsView): string => `Digest ready (${funnel.postsInDigest} posts from ${funnel.channelsFetched} channels)`;
+
 export interface DigestJob {
+  /** Starts the check beside the digest (#148). */
+  startCheck(runId: Id, selectionId: Id): void;
   runId: Id;
   collectionId: Id;
   selectionId: Id;
@@ -214,9 +218,9 @@ export interface DigestJob {
 }
 
 /** Writes and stores the digest; returns its id, or null when it was cancelled. Throws when it fails. */
-export async function writeDigestFrom({ runId, collectionId, selectionId, shape, ledger, cancelled, known }: DigestJob): Promise<Id | null> {
+export async function writeDigestFrom({ runId, collectionId, selectionId, shape, ledger, cancelled, known, startCheck }: DigestJob): Promise<Id | null> {
   // Beside the digest (#148): it is never waited for and changes nothing of it.
-  checkForDigest(runId, selectionId);
+  startCheck(runId, selectionId);
   const { cfg, brief, project } = shape;
   const stats = ledger.stats;
   /** A failed call whose model answered was still paid for. */
@@ -265,7 +269,12 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
     throw err;
   });
   ledger.chargeChat(1, written.usage);
-  ledger.writerSelection(writerPosts.length, gists.length, shape.length);
+  ledger.count((stats) => {
+    if (shape.length && shape.length !== DEFAULT_LENGTH) stats.digestLength = shape.length;
+    stats.funnel.postsInDigest = writerPosts.length + gists.length;
+    stats.funnel.postsInFull = writerPosts.length;
+    stats.funnel.postsAsGist = gists.length;
+  });
   ledger.event('llm', 'success', `Digest written by ${written.model}${written.repaired ? ' (after one repair round)' : ''}`, {
     model: written.model,
     posts: writerPosts.length,
@@ -393,8 +402,19 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled, known
     for (const [postId, verdict] of verdicts) db.setLlmVerdict(id, byId.get(postId)!.channelTgId, byId.get(postId)!.msgId, verdict);
     return id;
   });
-  ledger.readingStarted(survivors.length, parts.length, task.model);
-  if (verdicts.size > 0) ledger.partRead(verdicts.size, 0, 0);
+  ledger.count((stats) => {
+    stats.models.reader = task.model;
+    stats.reading = { posts: survivors.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
+    stats.funnel.postsAfterLlm = survivors.length;
+  });
+  // A digest has no findings.
+  const countPart = (posts: number, failed: number) =>
+    ledger.count((stats) => {
+      const reading = stats.reading!;
+      reading.postsRead += posts;
+      reading.partsFailed += failed;
+    });
+  if (verdicts.size > 0) countPart(verdicts.size, 0);
   ledger.phase('read');
   ledger.event('llm', 'info', `Reading ${countWords(survivors.length, 'post', 'posts')} in ${countWords(parts.length, 'part', 'parts')} with ${task.model}`);
   ledger.checkpoint();
@@ -425,7 +445,7 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled, known
           db.setLlmVerdict(analysisId, post.channelTgId, post.msgId, verdict);
           verdicts.set(postId, verdict);
         }
-        ledger.partRead(rows.size, result.state === 'failed' ? 1 : 0, 0);
+        countPart(rows.size, result.state === 'failed' ? 1 : 0);
         ledger.checkpoint();
       });
       if (result.state === 'read') {
@@ -455,7 +475,9 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled, known
       );
     }
     const note = unreadNote(unread, why);
-    ledger.unread(note);
+    ledger.count((stats) => {
+      stats.reading!.note = note;
+    });
     ledger.event('llm', 'warn', note);
     ledger.checkpoint();
   }

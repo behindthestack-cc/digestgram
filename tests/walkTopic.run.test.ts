@@ -170,7 +170,7 @@ describe('a run with a walk topic of its own that doesn’t get through', () => 
   });
 
   it('counts what the criteria keep batch by batch, so that the count stands when the server stops in between', async () => {
-    const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
+    const { failInterruptedRuns } = await import('../src/server/atStart.js');
     let requests = 0;
     onRequest = async (r) => {
       if (!secondQuestion(r) || ++requests !== 3) return;

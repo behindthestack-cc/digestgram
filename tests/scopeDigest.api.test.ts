@@ -87,7 +87,7 @@ describe('a digest', { timeout: 30_000 }, () => {
 
   it('has the check when “Run now” writes it', async () => {
     const { projectId } = await t.walked();
-    const { startRun } = await import('../src/server/pipeline/run.js');
+    const { startRun } = await import('../src/server/runNow.js');
     const run = await startRun(projectId, { thenRun: 'digest' });
     await vi.waitFor(() => expect(t.db.getRun(run.runId)!.status).toBe('done'), { timeout: 30_000 });
     await t.settled();
@@ -152,7 +152,7 @@ describe('a digest', { timeout: 30_000 }, () => {
       expect(t.gate.asks.some((a) => a.kind === 'reader')).toBe(true);
     }, { timeout: 10_000 });
     const id = t.db.getRun(res.body.runId)!.digestId!;
-    (await import('../src/server/pipeline/runLedger.js')).failInterruptedRuns(); // what the next start does
+    (await import('../src/server/atStart.js')).failInterruptedRuns(); // what the next start does
     const stopped = (await linked(id)).check;
     expect(stopped).toMatchObject({ status: 'failed' });
     release();

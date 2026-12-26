@@ -6,12 +6,11 @@ import * as db from '../db.js';
 import { createCombineRun, sidePosts, writeCombined } from '../db/combined.js';
 import { mergeInto, mergeUnderWay } from '../combine/job.js';
 import { collectionRow } from '../combine/read.js';
-import { runJob } from '../pipeline/runJob.js';
-import type { RunLedger } from '../pipeline/runLedger.js';
+import { runJob, type RunLedger } from '../runs.js';
 import { appVersion } from '../version.js';
 import { isIn, madeName, type CombineOperation } from '../../shared/combine.js';
 import type { Id } from '../../shared/types.js';
-import { shortened } from '../../shared/words.js';
+import { countWords, shortened } from '../../shared/words.js';
 import { targetOf } from './preview.js';
 import { combinationRecord, keptKeys } from './record.js';
 import { unaskedSnapshot } from '../selections/unasked.js';
@@ -89,6 +88,9 @@ async function combine(ledger: RunLedger, runId: Id, request: CombineRequest): P
     madeName: own,
     posts,
   });
-  ledger.combined(made.posts, made.kept);
-  ledger.done(null);
+  ledger.count((stats) => {
+    stats.combine = { ...stats.combine!, posts: made.kept };
+    Object.assign(stats.funnel, { postsFetched: made.posts, postsAfterPrefilter: made.posts, postsAfterJev: made.kept });
+  });
+  ledger.done(`Selection ready: ${countWords(ledger.stats.combine!.posts ?? 0, 'post')} in the combination`);
 }

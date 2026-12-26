@@ -4,7 +4,7 @@
 
 import { askedPosts, REFUSED, saveSearch, type CheckRecord, type GroupablePost, type PostRow } from '../db/scopeChecks.js';
 import { foundByEach, foundByEachInTurns } from '../db/postSearch.js';
-import type { RunLedger } from '../pipeline/runLedger.js';
+import type { RunLedger } from '../runs.js';
 import type { Price } from '../selections/estimate.js';
 import { isMatch, MATCHES_FROM } from '../../shared/scopeCheck.js';
 import { MAX_EXAMPLES, MAX_MATCHES, MAX_OWN_WORDS, TOO_COMMON_SHARE, type ScopeExample, type SearchView, type SearchWordView } from '../../shared/scopeSearch.js';

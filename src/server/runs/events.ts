@@ -1,5 +1,5 @@
-import { appendEvent, listEvents } from './db.js';
-import type { Id, RunEvent } from '../shared/types.js';
+import { appendEvent, listEvents } from '../db/events.js';
+import type { Id, RunEvent } from '../../shared/types.js';
 
 type Listener = (ev: RunEvent) => void;
 
@@ -14,7 +14,7 @@ export function publish(runId: Id, ev: Omit<RunEvent, 'id' | 'ts'>): RunEvent {
       try {
         fn(stored);
       } catch {
-        /* a broken listener must not break the pipeline */
+        /* a broken listener must not break the job */
       }
     }
   }

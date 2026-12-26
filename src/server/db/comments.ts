@@ -25,6 +25,7 @@ import type { Id, RunStats } from '../../shared/types.js';
 import type { FetchedComment } from '../comments/port.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { accountsOfSet } from './commentAccounts.js';
+import { insertRun } from './newRun.js';
 import { close, inTransaction, mustBeBeingMade, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
 import { stageOf } from './postPages.js';
@@ -103,7 +104,6 @@ export function createCommentsRun(job: {
   /** The user's own questions; left out, the project goes on remembering what it did. */
   questions?: QuestionDraft[];
 }): { runId: Id; setId: Id } {
-  const runId = newId('run');
   const setId = newId('cms');
   const ts = nowIso();
   return inTransaction(() => {
@@ -122,12 +122,7 @@ export function createCommentsRun(job: {
       insertQuestions(setId, job.questions);
       rememberQuestions(job.selectionId, job.questions);
     }
-    db.prepare(
-      `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind, comment_set_id)
-       SELECT ?, c.project_id, 'running', 'queued', ?, ?, ?, c.id, s.id, 'comments', ?
-       FROM selections s JOIN collections c ON c.id = s.collection_id WHERE s.id = ?`,
-    ).run(runId, JSON.stringify(job.stats), ts, ts, setId, job.selectionId);
-    return { runId, setId };
+    return { runId: insertRunOfSet(setId, job.stats, ts), setId };
   });
 }
 
@@ -225,19 +220,23 @@ export function setPostState(setId: Id, postId: number, state: Exclude<CommentPo
 
 /** Another run of a set that is there, such as one that asks Jev about its comments. */
 export function startRunOfSet(setId: Id, stats: RunStats): Id {
-  const runId = newId('run');
-  const ts = nowIso();
   return inTransaction(() => {
     mustStillExist('comment_set', setId);
-    getDb()
-      .prepare(
-        `INSERT INTO runs (id, project_id, status, phase, stats_json, created_at, updated_at, collection_id, selection_id, kind, comment_set_id)
-         SELECT ?, c.project_id, 'running', 'queued', ?, ?, ?, c.id, s.id, 'comments', cs.id
-         FROM comment_sets cs JOIN selections s ON s.id = cs.selection_id JOIN collections c ON c.id = s.collection_id WHERE cs.id = ?`,
-      )
-      .run(runId, JSON.stringify(stats), ts, ts, setId);
-    return runId;
+    return insertRunOfSet(setId, stats, nowIso());
   });
+}
+
+function insertRunOfSet(setId: Id, stats: RunStats, at: string): Id {
+  const of = getDb()
+    .prepare(
+      `SELECT c.project_id, c.id AS collection_id, s.id AS selection_id
+       FROM comment_sets cs JOIN selections s ON s.id = cs.selection_id JOIN collections c ON c.id = s.collection_id WHERE cs.id = ?`,
+    )
+    .get(setId) as Row;
+  const projectId = of.project_id as string;
+  const collectionId = of.collection_id as string;
+  const selectionId = of.selection_id as string;
+  return insertRun({ projectId, kind: 'comments', stats, collectionId, selectionId, commentSetId: setId }, at);
 }
 
 /** What a set was fetched with; null when there is none. */

@@ -4,8 +4,7 @@
 import { setImmediate } from 'node:timers/promises';
 import * as db from '../db.js';
 import { classifyWithJev, JEV_WORDING, judgeAgain } from '../pipeline/jev.js';
-import { runJob } from '../pipeline/runJob.js';
-import type { RunLedger } from '../pipeline/runLedger.js';
+import { runJob, type RunLedger } from '../runs.js';
 import { recorded, unknown, type SelectionSnapshot, type Value } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import type { StartedSelection } from '../../shared/newSelection.js';
@@ -16,6 +15,7 @@ import type { Id, JevVerdict } from '../../shared/types.js';
 import { estimateAsk, blocker, type Price } from './estimate.js';
 import { isChanged, nameFor, type JudgedPost } from './judge.js';
 import { planSelection, type Plan } from './plan.js';
+import { selectionReady } from './ready.js';
 import { readSource, type Source } from './source.js';
 
 /** How many posts are written before the server gets to answer other requests. */
@@ -162,9 +162,13 @@ async function makeSelection(ledger: RunLedger, selectionId: Id, settings: Selec
   const made = await fillSelection(ledger, selectionId, settings, plan);
   if (made.outcome === 'cancelled') return ledger.cancelled();
   if (made.outcome === 'failed') return ledger.fail(made.why);
-  ledger.selectionMade(made.counts);
+  ledger.count((stats) => {
+    stats.funnel.postsFetched = made.counts.read;
+    stats.funnel.postsAfterPrefilter = made.counts.afterPrefilter;
+    stats.funnel.postsAfterJev = made.counts.kept;
+  });
   db.finishSelection(selectionId);
-  ledger.done(null);
+  ledger.done(selectionReady(ledger.stats));
 }
 
 export interface Filled {

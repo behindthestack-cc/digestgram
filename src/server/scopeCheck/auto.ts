@@ -4,7 +4,7 @@
 
 import * as db from '../db.js';
 import { markSuperseded, unusedAutomatic } from '../db/scopeChecks.js';
-import { cancelRun } from '../pipeline/runLedger.js';
+import { cancelRun } from '../runs.js';
 import type { Price } from '../selections/estimate.js';
 import type { Id } from '../../shared/types.js';
 import { checkFor, startScopeCheck, type Refusal } from './job.js';

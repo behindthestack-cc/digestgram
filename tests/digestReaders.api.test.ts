@@ -238,7 +238,7 @@ describe('the readers of a digest', () => {
     const original = chat.getMockImplementation()!;
     let jobId = '';
     chat.mockImplementation(async (o) => {
-      if (o.system?.startsWith('You are the filtering editor')) (await import('../src/server/pipeline/run.js')).cancelRun(jobId);
+      if (o.system?.startsWith('You are the filtering editor')) (await import('../src/server/runs.js')).cancelRun(jobId);
       return original(o);
     });
     chat.mockClear();

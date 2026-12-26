@@ -9,7 +9,7 @@ import type { JevVerdict } from '../src/shared/types.js';
 // The walk on an in-memory bubble: the real run ledger on the fixture's temporary SQLite,
 // a stub classify and a recording pause. No module is mocked here.
 
-type LedgerModule = typeof import('../src/server/pipeline/runLedger.js');
+type LedgerModule = typeof import('../src/server/runs/ledger.js') & typeof import('../src/server/pipeline/walkLedger.js');
 type WalkModule = typeof import('../src/server/pipeline/walk.js');
 
 const MODELS = { planner: 'p', filter: 'f', writer: 'w', jev: 'j' };
@@ -31,7 +31,7 @@ describe('walkBubble on an in-memory bubble', () => {
 
   beforeAll(async () => {
     ({ db } = await loadPipeline());
-    ledgerModule = await import('../src/server/pipeline/runLedger.js');
+    ledgerModule = { ...(await import('../src/server/runs/ledger.js')), ...(await import('../src/server/pipeline/walkLedger.js')) };
     walkModule = await import('../src/server/pipeline/walk.js');
     projectId = db.createProject({
       name: 'Walk',
@@ -52,7 +52,7 @@ describe('walkBubble on an in-memory bubble', () => {
   /** Everything seen at the interface: the call log, the pauses and their shared timeline. */
   async function walk(bubbleChannels: MemoryBubbleChannels, opts: Options = {}) {
     const runId = ledgerModule.createRun(projectId, MODELS);
-    const ledger = ledgerModule.openRunLedger(runId);
+    const ledger = ledgerModule.walkLedger(ledgerModule.openRunLedger(runId), runId);
     const bubble: MemoryBubble = createMemoryBubble(bubbleChannels);
     const pauses: number[] = [];
     const timeline: string[] = [];

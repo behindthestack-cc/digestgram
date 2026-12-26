@@ -180,8 +180,7 @@ describe('two selections of different collections', () => {
   });
 
   it('keep the merged collection when the run is cancelled after the merge, name it, and use it when tried again', async () => {
-    const { subscribe } = await import('../src/server/events.js');
-    const { cancelRun } = await import('../src/server/pipeline/runLedger.js');
+    const { cancelRun, subscribe } = await import('../src/server/runs.js');
     const { project, a, b } = pair();
     const { body } = await w.start(a.id, b.id, 'either');
     subscribe(body.runId, (e) => {

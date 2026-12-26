@@ -2,8 +2,8 @@
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import * as db from '../db.js';
-import { replay, subscribe } from '../events.js';
-import { cancelRun, startRun } from '../pipeline/run.js';
+import { replay, subscribe, cancelRun } from '../runs.js';
+import { startRun } from '../runNow.js';
 import { WRITING_PHASES } from '../../shared/runPhases.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';

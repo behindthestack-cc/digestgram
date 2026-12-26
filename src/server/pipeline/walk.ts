@@ -2,7 +2,7 @@ import * as db from '../db.js';
 import { Prefilter, type PrefilterRules } from './prefilter.js';
 import { judgeLevel, type GateChannel, type GateConfig, type GateResult } from './expansionGate.js';
 import { postKey } from './digestCorpus.js';
-import type { RunLedger } from './runLedger.js';
+import type { WalkLedger } from './walkLedger.js';
 import type { TgChannel } from '../telegram.js';
 import type { ClassifyOptions, JevInput, JevOutcome } from './jev.js';
 import { errorMessage } from '../util.js';
@@ -61,7 +61,7 @@ export interface WalkDeps {
   /** The selection's verdict on the answer behind a walk's verdict. Left out, it is the walk's. */
   selectionVerdict?: (verdict: JevVerdict) => JevVerdict;
   pause: (ms: number) => Promise<unknown>;
-  ledger: RunLedger;
+  ledger: WalkLedger;
   runId: Id;
 }
 
