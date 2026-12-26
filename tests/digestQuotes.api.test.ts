@@ -124,6 +124,8 @@ describe('quotes in a digest', () => {
     const { html } = await digest({ blocks: [], notable: [{ postId, why: 'The first word of it.' }] });
     expect(html.includes('href="https://t.me/quotes/1"')).toBe(linked);
     expect(html.includes('The first word of it.')).toBe(linked);
+    // No heading without a post under it.
+    expect(html.includes('<h2>Worth opening</h2>')).toBe(linked);
   });
 
   it('leaves out and counts a translation that came without the original', async () => {
