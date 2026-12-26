@@ -87,7 +87,7 @@ function invalidMessage(error: z.ZodError): string {
   return error.issues[0]?.message ?? 'Invalid project';
 }
 
-// ------------------------------------------------------------------ CRUD
+// ------------------------------------------------------------------ create and patch
 
 export type CreateProjectResult = { ok: true; project: Project } | { ok: false; error: string };
 

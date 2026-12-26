@@ -12,7 +12,7 @@ export const unix = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 export const count = (sql: string, ...params: (string | number)[]) => Number((getDb().prepare(sql).get(...params) as { n: number }).n);
 
 /** The comment sets of the selections of these collections. */
-export const commentSetsOf = (collectionIds: Id[]) =>
+export const commentSetsOfCollections = (collectionIds: Id[]) =>
   count(
     `SELECT count(*) AS n FROM comment_sets c JOIN selections s ON s.id = c.selection_id WHERE s.collection_id IN (${marks(collectionIds)})`,
     ...collectionIds,
@@ -81,7 +81,7 @@ export function mergedInfo(collectionId: Id): MergedInfo | null {
   return {
     parts: listed,
     postsInSeveral: [...posts.values()].filter((s) => s.size > 1).length,
-    commentSets: commentSetsOf([...new Set(parts.map((p) => p.sourceId))]),
+    commentSets: commentSetsOfCollections([...new Set(parts.map((p) => p.sourceId))]),
     editedPosts: count('SELECT count(*) AS n FROM merged_posts m JOIN collection_posts p ON p.id = m.post_id WHERE p.collection_id = ? AND m.edited = 1', collectionId),
     ...sharedTimeOf(parts),
   };

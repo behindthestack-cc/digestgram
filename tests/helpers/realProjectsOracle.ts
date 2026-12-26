@@ -38,7 +38,7 @@ export function storedRows(): StoredRow[] {
   return JSON.parse(fs.readFileSync(path.join(process.cwd(), 'tests', 'fixtures', 'real-projects.json'), 'utf8'));
 }
 
-/** The two real projects, read back through the project module from the rows exactly as stored. */
+/** The two real projects, read back through the database module from the rows exactly as stored. */
 export async function loadRealProjects(): Promise<{ label: string; project: Project }[]> {
   const { loadConfig } = await import('../../src/server/config.js');
   loadConfig();

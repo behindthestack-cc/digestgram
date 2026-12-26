@@ -70,7 +70,7 @@ export function listProjects(): ProjectSummary[] {
   return rows.map((r) => ({ ...rowToProject(r), runCount: Number(r.run_count ?? 0), digestCount: Number(r.digest_count ?? 0) }));
 }
 
-/** Unvalidated update: `patchProject` checks a body first. */
+/** Unvalidated update, only for `patchProject`, which checks the body first, and for the two below. Not in ../db.ts, so that nobody else takes it (ADR 0001). */
 export function updateProject(
   current: Project,
   patch: Partial<Pick<Project, 'name' | 'brief' | 'seeds' | 'settings'>> & { walkTopic?: WalkTopic | null },
@@ -106,4 +106,3 @@ export function rememberDigestLength(projectId: Id, digestLength: DigestLength):
   if (!project || (project.settings.digestLength ?? DEFAULT_LENGTH) === digestLength) return;
   updateProject(project, { settings: { ...project.settings, digestLength } });
 }
-

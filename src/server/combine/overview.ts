@@ -1,9 +1,8 @@
-// What is seen before merging (the overlap and the time each collection covers), and what a merged
-// collection says of its parts afterwards.
+// What is seen before merging: the overlap and the time each collection covers.
 
 import { getDb } from '../db.js';
 import { collectionsWhoseAnswersCount, mergedFrom, mergedNames, partsOf } from '../db/merged.js';
-import { commentSetsOf, count, marks, sinceOf, unix, walkSpans } from '../db/mergedInfo.js';
+import { commentSetsOfCollections, count, marks, sinceOf, unix, walkSpans } from '../db/mergedInfo.js';
 import { mergedName, type MergePartOverview, type MergePreview, type Overlap } from '../../shared/merge.js';
 import { isUneven, sharedTime } from '../../shared/sharedTime.js';
 import { suggestedShortNames } from '../../shared/shortNames.js';
@@ -51,7 +50,7 @@ export function mergePreview(rows: CollectionRow[]): MergePreview {
     channels: overlapOf('collection_channels', ids),
     sharedTime: shared,
     uneven: isUneven(shared),
-    commentSets: commentSetsOf([...new Set(ids.flatMap(collectionsWhoseAnswersCount))]),
+    commentSets: commentSetsOfCollections([...new Set(ids.flatMap(collectionsWhoseAnswersCount))]),
     sameParts: mergedFrom(ids),
   };
 }
