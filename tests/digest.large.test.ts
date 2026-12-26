@@ -1,15 +1,15 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { combineWorld, type CombineWorld, type SeedPost } from './helpers/combineWorld.js';
+import type { CombineWorld, SeedPost } from './helpers/combineWorld.js';
 import { longestBlock } from './helpers/longestBlock.js';
 import { key } from './helpers/mergeWorld.js';
-import { expectShortBlock } from './helpers/shortBlock.js';
+import { combineWorldInMemory, expectShortBlock } from './helpers/shortBlock.js';
 
 /** A digest of a large collection, on a file, while the server goes on answering (#166). */
 
 let w: CombineWorld;
 beforeAll(async () => {
-  w = await combineWorld();
+  w = await combineWorldInMemory();
   // A model takes its time, and the server answers others meanwhile; a fake that answers at once
   // would join the whole job to one block.
   const llm = await import('../src/server/llm.js');

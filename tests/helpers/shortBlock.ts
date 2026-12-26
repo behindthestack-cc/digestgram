@@ -1,4 +1,28 @@
+import fs from 'node:fs';
 import { expect } from 'vitest';
+import { combineWorld, type CombineWorld } from './combineWorld.js';
+
+const DISK_IN_MEMORY = '/dev/shm';
+
+/**
+ * `combineWorld` with its database on a disk in memory, where the machine has one (GitHub's Linux).
+ * A server that waited for GitHub's disk was over every limit, so it goes. What this gives up: a
+ * server that waits for the disk itself isn't seen here; on these machines the disk's own waits
+ * reached more than eight times the limit (#97).
+ */
+export async function combineWorldInMemory(): Promise<CombineWorld> {
+  const before = process.env.TMPDIR;
+  // The world makes its folder in os.tmpdir(), which reads TMPDIR at each call.
+  if (fs.existsSync(DISK_IN_MEMORY)) process.env.TMPDIR = DISK_IN_MEMORY;
+  const w = await combineWorld();
+  console.log(`database: ${w.db.getDb().prepare('PRAGMA database_list').get()!.file}`);
+  const close = async () => {
+    await w.close();
+    if (before === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = before;
+  };
+  return { ...w, close };
+}
 
 /**
  * Tries again while the longest block is at or over the limit, and passes at the first try under it:

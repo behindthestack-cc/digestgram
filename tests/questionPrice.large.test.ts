@@ -1,9 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { combineWorld, type CombineWorld, type SeedPost } from './helpers/combineWorld.js';
+import type { CombineWorld, SeedPost } from './helpers/combineWorld.js';
 import { longestBlock } from './helpers/longestBlock.js';
 import { key } from './helpers/mergeWorld.js';
-import { expectShortBlock } from './helpers/shortBlock.js';
+import { combineWorldInMemory, expectShortBlock } from './helpers/shortBlock.js';
 
 /** The price and the start of a question and of a trial on a large selection, on a file, while the server goes on answering (#170). */
 
@@ -52,7 +52,7 @@ function comment(selectionId: string, collectionId: string): void {
 }
 
 beforeAll(async () => {
-  w = await combineWorld();
+  w = await combineWorldInMemory();
   const llm = await import('../src/server/llm.js');
   const { llm: config } = (await import('../src/server/config.js')).getConfig();
   vi.spyOn(llm, 'listModels').mockResolvedValue({
