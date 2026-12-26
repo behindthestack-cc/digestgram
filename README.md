@@ -847,7 +847,14 @@ scripts/                  probe and replay diagnostics, record-answers.ts (write
 ```bash
 npm test
 npm run typecheck
+npx vitest run tests/walk.test.ts      # one file
 ```
+
+GitHub runs the tests, the types and the build on every push of a branch (`.github/workflows/checks.yml`).
+
+On your machine, all test runs share one limit, also those of other checkouts: a run takes one of 4 places and at most 2 processes, and `npm test` takes all 4 places and as many processes as vitest likes. A run that finds no place says so and waits. `tests/helpers/places.ts` does this for every command that starts vitest, so `VITEST_MAX_FORKS` has no effect.
+
+The pause of 250 ms after each channel takes no time in the tests; `tests/pause.api.test.ts` checks that the app really waits.
 
 `tests/recorded.test.ts` compares the app's answers on the frozen database of 0.3.1, as 0.9.0 converted it, with the recorded ones in `tests/recorded/`, and `tests/recorded.0.5.0.test.ts` does the same for 0.5.0. Never record the answers again to make a test pass. `tests/interrupted.test.ts` stops a real server in the middle of a run and starts it again. `tests/selections.test.ts`, `tests/analyses.test.ts` and `tests/finished.test.ts` cover the database module: several selections and analyses beside each other, and finished ones that refuse every write. `tests/snapshots.test.ts` rebuilds a run's walk settings and Jev requests from its snapshots; `tests/snapshotVersions.test.ts` reads the snapshots that earlier releases stored.
 `tests/run.integration.test.ts` runs the whole pipeline against mocked Telegram and model

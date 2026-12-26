@@ -5,5 +5,7 @@ commands:
   setup: npm ci
   heavy: default
   handoff: npm run typecheck && npm run build
+  # The full check on this machine, only for when GitHub gives no result: about 5 minutes with nothing beside it.
   verify: npm run typecheck && npm test && npm run build
-full_run_minutes: 11
+github_workflow: checks.yml
+full_run_minutes: 2

@@ -1,6 +1,7 @@
 // A Telegram whose posts keep their numbers and dates while the test edits, adds and removes some, and
 // a log of what was asked of whom, for the tests of refreshing (#161).
 import { beforeAll, beforeEach, expect, vi } from 'vitest';
+import { waitForRun } from '../fixtures/bubble.js';
 import { app, call, db, llm, settled, tg, type Finding } from './refreshApp.js';
 import { getDb } from '../../src/server/sqlite.js';
 import type { RefreshPreview, RefreshView } from '../../src/shared/refresh.js';
@@ -117,14 +118,7 @@ beforeEach(() => {
   forget();
 });
 
-export async function ended(runId: string) {
-  for (let i = 0; i < 800; i++) {
-    const run = db.getRun(runId)!;
-    if (run.status !== 'running') return run;
-    await new Promise((r) => setTimeout(r, 15));
-  }
-  throw new Error('the run did not finish');
-}
+export const ended = (runId: string) => waitForRun(db, runId);
 
 /** Sends what starts a job, waits for it, and gives the answer with the finished run. */
 export async function job<T = Record<string, string>>(url: string, body: object = {}) {

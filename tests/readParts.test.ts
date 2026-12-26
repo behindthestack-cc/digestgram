@@ -251,7 +251,7 @@ describe('a reading that never fits', () => {
       }
     }
     expect(stops).toBeGreaterThan(10);
-  }, 30_000);
+  });
 
   it('is not said of parts that failed for another reason', async () => {
     answering(() => {

@@ -16,7 +16,7 @@ const auto = (selectionId: string, question: string) =>
   t.call<{ state: string; checkId: string | null }>('POST', `/api/selections/${selectionId}/scope-checks/auto`, asked(question));
 const checkView = async (id: string) => (await t.call('GET', `/api/scope-checks/${id}`)).body.check;
 
-describe('ten pauses in typing', { timeout: 20_000 }, () => {
+describe('ten pauses in typing', () => {
   it('make one finished check, and every cancelled one sent no more than its first request', async () => {
     const { selectionId } = await t.walked();
     const release = t.gate.hold();
@@ -272,7 +272,7 @@ describe('a selection that a running check keeps from being deleted', () => {
 });
 
 describe('a check that asked every left-out post', () => {
-  it('says one number of them, not what the second model says beside what Jev says of those it didn’t read', { timeout: 20_000 }, async () => {
+  it('says one number of them, not what the second model says beside what Jev says of those it didn’t read', async () => {
     // Jev says “yes” to all left-out posts, and the second model “no” to all of them that it reads.
     const { selectionId } = await t.walked({ kept: 70, matching: 66, dropped: 150, missed: 150 });
     t.gate.readerSays = (text) => !text.includes('[rel=0.05]');

@@ -230,5 +230,5 @@ describe('any filter', () => {
       expect(facets.verified).toEqual({ yes: count({ verified: true }), no: count({ verified: false }) });
       expect(facets.excluded).toEqual({ yes: count({ excluded: true }), no: count({ excluded: false }) });
     }
-  }, 30_000);
+  });
 });

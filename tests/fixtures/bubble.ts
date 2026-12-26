@@ -241,6 +241,6 @@ export async function waitForRun(db: Pipeline['db'], id: string, timeoutMs = 200
     const run = db.getRun(id);
     if (run && run.status !== 'running') return run;
     if (Date.now() > deadline) throw new Error('run did not finish in time');
-    await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 5));
   }
 }

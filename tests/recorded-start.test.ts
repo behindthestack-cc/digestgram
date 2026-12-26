@@ -63,11 +63,11 @@ describe('the start of the server', () => {
 
   const recorded = (name: string) => fs.readFileSync(path.join(RECORDED, name), 'utf8');
 
-  it('prints what it printed on a new data directory', { timeout: 30_000 }, async () => {
+  it('prints what it printed on a new data directory', async () => {
     expect(await start(data)).toBe(recorded('new.txt'));
   });
 
-  it('prints what it printed on an existing database of version 6', { timeout: 30_000 }, async () => {
+  it('prints what it printed on an existing database of version 6', async () => {
     const frozen = buildFrozenDb(data);
     frozen.close(); // closing writes the -wal file into the database, as a stopped server leaves it
     fs.mkdirSync(path.join(data, 'data'));

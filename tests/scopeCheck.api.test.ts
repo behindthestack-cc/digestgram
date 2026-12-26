@@ -424,7 +424,10 @@ describe('when requests fail', () => {
     expect(await view(res.body.checkId)).toMatchObject({ status: 'failed', error: expect.stringContaining('every request failed') });
     breaks = null;
     asks = [];
-    expect((await start(selectionId)).status).toBe(202);
+    const again = await start(selectionId);
+    expect(again.status).toBe(202);
+    // Left running, it would ask the fake of the next test.
+    await waitForRun(db, again.body.runId);
   });
 
   it('takes a post that Jev refused as one without an answer', async () => {

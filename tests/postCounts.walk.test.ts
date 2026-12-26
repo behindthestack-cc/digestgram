@@ -40,7 +40,7 @@ describe('the numbers of the posts of a walk', () => {
     const res = await app.inject({ method: 'GET', url: `/api/runs/${runId}/posts` });
     posts = res.json().posts.sort((a: PostRecord, b: PostRecord) => a.msgId - b.msgId);
     await app.close();
-  }, 30_000);
+  });
 
   it('are the numbers Telegram gave when the post was read', () => {
     expect(posts.map((p) => [p.comments, p.reactions])).toEqual([

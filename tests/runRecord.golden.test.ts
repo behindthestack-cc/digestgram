@@ -143,7 +143,7 @@ const KEPT = ['refresh-walk', 'refresh-digest', 'refresh-same-channels-walk'];
 const IN_PARTS = { ...QUESTION, partChars: 1000 };
 const GATE = { criteria: { coverage: ['the gate'] }, name: 'Gate' };
 
-describe('the record of a run', { timeout: 30_000 }, () => {
+describe('the record of a run', () => {
   it('of a selection', async () => {
     const { selectionId } = await walk();
     await run('selection', `/api/selections/${selectionId}/selections`, GATE);

@@ -306,7 +306,7 @@ describe('digest readers golden oracle', () => {
   });
 
   for (const scenario of SCENARIOS) {
-    it(scenario.name, { timeout: 30_000 }, async () => {
+    it(scenario.name, async () => {
       const { db, startRun } = pipeline;
 
       const file = path.join(tmp, `config-corpus-${scenario.name}.yaml`);
