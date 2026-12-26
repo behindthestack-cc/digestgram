@@ -30,6 +30,7 @@ Spec: [#186](https://github.com/behindthestack-cc/digestgram/issues/186), the cu
 - A digest is written even if one stored verdict of its selection can’t be read.
 - Other pages keep answering while a refresh works out what its questions cost.
 - A refresh no longer starts a question whose comments were deleted while its price was worked out.
+- A question in a refresh no longer lacks what some posts say when the earlier answer it takes findings from is deleted while its price is worked out: those posts are read again.
 
 ## [0.9.0] - 2026-12-25
 

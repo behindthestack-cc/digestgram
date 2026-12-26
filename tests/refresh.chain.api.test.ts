@@ -172,6 +172,32 @@ describe('something deleted in the middle', () => {
     expect(await findings(madeOf(view, 'analysis'))).toHaveLength(9);
   });
 
+  /** Deletes something at once, in the middle of other work. */
+  async function deleting() {
+    const { deletePart, deletionOf } = await import('../src/server/db/deletion.js');
+    return (kind: Parameters<typeof deletePart>[0], id: string) => expect(deletePart(kind, id, deletionOf(kind, id)!.token).ok).toBe(true);
+  }
+
+  /** A refresh in whose question step `then` is called once, in the middle of the work. */
+  async function refreshMeeting(during: 'its posts are read' | 'its price is worked out', then: () => void, collectionId: string, choice: object = {}) {
+    const res = await call<{ refreshId: string }>('POST', `/api/collections/${collectionId}/refresh`, choice);
+    expect(res.status, JSON.stringify(res.body)).toBe(202);
+    // After the preview that the start made, so that only the step is met: its posts are read first, and the origins of the answer are looked up while its price is worked out.
+    const posts = await import('../src/server/db/selectionPosts.js');
+    const origins = await import('../src/server/questions/origins.js');
+    const { readablePosts } = posts;
+    const { materialOf } = origins;
+    const met = vi.fn(then);
+    const work =
+      during === 'its posts are read'
+        ? vi.spyOn(posts, 'readablePosts').mockImplementationOnce((...of) => (met(), readablePosts(...of)))
+        : vi.spyOn(origins, 'materialOf').mockImplementationOnce((...of) => (met(), materialOf(...of)));
+    const view = await settled(res.body.refreshId);
+    work.mockRestore();
+    expect(met).toHaveBeenCalledTimes(1);
+    return view;
+  }
+
   const SELECTION_GONE = 'The selection this job would use was deleted. Nothing was started.';
   const COMMENTS_GONE = 'This question read comments, and they weren’t fetched.';
   it.each([
@@ -186,34 +212,33 @@ describe('something deleted in the middle', () => {
     const questions = () => rows('SELECT 1 FROM runs WHERE analysis_id IS NOT NULL').length;
     const before = questions();
     // More than the preview expected, so that the step asks unless it sees the deletion first. (Comments would be fetched for them too.)
-    if (!withSet) telegram.during = () => {
-      telegram.during = undefined;
-      telegram.channels[1]!.posts.push(...Array.from({ length: 40 }, (_, i) => message(20 + i, report(20 + i).repeat(5), 0.1)));
-    };
-    const { deletePart, deletionOf } = await import('../src/server/db/deletion.js');
-    const remove = vi.fn(() => {
-      const table = withSet ? 'comment_sets' : 'selections';
-      const { id } = rows<{ id: string }>(`SELECT id FROM ${table} ORDER BY rowid DESC LIMIT 1`)[0]!;
-      expect(deletePart(gone, id, deletionOf(gone, id)!.token).ok).toBe(true);
-    });
-    const res = await call<{ refreshId: string }>('POST', `/api/collections/${w.collectionId}/refresh`, withSet ? { comments: [w.selectionId] } : {});
-    expect(res.status, JSON.stringify(res.body)).toBe(202);
-    // After the preview that the start made, so that only the step is met: its posts are read first, and the origins of the answer are looked up while its price is worked out.
-    const posts = await import('../src/server/db/selectionPosts.js');
-    const origins = await import('../src/server/questions/origins.js');
-    const { readablePosts } = posts;
-    const { materialOf } = origins;
-    const work =
-      during === 'its posts are read'
-        ? vi.spyOn(posts, 'readablePosts').mockImplementationOnce((...of) => (remove(), readablePosts(...of)))
-        : vi.spyOn(origins, 'materialOf').mockImplementationOnce((...of) => (remove(), materialOf(...of)));
+    if (!withSet) {
+      telegram.during = () => {
+        telegram.during = undefined;
+        telegram.channels[1]!.posts.push(...Array.from({ length: 40 }, (_, i) => message(20 + i, report(20 + i).repeat(5), 0.1)));
+      };
+    }
+    const goes = await deleting();
+    const newest = () => rows<{ id: string }>(`SELECT id FROM ${withSet ? 'comment_sets' : 'selections'} ORDER BY rowid DESC LIMIT 1`)[0]!.id;
 
-    const view = await settled(res.body.refreshId);
-    work.mockRestore();
+    const view = await refreshMeeting(during, () => goes(gone, newest()), w.collectionId, withSet ? { comments: [w.selectionId] } : {});
 
-    expect(remove).toHaveBeenCalledTimes(1);
     expect(failedAt(view), JSON.stringify(view.steps)).toMatchObject({ kind: 'question', state: 'failed', error: said });
     expect(questions()).toBe(before);
+  });
+
+  it('reads every post itself when the analysis it would take findings from is deleted while its price is worked out', async () => {
+    const w = await walk();
+    const old = await ask(w.selectionId);
+    forget();
+    const goes = await deleting();
+
+    const view = await refreshMeeting('its price is worked out', () => goes('analysis', old), w.collectionId);
+
+    expect(view.state, JSON.stringify(view.steps)).toBe('done');
+    expect(await findings(madeOf(view, 'analysis'))).toHaveLength(8);
+    expect(readers.texts.sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map(report).sort());
+    expect(rows('SELECT 1 FROM taken_over_posts WHERE analysis_id = ?', madeOf(view, 'analysis'))).toEqual([]);
   });
 
   it('ends without a trace when the project goes', async () => {
