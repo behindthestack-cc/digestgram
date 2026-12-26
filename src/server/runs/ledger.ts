@@ -1,42 +1,22 @@
-import { emptyChannelStats, upsertChannel } from '../db/collections.js';
 import { namedJob } from '../db/runChecks.js';
-import { collectionOfRun, emptyStats, getRun, updateRun } from '../db/runs.js';
+import { emptyStats, getRun, updateRun } from '../db/runs.js';
 import { publish } from './events.js';
 import { formatUsd } from '../util.js';
 import type { Usage } from '../llm.js';
-import type { GateResult } from '../pipeline/expansionGate.js';
 import { countWords } from '../../shared/words.js';
 import type { UsingJob } from '../../shared/deletion.js';
-import type { ChannelRecord, Id, RunEvent, RunPhase, RunStats, RunSummary } from '../../shared/types.js';
+import type { Id, RunEvent, RunPhase, RunStats, RunSummary } from '../../shared/types.js';
 
 /**
- * The run ledger: the run's observable record (stats, channel rows, event
- * stream, terminal state). One ledger per run. The run orchestrator reports to
- * it and reads the stats only through the read-only `stats` view.
+ * The run ledger: the run's observable record (stats, event stream, terminal state). One ledger per
+ * run. A job reports to it, reads the stats only through the read-only `stats` view and changes them
+ * only through `count`.
  */
-
-/** A channel as the ledger needs to record it. */
-export interface LedgerNode {
-  channel: {
-    tgId: string;
-    username: string | null;
-    title: string;
-    about: string | null;
-    participants: number | null;
-  };
-  depth: number;
-  discoveredVia: string | null;
-}
 
 type RunKind = RunSummary['kind'];
 
 type DeepReadonly<T> = { readonly [K in keyof T]: DeepReadonly<T[K]> };
 export type RunStatsView = DeepReadonly<RunStats>;
-
-/** A gate result that kept the channel from expanding (it carries a reason). */
-export type GateOutcome = Extract<GateResult, { expand: false }>;
-/** What the ledger stores of any gate result. */
-export type GateScore = Pick<GateResult, 'score' | 'stats'>;
 
 const PHASE_LABEL: Record<RunPhase, string> = {
   queued: 'Queued',
@@ -131,28 +111,6 @@ export interface RunLedger {
   count(change: (stats: RunStats) => void): void;
   phase(p: RunPhase): void;
 
-  discovered(node: LedgerNode): void;
-  read(node: LedgerNode, counts: { postsFetched: number; postsAfterPrefilter: number }): void;
-  readFailed(node: LedgerNode, reason: string): void;
-  gatedOut(node: LedgerNode, gate: GateOutcome): void;
-  /** Stored as `gated_out` but not counted as gated out in the funnel. */
-  expansionRefused(node: LedgerNode, gate: GateScore, reason: string): void;
-  expanded(node: LedgerNode, gate: GateScore): void;
-  judgedAtLastLevel(node: LedgerNode, gate: GateScore): void;
-
-  /** Writes `depthReached` (keeps the deepest). */
-  levelStarted(depth: number): void;
-  /** Adds to `funnel.postsAfterJev`. */
-  survived(n: number): void;
-
-  /**
-   * The walk is done and the criteria are asked next: keeps the walk's numbers apart, so that the
-   * funnel counts what the criteria keep from here on.
-   */
-  criteriaAsked(estimate: RunStats['estimate']): void;
-  /** Sets `funnel.postsAfterJev` to what the criteria keep, so far or in the end. */
-  criteriaKept(n: number): void;
-
   chargeJev(calls: number, usage: Usage): void;
   chargeChat(calls: number, usage: Usage): void;
 
@@ -163,6 +121,10 @@ export interface RunLedger {
   done(digestId: Id | null): void;
   fail(message: string): void;
   cancelled(): void;
+}
+
+/** The ledger of the frame, which alone releases it. */
+export interface OpenLedger extends RunLedger {
   release(): void;
 }
 
@@ -177,41 +139,11 @@ export interface Around {
 }
 
 /** Open the ledger of an existing run; the duration clock starts now. */
-export function openRunLedger(runId: Id, around: Around = {}): RunLedger {
+export function openRunLedger(runId: Id, around: Around = {}): OpenLedger {
   const stats: RunStats = getRun(runId)?.stats ?? emptyStats();
   const startedAt = Date.now();
   going.add(runId);
-  const collectionId = collectionOfRun(runId);
-
   const emit: RunLedger['event'] = (type, level, message, data) => publish(runId, { type, level, message, data });
-
-  const saveChannel = (node: LedgerNode, patch: Partial<ChannelRecord> & { status: ChannelRecord['status'] }) => {
-    const record: ChannelRecord = {
-      tgId: node.channel.tgId,
-      username: node.channel.username,
-      title: node.channel.title,
-      about: node.channel.about,
-      participants: node.channel.participants,
-      depth: node.depth,
-      discoveredVia: node.discoveredVia,
-      status: patch.status,
-      score: patch.score ?? null,
-      reason: patch.reason ?? null,
-      stats: patch.stats ?? emptyChannelStats(),
-    };
-    upsertChannel(collectionId, record);
-    emit('channel', 'info', `${record.title} — ${record.status}`, {
-      tgId: record.tgId,
-      title: record.title,
-      username: record.username,
-      depth: record.depth,
-      status: record.status,
-      score: record.score,
-      reason: record.reason,
-      stats: record.stats,
-      participants: record.participants,
-    });
-  };
 
   const finish = (status: 'done' | 'failed' | 'cancelled', digestId: Id | null, error: string | null = null): void => {
     stats.finishedAt = new Date().toISOString();
@@ -234,57 +166,10 @@ export function openRunLedger(runId: Id, around: Around = {}): RunLedger {
       emit('phase', 'info', PHASE_LABEL[p], { phase: p });
     },
 
-    discovered(node) {
-      stats.funnel.channelsDiscovered++;
-      saveChannel(node, { status: 'queued' });
-    },
-    read(node, counts) {
-      const channelStats = emptyChannelStats();
-      channelStats.postsFetched = counts.postsFetched;
-      channelStats.postsAfterPrefilter = counts.postsAfterPrefilter;
-      stats.funnel.postsFetched += counts.postsFetched;
-      stats.funnel.postsAfterPrefilter += counts.postsAfterPrefilter;
-      stats.funnel.channelsFetched++;
-      saveChannel(node, { status: 'fetched', stats: channelStats });
-    },
-    readFailed(node, reason) {
-      saveChannel(node, { status: 'failed', reason });
-    },
-    gatedOut(node, gate) {
-      stats.funnel.channelsGatedOut++;
-      saveChannel(node, { status: 'gated_out', score: gate.score, stats: gate.stats, reason: gate.reason });
-    },
-    expansionRefused(node, gate, reason) {
-      saveChannel(node, { status: 'gated_out', score: gate.score, stats: gate.stats, reason });
-    },
-    expanded(node, gate) {
-      stats.funnel.channelsExpanded++;
-      saveChannel(node, { status: 'expanded', score: gate.score, stats: gate.stats });
-    },
-    judgedAtLastLevel(node, gate) {
-      saveChannel(node, { status: 'fetched', score: gate.score, stats: gate.stats });
-    },
 
 
-    levelStarted(depth) {
-      stats.depthReached = Math.max(stats.depthReached, depth);
-    },
-    survived(n) {
-      stats.funnel.postsAfterJev += n;
-    },
 
 
-    criteriaAsked(estimate) {
-      if (!stats.walkTopic) throw new Error('This run has no walk topic of its own.');
-      const { jevCalls, jevInputTokens, jevCostUsd } = stats.cost;
-      stats.walkTopic.asked = { kept: stats.funnel.postsAfterJev, jevCalls, jevInputTokens, jevCostUsd };
-      stats.funnel.postsAfterJev = 0;
-      stats.estimate = estimate;
-      updateRun(runId, { stats });
-    },
-    criteriaKept(n) {
-      stats.funnel.postsAfterJev = n;
-    },
 
 
 

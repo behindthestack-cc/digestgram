@@ -6,7 +6,7 @@ import type { WalkedChannel } from '../db/refresh.js';
 import { Prefilter } from '../pipeline/prefilter.js';
 import { judgeLevel } from '../pipeline/expansionGate.js';
 import { postKey } from '../pipeline/digestCorpus.js';
-import type { RunLedger } from '../pipeline/runLedger.js';
+import type { WalkLedger } from '../pipeline/walkLedger.js';
 import type { TelegramPort, WalkClassify, WalkResult, WalkSettings } from '../pipeline/walk.js';
 import { errorMessage } from '../util.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
@@ -26,7 +26,7 @@ export async function readSameChannels(
     classify: WalkClassify;
     selectionVerdict: (verdict: JevVerdict) => JevVerdict;
     pause: (ms: number) => Promise<unknown>;
-    ledger: RunLedger;
+    ledger: WalkLedger;
     runId: Id;
   },
 ): Promise<WalkResult> {

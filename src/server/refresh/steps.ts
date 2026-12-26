@@ -17,7 +17,7 @@ import { makeCriteriaSelection } from '../pipeline/criteriaSelection.js';
 import { judgeAgain } from '../pipeline/jev.js';
 import { mtprotoTelegram } from '../pipeline/mtprotoTelegram.js';
 import { runWalk } from '../pipeline/runWalk.js';
-import { createRun } from '../pipeline/runLedger.js';
+import { createRun } from '../pipeline/walkLedger.js';
 import { snapshotsOf } from '../pipeline/runPlan.js';
 import { walkBubble, type TelegramPort, type WalkDeps } from '../pipeline/walk.js';
 import { estimateAsk, jevPrice } from '../selections/estimate.js';
