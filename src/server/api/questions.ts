@@ -6,6 +6,7 @@ import { analysisView, findingsOf } from '../questions/view.js';
 import { questionsOf, storedAnalysis } from '../db/questions.js';
 import { prepareQuestion, startAnswerJob, startQuestion } from '../questions/job.js';
 import { parseQuestion } from '../questions/request.js';
+import { checkForRun } from '../scopeCheck/attach.js';
 import { selectionExists } from '../db/overview.js';
 import type { AnalysisView, FindingView } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
@@ -19,7 +20,7 @@ export function registerQuestions(app: FastifyInstance): void {
     if (!parsed.ok) return fail(reply, parsed.error);
     const prepared = await prepareQuestion(id, parsed.question);
     if (!prepared.ok) return fail(reply, prepared.error);
-    const started = startQuestion(prepared);
+    const started = startQuestion(prepared, checkForRun);
     if (!started.ok) return fail(reply, started.error);
     return reply.code(202).send({ runId: started.runId, analysisId: started.analysisId });
   });

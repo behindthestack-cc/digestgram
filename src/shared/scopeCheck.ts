@@ -1,6 +1,8 @@
 // The scope check (#145): what the server and the pages share. No model decides on a result: it is
 // worked out from numbers.
 
+import type { Column } from './questions.js';
+import type { JudgedPost } from './scopeJudge.js';
 import type { CheckAbout } from './wayOut.js';
 import type { ScopeExample, SearchView } from './scopeSearch.js';
 
@@ -118,7 +120,7 @@ export interface ScopeCheckView {
   /** Why it failed; null otherwise. */
   error: string | null;
   question: string;
-  columns: import('./questions.js').Column[];
+  columns: Column[];
   postQuestion: string;
   /** Whether the user changed the sentence that code made. */
   ownQuestion: boolean;
@@ -147,7 +149,7 @@ export interface ScopeCheckView {
   /** Left-out posts that match, the best first; empty until the check is done. */
   examples: ScopeExample[];
   /** The left-out posts a person can judge (#167), once the check is done. */
-  toJudge?: import('./scopeJudge.js').JudgedPost[];
+  toJudge?: JudgedPost[];
 }
 
 export interface ScopeEstimate {

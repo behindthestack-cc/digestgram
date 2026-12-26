@@ -795,7 +795,7 @@ src/server/
   refresh/                repeating a collection with its selections, questions and digests
   changes/, findingNews/  what changed between two collections and what is new in the findings
   readers/                going through every post of a selection in parts, whatever for: the split, the limits, the requests side by side, finding a quote in its post
-  questions/              asking a question of a selection: what the readers are told, checking their answer into findings, the job, the requests rebuilt from the snapshot; posts.ts is the one place for which posts a question reads, view.ts makes of a stored analysis what a page, a file or a request shows
+  questions/              asking a question of a selection: what the readers are told, checking their answer into findings, the job, the requests rebuilt from the snapshot; posts.ts is the one place for which posts a question reads, view.ts makes of a stored analysis what a page, a file or a request shows; mix.ts mixes a drawn order by the origins of a combination, madeFor.ts keeps what a selection from a way out was made for, toSelection.ts makes a selection from findings
   scopeCheck/             the scope check: the draw, the search, the second model's reading, the estimate, the result and the way out; ADR 0006
   comments/               fetching the comments under a selection’s posts (a port of its own, which joins nothing) and Jev’s judgement of them
   export/                 the ZIP of a result: CSV, Markdown, HTML and the method note
@@ -810,10 +810,13 @@ src/server/
   interview.ts            the interview: runInterviewRound, the summary and answer validation
   sample.ts               the sample paragraph
   walkTopicSuggestion.ts, walkTopicCost.ts   the offer of a walk topic and what asking twice costs
-  pipeline/
+  filter/                 which posts a criterion keeps; used by the pipeline, the selections and others
     prefilter.ts          stage 1
     jev.ts                stage 2
     secondReader.ts       the scope check's second model: several posts in one request, a yes or no for each
+    brief.ts              the brief fields each stage sees (ADR 0002)
+  models/                 what the list of models says of one: mostOutput.ts, the most tokens it writes
+  pipeline/
     digestTask.ts         stage 3: what a digest’s reader is asked, and what code makes of its answer
     expansionGate.ts      the expansion gate: judgeLevel decides which channels get expanded
     digestCorpus.ts       digest corpus selection: selectDigestCorpus, behind a filter port and a reporter
@@ -821,7 +824,6 @@ src/server/
     walkTopic.ts          whether the walk asks Jev something else than the criteria do
     criteriaSelection.ts  the second question of a run with a walk topic of its own
     mtprotoTelegram.ts    the MTProto adapter for that port, a thin layer over telegram.ts
-    brief.ts              the brief fields each stage sees (ADR 0002)
     writer.ts             stage 4
     quotes.ts             the quotes of a digest, checked against their posts
     proofread.ts          the proofreading pass after the writer and its guard
@@ -832,6 +834,7 @@ src/server/
     walkLedger.ts         what the record of a walk holds beyond any run's: its channels, levels and posts kept
     runWalk.ts            the job of a walk, of “Run now” and of a refresh alike
     run.ts                the walk of “Run now”: the window, the walk, the second question, then what follows or the digest
+    lookback.ts           the bounds of a lookback, of a project and of one run
 src/shared/               types and rules that the server and the pages use alike, such as search spelling, comparing texts for being the same, warnings and reasons
 src/client/               React UI (setup wizard, project wizard, live run, digest reader); AppVersion.tsx is the navigation sidebar's version footer, DigestVersion.tsx the digest sidebar's version row. Only main.tsx imports App.tsx, and nothing outside pages/ but App.tsx imports from pages/
   navigation/route.ts     the addresses: Route, parseHash, navigate

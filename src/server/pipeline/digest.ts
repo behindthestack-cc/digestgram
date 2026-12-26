@@ -12,7 +12,8 @@ import { inTurns, slices, type Turns } from '../readers/turns.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id, LlmVerdict, PostRecord, Project, ReasoningEffort } from '../../shared/types.js';
 import { topicForProject, type BriefFields } from '../filter/brief.js';
-import { hasOwnRoom, inputBudget, mostOutputOf, writerRoom } from './digestLimits.js';
+import { hasOwnRoom, inputBudget, writerRoom } from './digestLimits.js';
+import { mostOutputOf } from '../models/mostOutput.js';
 import { DIGEST_WRITER_INSTRUCTIONS, ownInstructions } from './digestPrompt.js';
 import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
 import {

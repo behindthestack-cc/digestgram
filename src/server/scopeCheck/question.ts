@@ -1,5 +1,5 @@
 // What a scope check asks Jev: one yes-or-no question for each post, and nothing else in the request.
-// The requests of a walk or a selection (pipeline/jev.ts) don't change.
+// The requests of a walk or a selection (filter/jev.ts) don't change.
 
 import { clamp, truncate } from '../util.js';
 import type { ReaderQuestion } from '../filter/secondReader.js';

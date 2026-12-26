@@ -7,8 +7,8 @@ import { checkRecord } from '../db/scopeChecks.js';
 import { insertRunCheck, keepNote, setRunCheck, wantsCheck } from '../db/runChecks.js';
 import { NONE_FOR_COMMENTS } from '../../shared/checkWords.js';
 import { errorMessage } from '../util.js';
-import type { Column } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
+import type { CheckAsked } from '../questions/job.js';
 import { checkFor, startScopeCheck } from './job.js';
 import { warm } from './facts.js';
 import { noteOf } from './linked.js';
@@ -20,17 +20,6 @@ export const OFF = { app: 'The check is switched off in the app.', project: 'The
 const CITED = 'This question reads only the posts a result cites, whatever the selection left out.';
 const NOT_STARTED = 'The check couldn’t be started.';
 
-export interface Asked {
-  question: string;
-  columns: Column[];
-  /** Read only the posts a result cites. */
-  cited: boolean;
-  /** Switched off for this one question. */
-  off: boolean;
-  /** The prompt it is based on needs comments. */
-  aboutComments: boolean;
-}
-
 /** Has `link` find or start the check of a run: whatever goes wrong with it is said there, and only there. */
 export function beside(runId: Id, link: () => Promise<void>): void {
   insertRunCheck(runId);
@@ -40,9 +29,9 @@ export function beside(runId: Id, link: () => Promise<void>): void {
   });
 }
 
-export const checkForRun = (runId: Id, selectionId: Id, asked: Asked): void => beside(runId, () => link(runId, selectionId, asked));
+export const checkForRun = (runId: Id, selectionId: Id, asked: CheckAsked): void => beside(runId, () => link(runId, selectionId, asked));
 
-async function link(runId: Id, selectionId: Id, { question, columns, cited, off, aboutComments }: Asked): Promise<void> {
+async function link(runId: Id, selectionId: Id, { question, columns, cited, off, aboutComments }: CheckAsked): Promise<void> {
   const project = db.getProject(db.selectionRecord(selectionId)!.projectId)!;
   const none = (why: string) => setRunCheck(runId, { why });
   if (cited) return none(CITED);

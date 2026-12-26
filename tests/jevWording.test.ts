@@ -30,7 +30,7 @@ describe("the wording of Jev's questions", () => {
   it('has the number it had when its text was last changed', () => {
     expect(
       { number: JEV_WORDING, checksum: wording() },
-      "What a request to Jev says has changed. Raise JEV_WORDING in src/server/pipeline/jev.ts, then put the new number and the checksum from this failure into this test. A selection's snapshot records the number, so old answers are never taken for answers to the new questions.",
+      "What a request to Jev says has changed. Raise JEV_WORDING in src/server/filter/jev.ts, then put the new number and the checksum from this failure into this test. A selection's snapshot records the number, so old answers are never taken for answers to the new questions.",
     ).toEqual({ number: 1, checksum: 'ec134fac9ce593ef9133f4c30c908df7627d4acd1f21d5347023e969c49cb4fa' });
   });
 });
