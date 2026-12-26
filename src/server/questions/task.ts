@@ -4,13 +4,15 @@
 import { checkAnswer, type FindingRow } from './answer.js';
 import { systemPrompt, userPrompt } from './prompt.js';
 import { COMMENT_FIXED } from './commentPrompt.js';
-import { entriesFor } from './posts.js';
 import { beforeLastLine, withoutLastLine } from '../readers/beforeLastLine.js';
 import { ORIGIN_COMMENTS_FIXED, ORIGIN_FIXED } from './originPrompt.js';
 import { namesTold } from '../snapshotOrigins.js';
 import { READER_MAX_TOKENS } from '../readers/limits.js';
 import { readerRequest, type ReaderTask } from '../readers/read.js';
 import { splitting, type ReaderPost } from '../readers/split.js';
+import { entriesOf } from '../readers/entries.js';
+import { setComments } from '../db/commentEntries.js';
+import { withSides } from './sides.js';
 import { atOnce, type Turns } from '../readers/turns.js';
 import type { Asking } from '../reconciler/prompt.js';
 import type { ReconcilerSettings } from '../reconciler/reconcile.js';
@@ -39,6 +41,20 @@ export function questionTask(snapshot: QuestionSnapshot): ReaderTask<FindingRow>
     maxTokens: () => READER_MAX_TOKENS,
     check: (answer, part) => checkAnswer(answer, { columns, posts: part, ...(snapshot.comments ? { comments: true } : {}) }),
   };
+}
+
+/** These posts as the readers get them: with comments, each in one entry or several (#125). */
+export function entriesFor({ comments, limits, origins }: Pick<QuestionSnapshot, 'comments' | 'limits' | 'origins'>, all: ReaderPost[]): ReaderPost[] {
+  // An origin goes to a model only where the snapshot says so.
+  const posts = namesTold(origins).length > 0 ? all : all.map(({ origin: _, ...post }) => post);
+  if (!comments) return posts;
+  const stored = setComments(comments.setId);
+  const entries = entriesOf(posts, stored, {
+    partChars: valueOf(limits.partChars)!,
+    entryComments: comments.entryComments,
+    entryCommentChars: comments.entryCommentChars,
+  });
+  return comments.sidesByPost ? withSides(entries, stored, comments.sidesByPost) : entries;
 }
 
 /** The parts that are read: of the posts, or with comments of their entries. */

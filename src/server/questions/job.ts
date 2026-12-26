@@ -40,7 +40,7 @@ import { resolveOnly } from './only.js';
 import { NO_SUCH_SET } from './commentsAsked.js';
 import { readableSet } from '../db/commentEntries.js';
 import { jevGaveNoAnswer } from '../db/selectionPosts.js';
-import { amongAsked, withComments } from './posts.js';
+import { chosenPosts } from './posts.js';
 import { originMaterial } from './origins.js';
 import { reconcile } from '../reconciler/reconcile.js';
 import { checkForRun } from '../scopeCheck/attach.js';
@@ -52,7 +52,7 @@ import { countWords } from '../../shared/words.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import { ANSWER_FAILED, type Answer } from '../../shared/answers.js';
 import { estimating, keptAnswerSizes, pricesOf } from './estimate.js';
-import { keptPosts } from './estimateKept.js';
+import { keptPosts } from './posts.js';
 import { inTurns } from '../readers/turns.js';
 import { measuredByTrial } from './fromTrial.js';
 import { promptById, promptRefOf } from './prompts.js';
@@ -106,11 +106,10 @@ function askedFor(selectionId: Id, only?: QuestionRequest['only'], comments?: Qu
 
 /** Of the selection's posts with their origins, those that are asked; or why there are none. */
 export function postsAskedFor(selectionId: Id, all: ReaderPost[], only?: OnlyPosts, comments?: QuestionRequest['comments']) {
-  const offered = amongAsked({ only }, all);
+  const { offered, asked: posts } = chosenPosts({ only, commentedIn: comments?.onlyPosts ? comments.set : null }, all);
   if (offered.length === 0) {
     return fail(only ? `“${only.madeFrom.name}” cites none of the posts, so there is nothing to read.` : nothingToRead(selectionId));
   }
-  const posts = comments?.onlyPosts ? withComments(comments.set, offered) : offered;
   if (posts.length === 0) return fail(noneWithComments(only?.madeFrom.name));
   return { ok: true as const, offered, posts };
 }

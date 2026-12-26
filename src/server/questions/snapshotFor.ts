@@ -11,10 +11,9 @@ import { isLanguageCode, LANGUAGES, type LanguageCode } from '../../shared/langu
 import type { Id, Project } from '../../shared/types.js';
 import type { PromptRef } from '../../shared/prompts.js';
 import { SUPPLIED } from './supplied.js';
-import { keptOf, languageIn, type KeptSelection } from './estimateKept.js';
 import { languageOfMost, mostWrittenIn } from './postsLanguage.js';
 import { inTurns } from '../readers/turns.js';
-import { amongAsked, withComments } from './posts.js';
+import { amongAsked, chosenPosts, keptOf, languageIn, type KeptSelection } from './posts.js';
 import { originsToRecord } from './origins.js';
 import type { ReaderPost } from '../readers/split.js';
 import { commentsAsked } from './commentsAsked.js';
@@ -46,9 +45,8 @@ export async function askedPostsLanguage(request: QuestionRequest, project: Proj
   if (!inPostsLanguage(languageCode(request, project), request.question)) return undefined;
   const commented = request.comments?.onlyPosts ? request.comments.set : null;
   if (!only && !commented) return languageIn(kept);
-  const offered = amongAsked({ only }, kept.posts);
-  const posts = commented ? withComments(commented, offered) : offered;
-  return inTurns(languageOfMost(posts.map((p) => p.text)));
+  const { asked } = chosenPosts({ only, commentedIn: commented }, kept.posts);
+  return inTurns(languageOfMost(asked.map((p) => p.text)));
 }
 
 /** `asked` are the posts that are read, `known` is their language where the caller has found it. */

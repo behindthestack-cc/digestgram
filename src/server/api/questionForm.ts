@@ -10,7 +10,7 @@ import { formDefaults } from '../questions/formDefaults.js';
 import { fromAnalysis } from '../questions/from.js';
 import { allPrompts } from '../questions/prompts.js';
 import { askedPostsLanguage, modelsAsked, snapshotFor } from '../questions/snapshotFor.js';
-import { keptPosts } from '../questions/estimateKept.js';
+import { keptPosts } from '../questions/posts.js';
 import { suggestColumns } from '../questions/suggest.js';
 import { resolveOnly } from '../questions/only.js';
 import { NO_SUCH_SET } from '../questions/commentsAsked.js';

@@ -86,7 +86,8 @@ async function estimateOfSet({ selectionId, projectId, setId }: { selectionId: s
   const db = await import('../src/server/db.js');
   const { estimateOf, trialEstimateOf } = await import('../src/server/questions/estimate.js');
   const { snapshotFor } = await import('../src/server/questions/snapshotFor.js');
-  const { entriesFor, postsAsked } = await import('../src/server/questions/posts.js');
+  const { postsAsked } = await import('../src/server/questions/posts.js');
+  const { entriesFor } = await import('../src/server/questions/task.js');
   const asked = { question: 'What about the pier?', columns: [] };
   const project = db.getProject(projectId)!;
   const snapshot = snapshotFor({ ...asked, comments: { set: setId } }, project, selectionId);
@@ -238,7 +239,7 @@ describe('the price of the readers', () => {
   ])('holds after a trial where %s', async (_, lengths, postLength, wanted) => {
     const { estimateOf, estimateQuestion } = await import('../src/server/questions/estimate.js');
     const { drawPosts } = await import('../src/server/questions/draw.js');
-    const { keptPosts } = await import('../src/server/questions/estimateKept.js');
+    const { keptPosts } = await import('../src/server/questions/posts.js');
     const made = await commented(lengths, { postLength });
     const { asked, snapshot, posts, charge } = await readersOf(made);
     let draw = 0;
@@ -272,7 +273,7 @@ describe('what one set of 74 comments under 3 posts really cost', () => {
     const { SUPPLIED } = await import('../src/server/questions/supplied.js');
     const { estimateQuestion } = await import('../src/server/questions/estimate.js');
     const { snapshotFor } = await import('../src/server/questions/snapshotFor.js');
-    const { keptPosts } = await import('../src/server/questions/estimateKept.js');
+    const { keptPosts } = await import('../src/server/questions/posts.js');
     const { parseQuestion } = await import('../src/server/questions/request.js');
     const db = await import('../src/server/db.js');
     // Invented, with lengths that make three parts of about as many tokens as the real ones.

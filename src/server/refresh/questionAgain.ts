@@ -15,8 +15,7 @@ import { commentsAsked } from '../questions/commentsAsked.js';
 import { costWithKnown, pricesOf } from '../questions/estimate.js';
 import { postsAskedFor, read, startable, startAnswerJob, write } from '../questions/job.js';
 import { startReadJob } from '../questions/missing.js';
-import { keptPosts } from '../questions/estimateKept.js';
-import { amongAsked, withComments } from '../questions/posts.js';
+import { amongAsked, chosenPosts, keptPosts } from '../questions/posts.js';
 import { originsToRecord } from '../questions/origins.js';
 import { READER_WORDING } from '../questions/prompt.js';
 import { wholeParts } from '../questions/reading.js';
@@ -155,7 +154,7 @@ export async function beginQuestion(chain: Chain, step: StoredStep, spec: SpecOf
   const kept = await keptPosts(selectionId);
   const goneWhileRead = gone();
   if (goneWhileRead) return goneWhileRead;
-  if (setId && onlyPosts && withComments(setId, kept.posts).length === 0) return nothing('None of the posts has a comment');
+  if (setId && onlyPosts && chosenPosts({ only: undefined, commentedIn: setId }, kept.posts).asked.length === 0) return nothing('None of the posts has a comment');
   const chosen = setId ? { set: setId, onlyPosts } : undefined;
   const allowed = startable(selectionId, chosen);
   if (!allowed.ok) return { error: allowed.error };

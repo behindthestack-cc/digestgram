@@ -11,7 +11,7 @@ import { readSource, type Source } from '../selections/source.js';
 import { estimateQuestion, pricesOf } from '../questions/estimate.js';
 import { parseEstimated } from '../questions/request.js';
 import { askedPostsLanguage, defaultReader, modelsAsked, snapshotFor } from '../questions/snapshotFor.js';
-import { keptPosts } from '../questions/estimateKept.js';
+import { keptPosts } from '../questions/posts.js';
 import { chooseWay, mayNarrow, narrowerSaves, type NewCollectionPrefill, type SelectionPrefill, type Way, type WayChoice, type WayOut } from '../../shared/wayOut.js';
 import { MAX_NAME_LENGTH } from '../../shared/names.js';
 import { countWords } from '../../shared/words.js';
