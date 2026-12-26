@@ -291,6 +291,27 @@ describe('the estimate of a question', () => {
     expect(await priceOf({ ...ASKED, ...change })).toEqual(variant);
   });
 
+  it.each([
+    ['selection', 404, 'Selection not found.'],
+    ['comment set', 400, 'That comment set doesn’t exist any more, isn’t finished or isn’t of this selection.'],
+  ])('shows no price when the %s is deleted while it is worked out', async (gone, status, said) => {
+    const id = await walked();
+    const set = `set_${id}`;
+    db.getDb()
+      .prepare("INSERT INTO comment_sets (id, selection_id, status, settings, created_at) VALUES (?, ?, 'finished', ?, ?)")
+      .run(set, id, JSON.stringify({ version: 1, choose: 'newest', share: null, posts: 'all', most: null, marked: null, perPost: 100, total: 100, hostileFrom: 0.5, sureFrom: 0.5, yesFrom: 0.5 }), new Date().toISOString());
+    const path = gone === 'selection' ? `/api/selections/${id}` : `/api/comments/${set}`;
+    const models = await llm.listModels();
+    // The price of the models is waited for, and it is deleted in that wait.
+    vi.mocked(llm.listModels).mockImplementationOnce(async () => {
+      const { token } = (await call<{ token: string }>('GET', `${path}/deletion`)).body;
+      expect((await app.inject({ method: 'DELETE', url: path, payload: { token } })).statusCode).toBe(200);
+      return models;
+    });
+    const res = await call<{ error: string }>('POST', `/api/selections/${id}/question-estimate`, { question: 'Who?', columns: [], comments: { set }, draw: 1 });
+    expect(res).toMatchObject({ status, body: { error: said } });
+  });
+
   // What minimax-m3.1-flash was charged for readers' requests with this many letters of each script (#104).
   it.each([
     [{ latin: 14_650, cyrillic: 25_976, other: 587 }, 14_366],

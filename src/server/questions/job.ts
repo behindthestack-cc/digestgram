@@ -51,7 +51,7 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import { countWords } from '../../shared/words.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import { ANSWER_FAILED, type Answer } from '../../shared/answers.js';
-import { estimateOf, keptAnswerSizes, type Prices } from './estimate.js';
+import { answerSizesNow, estimateOf, type Prices } from './estimate.js';
 import { measuredByTrial } from './fromTrial.js';
 import { promptById, promptRefOf } from './prompts.js';
 import type { QuestionRequest } from './request.js';
@@ -95,21 +95,23 @@ export function askable(selectionId: Id, only?: QuestionRequest['only'], comment
   if (offered.length === 0) {
     return fail(resolved ? `“${resolved.only.madeFrom.name}” cites none of the posts, so there is nothing to read.` : nothingToRead(selectionId));
   }
-  const posts = comments?.onlyPosts ? withComments(comments.set, offered) : offered;
+  // Origins are attached once: the snapshot is made of the same posts.
+  const attached = withOrigins(selectionId, offered);
+  const posts = comments?.onlyPosts ? withComments(comments.set, attached) : attached;
   if (posts.length === 0) return fail(noneWithComments(resolved?.only.madeFrom.name));
-  return { ok: true as const, selection, project, posts: withOrigins(selectionId, posts), only: resolved?.only };
+  return { ok: true as const, selection, project, offered: attached, posts, only: resolved?.only };
 }
 
 /** `prices` are those of the two chosen models. */
 export function startQuestionJob(selectionId: Id, request: QuestionRequest, prices: Prices): StartQuestionResult {
   const from = askable(selectionId, request.only, request.comments);
   if (!from.ok) return from;
-  const { selection, project, posts, only } = from;
+  const { selection, project, posts, offered, only } = from;
 
   // Everything that shapes the requests is read here, once: project and config can change meanwhile.
   const asked = promptRefOf(request, project);
   if (!asked.ok) return fail(asked.error);
-  const snapshot = snapshotFor(request, project, selectionId, asked.prompt, only, posts);
+  const snapshot = snapshotFor(request, project, selectionId, asked.prompt, only, offered);
   const reader = valueOf(snapshot.models.reader)!;
   const parts = questionParts(snapshot, posts);
 
@@ -119,7 +121,7 @@ export function startQuestionJob(selectionId: Id, request: QuestionRequest, pric
   stats.funnel.postsAfterJev = posts.length;
   if (asked.prompt && !asked.prompt.changed) stats.promptId = asked.prompt.id;
   const measured = measuredByTrial(selectionId, snapshot);
-  const { costUsd, costHighUsd } = estimateOf(snapshot, posts, prices, { measured, answer: keptAnswerSizes(selectionId, snapshot, measured) });
+  const { costUsd, costHighUsd } = estimateOf(snapshot, posts, prices, { measured, answer: answerSizesNow(snapshot, posts, measured) });
   stats.estimate = { posts: posts.length, requests: parts.length, reused: 0, costUsd, costHighUsd };
   stats.reading = { posts: posts.length, postsRead: 0, parts: parts.length, partsFailed: 0, findings: 0 };
   const { runId, analysisId } = createQuestionRun({
