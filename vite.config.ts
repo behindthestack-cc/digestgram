@@ -4,12 +4,13 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { testPlaces } from './tests/helpers/places.js';
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const apiPort = process.env.PORT ?? '4477';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), testPlaces()],
   root: '.',
   // Client render tests run in node (no jsdom): same automatic JSX runtime as the tsconfigs.
   esbuild: { jsx: 'automatic' },
