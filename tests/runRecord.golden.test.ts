@@ -30,6 +30,8 @@ const secondQuestion: { during?: () => Promise<void> } = {};
 let commentJev: 'answers' | 'fails' | 'free' = 'answers';
 /** The moment the walk of “Run now” is stored as finished, before what follows it. */
 const walked: { then?: () => void } = {};
+/** While the prices of a question's models are asked for. */
+const pricesAsked: { during?: () => Promise<unknown> } = {};
 beforeAll(async () => {
   watchRuns(getDb());
   getDb().function('walk_is_finished', () => (walked.then?.(), null));
@@ -58,6 +60,8 @@ beforeAll(async () => {
     }
     return said;
   });
+  const list = vi.mocked(llm.listModels).getMockImplementation()!;
+  vi.mocked(llm.listModels).mockImplementation(async (force) => (await pricesAsked.during?.(), list(force)));
   const chat = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (o: any) => {
     const usage = { inputTokens: 100, outputTokens: 30, costUsd: 0.002 };
@@ -71,6 +75,7 @@ afterEach(async () => {
   delete made.then;
   delete secondQuestion.during;
   delete walked.then;
+  delete pricesAsked.during;
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   await call('POST', '/api/scope-check/settings', { automatic: false, automaticDigest: false });
   telegramSays.fail = false;
@@ -110,6 +115,11 @@ const cancelAt = (at: string, runId: () => string) => {
   };
 };
 const running = () => getDb().prepare("SELECT id FROM runs WHERE status = 'running'").get()!.id as string;
+/** What a question would add: its run, its analysis and the calls of a chat model. */
+const askedSoFar = () => ({
+  ...(getDb().prepare('SELECT (SELECT count(*) FROM runs) AS runs, (SELECT count(*) FROM analyses) AS analyses').get() as { runs: number; analyses: number }),
+  chats: vi.mocked(llm.chat).mock.calls.length,
+});
 const run = async (name: string, url: string, body: object = {}) => {
   const started = await start(url, body);
   await ended(started.runId);
@@ -242,6 +252,13 @@ describe('the record of a run', () => {
     const { cancelRun } = await import('../src/server/pipeline/runLedger.js');
     walked.then = () => cancelRun(running());
     await run('walk-prompt-cancelled', `/api/projects/${projectId}/runs`, { thenRun: another });
+    // Cancelled later, while the prompt is about to be asked: nothing is started or paid for.
+    broken.during = null;
+    const third = (await call<any>('POST', '/api/prompts', { name: 'Mole', values: QUESTION })).body.prompt.id;
+    walked.then = () => (pricesAsked.during = () => cancel(running()));
+    const before = askedSoFar();
+    await run('walk-prompt-cancelled-late', `/api/projects/${projectId}/runs`, { thenRun: third });
+    expect(askedSoFar()).toEqual({ ...before, runs: before.runs + 1 });
   });
 
   it('of a walk with a topic of its own', async () => {
