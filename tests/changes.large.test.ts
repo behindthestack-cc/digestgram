@@ -1,5 +1,5 @@
-import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { longestBlock } from './helpers/longestBlock.js';
 import { at, mergeWorld, type MergeWorld, type SeedPost } from './helpers/mergeWorld.js';
 
 /** Comparing two collections of 8,000 posts, on a file, while the server goes on answering (#163). */
@@ -26,17 +26,9 @@ describe('comparing two collections of 8,000 posts', () => {
     const { setRefreshOf } = await import('../src/server/db/refreshLine.js');
     setRefreshOf('collection', b, { id: a, name: 'The first reading', readAt: at(0), sameChannels: false } as never);
     for (const url of [`/api/changes/${a}/${b}`, `/api/changes/${a}/${b}/posts?group=edited`]) {
-      const delay = monitorEventLoopDelay({ resolution: 10 });
-      delay.enable();
-      const cpu = process.cpuUsage();
-      const started = performance.now();
-      const res = await w.call('GET', url);
-      const wall = performance.now() - started;
-      const used = process.cpuUsage(cpu);
-      delay.disable();
-      const processor = (used.user + used.system) / 1000;
+      const { result: res, blockMs, wallMs: wall, cpuMs: processor } = await longestBlock(() => w.call('GET', url));
       console.log(
-        `${url.includes('group') ? 'one group' : 'compared'} 2 x 8,000 posts: ${Math.round(wall)} ms wall, ${Math.round(processor)} ms processor, longest block ${Math.round(delay.max / 1e6)} ms`,
+        `${url.includes('group') ? 'one group' : 'compared'} 2 x 8,000 posts: ${Math.round(wall)} ms wall, ${Math.round(processor)} ms processor, longest block ${Math.round(blockMs)} ms`,
       );
       expect(res.status).toBe(200);
       if (!url.includes('group')) {
@@ -45,7 +37,7 @@ describe('comparing two collections of 8,000 posts', () => {
         expect(p.same).toBe(6650);
       }
       expect(processor).toBeLessThan(1000);
-      expect(delay.max / 1e6).toBeLessThan(250);
+      expect(blockMs).toBeLessThan(250);
     }
   });
 });

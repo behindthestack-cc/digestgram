@@ -2,6 +2,7 @@
 
 import * as db from '../db.js';
 import { analysisSnapshotJson, analysisView } from '../db/questions.js';
+import { stageCounts } from '../db/selectionPosts.js';
 import { parseQuestionSnapshot } from '../snapshot.js';
 import { resolveOnly } from './only.js';
 import type { OnlyRequest } from '../../shared/madeFrom.js';
@@ -24,7 +25,7 @@ export function afterOf(selectionId: Id, after: string | undefined, fromId: stri
   if (!request) return null;
   const resolved = resolveOnly(request, selectionId);
   if (!resolved.ok) return resolved;
-  const all = db.listPosts(selectionId, { stage: 'jev' }).length;
+  const all = stageCounts(selectionId).kept;
   const { madeFrom: from, posts } = resolved.only;
   const answered = from.kind === 'analysis' ? { answered: analysisView(from.id)?.answer != null } : {};
   return { ok: true, after: { only: request, kind: from.kind, name: from.name, posts: posts.length, all, ...answered } };

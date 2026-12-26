@@ -5,9 +5,10 @@ import type { Id } from '../../shared/types.js';
 import { postKey } from './digestCorpus.js';
 import type { SourceInfo } from './renderer.js';
 
-export const sourcesOf = (selectionId: Id): Map<string, SourceInfo> =>
+/** All posts of the selection, or only those with these keys. */
+export const sourcesOf = (selectionId: Id, keys?: string[]): Map<string, SourceInfo> =>
   new Map(
-    db.listPosts(selectionId).map((post) => [
+    db.listPosts(selectionId, { keys }).map((post) => [
       postKey(post),
       {
         url: post.url,

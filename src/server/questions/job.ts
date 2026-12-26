@@ -39,6 +39,7 @@ import { askedComments, readerPosts, type ReaderPost } from '../readers/split.js
 import { resolveOnly } from './only.js';
 import { NO_SUCH_SET } from './commentsAsked.js';
 import { readableSet } from '../db/commentEntries.js';
+import { jevGaveNoAnswer } from '../db/selectionPosts.js';
 import { amongAsked, withComments } from './posts.js';
 import { originMaterial, withOrigins } from './origins.js';
 import { reconcile } from '../reconciler/reconcile.js';
@@ -70,7 +71,7 @@ const BEGUN = { group: 'group', merge: 'group', names: 'name', check: 'set', wri
 
 /** Why a selection without a surviving post can't be asked. */
 function nothingToRead(selectionId: Id): string {
-  const unanswered = db.listPosts(selectionId).filter((p) => p.jev?.reason === 'jev_error' || p.jev?.reason === 'jev_refusal').length;
+  const unanswered = jevGaveNoAnswer(selectionId);
   return `No post survived this selection, so there is nothing to read.${
     unanswered > 0 ? ` ${countWords(unanswered, 'post is', 'posts are')} without an answer from Jev.` : ''
   } Make a selection with lower thresholds or other criteria.`;

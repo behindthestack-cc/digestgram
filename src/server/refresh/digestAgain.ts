@@ -3,6 +3,7 @@
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { readerVerdicts } from '../db/analyses.js';
+import { stageCounts } from '../db/selectionPosts.js';
 import { digestReady, shapeDigest, windowEndOf, writeDigestFrom, type DigestShape } from '../pipeline/digest.js';
 import { standInVerdict } from '../pipeline/digestCorpus.js';
 import { digestCost, digestPrices } from '../pipeline/digestEstimate.js';
@@ -146,7 +147,7 @@ export async function beginDigest(chain: Chain, step: StoredStep, spec: SpecOf<'
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
   stats.models = { planner: '', filter: cfg.llm.filterModel, writer: cfg.llm.writerModel, jev: shape.jevModel ?? '' };
-  stats.funnel.postsFetched = db.listPosts(selectionId).length;
+  stats.funnel.postsFetched = stageCounts(selectionId).read;
   stats.funnel.postsAfterJev = survivors.length;
   stats.funnel.channelsFetched = db.listChannels(selection.collectionId).filter((c) => ['fetched', 'gated_out', 'expanded'].includes(c.status)).length;
   const { collectionId } = selection;

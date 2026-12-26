@@ -1,11 +1,9 @@
 // A page of the posts of a selection, or of a collection without a selection. Newest first; posts of
 // one date by their row number, so the order is total and a cursor of (date, row number) is exact.
 
-import type { DatabaseSync } from 'node:sqlite';
 import {
   DEFAULT_PAGE_SIZE,
   GROUP_COUNT_KEY,
-  STAGE_COUNT_KEY,
   type CompareGroup,
   type GroupCounts,
   type FilterCounts,
@@ -19,12 +17,11 @@ import {
   type StageCounts,
 } from '../../shared/postPages.js';
 import { readQuery } from '../../shared/searchQuery.js';
-import { WITHOUT_ANSWER_REASONS } from '../../shared/verdicts.js';
 import type { CommentCount, Reactions } from '../../shared/postCounts.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
 import type { SideVerdict } from '../../shared/combine.js';
 import { getDb, json, type Row } from '../sqlite.js';
-import { selectionStatus } from './parts.js';
+import { addToStage, emptyStageCounts, stageOf } from './selectionPosts.js';
 import { isMerged, originsOfPosts } from './merged.js';
 import { originOfSides, sidesOfPosts } from './combined.js';
 import { originRepeats } from './originRepeats.js';
@@ -39,14 +36,6 @@ export interface Cursor {
   rowId: number;
 }
 
-const inList = WITHOUT_ANSWER_REASONS.map((r) => `'${r}'`).join(', ');
-/** Where the selection behind the verdict row `v` left a post. */
-export const stageOf = (v: string) => `CASE
-  WHEN ${v}.prefilter = 'drop' THEN 'dropped_prefilter'
-  WHEN json_valid(${v}.jev_json) IS NOT 1 THEN 'no_answer'
-  WHEN json_extract(${v}.jev_json, '$.reason') IN (${inList}) THEN 'no_answer'
-  WHEN json_extract(${v}.jev_json, '$.keep') = 1 THEN 'kept'
-  ELSE 'dropped_jev' END`;
 const reasonOf = (v: string) => `CASE
   WHEN ${v}.prefilter = 'drop' THEN ${v}.prefilter_reason
   WHEN json_valid(${v}.jev_json) THEN json_extract(${v}.jev_json, '$.reason') END`;
@@ -180,45 +169,6 @@ function tally(source: Source, filter: PostFilter, found: string | undefined, ea
 }
 
 const emptyGroupCounts = (): GroupCounts => ({ read: 0, both: 0, onlyFirst: 0, onlySecond: 0, withoutAnswer: 0, neither: 0 });
-
-export function emptyStageCounts(): StageCounts {
-  return { read: 0, droppedByPrefilter: 0, withoutAnswer: 0, droppedByJev: 0, kept: 0 };
-}
-
-function addToStage(counts: StageCounts, stage: PostStage, n: number): void {
-  counts[STAGE_COUNT_KEY[stage]] += n;
-  counts.read += n;
-}
-
-/**
- * The stage counts of the selections that are made, for each open database. Such a selection never
- * changes (ADR 0003), and a project page asks for those of all its selections at once.
- */
-const madeStageCounts = new WeakMap<DatabaseSync, Map<Id, StageCounts>>();
-
-/** Drops what is kept in memory of selections that were deleted. */
-export function forgetSelectionCounts(selectionIds: Id[]): void {
-  for (const id of selectionIds) madeStageCounts.get(getDb())?.delete(id);
-}
-
-/** All posts of a selection by stage: the same as the `stages` of `postCounts` without a filter. */
-export function stageCounts(selectionId: Id): StageCounts {
-  const made = madeStageCounts.get(getDb()) ?? new Map<Id, StageCounts>();
-  madeStageCounts.set(getDb(), made);
-  const known = made.get(selectionId);
-  if (known) return known;
-
-  const source = sourceOf({ selectionId });
-  const { where, params } = conditions(source, {});
-  const rows = getDb()
-    .prepare(`SELECT ${source.part} AS stage, count(*) AS n FROM ${source.from} WHERE ${where} GROUP BY 1`)
-    .all(...params) as unknown as { stage: PostStage; n: number }[];
-  const counts = emptyStageCounts();
-  for (const { stage, n } of rows) addToStage(counts, stage, n);
-  const status = selectionStatus(selectionId);
-  if (status === 'finished' || status === 'incomplete') made.set(selectionId, counts);
-  return counts;
-}
 
 /** Titles of the channels of the collection these posts are of. */
 function channelTitles(scope: PostScope): Map<string, { title: string; username: string | null }> {

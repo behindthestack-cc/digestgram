@@ -2,7 +2,7 @@
 // question before it costs more than was shown.
 
 import * as db from '../db.js';
-import { isWithoutAnswer } from '../../shared/verdicts.js';
+import { stageCounts } from '../db/selectionPosts.js';
 import type { Id, Project } from '../../shared/types.js';
 import type { StoredStep } from './types.js';
 
@@ -30,8 +30,9 @@ export const counterpart = (chain: Chain, oldId: Id): Id | null => chain.steps.f
 
 /** Whether a selection was judged to its end and kept no post, so that nothing can be done with it, and nothing is wrong. */
 export function nothingKept(selectionId: Id): boolean {
-  if (db.selectionRecord(selectionId)?.status === 'being_made' || db.listPosts(selectionId, { stage: 'jev' }).length > 0) return false;
-  return !db.listPosts(selectionId).some((p) => p.prefilter !== 'drop' && (!p.jev || isWithoutAnswer(p.jev.reason)));
+  if (db.selectionRecord(selectionId)?.status === 'being_made') return false;
+  const counts = stageCounts(selectionId);
+  return counts.kept === 0 && counts.withoutAnswer === 0;
 }
 
 /** Asks before a step that costs money, unless its upper end is within what was shown or said “go on” to. */

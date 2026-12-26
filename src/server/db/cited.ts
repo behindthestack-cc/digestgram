@@ -6,7 +6,7 @@
 
 import { getDb, json, type Row } from '../sqlite.js';
 import { postKey } from '../pipeline/digestCorpus.js';
-import { listPosts } from './posts.js';
+import { listPosts } from './selectionPosts.js';
 import type { WrittenAnswer } from '../../shared/answers.js';
 import type { ResultKind } from '../../shared/madeFrom.js';
 import type { DigestDoc, Id } from '../../shared/types.js';

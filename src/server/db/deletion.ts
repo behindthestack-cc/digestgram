@@ -12,7 +12,7 @@ import { tookOverFrom } from './takenOver.js';
 import { answersOfAndSince } from './changeAnswers.js';
 import { madeFromCollection } from './merged.js';
 import { forgetChecksOfRuns, namedJob } from './runChecks.js';
-import { forgetSelectionCounts } from './postPages.js';
+import { forgetSelectionCounts } from './selectionPosts.js';
 import { forgetSearchTexts } from './postSearch.js';
 import { chosenFromComparisons, chosenFromSelections, combinedFromSelections, madeFromResult } from './madeFrom.js';
 import { selectionSnapshot } from './selections.js';
