@@ -24,7 +24,7 @@ Spec: [#186](https://github.com/behindthestack-cc/digestgram/issues/186), the cu
 
 ### Fixed
 
-- Other pages keep answering on a large collection while a digest, a question or a trial starts, and while the price of a question is worked out, also with comments and in a refresh.
+- Other pages keep answering while a question or a trial starts and while the price of a question is worked out, also on a large selection, with comments and in a refresh. The start of a digest holds them up for a much shorter time on a large collection of which few posts are kept.
 - The price of a question whose selection or comment set was deleted meanwhile is no longer shown; the form says that it is gone.
 - A digest is written even if one stored verdict of its selection can’t be read.
 - Cancelling a run while the prompt after it is being prepared stops that question too.
