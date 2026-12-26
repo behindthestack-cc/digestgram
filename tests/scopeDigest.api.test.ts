@@ -152,7 +152,7 @@ describe('a digest', { timeout: 30_000 }, () => {
       expect(t.gate.asks.some((a) => a.kind === 'reader')).toBe(true);
     }, { timeout: 10_000 });
     const id = t.db.getRun(res.body.runId)!.digestId!;
-    (await import('../src/server/pipeline/runLedger.js')).failInterruptedRuns(); // what the next start does
+    (await import('../src/server/atStart.js')).failInterruptedRuns(); // what the next start does
     const stopped = (await linked(id)).check;
     expect(stopped).toMatchObject({ status: 'failed' });
     release();

@@ -562,7 +562,7 @@ describe('deletion and a stopped server', () => {
     let free = () => {};
     holds = new Promise<void>((resolve) => (free = resolve));
     const started = await start(selectionId);
-    (await import('../src/server/pipeline/runLedger.js')).failInterruptedRuns();
+    (await import('../src/server/atStart.js')).failInterruptedRuns();
     expect(await view(started.body.checkId)).toMatchObject({ status: 'failed', error: 'The server stopped during this run.' });
     free();
     await new Promise((resolve) => setTimeout(resolve, 50));

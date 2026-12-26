@@ -89,7 +89,7 @@ export async function restart() {
   await app.close();
   vi.resetModules();
   await load();
-  (await import('../../src/server/pipeline/runLedger.js')).failInterruptedRuns();
+  (await import('../../src/server/atStart.js')).failInterruptedRuns();
 }
 
 beforeEach(() => {

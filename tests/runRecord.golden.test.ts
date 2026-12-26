@@ -278,7 +278,7 @@ describe('the record of a run', () => {
     await ended(runId);
     await asked;
     const check = await newest("kind = 'scope_check' AND status = 'running'");
-    (await import('../src/server/pipeline/runLedger.js')).failInterruptedRuns();
+    (await import('../src/server/atStart.js')).failInterruptedRuns();
     same('scope-check-interrupted', check);
   });
 });

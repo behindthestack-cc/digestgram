@@ -10,7 +10,7 @@ import { addMatchPosts, answersOfPair, checkPosts, checkRecord, checksOf, create
 import { stopsAll } from '../failureWords.js';
 import { decide, type LlmError } from '../llm.js';
 import { buildBatches, failureWords, jevSettings, type JevInput, type JevSettings } from '../pipeline/jev.js';
-import { runJob } from '../pipeline/runJob.js';
+import { runCheckJob } from './runCheck.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { openRouterKey } from '../secrets.js';
 import { costOfRequests, roughTokens, type Price } from '../selections/estimate.js';
@@ -270,7 +270,7 @@ export function startScopeCheck(selectionId: Id, request: CheckRequest, price: P
     },
     posts,
   });
-  runJob(runId, (ledger) => ask(ledger, checkId, p, auto));
+  runCheckJob(runId, (ledger) => ask(ledger, checkId, p, auto));
   return { ok: true, runId, checkId, existing: false };
 }
 

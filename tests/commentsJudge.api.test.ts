@@ -170,7 +170,7 @@ describe('a fetch with a key', () => {
     gateway.fail = (_n, request) => (request.body.includes('two') ? 400 : null);
     const { run, setId } = await t.fetchComments(selectionId);
     // What a server that was killed leaves behind: a run that says it is running.
-    const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
+    const { failInterruptedRuns } = await import('../src/server/atStart.js');
     const { getDb } = await import('../src/server/sqlite.js');
     getDb().prepare("UPDATE runs SET status = 'running', phase = 'judge' WHERE id = ?").run(run.id);
     expect((await t.json('POST', `/api/comments/${setId}/judgement`)).status).toBe(400);

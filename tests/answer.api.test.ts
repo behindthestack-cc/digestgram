@@ -255,7 +255,7 @@ describe('the written answer of a question', () => {
     reconciler = () => new Promise(() => {});
     const { runId, analysisId } = await start();
     await vi.waitFor(() => expect(reconcilerCalls).toHaveLength(1));
-    const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
+    const { failInterruptedRuns } = await import('../src/server/atStart.js');
     failInterruptedRuns(); // what the next start does
     expect(db.getRun(runId)!.status).toBe('failed');
     expect(await analysisOf(analysisId)).toMatchObject({ status: 'incomplete', answer: null });

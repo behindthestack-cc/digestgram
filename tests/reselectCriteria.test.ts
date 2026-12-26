@@ -379,7 +379,7 @@ describe('failures', () => {
     hangFrom = 2;
     const started = await start(C('stop'));
     await vi.waitFor(() => expect(answered(started.selectionId)).toHaveLength(8));
-    const { failInterruptedRuns } = await import('../src/server/pipeline/runLedger.js');
+    const { failInterruptedRuns } = await import('../src/server/atStart.js');
     failInterruptedRuns();
     expect(db.getRun(started.runId)!.status).toBe('failed');
     expect(db.selectionStatus(started.selectionId)).toBe('incomplete');

@@ -414,7 +414,8 @@ describe('the job', () => {
   });
 
   it('that was stopped with the server is marked as failed, and its selection stays as it was', async () => {
-    const { failInterruptedRuns, INTERRUPTED_MESSAGE } = await import('../src/server/pipeline/runLedger.js');
+    const { failInterruptedRuns } = await import('../src/server/atStart.js');
+    const { INTERRUPTED_MESSAGE } = await import('../src/server/pipeline/runLedger.js');
     const project = makeProject('Rho money');
     const walk = await runNow(project.id);
     const runId = db.createDigestRun({ projectId: project.id, collectionId: walk.collectionId!, selectionId: walk.selectionId!, stats: db.emptyStats() });

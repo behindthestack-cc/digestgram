@@ -71,7 +71,7 @@ describe('the second model of a question’s check', { timeout: 30_000 }, () => 
     };
     const first = await start(selectionId);
     await vi.waitFor(() => expect(asked('reader')).toBeGreaterThan(1), { timeout: 10_000 });
-    (await import('../src/server/pipeline/runLedger.js')).failInterruptedRuns(); // what the next start does
+    (await import('../src/server/atStart.js')).failInterruptedRuns(); // what the next start does
     const { getDb } = await import('../src/server/sqlite.js');
     const answers = (id: string) =>
       new Map((getDb().prepare('SELECT post_id, reader FROM scope_check_posts WHERE check_id = ? AND reader IS NOT NULL').all(id) as { post_id: number; reader: number }[]).map((r) => [r.post_id, r.reader]));
