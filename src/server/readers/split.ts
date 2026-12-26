@@ -4,6 +4,7 @@
 import { formatUtc } from '../util.js';
 import type { PostRecord } from '../../shared/types.js';
 import type { Side } from '../../shared/commentSide.js';
+import { atOnce, type Turns } from './turns.js';
 
 /** A post as a reader gets it. `postId` is stored; `number` in a request is the post's place in its part. */
 export interface ReaderPost {
@@ -93,7 +94,9 @@ const byChannelAndDate = (a: ReaderPost, b: ReaderPost): number =>
   (a.channelTgId < b.channelTgId ? -1 : a.channelTgId > b.channelTgId ? 1 : 0) || a.date - b.date || a.msgId - b.msgId || a.postId - b.postId;
 
 /** The posts in parts, ordered by channel and date. A post longer than a part gets one of its own. */
-export function splitParts(posts: ReaderPost[], { partChars, partPosts, partComments = Infinity }: PartLimits): ReaderPost[][] {
+export const splitParts = (posts: ReaderPost[], limits: PartLimits): ReaderPost[][] => atOnce(splitting(posts, limits));
+
+export function* splitting(posts: ReaderPost[], { partChars, partPosts, partComments = Infinity }: PartLimits): Turns<ReaderPost[][]> {
   const parts: ReaderPost[][] = [];
   let part: ReaderPost[] = [];
   let chars = 0;
@@ -111,6 +114,7 @@ export function splitParts(posts: ReaderPost[], { partChars, partPosts, partComm
     part.push(post);
     chars += length;
     comments += asked;
+    yield;
   }
   if (part.length > 0) parts.push(part);
   return parts;
