@@ -9,7 +9,6 @@ import { readersAtOnce } from '../readers/limits.js';
 import { MOST_HALVINGS, readerRequest } from '../readers/read.js';
 import type { EntryComment, ReaderPost } from '../readers/split.js';
 import { amongAsked, chosenPosts, type KeptSelection } from './posts.js';
-import { entriesFor } from './task.js';
 import { saidIn, type Stage } from '../reconciler/prompt.js';
 import { atMostSteps, CHECK_MAX_TOKENS, checkSteps, MOST_CHECKED_SETS, requestsAtMost, type Evidence, type Material, type Request } from '../reconciler/requests.js';
 import type { OriginMaterial } from '../reconciler/origins.js';
@@ -23,7 +22,7 @@ import { recorded } from '../snapshot.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { CostRange, QuestionEstimate } from '../../shared/questionForm.js';
 import type { Id } from '../../shared/types.js';
-import { asking, must, partsInSteps, questionParts, questionTask, reconcilerSettings } from './task.js';
+import { asking, entriesFor, must, partsInSteps, questionParts, questionTask, reconcilerSettings } from './task.js';
 import { atOnce, each as eachOf, inTurns, type Turns } from '../readers/turns.js';
 import { defaultReader, defaultReconciler, POSTS_OWN } from './snapshotFor.js';
 import { drawing } from './draw.js';
@@ -357,7 +356,7 @@ function* answerSizesAt(snapshot: QuestionSnapshot, posts: ReaderPost[], end: En
   return yield* sizing(yield* expecting(snapshot, findings, posts.length, origins), findings.length, snapshot, end);
 }
 
-export type AnswerSizes = Record<End, Answered[]>;
+type AnswerSizes = Record<End, Answered[]>;
 
 function* answerSizes(snapshot: QuestionSnapshot, posts: ReaderPost[], measured: Measured | null): Turns<AnswerSizes> {
   return { low: yield* answerSizesAt(snapshot, posts, 'low', measured), high: yield* answerSizesAt(snapshot, posts, 'high', measured) };
