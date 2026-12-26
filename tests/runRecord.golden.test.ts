@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { app, broken, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
+import { app, broken, call, llm, madeOf, refresh, tg } from './helpers/refreshApp.js';
 import { ask, ended, goOn, message, portProject, QUESTION, report, telegram, walk } from './helpers/refreshWorld.js';
 import { expectRecord, made, watchRuns } from './helpers/runRecord.js';
 import { getDb } from '../src/server/sqlite.js';
@@ -91,6 +91,13 @@ const start = async (url: string, body: object = {}) => {
   return res.body as { runId: string } & Record<string, string>;
 };
 const cancel = (runId: string) => call('POST', `/api/runs/${runId}/cancel`);
+/** The second request of this kind breaks, and only it: then what was read or judged isn't all there was. */
+const failSecond = (at: string) => {
+  let asked = 0;
+  broken.during = (what) => {
+    if (what === at && ++asked === 2) throw new Error('one request broke on purpose');
+  };
+};
 /** Cancels the run when the model or Telegram is asked. */
 const cancelAt = (at: string, runId: () => string) => {
   broken.during = async (what) => {
@@ -113,6 +120,8 @@ const newest = (where: string) =>
   }, { timeout: 10_000 });
 /** Steps of a refresh that are recorded; the others say what the same job says by itself. */
 const KEPT = ['refresh-walk', 'refresh-digest', 'refresh-same-channels-walk'];
+/** Read in two parts, where QUESTION is read in one. */
+const IN_PARTS = { ...QUESTION, partChars: 1000 };
 const GATE = { criteria: { coverage: ['the gate'] }, name: 'Gate' };
 
 describe('the record of a run', () => {
@@ -131,13 +140,12 @@ describe('the record of a run', () => {
     const one = await walk();
     telegram.channels[1]!.posts.push(dated(4, report(9)));
     const two = await walk(one.projectId);
-    await run('combine', '/api/combine', { first: one.selectionId, second: two.selectionId, operation: 'either', names: ['A', 'B'] });
+    await run('combine', '/api/combine', { first: one.selectionId, second: two.selectionId, operation: 'both', names: ['A', 'B'] });
     const collections = [{ id: one.collectionId, name: 'One' }, { id: two.collectionId, name: 'Two' }];
     await run('merge', `/api/projects/${one.projectId}/merge`, { collections });
     const { cancelRun } = await import('../src/server/pipeline/runLedger.js');
     made.then = cancelRun;
     await run('merge-cancelled-at-once', `/api/projects/${one.projectId}/merge`, { collections });
-    delete made.then;
   });
 
   it('of a question, its answer alone and written again', async () => {
@@ -149,8 +157,9 @@ describe('the record of a run', () => {
     broken.at = null;
     await run('answer', `/api/analyses/${stuck.analysisId}/answer`);
     broken.at = 'reader';
-    const unread = await run('question-fails-reading', `/api/selections/${selectionId}/analyses`, QUESTION);
+    const unread = await run('question-fails-reading', `/api/selections/${selectionId}/analyses`, IN_PARTS);
     broken.at = null;
+    failSecond('reader');
     await run('missing-parts', `/api/analyses/${unread.analysisId}/missing-parts`);
     cancelAt('reader', running);
     await run('question-cancelled', `/api/selections/${selectionId}/analyses`, QUESTION);
@@ -158,14 +167,17 @@ describe('the record of a run', () => {
 
   it('of a trial', async () => {
     const { selectionId } = await walk();
-    await run('trial', `/api/selections/${selectionId}/trials`, { ...QUESTION, draw: 0 });
+    failSecond('reader');
+    await run('trial', `/api/selections/${selectionId}/trials`, { ...IN_PARTS, draw: 0 });
   });
 
   it('of comments fetched and judged', async () => {
     const { selectionId } = await walk();
     const url = `/api/selections/${selectionId}/comments`;
     const { setSecret } = await import('../src/server/secrets.js');
+    failSecond('comments');
     await run('comments', url, { perPost: 50, total: 500 });
+    broken.during = null;
     commentJev = 'fails';
     await run('comments-unjudged', url);
     commentJev = 'answers';
@@ -200,7 +212,6 @@ describe('the record of a run', () => {
     const cancelled = await newest("kind = 'scope_check' AND rowid > (SELECT rowid FROM runs WHERE id = '" + check + "')");
     await ended(cancelled);
     same('scope-check-cancelled', cancelled);
-    await call('POST', '/api/scope-check/settings', { automatic: false, automaticDigest: false });
   });
 
   it('of a walk that runs a prompt or nothing', async () => {
@@ -211,9 +222,9 @@ describe('the record of a run', () => {
     telegram.during = async () => void (await cancel(running()));
     await run('walk-cancelled', `/api/projects/${projectId}/runs`, { thenRun: 'nothing' });
     delete telegram.during;
-    telegram.closed = ['alpha'];
+    // The seed isn't found, so the walk itself breaks off and its reading ends with the run.
+    vi.mocked(tg.resolveChannel).mockRejectedValueOnce(new Error('No public channel named @alpha.'));
     await run('walk-fails', `/api/projects/${projectId}/runs`, { thenRun: 'digest' });
-    delete telegram.closed;
     broken.during = async (what) => void (what === 'jev' && (await app.inject({ method: 'DELETE', url: `/api/prompts/${prompt}` })));
     await run('walk-prompt-deleted', `/api/projects/${projectId}/runs`, { thenRun: prompt });
   });
@@ -230,7 +241,6 @@ describe('the record of a run', () => {
     await run('walk-topic', url, { thenRun: 'nothing' });
     secondQuestion.during = async () => void (await cancel(running()));
     await run('walk-topic-cancelled', url, { thenRun: 'nothing' });
-    delete secondQuestion.during;
   });
 
   it('of a digest that is cancelled or fails', async () => {
