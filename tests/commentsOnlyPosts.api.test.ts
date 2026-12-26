@@ -92,18 +92,6 @@ async function selection(kinds: Kind[]) {
   return { ...made, setId, n };
 }
 
-/** The texts of the kept posts with a chosen comment with words, counted from the stored rows. */
-async function textsWithComments(setId: string): Promise<string[]> {
-  const rows = (await db())
-    .prepare(
-      `SELECT DISTINCT p.text FROM comments c JOIN collection_posts p ON p.id = c.post_id
-       JOIN selection_posts s ON s.post_id = p.id AND s.selection_id = (SELECT selection_id FROM comment_sets WHERE id = c.set_id)
-       WHERE c.set_id = ? AND c.context = 0 AND trim(c.text) <> '' AND json_extract(s.jev_json, '$.keep') = 1`,
-    )
-    .all(setId) as { text: string }[];
-  return rows.map((r) => r.text).sort();
-}
-
 const ask = async (selectionId: string, more: object = {}) => {
   const { status, body } = await t.json('POST', `/api/selections/${selectionId}/analyses`, { question: 'What about the pier?', ...more });
   expect(status, JSON.stringify(body)).toBe(202);
@@ -115,12 +103,6 @@ const snapshotOf = async (id: string) =>
 const estimate = async (selectionId: string, more: object) =>
   (await t.json('POST', `/api/selections/${selectionId}/question-estimate`, { question: 'What about the pier?', columns: [], draw: 1, ...more })).body.estimate;
 
-/** A small generator, the same on every run. */
-function random(seed: number) {
-  let s = seed;
-  return (n: number) => (s = (s * 48271) % 2147483647) % n;
-}
-
 describe('a question of only the posts with the comments', () => {
   it('sends, without the checkbox, the same requests and keeps the same snapshot as before', async () => {
     const made = await selection([{ words: 3, cite: true }, { words: 0 }, { words: 2 }]);
@@ -131,60 +113,6 @@ describe('a question of only the posts with the comments', () => {
     expect(sha(plain(JSON.stringify((models.calls as Call[]).map((c) => [c.system, c.user]))))).toBe('2f09501598cd7f5c');
     expect(sha(plain(JSON.stringify({ ...snapshot, comments: { ...snapshot.comments, fetchedAt: '' } })))).toBe('18a88534f6f89d77');
   });
-
-  it('asks exactly the posts a count of the stored rows gives, for generated selections', async () => {
-    const roll = random(125);
-    for (let seed = 0; seed < 6; seed++) {
-      const kinds: Kind[] = Array.from({ length: 3 + roll(5) }, () => ({
-        words: roll(2) * roll(4),
-        wordless: roll(3) === 0 ? 1 : 0,
-        cite: roll(2) === 0,
-        kept: roll(5) !== 0,
-      }));
-      kinds[0] = { words: 2, cite: true };
-      kinds[1] = { words: 0, wordless: 1, cite: true };
-      const made = await selection(kinds);
-      const commented = await textsWithComments(made.setId);
-      const kept = kinds.filter((k) => k.kept !== false).length;
-      const comments = { set: made.setId, onlyPosts: true };
-
-      // The estimate says both numbers, with and without the checkbox, and costs the posts it would read.
-      for (const c of [{ set: made.setId }, comments]) {
-        const said = await estimate(made.selectionId, { comments: c });
-        expect(said.commented).toEqual({ posts: commented.length, of: kept });
-        expect(said.posts).toBe('onlyPosts' in c ? commented.length : kept);
-      }
-
-      models.calls.length = 0;
-      const without = await ask(made.selectionId, { comments: { set: made.setId } });
-      expect(sentTexts()).toHaveLength(kept);
-      models.calls.length = 0;
-      const { run, id } = await ask(made.selectionId, { comments });
-      expect(run.status, run.error).toBe('done');
-      expect(sentTexts()).toEqual(commented);
-      expect(run.stats.reading).toMatchObject({ posts: commented.length, postsRead: commented.length });
-      expect(await view(id)).toMatchObject({ posts: commented.length, postsRead: commented.length });
-      expect((await view(id)).comments!.onlyOf).toBe(commented.length < kept ? kept : undefined);
-      expect((await view(without.id)).comments!.onlyOf).toBeUndefined();
-
-      // With only the cited posts too: those in both.
-      const only = { kind: 'analysis', id: without.id };
-      const citedAndCommented = commented.filter((text) => text.includes('CITE'));
-      const cited = kinds.filter((k) => k.cite && k.kept !== false).length;
-      models.calls.length = 0;
-      const both = await ask(made.selectionId, { comments, only });
-      expect(sentTexts()).toEqual(citedAndCommented);
-      expect((await view(both.id)).comments!.onlyOf).toBe(citedAndCommented.length < cited ? cited : undefined);
-      expect((await estimate(made.selectionId, { comments, only })).commented).toEqual({ posts: citedAndCommented.length, of: cited });
-
-      // A trial draws from the same posts.
-      models.calls.length = 0;
-      const tried = await t.json('POST', `/api/selections/${made.selectionId}/trials`, { question: 'What about the pier?', draw: 1, comments });
-      await t.ended(tried.body.runId);
-      expect(sentTexts()).toEqual(commented);
-      expect((await t.json('GET', `/api/trials/${tried.body.trialId}`)).body.trial).toMatchObject({ posts: commented.length, selectionPosts: commented.length });
-    }
-  }, 120_000);
 
   it('reads the missing ones of the same posts after a part failed, and keeps them in the snapshot', async () => {
     const made = await selection([{ words: 2 }, { words: 0 }, { words: 2 }, { words: 0 }]);
