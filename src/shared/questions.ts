@@ -149,7 +149,7 @@ export interface TakenOver {
 
 export interface AnalysisView extends QuestionSummary {
   /** Only where the posts have an origin (#162). */
-  origins?: OriginsView;
+  origins: OriginsView | undefined;
   /** Only of a question that read comments too. */
   comments?: AnalysisComments;
   /** What was expected before it started (#107); null or absent where nothing was stored. */
@@ -214,11 +214,11 @@ export interface FindingView {
   /** To the post, or to the comment. */
   url: string | null;
   /** The days that don't fit the post (#150); absent where code marked none. */
-  dayMarks?: DayMark[];
+  dayMarks: DayMark[] | undefined;
   /** Of a finding of a comment (#125); absent for one of a post. `by` is null once the comments were deleted. */
   comment?: { msgId: number; by: CommentAuthor | null };
   /** Of a finding of a comment: the side of the whole comment towards its post, by Jev; absent where it wasn't recorded. */
   commentSide?: Side;
   /** Where posts have an origin (#162): the places of its post's in `AnalysisView.origins.names`. */
-  origins?: number[];
+  origins: number[] | undefined;
 }

@@ -16,7 +16,7 @@ import type { FindingView } from '../src/shared/questions.js';
 const since = { id: 'old', createdAt: '2026-03-01T10:00:00.000Z', collection: 'Harbour' };
 const finding = (number: number, quote: string): FindingView => ({
   id: number, number, part: 1, excluded: false, excludedReason: null, channelId: 'c', channel: 'Channel', date: 1_700_000_000, url: null, postId: 1, quote, readerQuote: null,
-  quoteStart: null, quoteEnd: null, translation: quote, verified: true, reason: null, values: [],
+  quoteStart: null, quoteEnd: null, translation: quote, verified: true, reason: null, values: [], dayMarks: undefined, origins: undefined,
 });
 const view = (more: Partial<NewsView> = {}): NewsView => ({
   choices: [since], since, notCompared: null, readAgain: [], comments: false, columns: [], marks: {},

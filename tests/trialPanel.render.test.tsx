@@ -48,6 +48,8 @@ const trial = (patch: Partial<TrialView> = {}): TrialView => ({
       verified: true,
       reason: null,
       values: [],
+      dayMarks: undefined,
+      origins: undefined,
       channel: 'بندر',
       date: 1_700_000_000,
       url: 'https://t.me/x/1',
