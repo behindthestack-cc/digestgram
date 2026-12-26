@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { combineWorld, type CombineWorld, type SeedPost } from './helpers/combineWorld.js';
 import { longestBlock } from './helpers/longestBlock.js';
 import { key } from './helpers/mergeWorld.js';
@@ -6,11 +7,19 @@ import { key } from './helpers/mergeWorld.js';
 /** A digest of a large collection, on a file, while the server goes on answering (#166). */
 
 /** At least 3 times what GitHub's machines measure, and at most half of what they measured before. */
-const LIMIT_MS = 600;
+const LIMIT_MS = 200;
 
 let w: CombineWorld;
 beforeAll(async () => {
   w = await combineWorld();
+  // A model takes its time, and the server answers others meanwhile; a fake that answers at once
+  // would join the whole job to one block.
+  const llm = await import('../src/server/llm.js');
+  const fake = vi.mocked(llm.chat).getMockImplementation()!;
+  vi.mocked(llm.chat).mockImplementation(async (opts) => {
+    await sleep(20);
+    return fake(opts);
+  });
 });
 afterAll(() => w.close());
 
