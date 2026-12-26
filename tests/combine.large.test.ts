@@ -1,6 +1,6 @@
-import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { combineWorld, type CombineWorld, type SeedPost } from './helpers/combineWorld.js';
+import { longestBlock } from './helpers/longestBlock.js';
 import { key } from './helpers/mergeWorld.js';
 
 /** Combining two selections of 8,000 posts each, on a file, while the server goes on answering (#160). */
@@ -19,16 +19,8 @@ const posts = (first: number): SeedPost[] =>
 
 /** Wall and processor time of `work`, and the longest the event loop was held. */
 async function measured<T>(label: string, work: () => Promise<T>): Promise<{ result: T; cpuMs: number }> {
-  const delay = monitorEventLoopDelay({ resolution: 10 });
-  delay.enable();
-  const cpu = process.cpuUsage();
-  const started = performance.now();
-  const result = await work();
-  const wall = performance.now() - started;
-  const used = process.cpuUsage(cpu);
-  delay.disable();
-  const cpuMs = (used.user + used.system) / 1000;
-  console.log(`${label}: ${Math.round(wall)} ms wall, ${Math.round(cpuMs)} ms processor, longest block ${Math.round(delay.max / 1e6)} ms`);
+  const { result, blockMs, wallMs, cpuMs } = await longestBlock(work);
+  console.log(`${label}: ${Math.round(wallMs)} ms wall, ${Math.round(cpuMs)} ms processor, longest block ${Math.round(blockMs)} ms`);
   return { result, cpuMs };
 }
 
