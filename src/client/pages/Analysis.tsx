@@ -1,6 +1,6 @@
 // The page of a question asked of a selection, at #/analysis/<id>.
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Callout, Spinner } from '../ui';
 import { ResultCheck } from '../scopeCheck/ResultCheck';
@@ -12,8 +12,9 @@ import { writtenBeforeDays } from '../../shared/dayMark';
 import { useIncompleteInput } from '../warnings/useIncompleteInput';
 import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { CostRange } from '../../shared/questionForm';
-import { navigate } from '../App';
-import { withEvent } from '../runs/runEvents';
+import { navigate } from '../navigation/route';
+import { useFollow } from '../runs/useFollow';
+import { listen, withEvent } from '../runs/runEvents';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import type { RunEvent, RunSummary } from '../../shared/types';
 
@@ -34,49 +35,38 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
   // others are excluded, as from another tab: there can be thousands.
   const known = useRef<FindingView[]>([]);
 
-  const load = useCallback(async () => {
-    try {
-      const { analysis } = await api.analysis(id);
-      const [findings, run] = await Promise.all([
-        analysis.findings === known.current.length && analysis.excluded === known.current.filter((f) => f.excluded).length ? known.current : api.findings(id).then((r) => r.findings),
-        analysis.runId ? api.run(analysis.runId).then((r) => r.run) : null,
-      ]);
-      known.current = findings;
-      setShown({ analysis: analysisOverTable(analysis, findings), findings, run });
-      setError(null);
-    } catch (err) {
-      setError(loadFailure(err));
-    }
-  }, [id]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const { ask: load } = useFollow(
+    () => ({
+      read: async () => {
+        const { analysis } = await api.analysis(id);
+        const [findings, run] = await Promise.all([
+          analysis.findings === known.current.length && analysis.excluded === known.current.filter((f) => f.excluded).length ? known.current : api.findings(id).then((r) => r.findings),
+          analysis.runId ? api.run(analysis.runId).then((r) => r.run) : null,
+        ]);
+        return { analysis, findings, run };
+      },
+      // Only here is anything kept: an answer that is dropped leaves no trace.
+      show: ({ analysis, findings, run }) => {
+        known.current = findings;
+        setShown({ analysis: analysisOverTable(analysis, findings), findings, run });
+        setError(null);
+        // Asked again while it runs, so that findings come in.
+        return analysis.status === 'running';
+      },
+      fail: (err) => setError(loadFailure(err)),
+      every: 2000,
+      sinceAnswer: true,
+    }),
+    [id],
+  );
 
   const running = shown?.analysis.status === 'running';
   const runId = shown?.analysis.runId;
 
-  // Asked again while it runs, so that findings come in.
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => void load(), 2000);
-    return () => clearInterval(timer);
-  }, [running, shown, load]);
-
   useEffect(() => {
     if (!running || !runId) return;
-    const source = new EventSource(`/api/runs/${runId}/events`);
-    source.onmessage = (e) => {
-      try {
-        const ev = JSON.parse(e.data) as RunEvent;
-        setEvents((prev) => withEvent(prev, ev));
-        if (ev.type === 'done' || ev.type === 'error') void load();
-      } catch {
-        /* ignore malformed frame */
-      }
-    };
-    return () => source.close();
-  }, [running, runId, load]);
+    return listen(runId, (ev) => setEvents((prev) => withEvent(prev, ev)), () => void load());
+  }, [running, runId]);
 
   // The events of an earlier job of this analysis aren't those of the one that runs now.
   useEffect(() => setEvents([]), [runId]);

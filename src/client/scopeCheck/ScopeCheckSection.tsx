@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Scale } from 'lucide-react';
 import { api } from '../api';
 import { Button, Callout, formatNumber, formatUsd } from '../ui';
+import { follow } from '../runs/follow';
 import { latestOnly } from '../selection/latestOnly';
 import { AUTO_CHECK_PAUSE_MS } from '../../shared/scopeSettings';
 import type { CheckSwitch } from '../../shared/linkedCheck';
@@ -111,18 +112,30 @@ export function ScopeCheckSection({
   const automatic = on && !aboutComments && switches?.automatic === true;
   const automaticRef = useRef(automatic);
   automaticRef.current = automatic;
-  const asker = useRef<ReturnType<typeof latestOnly<string, Found>> | null>(null);
+  /** How many newer states of the check came without a lookup: from the clock, or from the user's answer about a post. */
+  const newer = useRef(0);
+  const showNewer = (c: ScopeCheckView) => {
+    newer.current++;
+    // The form may have found another check meanwhile.
+    setFound((f) => (f && f.check?.id === c.id ? { ...f, check: c } : f));
+  };
+  const asker = useRef<ReturnType<typeof latestOnly<string, Found & { before: number }>> | null>(null);
   asker.current ??= latestOnly(
     async (asked: string) => {
       const sent = JSON.parse(asked) as CheckBody;
+      const before = newer.current;
       const [a, b] = await Promise.all([
         scopeApi.find(selectionId, sent),
         // Where the check is off, nothing is worked out for a button nobody asked about.
         automaticRef.current ? scopeApi.estimate(selectionId, sent).catch(() => null) : Promise.resolve(null),
       ]);
-      return { asked: askedBy(sent), check: a.check, matches: a.matches, estimate: b?.estimate ?? null };
+      return { asked: askedBy(sent), check: a.check, matches: a.matches, estimate: b?.estimate ?? null, before };
     },
-    (answer) => setFound(answer),
+    ({ before, ...answer }) => {
+      // Of the same check, a lookup asked for earlier would take back the end, or the user's answer.
+      const late = before < newer.current;
+      setFound((f) => (late && f?.check && f.check.id === answer.check?.id ? { ...answer, check: f.check } : answer));
+    },
     () => setFound(null),
     PAUSE,
   );
@@ -157,13 +170,16 @@ export function ScopeCheckSection({
   const running = check?.status === 'running';
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(() => {
-      scopeApi.check(check.id).then(
-        (r) => setFound((f) => (f && f.check?.id === r.check.id ? { ...f, check: r.check } : f)),
-        () => {},
-      );
-    }, POLL_MS);
-    return () => clearInterval(timer);
+    return follow({
+      read: () => scopeApi.check(check.id).then((r) => r.check),
+      show: (c) => {
+        showNewer(c);
+        return c.status === 'running';
+      },
+      fail: () => {},
+      every: POLL_MS,
+      goesOn: true,
+    }).stop;
   }, [running, check?.id]);
 
   if (!switches || switches.jevOff || !written) return null;
@@ -202,7 +218,7 @@ export function ScopeCheckSection({
   return (
     <div className="space-y-2" data-scope-check>
       {!switches.automatic ? null : aboutComments ? <p className="text-[12.5px] text-muted">{NONE_FOR_COMMENTS}</p> : <CheckBox on={on} onToggle={toggle} />}
-      {check ? <ScopeCheckCard check={check} matches={matches} cancelling={cancelling} onCancel={cancel} onlyCommented={onlyCommented} onJudged={(judged) => setFound((f) => (f && f.check?.id === judged.id ? { ...f, check: judged } : f))} /> : null}
+      {check ? <ScopeCheckCard check={check} matches={matches} cancelling={cancelling} onCancel={cancel} onlyCommented={onlyCommented} onJudged={showNewer} /> : null}
       {running ? <p className="text-[12.5px] text-muted">{TIME_WORDS}</p> : null}
       {offer && found ? <StartButton estimate={current ? found.estimate : null} atMost={automatic ? undefined : switches.limitUsd} again={check !== null} busy={busy} onStart={() => void start()} /> : null}
       {error ? <p className="text-[12.5px] break-words text-muted">{error}</p> : null}

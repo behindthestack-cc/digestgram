@@ -3,7 +3,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { api, loadFailure } from '../api';
 import type { Project, ProjectBrief } from '../../shared/types';
-import { navigate, useApp } from '../App';
+import { useApp } from '../appState';
+import { navigate } from '../navigation/route';
 import { DeleteButton } from '../deletion/DeleteButton';
 import { RunNow } from '../RunNow';
 import { ProjectWalkTopic } from '../walkTopic/ProjectWalkTopic';
@@ -17,7 +18,6 @@ import {
   CardHeader,
   Field,
   Input,
-  Pill,
   Select,
   Spinner,
 } from '../ui';
@@ -329,17 +329,4 @@ export function ProjectPage({ id }: { id: string }) {
       />
     </div>
   );
-}
-
-export function RunStatus({ status }: { status: RunSummary['status'] }) {
-  if (status === 'running') {
-    return (
-      <Pill tone="accent">
-        <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-accent" /> running
-      </Pill>
-    );
-  }
-  if (status === 'done') return <Pill tone="ok">done</Pill>;
-  if (status === 'cancelled') return <Pill tone="warn">cancelled</Pill>;
-  return <Pill tone="bad">failed</Pill>;
 }

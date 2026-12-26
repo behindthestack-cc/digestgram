@@ -7,7 +7,7 @@ import { Callout, Card, Spinner, formatNumber } from '../ui';
 import { selectionName } from '../names';
 import { QuestionForm } from '../questions/QuestionForm';
 import { MADE } from '../questions/draft';
-import { navigate } from '../App';
+import { navigate } from '../navigation/route';
 import { countWords } from '../../shared/words';
 import type { SelectionDetail } from '../../shared/collections';
 import type { QuestionFormData } from '../../shared/questionForm';

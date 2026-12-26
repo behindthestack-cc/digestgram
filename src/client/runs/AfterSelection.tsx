@@ -5,7 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { Ban } from 'lucide-react';
 import { api } from '../api';
 import { Button, Callout, Card, CardHeader, formatNumber, formatUsd } from '../ui';
-import { RunStatus } from '../pages/Project';
+import { RunStatus } from './RunStatus';
 import { WriteDigest } from '../digests/WriteDigest';
 import { NOTHING, type RunThen } from '../../shared/thenRun';
 import { countWords } from '../../shared/words';

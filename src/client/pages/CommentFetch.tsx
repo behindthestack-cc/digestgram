@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { AskAgain } from '../selection/AskAgain';
-import { navigate } from '../App';
+import { navigate } from '../navigation/route';
 import { commentsApi } from '../comments/api';
 import { MarkPosts } from '../comments/MarkPosts';
 import { ChooseWay } from '../comments/ChooseWay';

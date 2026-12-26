@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { api, paidCost } from '../api';
-import { navigate, useApp } from '../App';
+import { useApp } from '../appState';
+import { navigate } from '../navigation/route';
 import {
   Button,
   Callout,

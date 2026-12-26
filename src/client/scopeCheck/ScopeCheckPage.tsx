@@ -2,12 +2,13 @@
 // read, the search words, how it was worked out, and every post that was asked.
 
 import { OriginSamplesNote } from './OriginSamplesNote';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, formatDay, formatDateTime, formatNumber, formatUsd, GrowingTextarea, Select, Spinner } from '../ui';
 import { countWords } from '../../shared/words';
 import { ABOUT_ALL_POSTS, exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, shownExamples, SMALLER_WORDS, wideSentence, WONT_SETTLE_WORDS } from '../../shared/scopeCheckWords';
 import { MATCHES_FROM, SCOPE_PAGE_SIZE, type GroupView, type ScopeAskedPost, type ScopeCheckView, type ScopeGroup, type ScopePostPage } from '../../shared/scopeCheck';
+import { useFollow } from '../runs/useFollow';
 import { scopeApi } from './api';
 import { costWords, runningWords, wantsAgain } from './words';
 import { Examples } from './Examples';
@@ -346,22 +347,19 @@ export function ScopeCheckPage({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const load = useCallback(
-    () =>
-      scopeApi.check(id).then(
-        (r) => (setCheck(r.check), setFailed(null)),
-        (err: Error) => setFailed(loadFailure(err)),
-      ),
+  const { ask, put } = useFollow(
+    () => ({
+      read: () => scopeApi.check(id).then((r) => r.check),
+      show: (c) => {
+        setCheck(c);
+        setFailed(null);
+        return c.status === 'running';
+      },
+      fail: (err) => setFailed(loadFailure(err)),
+      every: POLL_MS,
+    }),
     [id],
   );
-  useEffect(() => {
-    void load();
-  }, [load]);
-  useEffect(() => {
-    if (check?.status !== 'running') return;
-    const timer = setInterval(() => void load(), POLL_MS);
-    return () => clearInterval(timer);
-  }, [check?.status, load]);
   const shown = check !== null;
   useEffect(() => {
     if (shown && window.location.hash.endsWith('?posts')) document.getElementById(POSTS_ID)?.scrollIntoView();
@@ -374,10 +372,10 @@ export function ScopeCheckPage({ id }: { id: string }) {
       busy={busy}
       error={error ?? failed}
       cancelling={cancelling}
-      onJudged={setCheck}
+      onJudged={put}
       onCancel={() => {
         setCancelling(true);
-        api.cancelRun(check.runId).then(load, (err: Error) => (setError(err.message), setCancelling(false)));
+        api.cancelRun(check.runId).then(() => ask(), (err: Error) => (setError(err.message), setCancelling(false)));
       }}
       onStart={(body) => {
         setBusy(true);

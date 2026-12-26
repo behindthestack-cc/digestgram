@@ -1,14 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Ban, BookOpen, GitBranch, ListTree, ScrollText } from 'lucide-react';
 import { api, loadFailure } from '../api';
-import { useApp } from '../App';
+import { useApp } from '../appState';
 import { WalkCountsNote } from '../WalkCountsNote';
 import {
   Button,
   Callout,
   Card,
   CardHeader,
-  Pill,
   Spinner,
   cx,
   formatDateTime,
@@ -17,7 +16,8 @@ import {
   formatUsd,
 } from '../ui';
 import type { ChannelRecord, PostRecord, RunEvent, RunSummary } from '../../shared/types';
-import { RunStatus } from './Project';
+import { RunStatus } from '../runs/RunStatus';
+import { ChannelStatus } from '../collections/ChannelStatus';
 import { RunLog } from '../runs/RunLog';
 import { PhaseStrip } from '../runs/PhaseStrip';
 import { RunPosts } from '../runs/RunPosts';
@@ -27,7 +27,8 @@ import { AfterRun, useMadeSelection } from '../runs/AfterRun';
 import { RunResults } from '../runs/RunResults';
 import { AfterSelection } from '../runs/AfterSelection';
 import { WRITING_PHASES } from '../../shared/runPhases';
-import { withEvent } from '../runs/runEvents';
+import { useFollow } from '../runs/useFollow';
+import { listen, withEvent } from '../runs/runEvents';
 import { MergeRun } from '../merge/MergeRun';
 import { CombineRun } from '../combine/CombineRun';
 import { SelectionRunPage } from '../runs/SelectionRun';
@@ -50,42 +51,27 @@ export function RunPage({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
-  const fetchRun = useCallback(async () => {
-    try {
-      const res = await api.run(id);
-      setRun(res.run);
-      setChannels(res.channels);
-      setError(null);
-    } catch (err) {
-      setError(loadFailure(err));
-    }
-  }, [id]);
+  const { ask } = useFollow(
+    () => ({
+      read: () => api.run(id),
+      show: (r) => {
+        setRun(r.run);
+        setChannels(r.channels);
+        setError(null);
+        return r.run.status === 'running';
+      },
+      fail: (err) => setError(loadFailure(err)),
+      every: 2000,
+      sinceAnswer: true,
+      // The run shown here is still the one before, where the address has changed: it is asked about the
+      // new one at every beat, even if the first question about it fails.
+      goesOn: run?.status === 'running',
+    }),
+    [id],
+  );
 
-  useEffect(() => {
-    void fetchRun();
-  }, [fetchRun]);
-
-  // live events
-  useEffect(() => {
-    const es = new EventSource(`/api/runs/${id}/events`);
-    es.onmessage = (e) => {
-      try {
-        const ev = JSON.parse(e.data) as RunEvent;
-        setEvents((prev) => withEvent(prev, ev));
-        if (ev.type === 'done' || ev.type === 'error') void fetchRun();
-      } catch {
-        /* ignore malformed frame */
-      }
-    };
-    return () => es.close();
-  }, [id, fetchRun]);
-
-  // poll while running
-  useEffect(() => {
-    if (!run || run.status !== 'running') return;
-    const timer = setInterval(() => void fetchRun(), 2000);
-    return () => clearInterval(timer);
-  }, [run, fetchRun]);
+  // Its events, also of a run that has ended; their end asks how it stands.
+  useEffect(() => listen(id, (ev) => setEvents((prev) => withEvent(prev, ev)), () => void ask()), [id]);
 
   const made = useMadeSelection(run && run.kind === 'walk' ? run.selectionId : null, run?.status === 'running');
 
@@ -450,18 +436,4 @@ function MiniStat({ label, value }: { label: string; value: React.ReactNode }) {
       <p className="text-[17px] font-semibold text-ink tabular-nums">{value}</p>
     </div>
   );
-}
-
-export function ChannelStatus({ status }: { status: ChannelRecord['status'] }) {
-  const map: Record<ChannelRecord['status'], { tone: 'neutral' | 'ok' | 'warn' | 'bad' | 'accent'; label: string }> = {
-    queued: { tone: 'neutral', label: 'queued' },
-    joined: { tone: 'neutral', label: 'joined' },
-    fetched: { tone: 'neutral', label: 'read' },
-    expanded: { tone: 'ok', label: 'expanded' },
-    gated_out: { tone: 'warn', label: 'gated out' },
-    failed: { tone: 'bad', label: 'failed' },
-    skipped: { tone: 'neutral', label: 'skipped' },
-  };
-  const item = map[status] ?? { tone: 'neutral' as const, label: status };
-  return <Pill tone={item.tone}>{item.label}</Pill>;
 }
