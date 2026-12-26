@@ -81,7 +81,7 @@ const noneWithComments = (cited?: string): string =>
   `${cited === undefined ? 'None of the posts' : `None of the posts that “${cited}” cites`} has comments in this set, so there is nothing to read. Untick “Only the posts with these comments” or choose another set.`;
 
 /** What a question of this selection can be asked of, with `only` (#113) of the posts that result cites; or why it can't be. */
-export function askable(selectionId: Id, only?: QuestionRequest['only'], comments?: QuestionRequest['comments']) {
+export function askable(selectionId: Id, only?: QuestionRequest['only'], comments?: QuestionRequest['comments'], loaded?: ReaderPost[]) {
   const selection = db.selectionRecord(selectionId);
   if (!selection) return fail('Selection not found.');
   if (selection.status === 'being_made') return fail('This selection is still being made. Try again when it is done.');
@@ -91,7 +91,7 @@ export function askable(selectionId: Id, only?: QuestionRequest['only'], comment
   if (comments && !readableSet(comments.set, selectionId)) return fail(NO_SUCH_SET);
   const resolved = only ? resolveOnly(only, selectionId) : null;
   if (resolved && !resolved.ok) return fail(resolved.error);
-  const offered = amongAsked({ only: resolved?.only }, readerPosts(db.listPosts(selectionId, { stage: 'jev' })));
+  const offered = amongAsked({ only: resolved?.only }, loaded ?? readerPosts(db.listPosts(selectionId, { stage: 'jev' })));
   if (offered.length === 0) {
     return fail(resolved ? `“${resolved.only.madeFrom.name}” cites none of the posts, so there is nothing to read.` : nothingToRead(selectionId));
   }

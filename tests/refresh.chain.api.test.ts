@@ -1,9 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { broken, call, db, llm, madeOf, refresh, settled } from './helpers/refreshApp.js';
-import { ask, ended, findings, forget, goOn, jev, job, message, portProject, readers, remove, report, rows, telegram, walk } from './helpers/refreshWorld.js';
+import { ask, ended, findings, forget, goOn, jev, job, message, portProject, QUESTION, readers, remove, report, rows, telegram, walk } from './helpers/refreshWorld.js';
 import type { RefreshView } from '../src/shared/refresh.js';
 
 /** The chain of steps where something happens in the middle of it (#161). */
+
+const fetched = { date: 1_790_000_000, text: 'A good day for the harbour.', reactions: 0, replyTo: null, place: 1, sender: { kind: 'admin' as const } };
+vi.mock('../src/server/comments/mtproto.js', () => ({
+  mtprotoComments: () => ({
+    findChannel: async (username: string) => ({ tgId: username === 'alpha' ? '11' : '12' }),
+    readBlock: async (_channel: unknown, _postId: number, { limit }: { limit: number }) => ({ count: 1, comments: limit ? [{ msgId: 900, ...fetched }] : [], offsetRank: 0, length: 1, lastId: 900, older: false }),
+  }),
+}));
 
 const failedAt = (view: RefreshView) => view.steps.find((s) => s.state !== 'done')!;
 const runsOf = (projectId: string) => rows<{ id: string }>('SELECT id FROM runs WHERE project_id = ?', projectId).length;
@@ -162,6 +170,50 @@ describe('something deleted in the middle', () => {
     expect(view.of).toMatchObject({ id: w.collectionId, there: false });
     expect(readers.texts).toEqual([report(9)]);
     expect(await findings(madeOf(view, 'analysis'))).toHaveLength(9);
+  });
+
+  const SELECTION_GONE = 'The selection this job would use was deleted. Nothing was started.';
+  const COMMENTS_GONE = 'This question read comments, and they weren’t fetched.';
+  it.each([
+    ['selection', 'its posts are read', SELECTION_GONE],
+    ['selection', 'its price is worked out', SELECTION_GONE],
+    ['comment_set', 'its price is worked out', COMMENTS_GONE],
+  ] as const)('starts no question when the new %s is deleted while %s', async (gone, during, said) => {
+    const w = await walk();
+    const withSet = gone === 'comment_set';
+    const old = withSet ? (await job(`/api/selections/${w.selectionId}/comments`)).run.commentSetId! : null;
+    await ask(w.selectionId, old ? { ...QUESTION, comments: { set: old } } : QUESTION);
+    const questions = () => rows('SELECT 1 FROM runs WHERE analysis_id IS NOT NULL').length;
+    const before = questions();
+    // More than the preview expected, so that the step asks unless it sees the deletion first. (Comments would be fetched for them too.)
+    if (!withSet) telegram.during = () => {
+      telegram.during = undefined;
+      telegram.channels[1]!.posts.push(...Array.from({ length: 40 }, (_, i) => message(20 + i, report(20 + i).repeat(5), 0.1)));
+    };
+    const { deletePart, deletionOf } = await import('../src/server/db/deletion.js');
+    const remove = vi.fn(() => {
+      const table = withSet ? 'comment_sets' : 'selections';
+      const { id } = rows<{ id: string }>(`SELECT id FROM ${table} ORDER BY rowid DESC LIMIT 1`)[0]!;
+      expect(deletePart(gone, id, deletionOf(gone, id)!.token).ok).toBe(true);
+    });
+    const res = await call<{ refreshId: string }>('POST', `/api/collections/${w.collectionId}/refresh`, withSet ? { comments: [w.selectionId] } : {});
+    expect(res.status, JSON.stringify(res.body)).toBe(202);
+    // After the preview that the start made, so that only the step is met: its posts are read first, and the origins of the answer are looked up while its price is worked out.
+    const posts = await import('../src/server/db/selectionPosts.js');
+    const origins = await import('../src/server/questions/origins.js');
+    const { readablePosts } = posts;
+    const { materialOf } = origins;
+    const work =
+      during === 'its posts are read'
+        ? vi.spyOn(posts, 'readablePosts').mockImplementationOnce((...of) => (remove(), readablePosts(...of)))
+        : vi.spyOn(origins, 'materialOf').mockImplementationOnce((...of) => (remove(), materialOf(...of)));
+
+    const view = await settled(res.body.refreshId);
+    work.mockRestore();
+
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(failedAt(view), JSON.stringify(view.steps)).toMatchObject({ kind: 'question', state: 'failed', error: said });
+    expect(questions()).toBe(before);
   });
 
   it('ends without a trace when the project goes', async () => {
