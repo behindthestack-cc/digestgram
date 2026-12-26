@@ -3,9 +3,8 @@
 import type { FastifyInstance } from 'fastify';
 import * as db from '../db.js';
 import { analysisView, findingsOf, questionsOf } from '../db/questions.js';
-import { startAnswerJob, startQuestionJob } from '../questions/job.js';
+import { prepareQuestion, startAnswerJob, startQuestion } from '../questions/job.js';
 import { parseQuestion } from '../questions/request.js';
-import { pricesOf } from '../questions/estimate.js';
 import { selectionExists } from '../db/overview.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
@@ -16,7 +15,9 @@ export function registerQuestions(app: FastifyInstance): void {
     if (!selectionExists(id)) return fail(reply, 'Selection not found.', 404);
     const parsed = parseQuestion(req.body);
     if (!parsed.ok) return fail(reply, parsed.error);
-    const started = startQuestionJob(id, parsed.question, await pricesOf(parsed.question.models));
+    const prepared = await prepareQuestion(id, parsed.question);
+    if (!prepared.ok) return fail(reply, prepared.error);
+    const started = startQuestion(prepared);
     if (!started.ok) return fail(reply, started.error);
     return reply.code(202).send({ runId: started.runId, analysisId: started.analysisId });
   });

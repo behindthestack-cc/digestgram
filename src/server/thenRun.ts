@@ -2,8 +2,7 @@
 // selection is there, through the same job as asking it by hand. The digest is in pipeline/run.ts, through the
 // same code as writing one by hand; its length (#112) belongs beside the choice here.
 
-import { pricesOf } from './questions/estimate.js';
-import { startQuestionJob } from './questions/job.js';
+import { prepareQuestion, startQuestion } from './questions/job.js';
 import { promptById } from './questions/prompts.js';
 import { parseQuestion } from './questions/request.js';
 import { selectionReady } from './selections/ready.js';
@@ -36,9 +35,11 @@ export async function askThen(selectionId: Id, then: RunThen, ledger: RunLedger)
 
   const parsed = parseQuestion({ ...prompt.values, basedOn: { prompt: prompt.id } });
   if (!parsed.ok) return couldNot(parsed.error);
-  const prices = await pricesOf(parsed.question.models);
+  const prepared = await prepareQuestion(selectionId, parsed.question);
+  // The wait is long enough for somebody to cancel: then no question starts.
   if (ledger.cancelRequested()) return ledger.cancelled();
-  const started = startQuestionJob(selectionId, parsed.question, prices);
+  if (!prepared.ok) return couldNot(prepared.error);
+  const started = startQuestion(prepared);
   if (!started.ok) return couldNot(started.error);
   ledger.count((stats) => {
     stats.thenRun = { ...stats.thenRun!, runId: started.runId, analysisId: started.analysisId };

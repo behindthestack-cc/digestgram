@@ -328,10 +328,10 @@ export interface Prices {
   reconciler: Price | null;
 }
 
-export async function pricesOf(models: { reader?: string; reconciler?: string } | undefined): Promise<Prices> {
+export async function pricesOf(models: { reader?: string; reconciler?: string }): Promise<Prices> {
   const [reader, reconciler] = await Promise.all([
-    priceOf(models?.reader ?? defaultReader(), 'chat'),
-    priceOf(models?.reconciler ?? defaultReconciler(), 'chat'),
+    priceOf(models.reader ?? defaultReader(), 'chat'),
+    priceOf(models.reconciler ?? defaultReconciler(), 'chat'),
   ]);
   return { reader, reconciler };
 }
@@ -387,12 +387,6 @@ export async function keptAnswerSizes({ posts, answers }: KeptSelection, snapsho
   const { blank, typed } = withoutTyped(snapshot);
   const key = JSON.stringify([blank, measured?.findingsPerPost, measured?.withComments?.findings]);
   return typed(await shared(answers, key, () => inTurns(answerSizes(blank, amongAsked(blank, posts), measured))));
-}
-
-/** The same figures for a caller that can't wait, which keeps nothing. `posts` are those that are asked. */
-export function answerSizesNow(snapshot: QuestionSnapshot, posts: ReaderPost[], measured: Measured | null): AnswerSizes {
-  const { blank, typed } = withoutTyped(snapshot);
-  return typed(atOnce(answerSizes(blank, posts, measured)));
 }
 
 /**

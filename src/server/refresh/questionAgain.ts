@@ -13,7 +13,7 @@ import { collectionRow } from '../combine/read.js';
 import { runJob } from '../runs.js';
 import { commentsAsked } from '../questions/commentsAsked.js';
 import { costWithKnown, pricesOf } from '../questions/estimate.js';
-import { askable, read, startAnswerJob, write } from '../questions/job.js';
+import { postsAskedFor, read, startable, startAnswerJob, write } from '../questions/job.js';
 import { startReadJob } from '../questions/missing.js';
 import { keptPosts } from '../questions/estimateKept.js';
 import { amongAsked, withComments } from '../questions/posts.js';
@@ -156,7 +156,10 @@ export async function beginQuestion(chain: Chain, step: StoredStep, spec: SpecOf
   const goneWhileRead = gone();
   if (goneWhileRead) return goneWhileRead;
   if (setId && onlyPosts && withComments(setId, kept.posts).length === 0) return nothing('None of the posts has a comment');
-  const from = askable(selectionId, undefined, setId ? { set: setId, onlyPosts } : undefined, kept.posts);
+  const chosen = setId ? { set: setId, onlyPosts } : undefined;
+  const allowed = startable(selectionId, chosen);
+  if (!allowed.ok) return { error: allowed.error };
+  const from = postsAskedFor(selectionId, kept.posts, undefined, chosen);
   if (!from.ok) return { error: from.error };
 
   const comments = setId ? commentsAsked(setId, selectionId, undefined, onlyPosts, kept.posts) : undefined;
@@ -197,7 +200,7 @@ export async function beginQuestion(chain: Chain, step: StoredStep, spec: SpecOf
   const { runId, analysisId } = inTransaction(() => {
     const made = createQuestionRun({
       projectId: chain.projectId,
-      collectionId: from.selection.collectionId,
+      collectionId: allowed.selection.collectionId,
       selectionId,
       stats,
       snapshot,

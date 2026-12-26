@@ -10,7 +10,7 @@ import { planSelection } from '../selections/plan.js';
 import { readSource, type Source } from '../selections/source.js';
 import { estimateQuestion, pricesOf } from '../questions/estimate.js';
 import { parseEstimated } from '../questions/request.js';
-import { askedPostsLanguage, defaultReader, snapshotFor } from '../questions/snapshotFor.js';
+import { askedPostsLanguage, defaultReader, modelsAsked, snapshotFor } from '../questions/snapshotFor.js';
 import { keptPosts } from '../questions/estimateKept.js';
 import { chooseWay, mayNarrow, narrowerSaves, type NewCollectionPrefill, type SelectionPrefill, type Way, type WayChoice, type WayOut } from '../../shared/wayOut.js';
 import { MAX_NAME_LENGTH } from '../../shared/names.js';
@@ -59,7 +59,8 @@ async function savesMoney(check: CheckRecord, { posts, high }: Looked['matching'
   const project = selection && db.getProject(selection.projectId);
   if (!source || !parsed.ok || !project) return false;
   const settings = { ...source.start.settings, criteria: codeCriteria('narrower', source.start.settings.criteria, check.question).criteria };
-  const [asking, again] = await Promise.all([pricesOf(parsed.question.models), jevPrice(settings.model)]);
+  const models = modelsAsked(parsed.question.models);
+  const [asking, again] = await Promise.all([pricesOf(models), jevPrice(settings.model)]);
   // It may be deleted while the price is waited for: then there is nothing to save.
   const gone = () => db.selectionStatus(check.selectionId) === null;
   try {
@@ -68,7 +69,7 @@ async function savesMoney(check: CheckRecord, { posts, high }: Looked['matching'
     // The project and the config as they are now, at the moment the estimate reads the rest.
     const now = db.getProject(project.id);
     if (gone() || !now) return false;
-    const snapshot = snapshotFor(parsed.question, now, check.selectionId, null, undefined, kept.posts, language);
+    const snapshot = snapshotFor(parsed.question, now, check.selectionId, null, undefined, kept.posts, language, models);
     const analysisUsd = (await estimateQuestion(check.selectionId, kept, snapshot, asking, parsed.question.draw)).costUsd;
     if (gone()) return false;
     const jevUsd = estimateAsk(source, planSelection(source, settings), again).costUsd;

@@ -291,13 +291,8 @@ describe('the estimate of a question', () => {
     expect(await priceOf({ ...ASKED, ...change })).toEqual(variant);
   });
 
-  const NO_SELECTION = { status: 404, body: { error: 'Selection not found.' } };
-  const NO_SET = { status: 400, body: { error: 'That comment set doesn’t exist any more, isn’t finished or isn’t of this selection.' } };
-  it.each([
-    ['selection', 'the prices of the models are looked up', NO_SELECTION],
-    ['selection', 'it is worked out', NO_SELECTION],
-    ['comment_set', 'it is worked out', NO_SET],
-  ] as const)('shows no price when the %s is deleted while %s', async (gone, during, said) => {
+  /** A new selection with a finished comment set, and what deletes one of the two. */
+  async function deletable(gone: 'selection' | 'comment_set') {
     const id = await walked();
     const set = `set_${id}`;
     db.getDb()
@@ -308,6 +303,17 @@ describe('the estimate of a question', () => {
       const of = gone === 'selection' ? id : set;
       expect(deletePart(gone, of, deletionOf(gone, of)!.token).ok).toBe(true);
     });
+    return { id, set, remove };
+  }
+
+  const NO_SELECTION = { status: 404, body: { error: 'Selection not found.' } };
+  const NO_SET = { status: 400, body: { error: 'That comment set doesn’t exist any more, isn’t finished or isn’t of this selection.' } };
+  it.each([
+    ['selection', 'the prices of the models are looked up', NO_SELECTION],
+    ['selection', 'it is worked out', NO_SELECTION],
+    ['comment_set', 'it is worked out', NO_SET],
+  ] as const)('shows no price when the %s is deleted while %s', async (gone, during, said) => {
+    const { id, set, remove } = await deletable(gone);
     const draw = await import('../src/server/questions/draw.js');
     const { drawing } = draw;
     // The posts of the trial are drawn last, when all else of the price is worked out.
@@ -321,6 +327,57 @@ describe('the estimate of a question', () => {
     work.mockRestore();
     expect(remove).toHaveBeenCalledTimes(1);
     expect(res).toEqual(said);
+  });
+
+  it.each([
+    ['selection', 'analyses', { status: 400, body: { error: 'Selection not found.' } }],
+    ['comment_set', 'analyses', NO_SET],
+    ['selection', 'trials', { status: 400, body: { error: 'Selection not found.' } }],
+    ['comment_set', 'trials', NO_SET],
+  ] as const)('starts nothing when the %s is deleted while one of its %s is prepared', async (gone, what, said) => {
+    const { id, set, remove } = await deletable(gone);
+    const before = db.listRuns().length;
+    const asking = await import('../src/server/questions/snapshotFor.js');
+    const { snapshotFor } = asking;
+    // Once the snapshot is made, only the start itself looks again whether both are there.
+    const preparing = vi.spyOn(asking, 'snapshotFor').mockImplementationOnce((...of) => {
+      const made = snapshotFor(...of);
+      remove();
+      return made;
+    });
+    const res = await call('POST', `/api/selections/${id}/${what}`, { question: 'Who?', columns: [], comments: { set }, ...(what === 'trials' ? { draw: 1 } : {}) });
+    preparing.mockRestore();
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(res).toEqual(said);
+    expect(db.listRuns()).toHaveLength(before);
+  });
+
+  /** The default reader is changed in Settings while the models' prices are looked up. */
+  async function changingTheReader<T>(from: string, to: string, work: () => Promise<T>): Promise<T> {
+    const { llm: config } = (await import('../src/server/config.js')).getConfig();
+    const before = config.readerModel;
+    config.readerModel = from;
+    const models = await llm.listModels();
+    vi.mocked(llm.listModels).mockImplementationOnce(async () => ((config.readerModel = to), models));
+    try {
+      return await work();
+    } finally {
+      config.readerModel = before;
+    }
+  }
+
+  it('prices the model that was the default when the form asked', async () => {
+    const id = await walked();
+    const said = await changingTheReader('test/half-priced', 'test/other', () => estimate(id, { question: 'Who?', columns: [], draw: 1 }));
+    expect(said.unpriced).toEqual(['test/half-priced']);
+  });
+
+  it('starts with the model it priced, though the default was changed meanwhile', async () => {
+    const id = await walked();
+    const { analysisId, run } = await changingTheReader('test/reader', 'test/half-priced', () => ask(id, { question: 'Who?', columns: [] }));
+    const { analysisSnapshotJson } = await import('../src/server/db/questions.js');
+    expect(JSON.parse(analysisSnapshotJson(analysisId)).models.reader.recorded).toBe('test/reader');
+    expect(run.stats.estimate!.costUsd).not.toBeNull();
   });
 
   // What minimax-m3.1-flash was charged for readers' requests with this many letters of each script (#104).
