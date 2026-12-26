@@ -274,6 +274,24 @@ describe('the estimate of a question', () => {
     expect(stages([first, second])).toEqual(['group', 'write', 'check']);
   });
 
+  const ASKED = { question: 'Who speaks about the wall?', columns: [{ name: 'Side', description: 'for or against', type: 'list', values: ['for', 'against'] }], language: 'de', partChars: 3000 };
+  it.each([
+    ['instructions', { instructions: { reconciler: 'Write it at length, and name everybody who says anything about the wall. '.repeat(20) } }],
+    ['a column’s values', { columns: [{ ...ASKED.columns[0], values: ['strongly in favour of raising the old harbour wall', 'strongly against it'] }] }],
+    ['language', { language: 'ru' }],
+    ['part size', { partChars: 700 }],
+  ])('keeps no price across a change of %s', async (_, change) => {
+    const priceOf = async (body: object) => {
+      const { costUsd, costHighUsd } = await estimate(selectionId, body);
+      return { costUsd, costHighUsd };
+    };
+    await priceOf(ASKED);
+    const variant = await priceOf({ ...ASKED, ...change });
+    // Pushes the kept sizes out.
+    await priceOf({ ...ASKED, columns: [{ name: 'Other', description: '', type: 'text' }] });
+    expect(await priceOf({ ...ASKED, ...change })).toEqual(variant);
+  });
+
   // What minimax-m3.1-flash was charged for readers' requests with this many letters of each script (#104).
   it.each([
     [{ latin: 14_650, cyrillic: 25_976, other: 587 }, 14_366],
