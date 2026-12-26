@@ -3,7 +3,7 @@
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { readerVerdicts } from '../db/analyses.js';
-import { shapeDigest, windowEndOf, writeDigestFrom, type DigestShape } from '../pipeline/digest.js';
+import { digestReady, shapeDigest, windowEndOf, writeDigestFrom, type DigestShape } from '../pipeline/digest.js';
 import { standInVerdict } from '../pipeline/digestCorpus.js';
 import { digestCost, digestPrices } from '../pipeline/digestEstimate.js';
 import { mostOutputOf, writerRoom } from '../pipeline/digestLimits.js';
@@ -154,7 +154,7 @@ export async function beginDigest(chain: Chain, step: StoredStep, spec: SpecOf<'
   runJob(runId, async (ledger) => {
     const digestId = await writeDigestFrom({ startCheck: checkForDigest, runId, collectionId, selectionId, shape, ledger, cancelled: () => ledger.cancelRequested(), known });
     if (digestId === null) ledger.cancelled();
-    else ledger.done(digestId);
+    else ledger.done(digestReady(ledger.stats), { digestId });
   });
   return { run: runId };
 }

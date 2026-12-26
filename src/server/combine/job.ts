@@ -9,6 +9,7 @@ import { runJob } from '../pipeline/runJob.js';
 import type { RunLedger } from '../pipeline/runLedger.js';
 import { appVersion } from '../version.js';
 import type { Id } from '../../shared/types.js';
+import { countWords } from '../../shared/words.js';
 import { mergeReads } from './merge.js';
 import { lowest, readForMerge, type CollectionRow, type Read } from './read.js';
 import { mergedSnapshot } from './snapshot.js';
@@ -30,7 +31,8 @@ export function startMerge(projectId: Id, sources: MergeSource[]): Id {
 async function merge(ledger: RunLedger, projectId: Id, runId: Id, sources: MergeSource[]): Promise<void> {
   ledger.phase('merge');
   if ((await mergeInto(ledger, projectId, runId, sources)) === null) return ledger.cancelled();
-  ledger.done(null);
+  const merged = ledger.stats.merge!;
+  ledger.done(`Collections merged: ${countWords(merged.posts ?? 0, 'post')} from ${countWords(merged.channels ?? 0, 'channel')}`);
 }
 
 /** Merges under way by the collections they put together, whichever job makes them. */

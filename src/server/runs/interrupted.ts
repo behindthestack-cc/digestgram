@@ -44,5 +44,5 @@ function markInterrupted(runId: Id, atStart: AtStart): void {
   publish(runId, { type: 'error', level: 'error', message: INTERRUPTED_MESSAGE });
   updateRun(runId, { status: 'failed', phase: 'failed', error: INTERRUPTED_MESSAGE });
   atStart.ended(runId);
-  publishEnd(runId, 'failed', stats, INTERRUPTED_MESSAGE, null);
+  publishEnd(runId, 'failed', INTERRUPTED_MESSAGE, stats, null);
 }

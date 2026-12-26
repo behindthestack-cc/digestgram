@@ -16,7 +16,7 @@ import { countWords } from '../../shared/words.js';
 import type { CommentChoice, CommentSettings } from '../../shared/comments.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import { planned } from './choose.js';
-import { judgeInto, judgingBlocker } from './judge.js';
+import { endComments, judgeInto, judgingBlocker } from './judge.js';
 import { mtprotoComments } from './mtproto.js';
 import { CommentsError, type ChannelHandle, type CommentsPort } from './port.js';
 import { readPost } from './read.js';
@@ -90,7 +90,7 @@ async function fetchInto(ledger: RunLedger, setId: Id, collectionId: Id, kept: s
   sets.finishCommentSet(setId);
   // Only a fetch that ran to its end is judged by itself; the page of the set offers the others.
   // Without a key or with Jev off the form has said so, and the page of the set says it again.
-  if (judgingBlocker()) return ledger.done(null);
+  if (judgingBlocker()) return endComments(ledger);
   await judgeInto(ledger, setId);
 }
 

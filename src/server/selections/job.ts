@@ -16,6 +16,7 @@ import type { Id, JevVerdict } from '../../shared/types.js';
 import { estimateAsk, blocker, type Price } from './estimate.js';
 import { isChanged, nameFor, type JudgedPost } from './judge.js';
 import { planSelection, type Plan } from './plan.js';
+import { selectionReady } from './ready.js';
 import { readSource, type Source } from './source.js';
 
 /** How many posts are written before the server gets to answer other requests. */
@@ -168,7 +169,7 @@ async function makeSelection(ledger: RunLedger, selectionId: Id, settings: Selec
     stats.funnel.postsAfterJev = made.counts.kept;
   });
   db.finishSelection(selectionId);
-  ledger.done(null);
+  ledger.done(selectionReady(ledger.stats));
 }
 
 export interface Filled {

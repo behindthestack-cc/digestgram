@@ -255,7 +255,7 @@ async function write(ledger: RunLedger, analysisId: Id, { news, input, at }: { n
     ...(asked.left ? { left: asked.left } : {}),
     ...(unchecked ? { unchecked: true as const } : {}),
   });
-  ledger.done(null);
+  ledger.done('The answer is written');
 }
 
 /** The newest answer about each earlier analysis, with what has happened since it was written. */

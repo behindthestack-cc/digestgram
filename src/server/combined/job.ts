@@ -11,7 +11,7 @@ import type { RunLedger } from '../pipeline/runLedger.js';
 import { appVersion } from '../version.js';
 import { isIn, madeName, type CombineOperation } from '../../shared/combine.js';
 import type { Id } from '../../shared/types.js';
-import { shortened } from '../../shared/words.js';
+import { countWords, shortened } from '../../shared/words.js';
 import { targetOf } from './preview.js';
 import { combinationRecord, keptKeys } from './record.js';
 import { unaskedSnapshot } from '../selections/unasked.js';
@@ -93,5 +93,5 @@ async function combine(ledger: RunLedger, runId: Id, request: CombineRequest): P
     stats.combine = { ...stats.combine!, posts: made.kept };
     Object.assign(stats.funnel, { postsFetched: made.posts, postsAfterPrefilter: made.posts, postsAfterJev: made.kept });
   });
-  ledger.done(null);
+  ledger.done(`Selection ready: ${countWords(ledger.stats.combine!.posts ?? 0, 'post')} in the combination`);
 }

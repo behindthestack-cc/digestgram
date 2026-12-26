@@ -441,5 +441,5 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): P
   await turn();
   saveResult(checkId, unjudgedMeasurement(check));
   await turn();
-  ledger.done(null);
+  ledger.done('The scope check is done');
 }

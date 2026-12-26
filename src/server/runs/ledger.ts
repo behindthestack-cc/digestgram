@@ -3,17 +3,14 @@ import { emptyStats, getRun, updateRun } from '../db/runs.js';
 import { publish } from './events.js';
 import { formatUsd } from '../util.js';
 import type { Usage } from '../llm.js';
-import { countWords } from '../../shared/words.js';
 import type { UsingJob } from '../../shared/deletion.js';
-import type { Id, RunEvent, RunPhase, RunStats, RunSummary } from '../../shared/types.js';
+import type { Id, RunEvent, RunPhase, RunStats } from '../../shared/types.js';
 
 /**
  * The run ledger: the run's observable record (stats, event stream, terminal state). One ledger per
  * run. A job reports to it, reads the stats only through the read-only `stats` view and changes them
  * only through `count`.
  */
-
-type RunKind = RunSummary['kind'];
 
 type DeepReadonly<T> = { readonly [K in keyof T]: DeepReadonly<T[K]> };
 export type RunStatsView = DeepReadonly<RunStats>;
@@ -39,40 +36,11 @@ const PHASE_LABEL: Record<RunPhase, string> = {
   cancelled: 'Cancelled',
 };
 
-/** What a run of comments did: a fetch, which may have judged too, or a judgement alone. */
-function commentsDone({ comments, judging }: RunStats): string {
-  const judged = judging ? `${(judging.done - judging.without).toLocaleString('en-US')} of ${countWords(judging.comments, 'comment')}` : null;
-  if (!comments) return `Jev judged ${judged}`;
-  return `Comments fetched: ${countWords(comments.read, 'comment')}, ${countWords(comments.done, 'post')} done${judged ? `; Jev judged ${judged}` : ''}`;
-}
-
 /** The terminal event each end status publishes. */
-const END_EVENT: Record<
-  'done' | 'failed' | 'cancelled',
-  { type: RunEvent['type']; level: RunEvent['level']; message: (stats: RunStats, error: string | null, kind: RunKind) => string }
-> = {
-  done: {
-    type: 'done',
-    level: 'success',
-    message: (stats, _error, kind) =>
-      kind === 'selection' || (kind === 'walk' && stats.thenRun)
-        ? `Selection ready: ${stats.funnel.postsAfterJev} of ${stats.funnel.postsFetched} posts kept`
-        : kind === 'combine'
-        ? `Selection ready: ${countWords(stats.combine!.posts ?? 0, 'post')} in the combination`
-        : kind === 'merge'
-        ? `Collections merged: ${countWords(stats.merge!.posts ?? 0, 'post')} from ${countWords(stats.merge!.channels ?? 0, 'channel')}`
-        : kind === 'question' && !stats.reading
-          ? 'The answer is written'
-          : kind === 'question' || kind === 'trial'
-          ? `${stats.reading!.postsRead} of ${stats.reading!.posts} posts read, ${stats.reading!.findings} findings`
-          : kind === 'comments'
-          ? commentsDone(stats)
-          : kind === 'scope_check'
-          ? 'The scope check is done'
-          : `Digest ready (${stats.funnel.postsInDigest} posts from ${stats.funnel.channelsFetched} channels)`,
-  },
-  failed: { type: 'error', level: 'error', message: (_stats, error) => error ?? 'Run failed' },
-  cancelled: { type: 'error', level: 'warn', message: () => 'Run cancelled' },
+const END_EVENT: Record<'done' | 'failed' | 'cancelled', Pick<RunEvent, 'type' | 'level'>> = {
+  done: { type: 'done', level: 'success' },
+  failed: { type: 'error', level: 'error' },
+  cancelled: { type: 'error', level: 'warn' },
 };
 
 const cancelRequests = new Set<Id>();
@@ -93,10 +61,8 @@ export function jobGoingIn(projectId: Id): UsingJob | null {
 }
 
 /** The end event of a run whose row already says that it has ended. */
-export function publishEnd(runId: Id, status: keyof typeof END_EVENT, stats: RunStats, error: string | null, digestId: Id | null): void {
-  const end = END_EVENT[status];
-  const kind = getRun(runId)?.kind ?? 'walk';
-  publish(runId, { type: end.type, level: end.level, message: end.message(stats, error, kind), data: { digestId, stats } });
+export function publishEnd(runId: Id, status: keyof typeof END_EVENT, message: string, stats: RunStats, digestId: Id | null): void {
+  publish(runId, { ...END_EVENT[status], message, data: { digestId, stats } });
 }
 
 /** Record a cancel request for a run. */
@@ -118,7 +84,8 @@ export interface RunLedger {
   checkpoint(): void;
   cancelRequested(): boolean;
 
-  done(digestId: Id | null): void;
+  /** Ends the run with `said` as the message of its end event, the total cost told before it unless `cost` is false. */
+  done(said: string, more?: { digestId?: Id; cost?: boolean }): void;
   fail(message: string): void;
   cancelled(): void;
 }
@@ -145,7 +112,7 @@ export function openRunLedger(runId: Id, around: Around = {}): OpenLedger {
   going.add(runId);
   const emit: RunLedger['event'] = (type, level, message, data) => publish(runId, { type, level, message, data });
 
-  const finish = (status: 'done' | 'failed' | 'cancelled', digestId: Id | null, error: string | null = null): void => {
+  const finish = (status: 'done' | 'failed' | 'cancelled', said: string, digestId: Id | null = null, error: string | null = null): void => {
     stats.finishedAt = new Date().toISOString();
     stats.durationMs = Date.now() - startedAt;
     // Before the row: closing it closes the collection too, and what is noted of it isn't stored after that.
@@ -153,7 +120,7 @@ export function openRunLedger(runId: Id, around: Around = {}): OpenLedger {
     updateRun(runId, { status, phase: status, stats, error, digestId });
     // Before the event: a page may ask for a check's note as soon as it sees it.
     around.ended?.();
-    publishEnd(runId, status, stats, error, digestId);
+    publishEnd(runId, status, said, stats, digestId);
   };
 
   return {
@@ -186,17 +153,16 @@ export function openRunLedger(runId: Id, around: Around = {}): OpenLedger {
     },
     cancelRequested: () => cancelRequests.has(runId),
 
-    done(digestId) {
-      // A fetch of comments asks no model.
-      if (!stats.comments || stats.judging || stats.cost.totalUsd > 0) emit('cost', 'info', `Total cost ${formatUsd(stats.cost.totalUsd)}`, { cost: stats.cost });
-      finish('done', digestId);
+    done(said, more) {
+      if (more?.cost !== false) emit('cost', 'info', `Total cost ${formatUsd(stats.cost.totalUsd)}`, { cost: stats.cost });
+      finish('done', said, more?.digestId ?? null);
     },
     fail(message) {
       emit('error', 'error', message);
-      finish('failed', null, message);
+      finish('failed', message, null, message);
     },
     cancelled() {
-      finish('cancelled', null);
+      finish('cancelled', 'Run cancelled');
     },
     release() {
       cancelRequests.delete(runId);
