@@ -10,7 +10,8 @@ import { expectShortBlock } from './helpers/shortBlock.js';
 const LIMIT_MS = 1000;
 /**
  * A trial reads 20 posts, so its start waits for little but the selection's posts. Measured on
- * GitHub's machines (#97), best of three starts: before the fix at least 208 ms, now at most 47.
+ * GitHub's machines (#97): before the fix the best of three starts was at least 204 ms. On today's
+ * code, where all three were run, the best was at most 47 ms.
  */
 const TRIAL_LIMIT_MS = 150;
 const TRIAL_TRIES = 3;

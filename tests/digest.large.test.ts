@@ -27,7 +27,9 @@ const posts: SeedPost[] = Array.from({ length: 30_000 }, (_, i) => ({
   text: `Post ${i}. ${'The harbour council met again about the dredging plans and the budget. '.repeat(6)}`,
 }));
 
-// Measured on GitHub's machines (#97), best of five tries: before the fix at least 211 and 273 ms, now at most 89 and 173.
+// Measured on GitHub's machines (#97). Before the fix the best of five tries was at least 211 and 258 ms. On today's
+// code, where all five tries were run, the best was at most 89 and 173 ms; a later machine that waited a lot stayed
+// at 997 ms or more on the second row.
 const TRIES = 5;
 const SELECTIONS = [
   { surviving: 2000, every: 15, limitMs: 150 },
