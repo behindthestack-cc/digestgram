@@ -43,7 +43,7 @@ export async function loadRealProjects(): Promise<{ label: string; project: Proj
   const { loadConfig } = await import('../../src/server/config.js');
   loadConfig();
   const { getDb } = await import('../../src/server/sqlite.js');
-  const { getProject } = await import('../../src/server/projects.js');
+  const { getProject } = await import('../../src/server/db.js');
   const db = getDb();
   for (const r of storedRows()) {
     db.prepare(

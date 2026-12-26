@@ -15,7 +15,7 @@ import type { DigestMeta, Id, RunCost, RunStats } from '../../shared/types.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { seedsOfCollection } from './seedsOfCollection.js';
 import { jevWasOff } from '../../shared/verdicts.js';
-import { viewOf } from '../combined/view.js';
+import { viewOf } from './combinedView.js';
 import { changesOf, combinationOf, fromFindingsOf, sourceSelectionId, type MadeFromIt } from '../../shared/madeFrom.js';
 import { madeFromResult, resultExists } from './madeFrom.js';
 import { compareSnapshots, type FieldComparison } from '../../shared/snapshotCompare.js';
@@ -25,7 +25,7 @@ import { collectionSnapshot, listChannels } from './collections.js';
 import { brokeOff } from './parts.js';
 import { madeBy } from './runs.js';
 import { incompletePartsOf, madeFromCollection, mergedNames } from './merged.js';
-import { mergedInfo } from '../combine/overview.js';
+import { mergedInfo } from './mergedInfo.js';
 import { stageCounts } from './selectionPosts.js';
 import { selectionSnapshot } from './selections.js';
 

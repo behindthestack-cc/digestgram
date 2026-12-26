@@ -1,7 +1,8 @@
 // The snapshot of a merged collection: the time its parts cover. There was no walk, so nothing about one.
 
 import { recorded, unknown, type CollectionSnapshot } from '../snapshot.js';
-import { sinceOf, type Node } from './read.js';
+import { sinceOf } from '../db/mergedInfo.js';
+import type { Node } from './read.js';
 
 export function mergedSnapshot(walks: Node[]): CollectionSnapshot {
   const since = walks.map((w) => sinceOf(w.snapshot));

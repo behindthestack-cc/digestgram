@@ -71,7 +71,7 @@ describe('the list of posts', () => {
 
 const finding = (number: number, postId: number, channelId: string, origins: number[], more: Partial<FindingView> = {}): FindingView => ({
   id: number, number, part: 1, excluded: false, excludedReason: null, channelId, postId, quote: `q${number}`, readerQuote: null, quoteStart: null, quoteEnd: null,
-  translation: `t${number}`, verified: true, reason: null, values: [], channel: `C${channelId}`, date: 1_770_000_000, url: null, origins, ...more,
+  translation: `t${number}`, verified: true, reason: null, values: [], dayMarks: undefined, channel: `C${channelId}`, date: 1_770_000_000, url: null, origins, ...more,
 });
 
 const findings = [

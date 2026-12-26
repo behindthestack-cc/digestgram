@@ -1,6 +1,6 @@
 // What the page shows before two selections are combined (#160).
 
-import { getDb } from '../db.js';
+import { commentSetsOf } from '../db/combinedView.js';
 import { sidePosts } from '../db/combined.js';
 import { mergedFrom } from '../db/merged.js';
 import { mergePreview } from '../combine/overview.js';
@@ -10,10 +10,6 @@ import type { CombinePreview } from '../../shared/combinePreview.js';
 import { collectionCalled, holds, shortNameBase, type SideRow } from './sides.js';
 import { sizesOf } from './sizes.js';
 import type { Id } from '../../shared/types.js';
-
-/** Comment sets of a selection. */
-export const commentSetsOf = (selectionId: Id): number =>
-  Number((getDb().prepare('SELECT count(*) AS n FROM comment_sets WHERE selection_id = ?').get(selectionId) as { n: number }).n);
 
 /** The collection the combined selection goes into; null where the two have to be merged first. */
 export function targetOf(a: SideRow, b: SideRow): Id | null {

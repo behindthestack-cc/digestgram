@@ -783,10 +783,12 @@ src/server/
   db/conversions.ts       the list of conversions, from version 6 on; empty for now
   db/refusal.ts, db/transactions.ts   the message of a refused database; transactions and sole use of the file
   db/newRun.ts            the one function that stores a new run
+  db/projects.ts          the projects as they are stored: reading, creating, updating, the remembered choices
+  db/mergedInfo.ts, db/combinedView.ts   what a merged collection says of its parts; a recorded combination and whether its sides are still there
   runs.ts, runs/          the record of a run, the same for every job: phases, counts, cost, events, cancel and end; imports no feature folder (ADR 0010)
   runNow.ts, thenRun.ts   “Run now” joined to what follows its walk; the chosen prompt, asked of the selection
   atStart.ts              what the start of the server does with the runs that a stopped one left
-  projects.ts             the project: the one schema for create and patch, reads and deletion (ADR 0001)
+  projects.ts             the project: checks what a request sends to create or patch one, with one schema for both (ADR 0001)
   selections/             making a selection from another one: the preview, the cost estimate, reused answers, the prefilter replayed over a collection, the job
   analyses/               writing a digest from a selection, as a job
   combine/, combined/     merging collections; a selection from two others

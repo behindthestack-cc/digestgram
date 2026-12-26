@@ -19,7 +19,7 @@ const QUOTE = 'Portside اسکله بسته است';
 
 const analysis = (language: string, text: string): AnalysisView => ({
   id: 'ana_1', selectionId: 'sel_1', runId: 'run_1', createdAt: '2026-01-02T10:00:00.000Z', status: 'finished', question: 'What about the pier?',
-  posts: 1, postsRead: 1, findings: 1, unverified: 0, corrected: 0, postsWithFindings: 1, madeFrom: null, excluded: 0, excludedSince: 0,
+  posts: 1, postsRead: 1, findings: 1, unverified: 0, corrected: 0, postsWithFindings: 1, madeFrom: null, origins: undefined, excluded: 0, excludedSince: 0,
   projectId: 'pro_1', projectName: 'Harbour', collectionId: 'col_1', selectionName: null,
   columns: [{ name: 'Who', description: '', type: 'text', values: [] }],
   language, reader: 'test/reader', parts: [{ number: 1, posts: 1, state: 'read', error: null }], reconciler: 'test/reconciler',
@@ -32,7 +32,7 @@ const analysis = (language: string, text: string): AnalysisView => ({
 });
 const finding: FindingView = {
   id: 1, number: 1, part: 1, excluded: false, excludedReason: null, channelId: '5', postId: 7, quote: QUOTE, readerQuote: null, quoteStart: 0, quoteEnd: 5,
-  translation: TRANSLATION, verified: true, reason: null, values: [{ value: VALUE }], channel: 'Harbour news', date: 1_760_000_000, url: 'https://t.me/harbour/7',
+  translation: TRANSLATION, verified: true, reason: null, values: [{ value: VALUE }], dayMarks: undefined, origins: undefined, channel: 'Harbour news', date: 1_760_000_000, url: 'https://t.me/harbour/7',
 };
 
 /** The direction of each element that holds this text and nothing else first. */

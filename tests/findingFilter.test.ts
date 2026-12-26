@@ -41,6 +41,8 @@ const finding = (patch: Partial<FindingView> & { side?: string; speaker?: string
     verified: true,
     reason: null,
     values: [{ value: side }, { value: speaker }],
+    dayMarks: undefined,
+    origins: undefined,
     channel: 'Alpha',
     date: day('2026-03-02'),
     url: null,

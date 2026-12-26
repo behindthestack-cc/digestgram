@@ -1,7 +1,7 @@
 // The origins of the posts a question reads (#162): attached to them, counted for its snapshot, and
 // counted again of what was read for the request that writes.
 
-import { sharedTimeOf } from '../combine/overview.js';
+import { sharedTimeOf } from '../db/mergedInfo.js';
 import { partsOf } from '../db/merged.js';
 import { selectionRecord, selectionSnapshot } from '../db/selections.js';
 import { hasIncompleteSide } from '../../shared/combine.js';

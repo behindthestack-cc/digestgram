@@ -8,7 +8,7 @@ import { refreshesMadeOf, refreshOf } from '../db/refreshLine.js';
 import { brokenWalk, cancelRefresh, drive, goOn, readRefresh, stateOf, type Refresh } from '../refresh/chain.js';
 import { planRefresh } from '../refresh/plan.js';
 import type { CollectionLine, RefreshView } from '../../shared/refresh.js';
-import { getProject } from '../projects.js';
+import { getProject } from '../db.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
