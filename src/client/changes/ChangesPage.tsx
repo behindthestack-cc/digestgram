@@ -4,7 +4,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { loadFailure } from '../api';
 import { Callout, Card, CardHeader, Spinner, formatDateTime } from '../ui';
-import { navigate } from '../App';
+import { navigate } from '../navigation/route';
 import { changesApi, type LineCollection } from './api';
 import { GroupList } from './GroupList';
 import { GroupRow } from './GroupRow';

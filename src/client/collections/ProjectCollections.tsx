@@ -4,7 +4,7 @@ import React from 'react';
 import { SeedLine } from '../seeds/SeedLine';
 import { ArrowRight, RefreshCw } from 'lucide-react';
 import { Button, Card, CardHeader, Pill, formatDateTime, formatDuration, formatNumber, formatUsd } from '../ui';
-import { RunStatus } from '../pages/Project';
+import { RunStatus } from '../runs/RunStatus';
 import { deletedLabel } from '../runs/RunResults';
 import { PART_STATE_WORDS, collectionName } from '../names';
 import { MERGED_OF_INCOMPLETE } from '../../shared/warnings';

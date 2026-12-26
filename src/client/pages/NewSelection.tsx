@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, api, loadFailure } from '../api';
-import { navigate, useApp } from '../App';
+import { useApp } from '../appState';
+import { navigate } from '../navigation/route';
 import { selectionName } from '../names';
 import { NewSelectionForm } from '../selection/NewSelectionForm';
 import { latestOnly } from '../selection/latestOnly';

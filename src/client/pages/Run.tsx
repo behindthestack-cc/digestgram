@@ -1,14 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Ban, BookOpen, GitBranch, ListTree, ScrollText } from 'lucide-react';
 import { api, loadFailure } from '../api';
-import { useApp } from '../App';
+import { useApp } from '../appState';
 import { WalkCountsNote } from '../WalkCountsNote';
 import {
   Button,
   Callout,
   Card,
   CardHeader,
-  Pill,
   Spinner,
   cx,
   formatDateTime,
@@ -17,7 +16,8 @@ import {
   formatUsd,
 } from '../ui';
 import type { ChannelRecord, PostRecord, RunEvent, RunSummary } from '../../shared/types';
-import { RunStatus } from './Project';
+import { RunStatus } from '../runs/RunStatus';
+import { ChannelStatus } from '../collections/ChannelStatus';
 import { RunLog } from '../runs/RunLog';
 import { PhaseStrip } from '../runs/PhaseStrip';
 import { RunPosts } from '../runs/RunPosts';
@@ -450,18 +450,4 @@ function MiniStat({ label, value }: { label: string; value: React.ReactNode }) {
       <p className="text-[17px] font-semibold text-ink tabular-nums">{value}</p>
     </div>
   );
-}
-
-export function ChannelStatus({ status }: { status: ChannelRecord['status'] }) {
-  const map: Record<ChannelRecord['status'], { tone: 'neutral' | 'ok' | 'warn' | 'bad' | 'accent'; label: string }> = {
-    queued: { tone: 'neutral', label: 'queued' },
-    joined: { tone: 'neutral', label: 'joined' },
-    fetched: { tone: 'neutral', label: 'read' },
-    expanded: { tone: 'ok', label: 'expanded' },
-    gated_out: { tone: 'warn', label: 'gated out' },
-    failed: { tone: 'bad', label: 'failed' },
-    skipped: { tone: 'neutral', label: 'skipped' },
-  };
-  const item = map[status] ?? { tone: 'neutral' as const, label: status };
-  return <Pill tone={item.tone}>{item.label}</Pill>;
 }

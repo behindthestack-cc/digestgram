@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Trash2, ArrowRight } from 'lucide-react';
 import { api } from '../api';
-import { navigate } from '../App';
+import { navigate } from '../navigation/route';
 import { Button, Card, EmptyState, Pill, Spinner, formatDateTime, formatUsd } from '../ui';
 import type { DigestSummary } from '../../shared/types';
 import { countWords } from '../../shared/words';

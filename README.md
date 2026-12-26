@@ -833,7 +833,9 @@ src/server/
     runWalk.ts            the job of a walk, of “Run now” and of a refresh alike
     run.ts                the walk of “Run now”: the window, the walk, the second question, then what follows or the digest
 src/shared/               types and rules that the server and the pages use alike, such as search spelling, comparing texts for being the same, warnings and reasons
-src/client/               React UI (setup wizard, project wizard, live run, digest reader); AppVersion.tsx is the navigation sidebar's version footer, DigestVersion.tsx the digest sidebar's version row
+src/client/               React UI (setup wizard, project wizard, live run, digest reader); AppVersion.tsx is the navigation sidebar's version footer, DigestVersion.tsx the digest sidebar's version row. Only main.tsx imports App.tsx, and nothing outside pages/ but App.tsx imports from pages/
+  navigation/route.ts     the addresses: Route, parseHash, navigate
+  appState.ts             the app's state that pages and parts read: useApp
 CHANGELOG.md              what changed in each release (Keep a Changelog)
 docs/agents/releasing.md  the release procedure for agents
 tests/                    unit tests + a full pipeline integration test with mocks

@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { Callout, Spinner } from '../ui';
-import { navigate } from '../App';
+import { navigate } from '../navigation/route';
 import { PromptDetail } from '../prompts/PromptDetail';
 import type { PromptPage } from '../../shared/prompts';
 

@@ -5,7 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, Spinner, formatDateTime } from '../ui';
-import { navigate } from '../App';
+import { navigate } from '../navigation/route';
 import { refreshApi } from './api';
 import { bySource, costWords, lineWords, totalTime } from './words';
 import { formatNumber } from '../../shared/format';

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { loadFailure } from '../api';
-import { navigate } from '../App';
+import { navigate } from '../navigation/route';
 import { AddQuestionCard } from '../comments/AddQuestionCard';
 import { commentsApi, type HeldSet } from '../comments/api';
 import { HowToRead } from '../comments/HowToRead';

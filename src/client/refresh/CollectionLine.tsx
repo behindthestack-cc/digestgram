@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button, Card } from '../ui';
-import { navigate } from '../App';
+import { navigate } from '../navigation/route';
 import { refreshApi } from './api';
 import { originName } from './words';
 import type { CollectionLine } from '../../shared/refresh';
