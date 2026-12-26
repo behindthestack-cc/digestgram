@@ -58,6 +58,7 @@ const goodAnswer = {
 describe('chat', () => {
   beforeEach(() => {
     loadConfig();
+    noWaiting();
   });
 
   afterEach(() => {
@@ -189,7 +190,6 @@ describe('chat', () => {
   });
 
   it('asks once, and names the price, when the caller asks for less itself and the answer is empty and full', async () => {
-    noWaiting();
     const paid = { ...emptyBecauseOfReasoning, usage: { ...emptyBecauseOfReasoning.usage, cost: 0.0123 } };
     const bodies = mockFetch([{ body: paid }]);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -200,7 +200,6 @@ describe('chat', () => {
   });
 
   it('puts a price in the log for every paid answer, so that the log adds up to what was paid', async () => {
-    noWaiting();
     const empty = { choices: [{ finish_reason: 'stop', message: { content: '' } }], usage: { completion_tokens: 3, cost: 0.002 } };
     mockFetch([{ body: empty }, { body: empty }, { body: goodAnswer }]);
     const lines: string[] = [];
@@ -225,7 +224,6 @@ describe('chat', () => {
   });
 
   it('says on the error of three empty answers whether the last one was cut off, and at which limit', async () => {
-    noWaiting();
     const empty = (finish: string) => ({ choices: [{ finish_reason: finish, message: { content: '' } }], usage: { completion_tokens: 8000 } });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     mockFetch([{ body: empty('length') }]);
