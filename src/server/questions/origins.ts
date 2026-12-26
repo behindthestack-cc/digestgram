@@ -7,7 +7,6 @@ import { selectionRecord, selectionSnapshot } from '../db/selections.js';
 import { hasIncompleteSide } from '../../shared/combine.js';
 import { combinationOf } from '../../shared/madeFrom.js';
 import type { OriginsView } from '../../shared/origin.js';
-import type { FindingView } from '../../shared/questions.js';
 import { originsOfSelection } from '../db/combined.js';
 import { originRepeats } from '../db/originRepeats.js';
 import { originsOfASelection } from '../db/origins.js';

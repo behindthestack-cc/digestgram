@@ -2,12 +2,12 @@
 // stored, and here the origins are named, the days checked and the commenters numbered (docs/adr/0011).
 
 import { setComments } from '../db/commentEntries.js';
-import { analysisSnapshotJson, selectionOfAnalysis, storedAnalysis, storedEvidence, storedFindings, type StoredEvidence, type StoredFinding, type TextsOf } from '../db/questions.js';
+import { analysisSnapshotJson, selectionOfAnalysis, storedAnalysis, storedEvidence, storedFindings, type StoredEvidence, type StoredFinding } from '../db/questions.js';
 import { numbersInPost } from '../db/setComment.js';
-import { checkedForRequest, dayMarks, daysSource, type DaysSource } from '../days/findings.js';
+import { checkedForRequest, dayMarks, daysSource } from '../days/findings.js';
 import type { Evidence } from '../reconciler/reconcile.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
-import type { AnalysisView, FindingView, UnverifiedReason } from '../../shared/questions.js';
+import type { AnalysisView, FindingView } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
 import { findingOrigins, originsView } from './origins.js';
 
@@ -18,13 +18,11 @@ export function analysisView(analysisId: Id): AnalysisView | null {
   return { ...stored, origins: originsView(analysisId, snapshot, { complete: stored.status === 'finished', posts: stored.posts }) };
 }
 
-const sourceOf = (reason: UnverifiedReason | null, { post, comment, answered }: TextsOf): DaysSource => daysSource(reason, post, comment, answered);
-
 /** Findings of a question asked of this selection, stored ones or a trial's, with the marks of their days and their origins. */
 export function completeFindings(selectionId: Id, snapshot: QuestionSnapshot, findings: StoredFinding[]): FindingView[] {
   const originsOf = findingOrigins(selectionId, snapshot, findings.flatMap(({ finding }) => finding.postId ?? []));
   return findings.map(({ finding, texts }) => {
-    const marks = dayMarks(finding.values, { source: sourceOf(finding.reason, texts), quote: finding.quote, verified: finding.verified });
+    const marks = dayMarks(finding.values, { source: daysSource(finding.reason, texts), quote: finding.quote, verified: finding.verified });
     return { ...finding, dayMarks: marks.length > 0 ? marks : undefined, origins: originsOf(finding.postId) };
   });
 }
@@ -52,7 +50,7 @@ export function evidenceOf(analysisId: Id): Evidence[] {
     ...f,
     // A day that doesn't fit its post never reaches the written answer (#150). The translation of a
     // corrected quote is of what the reader wrote; the post's own words stand for themselves.
-    ...checkedForRequest(values, corrected ? '' : translation, { quote: f.quote, verified: true, source: sourceOf(null, texts) }),
+    ...checkedForRequest(values, corrected ? '' : translation, { quote: f.quote, verified: true, source: daysSource(null, texts) }),
     ...(comment ? { comment: inRequest(comment, f.postId) } : {}),
   }));
 }

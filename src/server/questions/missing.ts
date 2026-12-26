@@ -11,7 +11,6 @@ import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { MISSING_PARTS_GONE } from '../../shared/analysisWords.js';
 import { valueOf } from '../../shared/snapshotValue.js';
-import type { AnalysisView } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
 import { estimateOf, pricesOf } from './estimate.js';
 import { BUSY, NO_KEY, read } from './job.js';
