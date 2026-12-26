@@ -5,7 +5,11 @@ import { ask, ended, goOn, message, portProject, QUESTION, report, telegram, wal
 import { expectRecord, made, watchRuns } from './helpers/runRecord.js';
 import { getDb } from '../src/server/sqlite.js';
 
-/** The record of every kind of run but the digest of “Run now” (run.ledger.golden.test.ts): row and events, word for word. */
+/**
+ * The record of every kind of run but the digest of “Run now” (run.ledger.golden.test.ts): row and events, word for word.
+ * Run and capture the whole file, not one test with -t: the posts are numbered through all tests, and the estimated
+ * cost of a question depends on how many digits their numbers have, so that test alone doesn't match its goldens.
+ */
 
 const telegramSays: { fail: boolean; none: boolean; during: (() => void | Promise<void>) | null } = { fail: false, none: false, during: null };
 vi.mock('../src/server/comments/mtproto.js', () => ({

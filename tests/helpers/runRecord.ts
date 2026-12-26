@@ -1,7 +1,7 @@
 /**
- * What is written about runs, as the database gets it: every version of a run's row, every event and
- * every note kept of a check, in the order they were written. Triggers write it down, so it holds
- * whichever module does the writing. Each run gives one text, compared with
+ * What is written about runs, as the database gets it: every version of a run's row, every event,
+ * every note kept of a check and the end of a walk's reading, in the order they were written. Triggers
+ * write it down, so it holds whichever module does the writing. Each run gives one text, compared with
  * tests/golden/run-record/<name>.txt: a new row whole, a changed one by what changed, the last one whole.
  * Ids and times are replaced, the same one by the same name: the clock of the test never says a time
  * twice, so two equal times were read once. CAPTURE_GOLDEN=1 writes the files.

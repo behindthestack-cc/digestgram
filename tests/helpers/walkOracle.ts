@@ -9,7 +9,7 @@ import { storedEdges } from './storedRows.js';
  * Shared machinery of the walk golden test (spec #17). Per scenario it records, against
  * tests/golden/walk/<scenario>.json:
  *  - the ordered call log: every Telegram mock call and every pause, in global call order;
- *  - the run row as read back after every update, the final row and the channel rows;
+ *  - the run row after every update of its state, the final row and the channel rows;
  *  - the ordered event stream;
  *  - the stored posts with their prefilter and Jev verdicts;
  *  - the bubble edges in insertion order (not sorted).

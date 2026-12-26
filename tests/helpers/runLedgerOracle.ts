@@ -7,7 +7,7 @@ import { defaultWorld, patchedConfig, tmp, waitForRun, type Pipeline } from '../
 /**
  * Shared machinery of the run-ledger golden tests. Per scenario it records, against
  * tests/golden/run-ledger/<scenario>.json:
- *  - the run row as read back after every database run row update, in call order;
+ *  - the run row after every update of its state, in order;
  *  - the final run row and the final channel rows;
  *  - the ordered run_events stream (type, level, message, data).
  * Ids and timestamps are normalised. Set CAPTURE_GOLDEN=1 (scripts/capture-golden.ts) to write
@@ -59,7 +59,7 @@ export function recordRows(d: DatabaseSync): void {
     BEGIN SELECT record_row(NEW.status, NEW.phase, NEW.error, NEW.digest_id, NEW.stats_json); END`);
 }
 
-/** The run still `running`: a trigger fires before startRun has returned the id. */
+/** The run still `running`: a scenario that cancels it isn't given its id. */
 export function runningRunId(db: Pipeline['db']): string {
   const running = db.listRuns().filter((r) => r.status === 'running');
   if (running.length !== 1) throw new Error(`expected exactly one running run, found ${running.length}`);
