@@ -135,7 +135,7 @@ describe('a question of only the posts with the comments', () => {
     expect(rebuildReconcilerRequests(id).at(-1)!.user).toBe(sent.at(-1)!.user);
     // The estimate counts the same words.
     const { expectedRequests } = await import('../src/server/questions/estimate.js');
-    const { evidenceOf } = await import('../src/server/db/questions.js');
+    const { evidenceOf } = await import('../src/server/questions/view.js');
     expect(expectedRequests(await snapshotOf(id), evidenceOf(id), 1).at(-1)!.system).toBe(sent.at(-1)!.system);
     expect(rebuildRequests(id).map((r) => r.user)).toEqual(readerCalls().map((c) => c.user));
 

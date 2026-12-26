@@ -1,16 +1,16 @@
 // The check of days as it is applied to stored findings (#150), each time they are read.
 
 import { whenTextsGo } from '../db.js';
+import type { TextsOf } from '../db/questions.js';
 import { fullDays, hasFullDay, type DayMark } from '../../shared/dayMark.js';
 import type { FieldValue, UnverifiedReason } from '../../shared/questions.js';
-import { checkDay, inPostsWords, withoutDay, type Beside, type Checked, type Fault } from './check.js';
+import { checkDay, inPostsWords, withoutDay, type Checked, type Fault } from './check.js';
 import { forgetTexts } from './words.js';
 
 /** What a finding's days are compared with (see `Checked`); null where its text isn't known. */
-export type DaysSource = Pick<Checked, 'text' | 'date' | 'under'> | null;
+type DaysSource = Pick<Checked, 'text' | 'date' | 'under'> | null;
 
-/** `comment` is null for one that is deleted, and undefined for a finding of the post. */
-export function daysSource(reason: UnverifiedReason | null, post: Beside | null | undefined, comment?: Beside | null, answered?: Beside | null): DaysSource {
+export function daysSource(reason: UnverifiedReason | null, { post, comment, answered }: TextsOf): DaysSource {
   // What is said of a comment that the reader wasn't given is from no text.
   if (!post || comment === null || reason === 'no_such_comment') return null;
   return comment ? { ...comment, under: answered ? [post, answered] : [post] } : post;

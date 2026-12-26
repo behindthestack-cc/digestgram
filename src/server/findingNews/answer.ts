@@ -6,7 +6,7 @@ import { getConfig } from '../config.js';
 import { getDb, nowIso, type Row } from '../sqlite.js';
 import { inTransaction } from '../db/parts.js';
 import { changeAnswers, saveChangeAnswer } from '../db/changeAnswers.js';
-import { evidenceOf } from '../db/questions.js';
+import { evidenceOf } from '../questions/view.js';
 import { collectionCalled as nameOfCollection } from '../combined/sides.js';
 import { runJob, type RunLedger } from '../runs.js';
 import { mostOutputOf } from '../pipeline/digestLimits.js';

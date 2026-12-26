@@ -1,6 +1,6 @@
 // The choice of posts the form of a question offers after a result (#113).
 
-import { analysisSnapshotJson, analysisView } from '../db/questions.js';
+import { analysisSnapshotJson, storedAnalysis } from '../db/questions.js';
 import { stageCounts } from '../db/selectionPosts.js';
 import { parseQuestionSnapshot } from '../snapshot.js';
 import { resolveOnly } from './only.js';
@@ -26,6 +26,6 @@ export function afterOf(selectionId: Id, after: string | undefined, fromId: stri
   if (!resolved.ok) return resolved;
   const all = stageCounts(selectionId).kept;
   const { madeFrom: from, posts } = resolved.only;
-  const answered = from.kind === 'analysis' ? { answered: analysisView(from.id)?.answer != null } : {};
+  const answered = from.kind === 'analysis' ? { answered: storedAnalysis(from.id)?.answer != null } : {};
   return { ok: true, after: { only: request, kind: from.kind, name: from.name, posts: posts.length, all, ...answered } };
 }

@@ -4,9 +4,9 @@
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { commentSetRecord } from '../db/comments.js';
-import { analysisView } from '../db/questions.js';
 import { oldRun } from '../db/refresh.js';
 import { setRefreshOf } from '../db/refreshLine.js';
+import { storedAnalysis } from '../db/questions.js';
 import { startMerge } from '../combine/job.js';
 import { collectionRow } from '../combine/read.js';
 import { templateSource } from '../combine/template.js';
@@ -73,7 +73,7 @@ export function completeStep(step: StoredStep, run: RunSummary): string | null {
   if (spec.kind === 'merge') setRefreshOf('collection', id, spec.of);
   if (spec.kind === 'digest' && analysisId) setRefreshOf('analysis', analysisId, spec.of);
   // A run whose readers failed in some parts ends well, and its question is still open.
-  if (spec.kind === 'question' && analysisView(id)?.status !== 'finished') return 'Part of the selection wasn’t read. Going on reads what is missing.';
+  if (spec.kind === 'question' && storedAnalysis(id)?.status !== 'finished') return 'Part of the selection wasn’t read. Going on reads what is missing.';
   return null;
 }
 

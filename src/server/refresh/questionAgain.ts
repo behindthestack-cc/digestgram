@@ -6,7 +6,8 @@ import * as db from '../db.js';
 import { readableSet } from '../db/commentEntries.js';
 import { resultExists } from '../db/madeFrom.js';
 import { inTransaction, mustStillExist } from '../db/parts.js';
-import { analysisView, createQuestionRun, evidenceOf } from '../db/questions.js';
+import { evidenceOf } from '../questions/view.js';
+import { createQuestionRun, storedAnalysis } from '../db/questions.js';
 import { setRefreshOf } from '../db/refreshLine.js';
 import { takeOver, type TakenPost } from '../db/takenOver.js';
 import { collectionRow } from '../combine/read.js';
@@ -86,7 +87,7 @@ const commentSetFor = (chain: Chain, oldSelectionId: Id): Id | null =>
 
 /** Goes on with a question that was read in part, or read and not answered. */
 function goOnWith(analysisId: Id): Begun | null {
-  const view = analysisView(analysisId);
+  const view = storedAnalysis(analysisId);
   if (!view) return null;
   if (view.status === 'finished') return { done: true };
   const reading = startReadJob(analysisId);

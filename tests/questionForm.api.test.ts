@@ -264,7 +264,8 @@ describe('the estimate of a question', () => {
 
   it('counts a check only where findings may be put together: never for those of one post', async () => {
     const { expectedRequests } = await import('../src/server/questions/estimate.js');
-    const { analysisSnapshotJson, evidenceOf } = await import('../src/server/db/questions.js');
+    const { analysisSnapshotJson } = await import('../src/server/db/questions.js');
+    const { evidenceOf } = await import('../src/server/questions/view.js');
     const { parseQuestionSnapshot } = await import('../src/server/snapshot.js');
     const { analysisId } = await ask(selectionId, { question: 'Who speaks about the wall?', columns: [] });
     const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));

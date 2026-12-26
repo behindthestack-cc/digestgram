@@ -1,15 +1,15 @@
 // A trial (#110): the readers and checks of a full run on 20 drawn posts, and no written answer.
 // It is a run of its own kind and no analysis.
 
-import { mixingOf, withFindingOrigins } from './origins.js';
+import { mixingOf } from './origins.js';
+import { completeFindings } from './view.js';
 import { createTrialRun, readIn, saveTrialPiece, trialPosts, trialRecord } from '../db/trials.js';
 import * as db from '../db.js';
 import { runJob, type RunLedger } from '../runs.js';
 import { askedComments, type ReaderPost } from '../readers/split.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { originsOfSelection } from '../db/combined.js';
-import { withDayMarks } from '../db/questions.js';
-import { daysSource } from '../days/findings.js';
+import type { StoredFinding } from '../db/questions.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { CommentAuthor, FindingView } from '../../shared/questions.js';
@@ -102,13 +102,12 @@ export function trialView(id: Id): TrialView | null {
   const posts = trialPosts(drawn);
   const comments = snapshot.comments ? commentsByMsg(snapshot.comments.setId, drawn) : new Map<string, never>();
   const rows = trial.parts.flatMap((p, i) => p.rows.map((row) => ({ ...row, part: i + 1 })));
-  const findings: FindingView[] = rows.map((r, i) => {
+  const findings = rows.map((r, i): StoredFinding => {
     const post = r.postId === null ? undefined : posts.get(r.postId);
     const commentOf = (msgId: number | null | undefined) => comments.get(`${r.postId}:${msgId}`);
     const comment = commentOf(r.commentMsgId);
-    return withDayMarks(daysSource(r.reason, post, r.commentMsgId === undefined ? undefined : (comment ?? null), commentOf(comment?.replyTo)), {
-      dayMarks: undefined,
-      origins: undefined,
+    const texts = { post: post ?? null, comment: r.commentMsgId === undefined ? undefined : (comment ?? null), answered: commentOf(comment?.replyTo) ?? null };
+    return { texts, finding: {
       id: i + 1,
       number: i + 1,
       part: r.part,
@@ -129,7 +128,7 @@ export function trialView(id: Id): TrialView | null {
       url: post?.url ?? null,
       ...(r.commentMsgId === undefined || !post ? {} : ofComment(post.url, r.commentMsgId, comment)),
       ...(r.side === undefined ? {} : { commentSide: r.side }),
-    });
+    } };
   });
   const unreadEntries = trial.parts.flatMap((p) => {
     const left = [...readIn(p)];
@@ -163,7 +162,7 @@ export function trialView(id: Id): TrialView | null {
     postsWithFindings: read.filter((p) => found.has(p)).length,
     columns: valueOf(snapshot.columns) ?? [],
     ...(snapshot.origins ? { origins: snapshot.origins.names } : {}),
-    findings: withFindingOrigins(trial.selectionId, snapshot, findings),
+    findings: completeFindings(trial.selectionId, snapshot, findings),
     silent: silentOrigins ? silent.map((p) => ({ ...p, origins: silentOrigins.get(p.postId)?.names ?? [] })) : silent,
     unread: [...unread].map(([why, of]) => ({ why, posts: of.size })),
     costUsd: run.stats.cost.totalUsd,

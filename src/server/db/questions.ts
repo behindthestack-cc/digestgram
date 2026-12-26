@@ -1,24 +1,20 @@
 // Questions asked of a selection: their analyses, parts and findings.
 
 import { insertRun } from './newRun.js';
-import { originsView, withFindingOrigins } from '../questions/origins.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
-import { commentSetExists, commentUrl, setComments } from './commentEntries.js';
+import { commentSetExists, commentUrl } from './commentEntries.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { takenOverSummary } from './takenOver.js';
-import { checkedForRequest, dayMarks, daysSource, type DaysSource } from '../days/findings.js';
 import { madeFromResult, resultExists } from './madeFrom.js';
 import type { MadeFromIt, OnlyView } from '../../shared/madeFrom.js';
 import type { PartResult } from './partResult.js';
 import { countSides, sidesOfLetters, type Side } from '../../shared/commentSide.js';
-import { numbersInPost } from './setComment.js';
 import type { FindingRow } from './findingRow.js';
-import type { AnalysisView, CommentAuthor, FindingView, QuestionSummary } from '../../shared/questions.js';
+import type { AnalysisView, CommentAuthor, FieldValue, FindingView, QuestionSummary } from '../../shared/questions.js';
 import type { WrittenAnswer } from '../../shared/answers.js';
-import type { Evidence } from '../reconciler/reconcile.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { PartView, ReadingState } from '../../shared/reading.js';
 import type { Id, RunStats } from '../../shared/types.js';
@@ -397,7 +393,10 @@ function partView(row: Row): PartView {
   };
 }
 
-export function analysisView(analysisId: Id): AnalysisView | null {
+/** All but the origins, which only `analysisView` (../questions/view.ts) adds. */
+export type StoredAnalysis = Omit<AnalysisView, 'origins'>;
+
+export function storedAnalysis(analysisId: Id): StoredAnalysis | null {
   const row = getDb().prepare(`${QUESTIONS} AND a.id = ?`).get(analysisId) as Row | undefined;
   if (!row) return null;
   const snapshot = parseQuestionSnapshot(row.snapshot as string);
@@ -432,8 +431,6 @@ export function analysisView(analysisId: Id): AnalysisView | null {
     ...(takenOver.length ? { takenOver } : {}),
     ...summary,
     ...commentsView(analysisId, snapshot),
-    origins: undefined,
-    ...originsView(analysisId, snapshot, { complete: row.status === 'done', posts: summary.posts }),
     estimate: json<AnalysisView['estimate']>(first?.estimate ?? null, null),
     projectId: row.project_id as string,
     projectName: row.project_name as string,
@@ -477,8 +474,24 @@ export const isAtRest = (analysisId: Id): boolean =>
     .prepare(`SELECT 1 FROM analyses a WHERE id = ? AND kind = 'question' AND (status = 'done' OR NOT EXISTS (SELECT 1 FROM runs r WHERE r.analysis_id = a.id AND r.status = 'running' AND ${OF_ITS_OWN('r')}))`)
     .get(analysisId) !== undefined;
 
+/** The stored texts that a finding is of, which its days are compared with. */
+export interface TextsOf {
+  /** Null where the finding names no post. */
+  post: DatedText | null;
+  /** Null once it is deleted, undefined for a finding of the post. */
+  comment: DatedText | null | undefined;
+  answered: DatedText | null;
+}
+type DatedText = { text: string; date: number };
+
+/** A finding as it is stored; `findingsOf` (../questions/view.ts) marks its days and adds its origins. */
+export interface StoredFinding {
+  finding: Omit<FindingView, 'dayMarks' | 'origins'>;
+  texts: TextsOf;
+}
+
 /** The findings of an analysis, in their order: by part, and in it by post and place in the answer. */
-export function findingsOf(analysisId: Id): FindingView[] {
+export function storedFindings(analysisId: Id): StoredFinding[] {
   const rows = getDb()
     .prepare(
       `SELECT f.*, p.msg_id, p.date, p.text, p.channel_tg_id, c.title AS channel_title, c.username, cm.sender, cm.date AS comment_date, cm.text AS comment_text,
@@ -492,9 +505,7 @@ export function findingsOf(analysisId: Id): FindingView[] {
        WHERE f.analysis_id = ? ORDER BY f.part, f.position`,
     )
     .all(analysisId) as Row[];
-  const findings = rows.map((r) => withDayMarks(sourceOfDays(r), {
-    dayMarks: undefined,
-    origins: undefined,
+  return rows.map((r) => ({ texts: textsOf(r), finding: {
     id: Number(r.id),
     number: Number(r.number),
     part: Number(r.part),
@@ -512,25 +523,12 @@ export function findingsOf(analysisId: Id): FindingView[] {
     values: json<FindingView['values']>(r.values_json, []),
     channel: r.post_id === null ? null : ((r.channel_title as string | null) ?? (r.channel_tg_id as string)),
     ...placeOfFinding(r),
-  }));
-  return rows.length > 0 ? withFindingOrigins(selectionOfAnalysis(analysisId), parseQuestionSnapshot(analysisSnapshotJson(analysisId)), findings) : findings;
+  } }));
 }
 
-/** What the days of a stored finding are compared with. */
-function sourceOfDays(r: Row): DaysSource {
+function textsOf(r: Row): TextsOf {
   const textOf = (text: unknown, date: unknown) => (text === null ? null : { text: text as string, date: Number(date) });
-  return daysSource(
-    (r.unverified_reason as FindingView['reason'] | undefined) ?? null,
-    textOf(r.text, r.date),
-    r.comment_msg_id === null ? undefined : textOf(r.comment_text, r.comment_date),
-    textOf(r.answered_text, r.answered_date),
-  );
-}
-
-/** A finding with the marks of its days, where it has any. */
-export function withDayMarks(source: DaysSource, finding: FindingView): FindingView {
-  const marks = dayMarks(finding.values, { source, quote: finding.quote, verified: finding.verified });
-  return marks.length > 0 ? { ...finding, dayMarks: marks } : finding;
+  return { post: textOf(r.text, r.date), comment: r.comment_msg_id === null ? undefined : textOf(r.comment_text, r.comment_date), answered: textOf(r.answered_text, r.answered_date) };
 }
 
 /** When a finding was said and where it is found: its post's, or its comment's. */
@@ -551,8 +549,28 @@ function placeOfFinding(r: Row): Pick<FindingView, 'date' | 'url' | 'comment' | 
 export const heldBackOf = (analysisId: Id): number[] =>
   (getDb().prepare('SELECT number FROM findings WHERE analysis_id = ? AND verified = 1 AND excluded = 1 ORDER BY number').all(analysisId) as Row[]).map((r) => Number(r.number));
 
-/** The findings an answer may rest on: verified and not excluded, with what counting and comparing them needs. */
-export function evidenceOf(analysisId: Id): Evidence[] {
+/** A finding that an answer may rest on, with what counting and comparing it needs, its days unchecked. */
+export interface StoredEvidence {
+  number: number;
+  postId: number;
+  channelId: string;
+  channel: string;
+  /** Of the post, or of the comment. */
+  date: number;
+  quote: string;
+  translation: string;
+  /** Whether the quote is the post's own wording where the reader wrote another. */
+  corrected: boolean;
+  values: FieldValue[];
+  text: string;
+  isForward: boolean;
+  /** Of a finding of a comment; `commenter` is the collection's number. */
+  comment?: { setId: Id; msgId: number; by: CommentAuthor | null; commenter: number | null; side?: Side };
+  texts: TextsOf;
+}
+
+/** The verified findings that aren't excluded; `evidenceOf` (../questions/view.ts) makes of them what a request may hold. */
+export function storedEvidence(analysisId: Id): StoredEvidence[] {
   const rows = getDb()
     .prepare(
       `SELECT f.number, f.post_id, f.quote, f.reader_quote, f.translation, f.values_json, p.channel_tg_id, p.date, p.text, p.is_forward, c.title,
@@ -568,41 +586,30 @@ export function evidenceOf(analysisId: Id): Evidence[] {
        WHERE f.analysis_id = ? AND f.verified = 1 AND f.excluded = 0 ORDER BY f.number`,
     )
     .all(analysisId) as Row[];
-  const voices = new Map<number, Map<number, number>>();
-  /** The numbers within a post, as the reader of it had them. */
-  const voice = (setId: Id, postId: number, commenter: number): number | undefined => {
-    let known = voices.get(postId);
-    if (!known) voices.set(postId, (known = numbersInPost(setComments(setId, postId).get(postId) ?? [])));
-    return known.get(commenter);
-  };
   return rows.map((r) => ({
     number: Number(r.number),
     postId: Number(r.post_id),
     channelId: r.channel_tg_id as string,
     channel: (r.title as string | null) ?? (r.channel_tg_id as string),
-    date: Number(r.date),
+    date: r.comment_msg_id === null ? Number(r.date) : Number(r.comment_date ?? r.date),
     quote: r.quote as string,
-    // A day that doesn't fit its post never reaches the written answer (#150).
-    ...checkedForRequest(
-      json<Evidence['values']>(r.values_json, []),
-      // The translation of a corrected quote is of what the reader wrote; the post's own words stand for themselves.
-      r.reader_quote === null ? (r.translation as string) : '',
-      { quote: r.quote as string, verified: true, source: sourceOfDays(r) },
-    ),
+    translation: r.translation as string,
+    corrected: r.reader_quote !== null,
+    values: json<FieldValue[]>(r.values_json, []),
     text: r.text as string,
     isForward: Boolean(r.is_forward),
     ...(r.comment_msg_id === null
       ? {}
       : {
           comment: {
+            setId: r.set_id as Id,
             msgId: Number(r.comment_msg_id),
             by: (r.sender as CommentAuthor | null) ?? null,
             commenter: r.commenter === null ? null : Number(r.commenter),
             ...(r.comment_side === null ? {} : { side: r.comment_side as Side }),
-            ...(r.commenter === null ? {} : { voice: voice(r.set_id as Id, Number(r.post_id), Number(r.commenter)) }),
           },
-          date: Number(r.comment_date ?? r.date),
         }),
+    texts: textsOf(r),
   }));
 }
 

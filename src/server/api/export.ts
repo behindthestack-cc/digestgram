@@ -2,7 +2,7 @@
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import * as db from '../db.js';
-import { analysisView, findingsOf } from '../db/questions.js';
+import { analysisView, findingsOf } from '../questions/view.js';
 import { digestFiles } from '../export/digest.js';
 import { storedChangeAnswers } from '../findingNews/answer.js';
 import { newsOf } from '../findingNews/compare.js';
