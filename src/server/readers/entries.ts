@@ -3,22 +3,10 @@
 // into, so that everything about parts works on them as it does on posts. A function of the posts, the
 // stored comments and the limits, so that reading again gives the same entries.
 
+import { numbersInPost, type SetComment } from '../db/setComment.js';
 import { sentLength, type EntryComment, type ReaderPost } from './split.js';
 
-/** A stored comment of a set. */
-export interface SetComment {
-  msgId: number;
-  /** Unix seconds. */
-  date: number;
-  text: string;
-  /** The comment it answers; null for an answer to the post. */
-  replyTo: number | null;
-  sender: 'commenter' | 'channel' | 'admin' | 'bot';
-  /** The collection's number of who wrote it; it never leaves the app for a model. */
-  commenter: number | null;
-  /** Not chosen: kept only because a chosen comment answers it. */
-  context: boolean;
-}
+export type { SetComment };
 
 export interface EntryLimits {
   partChars: number;
@@ -38,13 +26,6 @@ const hasWords = (c: SetComment): boolean => c.text.trim() !== '';
 function writers(comments: SetComment[]): (c: SetComment) => string {
   const numbers = numbersInPost(comments);
   return (c) => (c.sender === 'commenter' ? `commenter ${numbers.get(c.commenter!)}` : OTHERS[c.sender]);
-}
-
-/** The numbers of the commenters of one post's comments, which are given in the order of the comments. */
-export function numbersInPost(comments: SetComment[]): Map<number, number> {
-  const numbers = new Map<number, number>();
-  for (const c of comments) if (c.commenter !== null && !numbers.has(c.commenter)) numbers.set(c.commenter, numbers.size + 1);
-  return numbers;
 }
 
 /** What of a comment counts against the room of an entry. */

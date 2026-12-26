@@ -3,7 +3,6 @@
 import { createHash } from 'node:crypto';
 import type { DeletableKind, Deletion, DeletionList, UsingJob } from '../../shared/deletion.js';
 import type { Id } from '../../shared/types.js';
-import { forgetDays } from '../days/findings.js';
 import { getDb, type Row } from '../sqlite.js';
 import { inTransaction } from './parts.js';
 import { madeBy, WALK_SELECTION } from './runs.js';
@@ -32,6 +31,15 @@ export function whenSelectionGoes(forget: (selectionId: Id) => void): void {
   selectionForgetters.push(forget);
 }
 
+const textForgetters: (() => void)[] = [];
+
+/** Has `forget` called whenever posts or comments were deleted: for what is kept in memory of any text. */
+export function whenTextsGo(forget: () => void): void {
+  textForgetters.push(forget);
+}
+
+const forgetTexts = (): void => textForgetters.forEach((forget) => forget());
+
 function forgetSelections(ids: Id[]): void {
   forgetSelectionCounts(ids);
   for (const forget of selectionForgetters) ids.forEach(forget);
@@ -39,7 +47,7 @@ function forgetSelections(ids: Id[]): void {
 
 function forgetCollection(id: Id): void {
   forgetSearchTexts(id);
-  forgetDays();
+  forgetTexts();
   for (const forget of forgetters) forget(id);
 }
 
@@ -363,7 +371,7 @@ export function deletePart(kind: DeletableKind, id: Id, token: string): DeleteRe
   });
   if (result.ok && hadComments) {
     emptyLog();
-    forgetDays();
+    forgetTexts();
   }
   if (result.ok && kind !== 'project') {
     forgetSelections(result.deleted.selections.map((s) => s.id));

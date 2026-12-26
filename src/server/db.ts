@@ -19,7 +19,7 @@ export {
   upsertChannel,
   type NewPost,
 } from './db/collections.js';
-export { deleteProject, whenCollectionGoes, whenSelectionGoes } from './db/deletion.js';
+export { deleteProject, whenCollectionGoes, whenSelectionGoes, whenTextsGo } from './db/deletion.js';
 export { createDigest, deleteDigest, getDigest, listDigests } from './db/digests.js';
 export { appendEvent, lastWalkEventAt, listEvents } from './db/events.js';
 export { collectionStatus, PART_STATUSES, selectionStatus } from './db/parts.js';

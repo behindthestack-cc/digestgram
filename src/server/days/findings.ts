@@ -1,5 +1,6 @@
 // The check of days as it is applied to stored findings (#150), each time they are read.
 
+import { whenTextsGo } from '../db.js';
 import { fullDays, hasFullDay, type DayMark } from '../../shared/dayMark.js';
 import type { FieldValue, UnverifiedReason } from '../../shared/questions.js';
 import { checkDay, inPostsWords, withoutDay, type Beside, type Checked, type Fault } from './check.js';
@@ -33,6 +34,8 @@ export function forgetDays(): void {
   known.clear();
   forgetTexts();
 }
+
+whenTextsGo(forgetDays);
 
 function checkOnce(of: Checked): Fault | null {
   const key = JSON.stringify([of.value, of.date, of.quote, of.text, of.under]);

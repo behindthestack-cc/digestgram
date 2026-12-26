@@ -9,12 +9,10 @@ import { getDb, json, nowIso, type Row } from '../sqlite.js';
 import { close, inTransaction, mustStillExist } from './parts.js';
 import { originsOfPosts, isMerged, type PostOrigin } from './merged.js';
 import { insertRun } from './newRun.js';
+import { keyOf } from './postKey.js';
 import { stageOf } from './selectionPosts.js';
 import { createSelection, selectionRecord, selectionSnapshot } from './selections.js';
 import type { SelectionSnapshot } from '../snapshot.js';
-
-/** The key of a post across collections: its channel and message number. */
-export const keyOf = (channelTgId: string, msgId: number): string => `${channelTgId}:${msgId}`;
 
 /** What a side says of one post of its collection. */
 export interface SidePost {

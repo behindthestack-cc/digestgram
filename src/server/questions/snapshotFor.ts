@@ -4,7 +4,7 @@
 import { readerEffort, reconcilerEffort } from '../appSettings.js';
 import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS, RECONCILER_TEMPERATURE, RECONCILER_WORDING } from '../reconciler/prompt.js';
 import { getConfig } from '../config.js';
-import { PREFILTER_CODE_RULES } from '../pipeline/prefilter.js';
+import { PREFILTER_CODE_RULES } from '../../shared/sameText.js';
 import { PART_POSTS } from '../readers/limits.js';
 import { recorded, type QuestionSnapshot } from '../snapshot.js';
 import { isLanguageCode, LANGUAGES, type LanguageCode } from '../../shared/languages.js';

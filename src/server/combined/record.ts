@@ -2,7 +2,8 @@
 // say what it was, when it is gone.
 
 import { type Combination, type CombineOperation, type CombinedSideRecord } from '../../shared/combine.js';
-import { keyOf, type SidePost } from '../db/combined.js';
+import type { SidePost } from '../db/combined.js';
+import { keyOf } from '../db/postKey.js';
 import { getDb } from '../db.js';
 import type { Id } from '../../shared/types.js';
 import { collectionCalled, madeByOf, type SideRow } from './sides.js';

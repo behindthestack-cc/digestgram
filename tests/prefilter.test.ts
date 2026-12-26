@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Prefilter, detectScript, hamming, normalizeText, simhash } from '../src/server/pipeline/prefilter.js';
+import { Prefilter, detectScript } from '../src/server/pipeline/prefilter.js';
+import { hamming, normalizeText, simhash } from '../src/shared/sameText.js';
 import type { NewPost } from '../src/server/db.js';
 
 function post(over: Partial<NewPost> = {}): NewPost {

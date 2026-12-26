@@ -2,7 +2,7 @@
 // the same text are copies of one another, found the way the prefilter finds reposts. Where a forward
 // came from isn't stored, so forwards are only counted.
 
-import { hamming, normalizeText, simhash } from '../pipeline/prefilter.js';
+import { hamming, normalizeText, simhash } from '../../shared/sameText.js';
 import type { FindingGroup } from '../../shared/answers.js';
 import type { Side } from '../../shared/commentSide.js';
 import type { CommentAuthor } from '../../shared/questions.js';

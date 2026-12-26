@@ -11,7 +11,7 @@ import { getDb, newId, nowIso, type Row } from '../sqlite.js';
 import { inTransaction, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
 import { commentUrl, setComments } from './commentEntries.js';
-import { numbersInPost, type SetComment } from '../readers/entries.js';
+import { numbersInPost, type SetComment } from './setComment.js';
 import type { Side } from '../../shared/commentSide.js';
 import type { CommentWriter, FindingPost } from '../../shared/questions.js';
 import type { Id, RunStats } from '../../shared/types.js';

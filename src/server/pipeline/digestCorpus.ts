@@ -1,3 +1,4 @@
+import { keyOf } from '../db/postKey.js';
 import { countWords } from '../../shared/words.js';
 import { truncate } from '../util.js';
 import type { ChannelRecord, LlmVerdict, PostRecord } from '../../shared/types.js';
@@ -38,7 +39,7 @@ export const MIDDLE_IMPORTANCE = 3;
 
 /** The key a post goes by in the writer's input and the stored sources. */
 export function postKey(p: { channelTgId: string; msgId: number }): string {
-  return `${p.channelTgId}:${p.msgId}`;
+  return keyOf(p.channelTgId, p.msgId);
 }
 
 const rank = (p: PostRecord): number => 0.55 * (p.jev?.signal ?? 0) + 0.45 * (p.jev?.relevance ?? 0);

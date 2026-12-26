@@ -4,7 +4,7 @@ import { commentsApp } from './helpers/commentsApp.js';
 import { answerPlaces, seedSelection } from './helpers/commentedSelection.js';
 import type { CommentSpec } from './helpers/fake-comments-telegram.js';
 import { unzip } from './helpers/unzip.js';
-import { forgetDays } from '../src/server/days/findings.js';
+import { checkDay } from '../src/server/days/check.js';
 
 /**
  * A day that doesn't fit (#150) in a finding from a comment: it is compared with what the comment
@@ -36,9 +36,9 @@ vi.mock('../src/server/llm.js', async (original) => ({
   }),
 }));
 
-vi.mock('../src/server/days/findings.js', async (original) => {
-  const real = await original<typeof import('../src/server/days/findings.js')>();
-  return { ...real, forgetDays: vi.fn(real.forgetDays) };
+vi.mock('../src/server/days/check.js', async (original) => {
+  const real = await original<typeof import('../src/server/days/check.js')>();
+  return { ...real, checkDay: vi.fn(real.checkDay) };
 });
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
@@ -77,6 +77,7 @@ describe('a day in a finding from a comment', () => {
     ]);
     answerPlaces(t.fake, 'pier_talk', 4, threads[3]!, [[1, 0]]);
     const { setId } = await t.fetchComments(selectionId);
+    const { setId: other } = await t.fetchComments(selectionId);
     (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
     const asked = await t.json<{ analysisId: string; runId: string }>('POST', `/api/selections/${selectionId}/analyses`, {
       question: 'When did the water come over?',
@@ -112,10 +113,15 @@ describe('a day in a finding from a comment', () => {
     const { trial } = (await t.json<{ trial: { findings: FindingView[] } }>('GET', `/api/trials/${tried.body.trialId}`)).body;
     expect(trial.findings.map((f) => f.dayMarks?.[0]?.short).filter(Boolean)).toEqual(['nearest to the comment is 5 Oct 2025']);
 
-    // What was worked out from the comments' texts goes with them.
-    const { token } = (await t.json<{ token: string }>('GET', `/api/comments/${setId}/deletion`)).body;
-    vi.mocked(forgetDays).mockClear();
-    expect((await t.json('DELETE', `/api/comments/${setId}`, { token })).status).toBe(200);
-    expect(forgetDays).toHaveBeenCalled();
+    // What was worked out from texts is kept, and goes with any comments that are deleted.
+    const checkedAgain = async () => {
+      vi.mocked(checkDay).mockClear();
+      await t.json('GET', `/api/analyses/${asked.body.analysisId}/findings`);
+      return vi.mocked(checkDay).mock.calls.length > 0;
+    };
+    expect(await checkedAgain()).toBe(false);
+    const { token } = (await t.json<{ token: string }>('GET', `/api/comments/${other}/deletion`)).body;
+    expect((await t.json('DELETE', `/api/comments/${other}`, { token })).status).toBe(200);
+    expect(await checkedAgain()).toBe(true);
   });
 });

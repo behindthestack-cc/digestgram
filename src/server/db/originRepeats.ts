@@ -1,7 +1,7 @@
 // What the prefilter's removal of repeats took from each origin of a selection of a merged collection
 // (#162): it keeps one of several posts with the same text, whichever part that one is of.
 
-import { hamming, normalizeText, PREFILTER_CODE_RULES, simhash } from '../pipeline/prefilter.js';
+import { hamming, normalizeText, PREFILTER_CODE_RULES, simhash } from '../../shared/sameText.js';
 import type { OriginRepeats } from '../../shared/origin.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id } from '../../shared/types.js';

@@ -1,6 +1,6 @@
 // The parts of an analysis that reads a selection without findings: what a digest's readers did.
 
-import type { PartResult } from '../readers/read.js';
+import type { PartResult } from './partResult.js';
 import { getDb } from '../sqlite.js';
 import type { Id } from '../../shared/types.js';
 

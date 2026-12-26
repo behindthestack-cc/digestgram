@@ -10,6 +10,7 @@ import { kindOfError, TelegramLog } from './telegramLog.js';
 import { appVersion } from './version.js';
 import type { ChannelCandidate } from '../shared/types.js';
 import type { NewPost } from './db.js';
+import type { Reach } from './db/readings.js';
 
 const require = createRequire(import.meta.url);
 // The MTProto client is CommonJS; require() keeps named imports reliable under ESM.
@@ -523,8 +524,7 @@ function extractLinks(msg: Any): string[] {
   return [...links].slice(0, 12);
 }
 
-/** Whether a reading reached the start of its window or the first post, or a limit cut it (#163). */
-export type Reach = 'whole' | 'cut';
+export type { Reach } from './db/readings.js';
 
 /** Newest posts of a channel inside the lookback window. */
 export async function fetchPosts(ch: TgChannel, opts: { limit: number; sinceUnix: number }): Promise<NewPost[]> {

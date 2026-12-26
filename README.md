@@ -830,7 +830,7 @@ src/server/
     walkLedger.ts         what the record of a walk holds beyond any run's: its channels, levels and posts kept
     runWalk.ts            the job of a walk, of “Run now” and of a refresh alike
     run.ts                the walk of “Run now”: the window, the walk, the second question, then what follows or the digest
-src/shared/               types and rules that the server and the pages use alike, such as search spelling, warnings and reasons
+src/shared/               types and rules that the server and the pages use alike, such as search spelling, comparing texts for being the same, warnings and reasons
 src/client/               React UI (setup wizard, project wizard, live run, digest reader); AppVersion.tsx is the navigation sidebar's version footer, DigestVersion.tsx the digest sidebar's version row
 CHANGELOG.md              what changed in each release (Keep a Changelog)
 docs/agents/releasing.md  the release procedure for agents
