@@ -135,13 +135,14 @@ describe('what a combined selection records', () => {
   it('keeps both sides’ criteria, numbers and verdicts, and no criteria of its own', async () => {
     const { fuel, ships } = three();
     const made = await w.combine(fuel, ships, 'first_not_second', { names: ['fuel', 'ships'] });
+    w.db.getDb().prepare("INSERT INTO comment_sets (id, selection_id, status, settings, created_at) VALUES ('of_ships', ?, 'finished', '{}', '')").run(ships);
     const s = await detail(made.id);
     expect(s.name).toBe('In “fuel”, but not “ships”');
     expect(s.costUsd).toBe(0);
     expect(s.snapshot.criteria.topicStatement).toEqual({ origin: 'unknown' });
-    expect(s.combination.sides.map((x: any) => [x.shortName, x.kept, x.unanswered, x.neverHad, x.exists, x.madeBy.kind])).toEqual([
-      ['fuel', 2, 0, 0, true, 'criteria'],
-      ['ships', 2, 1, 0, true, 'criteria'],
+    expect(s.combination.sides.map((x: any) => [x.shortName, x.kept, x.unanswered, x.neverHad, x.exists, x.commentSets, x.madeBy.kind])).toEqual([
+      ['fuel', 2, 0, 0, true, 0, 'criteria'],
+      ['ships', 2, 1, 0, true, 1, 'criteria'],
     ]);
     expect(s.combination.sides[0].madeBy.filterRules).toEqual({ origin: 'recorded', recorded: ['Drop posts that advertise.'] });
     const listed = await w.selectionPosts(made.id);
