@@ -1,5 +1,5 @@
 import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
-import { emptyChannelStats, noteReadEnded, upsertChannel } from '../db/collections.js';
+import { emptyChannelStats, upsertChannel } from '../db/collections.js';
 import { namedJob } from '../db/runChecks.js';
 import { collectionOfRun, emptyStats, getRun, updateRun } from '../db/runs.js';
 import { publish } from './events.js';
@@ -193,8 +193,12 @@ export interface RunLedger {
 
 /** What a job does at the end of its run, beyond the record. */
 export interface Around {
+  /** Before the row says that the run has ended. */
+  ending?(): void;
   /** After the row says that the run has ended, before the event that does. */
   ended?(): void;
+  /** The console gets the whole error of a run that couldn't be ended, not its message alone. */
+  printWholeCrash?: true;
 }
 
 /** Open the ledger of an existing run; the duration clock starts now. */
@@ -237,9 +241,8 @@ export function openRunLedger(runId: Id, around: Around = {}): RunLedger {
   const finish = (status: 'done' | 'failed' | 'cancelled', digestId: Id | null, error: string | null = null): void => {
     stats.finishedAt = new Date().toISOString();
     stats.durationMs = Date.now() - startedAt;
-    // A walk that failed or was cancelled ended its reading now; a finished one noted it already.
-    // Before the row: closing it closes the collection too, and the time is not stored after that.
-    if (getRun(runId)?.kind === 'walk') noteReadEnded(collectionId);
+    // Before the row: closing it closes the collection too, and what is noted of it isn't stored after that.
+    around.ending?.();
     updateRun(runId, { status, phase: status, stats, error, digestId });
     // Before the event: a page may ask for a check's note as soon as it sees it.
     around.ended?.();

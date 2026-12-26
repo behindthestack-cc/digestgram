@@ -16,7 +16,7 @@ import { startJudging } from '../comments/judge.js';
 import { makeCriteriaSelection } from '../pipeline/criteriaSelection.js';
 import { judgeAgain } from '../pipeline/jev.js';
 import { mtprotoTelegram } from '../pipeline/mtprotoTelegram.js';
-import { runJob } from '../pipeline/runJob.js';
+import { runWalk } from '../pipeline/runWalk.js';
 import { createRun } from '../pipeline/runLedger.js';
 import { snapshotsOf } from '../pipeline/runPlan.js';
 import { walkBubble, type TelegramPort, type WalkDeps } from '../pipeline/walk.js';
@@ -129,7 +129,7 @@ async function beginWalk(chain: Chain, step: StoredStep, spec: SpecOf<'walk'>): 
   setRefreshOf('collection', collectionId, { ...spec.of, ...(also.length ? { also } : {}) });
   if (spec.walkSelection) setRefreshOf('selection', selectionId, spec.walkSelection);
   const judged = plan.jev.enabled && !own ? (v: JevVerdict) => judgeAgain(v, plan.selection) : (v: JevVerdict) => v;
-  runJob(runId, async (ledger) => {
+  runWalk(runId, async (ledger) => {
     const classify = reusingClassify({ collectionId, selectionId, brief: plan.walkQuestion.brief, jev: plan.jev, selectionVerdict: judged });
     const deps = { classify, selectionVerdict: judged, pause: sleep, ledger, runId } satisfies Partial<WalkDeps>;
     const walked = spec.channels
