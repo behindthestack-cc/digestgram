@@ -5,7 +5,7 @@ import { getDb } from '../db.js';
 import { storedParts } from '../db/questions.js';
 import { originsOfSelection } from '../db/combined.js';
 import { takenPosts, type TakenPost } from '../db/takenOver.js';
-import { postsAsked } from '../questions/posts.js';
+import { postsForReaders } from '../questions/posts.js';
 import { questionParts } from '../questions/task.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { valueOf } from '../../shared/snapshotValue.js';
@@ -37,10 +37,10 @@ export const NAMES: [string, (s: QuestionSnapshot) => unknown][] = [
 ];
 
 /** The posts of an analysis that a reader of it read. */
-function readBy(analysisId: Id, snapshot: QuestionSnapshot, selectionId: Id): Set<number> {
+function readBy(analysisId: Id, snapshot: QuestionSnapshot): Set<number> {
   const read = new Set<number>();
   const parts = storedParts(analysisId);
-  const asked = postsAsked(snapshot, selectionId, analysisId);
+  const asked = postsForReaders(analysisId, snapshot);
   if (parts.every((p) => p.state === 'read') && parts.reduce((n, p) => n + p.posts, 0) === asked.length) {
     asked.forEach((p) => read.add(p.postId));
     return read;
@@ -72,7 +72,7 @@ export function takeoverFrom(fromId: Id, snapshot: QuestionSnapshot, posts: Read
   const byMessage = (ids: number[]) =>
     new Map((texts.all(JSON.stringify(ids)) as Record<string, unknown>[]).map((r) => [`${r.channel_tg_id}:${r.msg_id}`, { id: Number(r.id), text: r.text as string }]));
   const earlier = itsOwn ? new Map<number, never>() : takenPosts(fromId);
-  const read = new Set([...earlier.keys(), ...readBy(fromId, old, row.selection_id!)]);
+  const read = new Set([...earlier.keys(), ...readBy(fromId, old)]);
   const before = byMessage([...read]);
   const told = toldOrigins(snapshot);
   const originOf = told ? originsOfSelection(row.selection_id!, [...before.values()].map((p) => p.id)) : null;

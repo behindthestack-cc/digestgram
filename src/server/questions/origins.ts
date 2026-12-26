@@ -1,5 +1,5 @@
-// The origins of the posts a question reads (#162): attached to them, counted for its snapshot, and
-// counted again of what was read for the request that writes.
+// The origins of the posts a question reads (#162), which posts.ts attaches to them: counted for its
+// snapshot, and counted again of what was read for the request that writes.
 
 import { sharedTimeOf } from '../db/mergedInfo.js';
 import { partsOf } from '../db/merged.js';
@@ -11,8 +11,7 @@ import type { FindingView } from '../../shared/questions.js';
 import { originsOfSelection } from '../db/combined.js';
 import { originRepeats } from '../db/originRepeats.js';
 import { originsOfASelection } from '../db/origins.js';
-import { readPostIds, selectionOfAnalysis, storedParts } from '../db/questions.js';
-import { takenPosts } from '../db/takenOver.js';
+import { selectionOfAnalysis } from '../db/questions.js';
 import type { ReaderPost } from '../readers/split.js';
 import type { Id } from '../../shared/types.js';
 import type { OriginMaterial } from '../reconciler/origins.js';
@@ -20,16 +19,7 @@ import type { QuestionSnapshot } from '../snapshot.js';
 import { namesTold, type OriginsSnapshot } from '../snapshotOrigins.js';
 import { ORIGIN_RECONCILER_WORDING } from '../reconciler/origins.js';
 import { ORIGIN_READER_WORDING } from './originPrompt.js';
-import { keptOf } from './estimateKept.js';
-import { amongAsked } from './posts.js';
-import { questionParts } from './task.js';
-
-/** These posts, each with the names of its origins; unchanged where the selection has none. */
-export function withOrigins(selectionId: Id, posts: ReaderPost[]): ReaderPost[] {
-  if (!originsOfASelection(selectionId)) return posts;
-  const of = originsOfSelection(selectionId, posts.map((p) => p.postId));
-  return posts.map((p) => ({ ...p, origin: of.get(p.postId)?.names ?? [] }));
-}
+import { postsRead } from './posts.js';
 
 /** What the snapshot of a question records of these posts' origins; nothing where they have none. */
 export function originsToRecord(selectionId: Id, posts: ReaderPost[], hidden: boolean): OriginsSnapshot | undefined {
@@ -40,22 +30,6 @@ export function originsToRecord(selectionId: Id, posts: ReaderPost[], hidden: bo
     return { posts: own.length, channels: new Set(own.map((p) => p.channelTgId)).size, shared: own.filter((p) => p.origin!.length > 1).length };
   });
   return { ...origins, hidden, asked, wording: ORIGIN_READER_WORDING, reconcilerWording: ORIGIN_RECONCILER_WORDING };
-}
-
-/** The posts of an analysis that were read, every entry of them. A page asks while it runs, so the selection's posts are kept. */
-export function postsRead(analysisId: Id, snapshot: QuestionSnapshot): ReaderPost[] {
-  const posts = amongAsked(snapshot, keptOf(selectionOfAnalysis(analysisId)).posts);
-  let ids = readPostIds(analysisId);
-  if (!ids) {
-    // What was taken over was read, and no part holds it.
-    const taken = takenPosts(analysisId);
-    const parts = questionParts(snapshot, posts.filter((p) => !taken.has(p.postId)));
-    ids = new Set([
-      ...taken.keys(),
-      ...storedParts(analysisId).flatMap((stored, i) => stored.pieces.filter((p) => stored.state === 'read' || p.state === 'read').flatMap((p) => parts[i]!.slice(p.from, p.to).map((e) => e.postId))),
-    ]);
-  }
-  return posts.filter((p) => ids.has(p.postId));
 }
 
 /** What the request that writes is told of origins where these posts were read; nothing where they have none. */

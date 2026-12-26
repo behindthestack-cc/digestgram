@@ -13,7 +13,7 @@ import { analysisView, evidenceOf, findingsOf, isAtRest } from '../db/questions.
 import { sideNumbers } from './request.js';
 import { NAMES } from '../refresh/takeover.js';
 import type { ReaderPost } from '../readers/split.js';
-import { postsRead } from '../questions/origins.js';
+import { postsRead } from '../questions/posts.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { NEWS_GROUPS, notAskedAlike, type NewsAnalysis, type NewsCounts, type NewsGroup, type NewsMark, type NewsView } from '../../shared/findingNews.js';
