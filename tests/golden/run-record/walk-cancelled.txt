@@ -1,0 +1,18 @@
+made {"kind":"walk","status":"running","phase":"queued","error":null,"project_id":"<prj 1>","collection_id":"<col 1>","selection_id":"<sel 1>","analysis_id":null,"comment_set_id":null,"from_selection_id":null,"digest_id":null,"created_at":"<time 1>","updated_at":"<time 1>"}
+     {"funnel":{"channelsDiscovered":0,"channelsFetched":0,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"<time 2>","finishedAt":null,"durationMs":null,"llmFilterUsed":false,"models":{"planner":"minimax/minimax-m4","filter":"test/filter","writer":"test/writer","jev":"typesafe/jev-1.14"},"lookbackHours":720,"appVersion":"<version>","thenRun":{"choice":"nothing"}}
+row   phase="resolve_seeds"
+event phase info "Resolving seed channels" {"phase":"resolve_seeds"}
+event channel info "Alpha — queued" {"tgId":"11","title":"Alpha","username":"alpha","depth":0,"status":"queued","score":null,"reason":null,"stats":{"postsFetched":0,"postsAfterPrefilter":0,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0},"participants":5000}
+row   funnel.channelsDiscovered=1
+row   phase="crawl"
+event phase info "Walking the bubble" {"phase":"crawl"}
+event log info "Depth 0: 1 channel(s) to read."
+event channel info "Alpha — fetched" {"tgId":"11","title":"Alpha","username":"alpha","depth":0,"status":"fetched","score":null,"reason":null,"stats":{"postsFetched":5,"postsAfterPrefilter":5,"postsAfterJev":0,"meanRelevance":0,"meanSignal":0,"keptRatio":0},"participants":5000}
+event posts info "Alpha: 5 posts, 5 after prefilter" {"tgId":"11","title":"Alpha","fetched":5,"kept":5}
+row   funnel.channelsFetched=1 funnel.postsFetched=5 funnel.postsAfterPrefilter=5
+the reading of the collection has ended
+row   status="cancelled" phase="cancelled" finishedAt="<time 3>" durationMs=<ms>
+event error warn "Run cancelled" {"digestId":null,"stats":{"funnel":{"channelsDiscovered":1,"channelsFetched":1,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":5,"postsAfterPrefilter":5,"postsAfterJev":0,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"<time 2>","finishedAt":"<time 3>","durationMs":<ms>,"llmFilterUsed":false,"models":{"planner":"minimax/minimax-m4","filter":"test/filter","writer":"test/writer","jev":"typesafe/jev-1.14"},"lookbackHours":720,"appVersion":"<version>","thenRun":{"choice":"nothing"}}}
+times {"collection":"<time 1>","selection":"<time 4>","analysis":null,"comments":null,"check":null,"trial":null}
+ends  {"kind":"walk","status":"cancelled","phase":"cancelled","error":null,"project_id":"<prj 1>","collection_id":"<col 1>","selection_id":"<sel 1>","analysis_id":null,"comment_set_id":null,"from_selection_id":null,"digest_id":null}
+      {"funnel":{"channelsDiscovered":1,"channelsFetched":1,"channelsExpanded":0,"channelsGatedOut":0,"postsFetched":5,"postsAfterPrefilter":5,"postsAfterJev":0,"postsAfterLlm":0,"postsInDigest":0},"cost":{"jevCalls":0,"jevInputTokens":0,"jevCostUsd":0,"chatCalls":0,"chatInputTokens":0,"chatOutputTokens":0,"chatCostUsd":0,"totalUsd":0},"depthReached":0,"startedAt":"<time 2>","finishedAt":"<time 3>","durationMs":<ms>,"llmFilterUsed":false,"models":{"planner":"minimax/minimax-m4","filter":"test/filter","writer":"test/writer","jev":"typesafe/jev-1.14"},"lookbackHours":720,"appVersion":"<version>","thenRun":{"choice":"nothing"}}

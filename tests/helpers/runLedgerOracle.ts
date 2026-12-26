@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 import { expect } from 'vitest';
 import { defaultWorld, patchedConfig, tmp, waitForRun, type Pipeline } from '../fixtures/bubble.js';
 
@@ -45,8 +46,18 @@ export interface RunRowSnapshot {
   stats: unknown;
 }
 
-/** Collects the run row as read back after each update. Reset it per scenario. */
+/** Collects the run row after each update of its state. Reset it per scenario. */
 export const recorded: RunRowSnapshot[] = [];
+
+/** Fills it from the database itself, whichever module writes the row. */
+export function recordRows(d: DatabaseSync): void {
+  d.function('record_row', { varargs: true }, (status, phase, error, digestId, stats) => {
+    recorded.push({ status, phase, error, digestId, stats: JSON.parse(stats as string) } as RunRowSnapshot);
+    return null;
+  });
+  d.exec(`CREATE TEMP TRIGGER row_written AFTER UPDATE OF status, phase, stats_json, error, digest_id ON main.runs
+    BEGIN SELECT record_row(NEW.status, NEW.phase, NEW.error, NEW.digest_id, NEW.stats_json); END`);
+}
 
 /** The run still `running`: a trigger fires before startRun has returned the id. */
 export function runningRunId(db: Pipeline['db']): string {

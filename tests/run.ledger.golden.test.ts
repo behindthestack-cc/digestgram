@@ -7,27 +7,13 @@ vi.hoisted(() => {
 });
 
 import { defaultWorld, loadPipeline, setWorld, type Pipeline } from './fixtures/bubble.js';
-import { recorded, runScenario, runningRunId } from './helpers/runLedgerOracle.js';
+import { recorded, recordRows, runScenario, runningRunId } from './helpers/runLedgerOracle.js';
 
 /**
  * The run-ledger golden oracle (spec #14): the run row as written phase by phase, the final
  * row and the event stream, including cancel requests and a failure after the readers.
  * The renderer failure lives in run.ledger.render.golden.test.ts (its mock is per file).
  */
-
-// Records the run row as read back after every update, not the update's arguments.
-vi.mock('../src/server/db.js', async (importOriginal) => {
-  const actual = (await importOriginal()) as typeof import('../src/server/db.js');
-  const { recorded } = await import('./helpers/runLedgerOracle.js');
-  return {
-    ...actual,
-    updateRun: (...args: Parameters<typeof actual.updateRun>) => {
-      actual.updateRun(...args);
-      const row = actual.getRun(args[0]);
-      if (row) recorded.push({ status: row.status, phase: row.phase, error: row.error, digestId: row.digestId, stats: row.stats });
-    },
-  };
-});
 
 type Fn = (...args: never[]) => unknown;
 
@@ -38,6 +24,7 @@ describe('run ledger golden oracle', () => {
 
   beforeAll(async () => {
     pipeline = await loadPipeline();
+    recordRows(pipeline.db.getDb());
     cancelRun = (await import('../src/server/pipeline/run.js')).cancelRun;
   });
   afterEach(() => {
