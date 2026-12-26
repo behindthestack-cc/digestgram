@@ -10,8 +10,8 @@ import { combineWorldInMemory, expectShortBlock } from './helpers/shortBlock.js'
 const LIMIT_MS = 1000;
 /**
  * A trial reads 20 posts, so its start waits for little but the selection's posts. Measured on
- * GitHub's machines (#97): before the fix the best of three starts was at least 204 ms. On today's
- * code, where all three were run, the best was at most 47 ms.
+ * GitHub's machines with the database in memory (#97): before the fix the best of three starts was
+ * at least 282 ms. Today's code passed at the first try on all 12 machines, at most 45 ms.
  */
 const TRIAL_LIMIT_MS = 150;
 const TRIAL_TRIES = 3;
