@@ -166,13 +166,6 @@ export function openRunLedger(runId: Id, around: Around = {}): OpenLedger {
       emit('phase', 'info', PHASE_LABEL[p], { phase: p });
     },
 
-
-
-
-
-
-
-
     chargeJev(calls, usage) {
       stats.cost.jevCalls += calls;
       stats.cost.jevInputTokens += usage.inputTokens;
@@ -192,7 +185,6 @@ export function openRunLedger(runId: Id, around: Around = {}): OpenLedger {
       updateRun(runId, { stats });
     },
     cancelRequested: () => cancelRequests.has(runId),
-
 
     done(digestId) {
       // A fetch of comments asks no model.
