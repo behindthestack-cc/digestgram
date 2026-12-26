@@ -2,10 +2,12 @@
 
 import type { FastifyInstance } from 'fastify';
 import * as db from '../db.js';
-import { analysisView, findingsOf, questionsOf } from '../db/questions.js';
+import { analysisView, findingsOf } from '../questions/view.js';
+import { questionsOf, storedAnalysis } from '../db/questions.js';
 import { prepareQuestion, startAnswerJob, startQuestion } from '../questions/job.js';
 import { parseQuestion } from '../questions/request.js';
 import { selectionExists } from '../db/overview.js';
+import type { AnalysisView, FindingView } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
@@ -37,7 +39,7 @@ export function registerQuestions(app: FastifyInstance): void {
   app.get('/api/analyses/:id', async (req, reply) => {
     const analysis = analysisView((req.params as { id: Id }).id);
     if (!analysis) return fail(reply, 'Analysis not found.', 404);
-    return reply.send({ analysis });
+    return reply.send({ analysis } satisfies { analysis: AnalysisView });
   });
 
   /** Asks the reconciler alone, for an analysis whose answer is missing. */
@@ -49,7 +51,7 @@ export function registerQuestions(app: FastifyInstance): void {
 
   app.get('/api/analyses/:id/findings', async (req, reply) => {
     const { id } = req.params as { id: Id };
-    if (!analysisView(id)) return fail(reply, 'Analysis not found.', 404);
-    return reply.send({ findings: findingsOf(id) });
+    if (!storedAnalysis(id)) return fail(reply, 'Analysis not found.', 404);
+    return reply.send({ findings: findingsOf(id) } satisfies { findings: FindingView[] });
   });
 }

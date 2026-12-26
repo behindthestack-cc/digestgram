@@ -775,7 +775,7 @@ npx tsx scripts/writer-ab.ts --db <copy.sqlite> [--run <id>] [--models a,b] [--o
 config/config.yaml        all tunables
 src/server/
   api.ts                  the HTTP API's front (Fastify); the routes are in api/, one file per part (projects, runs, collections, selections, compare, merge, combine, refresh, changes, findingNews, deletion, digests, questions, planner, setup)
-  db.ts                   the database module's front; the queries are in db/, one file per part
+  db.ts                   the database module's front; the queries are in db/, one file per part; the module imports nothing above it (ADR 0011)
   config.ts, secrets.ts   YAML + env, secret resolution
   sqlite.ts               the SQLite connection: getDb and the read-only one for the scripts
   db/open.ts, db/convert.ts  opening the database (version check, the refusals and their messages) and converting it (backup, all or nothing)
@@ -795,7 +795,7 @@ src/server/
   refresh/                repeating a collection with its selections, questions and digests
   changes/, findingNews/  what changed between two collections and what is new in the findings
   readers/                going through every post of a selection in parts, whatever for: the split, the limits, the requests side by side, finding a quote in its post
-  questions/              asking a question of a selection: what the readers are told, checking their answer into findings, the job, the requests rebuilt from the snapshot; posts.ts is the one place for which posts a question reads
+  questions/              asking a question of a selection: what the readers are told, checking their answer into findings, the job, the requests rebuilt from the snapshot; posts.ts is the one place for which posts a question reads, view.ts makes of a stored analysis what a page, a file or a request shows
   scopeCheck/             the scope check: the draw, the search, the second model's reading, the estimate, the result and the way out; ADR 0006
   comments/               fetching the comments under a selection’s posts (a port of its own, which joins nothing) and Jev’s judgement of them
   export/                 the ZIP of a result: CSV, Markdown, HTML and the method note

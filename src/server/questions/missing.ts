@@ -2,7 +2,7 @@
 // job on the same analysis: the posts are split as the first time, and only what wasn't read is asked.
 
 import * as db from '../db.js';
-import { analysisSnapshotJson, analysisView, commentsDeleted, createReadRun, storedParts, type Piece } from '../db/questions.js';
+import { analysisSnapshotJson, commentsDeleted, createReadRun, storedAnalysis, type StoredAnalysis, storedParts, type Piece } from '../db/questions.js';
 import { runJob } from '../runs.js';
 import { halfway, type ReaderPost } from '../readers/split.js';
 import { postsAsked, postsForReaders } from './posts.js';
@@ -57,9 +57,9 @@ const workOf = ({ parts }: Missing): Work[] =>
   parts.flatMap(({ number, all, pieces }) => pieces.filter((p) => p.state !== 'read').map(({ from, to }) => ({ part: number, from, to, all })));
 
 /** Why nothing can be read for this analysis now, or what would be. */
-function missing(analysisId: Id): { ok: true; missing: Missing; view: AnalysisView } | { ok: false; error: string; status: number } {
+function missing(analysisId: Id): { ok: true; missing: Missing; view: StoredAnalysis } | { ok: false; error: string; status: number } {
   const refuse = (error: string, status = 400) => ({ ok: false as const, error, status });
-  const view = analysisView(analysisId);
+  const view = storedAnalysis(analysisId);
   if (!view) return refuse('Analysis not found.', 404);
   if (view.status === 'running') return refuse(BUSY, 409);
   if (view.status === 'finished') return refuse(FINISHED, 409);

@@ -27,3 +27,4 @@ The three files below keep to a rule of their own, so that nothing comes in thro
 - What only reads tables stays in the database module even when it serves one feature, such as whether the sides of a combination are still there.
 - A caller that needs the state, the counts or the settings of an analysis takes `storedAnalysis`. It is cheaper: the origins of an unfinished analysis need its posts.
 - Queries outside `src/server/db/` stay where they are. The rule says what the database module imports, not where SQL may stand.
+- Writing the rows of a project lies in the database module, so `db/projects.ts` exports `updateProject`, which checks nothing. It is for the project module (`projects.ts`), which checks a request first, and for the two remembered choices only. `db.ts` doesn’t export it, so the rule of ADR 0001 stands.

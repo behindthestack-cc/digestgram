@@ -4,8 +4,8 @@
 
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
-import { analysisView } from '../db/questions.js';
 import { nameTaken, storedPrompt, storedPrompts, type StoredPrompt } from '../db/prompts.js';
+import { storedAnalysis } from '../db/questions.js';
 import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS } from '../reconciler/prompt.js';
 import { recorded } from '../snapshot.js';
 import { fold } from '../../shared/columnCheck.js';
@@ -178,6 +178,6 @@ export function toStore(values: PromptValues, projectLanguage?: string): PromptV
 export function valuesToStore(analysisId: string): PromptValues | null {
   const values = valuesOfAnalysis(analysisId);
   if (!values) return null;
-  const project = db.getProject(analysisView(analysisId)!.projectId);
+  const project = db.getProject(storedAnalysis(analysisId)!.projectId);
   return toStore(values, project ? project.settings.language || getConfig().digest.language : undefined);
 }

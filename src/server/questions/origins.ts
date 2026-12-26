@@ -72,9 +72,9 @@ function lackingOf(selectionId: Id, names: string[]): Pick<OriginsView, 'incompl
 }
 
 /** What the analysis's page says of the origins of the posts it asked; `complete` spares counting what was read of one that is. */
-export function originsView(analysisId: Id, snapshot: QuestionSnapshot, { complete, posts }: { complete: boolean; posts: number }): { origins?: OriginsView } {
+export function originsView(analysisId: Id, snapshot: QuestionSnapshot, { complete, posts }: { complete: boolean; posts: number }): OriginsView | undefined {
   const { origins } = snapshot;
-  if (!origins) return {};
+  if (!origins) return undefined;
   const selectionId = selectionOfAnalysis(analysisId);
   let read = origins.asked.map((a) => a.posts);
   if (!complete) {
@@ -85,14 +85,14 @@ export function originsView(analysisId: Id, snapshot: QuestionSnapshot, { comple
   const { of, names, hidden, asked } = origins;
   // Every post of a merged collection is of some part of it; of two sides, a post of both counts under each.
   const none = of === 'sides' ? posts - (asked[0]!.posts + asked[1]!.posts - asked[0]!.shared) : 0;
-  return { origins: { of, names, hidden, asked, read, ...(none > 0 ? { none } : {}), ...lackingOf(selectionId, names), ...(repeats ? { repeats } : {}) } };
+  return { of, names, hidden, asked, read, ...(none > 0 ? { none } : {}), ...lackingOf(selectionId, names), ...(repeats ? { repeats } : {}) };
 }
 
-/** Each finding of a question asked of this selection, with the places of its post's origins. */
-export function withFindingOrigins(selectionId: Id, { origins }: QuestionSnapshot, findings: FindingView[]): FindingView[] {
-  if (!origins) return findings;
-  const of = originsOfSelection(selectionId, findings.flatMap((f) => f.postId ?? []));
-  return findings.map((f) => (f.postId === null ? f : { ...f, origins: (of.get(f.postId)?.names ?? []).map((n) => origins.names.indexOf(n)) }));
+/** For the post of a finding of a question asked of this selection, the places of its origins; undefined where there are none. */
+export function findingOrigins(selectionId: Id, { origins }: QuestionSnapshot, postIds: number[]): (postId: number | null) => number[] | undefined {
+  if (!origins) return () => undefined;
+  const of = originsOfSelection(selectionId, postIds);
+  return (postId) => (postId === null ? undefined : (of.get(postId)?.names ?? []).map((n) => origins.names.indexOf(n)));
 }
 
 /** How a trial's draw of a combined selection is mixed (#162); undefined for every other selection. */

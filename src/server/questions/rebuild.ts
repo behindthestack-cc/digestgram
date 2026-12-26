@@ -1,6 +1,7 @@
 // The requests of a stored analysis, built again from its snapshot and the stored posts.
 
-import { analysisSnapshotJson, analysisView, evidenceOf, storedParts } from '../db/questions.js';
+import { analysisSnapshotJson, storedAnalysis, storedParts } from '../db/questions.js';
+import { evidenceOf } from './view.js';
 import { firstRequests, lastRequest, type Material, type Request } from '../reconciler/requests.js';
 import { parseQuestionSnapshot } from '../snapshot.js';
 import type { Id } from '../../shared/types.js';
@@ -24,7 +25,7 @@ export function rebuildRequests(analysisId: Id): ReturnType<typeof readerRequest
  */
 export function rebuildReconcilerRequests(analysisId: Id): Request[] {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
-  const { postsRead: read, answer, comments } = analysisView(analysisId)!;
+  const { postsRead: read, answer, comments } = storedAnalysis(analysisId)!;
   const from: Material = { asking: asking(snapshot), findings: evidenceOf(analysisId), read, settings: reconcilerSettings(snapshot), ...(comments ? { comments } : {}), origins: originMaterial(analysisId, snapshot) };
   if (from.findings.length === 0) return [];
   const first = firstRequests(from);

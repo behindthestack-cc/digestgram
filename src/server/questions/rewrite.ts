@@ -3,7 +3,8 @@
 
 import * as db from '../db.js';
 import { createRewriteRun } from '../db/findings.js';
-import { analysisView, cannotCount, evidenceOf } from '../db/questions.js';
+import { evidenceOf } from './view.js';
+import { cannotCount, storedAnalysis } from '../db/questions.js';
 import { runJob } from '../runs.js';
 import { openRouterKey } from '../secrets.js';
 import { valueOf } from '../../shared/snapshotValue.js';
@@ -16,7 +17,7 @@ import { BUSY, NO_KEY, toWriteWith, write } from './job.js';
 export async function rewriteCost(
   madeFromId: Id,
 ): Promise<{ ok: true; costUsd: number | null; costHighUsd: number | null } | { ok: false }> {
-  const view = analysisView(madeFromId);
+  const view = storedAnalysis(madeFromId);
   if (!view || !db.getProject(view.projectId)) return { ok: false };
   const { snapshot } = toWriteWith(madeFromId);
   const { reconciler } = await pricesOf({ reconciler: valueOf(snapshot.models.reconciler) });
@@ -28,7 +29,7 @@ export type StartRewriteResult = { ok: true; runId: Id; analysisId: Id } | { ok:
 
 export function startRewriteJob(madeFromId: Id): StartRewriteResult {
   const refuse = (error: string, status = 400): StartRewriteResult => ({ ok: false, error, status });
-  const view = analysisView(madeFromId);
+  const view = storedAnalysis(madeFromId);
   if (!view) return refuse('Analysis not found.', 404);
   if (view.status === 'running') return refuse(BUSY, 409);
   if (!view.answer) return refuse('It has no answer yet. Write the answer first.', 409);

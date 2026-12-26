@@ -3,7 +3,7 @@
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { findingPost, setExcluded } from '../db/findings.js';
-import { analysisView } from '../db/questions.js';
+import { storedAnalysis } from '../db/questions.js';
 import { BUSY } from '../questions/job.js';
 import { rewriteCost, startRewriteJob } from '../questions/rewrite.js';
 import { MAX_REASON_LENGTH } from '../../shared/questions.js';
@@ -11,7 +11,7 @@ import type { Id } from '../../shared/types.js';
 import { fail } from './shared.js';
 
 function change(reply: FastifyReply, id: Id, body: unknown, excluded: boolean) {
-  const view = analysisView(id);
+  const view = storedAnalysis(id);
   if (!view) return fail(reply, 'Analysis not found.', 404);
   // While posts are read the numbers move, and an answer that is being written has its findings already.
   if (view.status === 'running') return fail(reply, BUSY, 409);
