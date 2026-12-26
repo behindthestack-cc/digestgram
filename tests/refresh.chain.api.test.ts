@@ -178,19 +178,23 @@ describe('something deleted in the middle', () => {
     return (kind: Parameters<typeof deletePart>[0], id: string) => expect(deletePart(kind, id, deletionOf(kind, id)!.token).ok).toBe(true);
   }
 
-  /** A refresh in whose question step `then` is called once, in the middle of the work. */
+  /** A refresh in whose question or digest step `then` is called once, in the middle of the work. */
   async function refreshMeeting(during: 'its posts are read' | 'its price is worked out', then: () => void, collectionId: string, choice: object = {}) {
     const res = await call<{ refreshId: string }>('POST', `/api/collections/${collectionId}/refresh`, choice);
     expect(res.status, JSON.stringify(res.body)).toBe(202);
     // After the preview that the start made, so that only the step is met: its posts are read first, and the origins of the answer are looked up while its price is worked out.
     const posts = await import('../src/server/db/selectionPosts.js');
     const origins = await import('../src/server/questions/origins.js');
-    const { readablePosts } = posts;
+    const { survivingPostIds } = posts;
     const { materialOf } = origins;
     const met = vi.fn(then);
     const work =
       during === 'its posts are read'
-        ? vi.spyOn(posts, 'readablePosts').mockImplementationOnce((...of) => (met(), readablePosts(...of)))
+        ? vi.spyOn(posts, 'survivingPostIds').mockImplementationOnce((...of) => {
+            const ids = survivingPostIds(...of);
+            met();
+            return ids;
+          })
         : vi.spyOn(origins, 'materialOf').mockImplementationOnce((...of) => (met(), materialOf(...of)));
     const view = await settled(res.body.refreshId);
     work.mockRestore();
@@ -201,16 +205,18 @@ describe('something deleted in the middle', () => {
   const SELECTION_GONE = 'The selection this job would use was deleted. Nothing was started.';
   const COMMENTS_GONE = 'This question read comments, and they weren’t fetched.';
   it.each([
-    ['selection', 'its posts are read', SELECTION_GONE],
-    ['selection', 'its price is worked out', SELECTION_GONE],
-    ['comment_set', 'its price is worked out', COMMENTS_GONE],
-  ] as const)('starts no question when the new %s is deleted while %s', async (gone, during, said) => {
+    ['question', 'selection', 'its posts are read', SELECTION_GONE],
+    ['question', 'selection', 'its price is worked out', SELECTION_GONE],
+    ['question', 'comment_set', 'its price is worked out', COMMENTS_GONE],
+    ['digest', 'selection', 'its posts are read', SELECTION_GONE],
+  ] as const)('starts no %s when the new %s is deleted while %s', async (kind, gone, during, said) => {
     const w = await walk();
     const withSet = gone === 'comment_set';
     const old = withSet ? (await job(`/api/selections/${w.selectionId}/comments`)).run.commentSetId! : null;
-    await ask(w.selectionId, old ? { ...QUESTION, comments: { set: old } } : QUESTION);
-    const questions = () => rows('SELECT 1 FROM runs WHERE analysis_id IS NOT NULL').length;
-    const before = questions();
+    if (kind === 'digest') await job(`/api/selections/${w.selectionId}/digests`);
+    else await ask(w.selectionId, old ? { ...QUESTION, comments: { set: old } } : QUESTION);
+    const started = () => rows('SELECT 1 FROM runs WHERE kind = ?', kind).length;
+    const before = started();
     // More than the preview expected, so that the step asks unless it sees the deletion first. (Comments would be fetched for them too.)
     if (!withSet) {
       telegram.during = () => {
@@ -223,8 +229,8 @@ describe('something deleted in the middle', () => {
 
     const view = await refreshMeeting(during, () => goes(gone, newest()), w.collectionId, withSet ? { comments: [w.selectionId] } : {});
 
-    expect(failedAt(view), JSON.stringify(view.steps)).toMatchObject({ kind: 'question', state: 'failed', error: said });
-    expect(questions()).toBe(before);
+    expect(failedAt(view), JSON.stringify(view.steps)).toMatchObject({ kind, state: 'failed', error: said });
+    expect(started()).toBe(before);
   });
 
   it('reads every post itself when the analysis it would take findings from is deleted while its price is worked out', async () => {

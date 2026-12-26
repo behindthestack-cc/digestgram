@@ -7,7 +7,8 @@ import { appVersion } from '../version.js';
 import { errorMessage, formatUtc } from '../util.js';
 import { citedKeys } from '../db/cited.js';
 import { inTransaction } from '../db/parts.js';
-import { jevGaveNoAnswer } from '../db/selectionPosts.js';
+import { jevGaveNoAnswer, survivingPostIds } from '../db/selectionPosts.js';
+import { inTurns, slices, type Turns } from '../readers/turns.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id, LlmVerdict, PostRecord, Project, ReasoningEffort } from '../../shared/types.js';
 import { topicForProject, type BriefFields } from './brief.js';
@@ -218,6 +219,15 @@ export interface DigestJob {
   known?: Map<number, LlmVerdict>;
 }
 
+function* survivingPosts(selectionId: Id): Turns<PostRecord[]> {
+  const ids = survivingPostIds(selectionId);
+  yield;
+  return yield* slices(ids, (slice) => db.listPosts(selectionId, { ids: slice }));
+}
+
+/** The surviving posts as `listPosts` gives them, read in turns: a large selection has many. */
+export const survivorsOf = (selectionId: Id): Promise<PostRecord[]> => inTurns(survivingPosts(selectionId));
+
 /** Writes and stores the digest; returns its id, or null when it was cancelled. Throws when it fails. */
 export async function writeDigestFrom({ runId, collectionId, selectionId, shape, ledger, cancelled, known, startCheck }: DigestJob): Promise<Id | null> {
   // Beside the digest (#148): it is never waited for and changes nothing of it.
@@ -231,7 +241,7 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
   };
 
   // ---------------------------------------------------------- corpus
-  const survivors: PostRecord[] = db.listPosts(selectionId, { stage: 'jev' });
+  const survivors = await survivorsOf(selectionId);
   if (survivors.length === 0) {
     throw new Error(noSurvivorsMessage(jevGaveNoAnswer(selectionId)));
   }
