@@ -399,8 +399,8 @@ describe('the job', () => {
     const cancelled = await waitForRun(db, started.runId);
     expect(cancelled.status).toBe('cancelled');
     expect(llm.chat).not.toHaveBeenCalled();
-    // The posts are read in turns: a cancel that falls into that leaves no analysis behind.
-    expect(cancelled.analysisId).toBeFalsy();
+    // It is seen once the posts are read, before the readers' work is planned.
+    expect(cancelled.analysisId).toBeNull();
   });
 
   it('runs beside another of the same selection, each with its own digest, verdicts and cost', async () => {

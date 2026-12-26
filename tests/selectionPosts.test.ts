@@ -56,7 +56,7 @@ describe('the survivors as a digest reads them, in slices', () => {
       .run(id, JSON.stringify({ relevance: 0.9, signal: 0.8, kind: 'news', keep: true, reason: 'on_topic' }), collectionId);
 
     const survivors = await survivorsOf(id);
-    expect(survivors).toHaveLength(1200);
+    expect(survivors.map((p) => p.msgId)).toEqual(posts.toSorted((a, b) => b.date - a.date || a.msgId - b.msgId).map((p) => p.msgId));
     expect(survivors).toEqual(w.db.listPosts(id, { stage: 'jev' }));
   });
 });

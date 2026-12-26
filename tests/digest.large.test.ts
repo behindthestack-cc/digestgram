@@ -26,11 +26,10 @@ const posts: SeedPost[] = Array.from({ length: 30_000 }, (_, i) => ({
   text: `Post ${i}. ${'The harbour council met again about the dredging plans and the budget. '.repeat(6)}`,
 }));
 
-// Each limit is at least 3 times what GitHub's machines measure (61 to 90 ms and 113 ms).
+// Each limit is below what GitHub's machines measured before, with more than twice what they usually measure now as room.
 const SELECTIONS = [
-  { surviving: 2000, every: 15, limitMs: 260 }, // at most half of what they measured before
-  // Read in one go the survivors blocked for 318 ms on a fast machine of GitHub's and 711 ms on a Mac.
-  { surviving: 30_000, every: 1, limitMs: 350 },
+  { surviving: 2000, every: 15, limitMs: 260 }, // before 535 ms, now 50 to 109, once 178
+  { surviving: 30_000, every: 1, limitMs: 270 }, // before 318 ms, now about 115
 ];
 
 describe.each(SELECTIONS)('a digest of 30,000 posts, $surviving of them surviving', ({ surviving, every, limitMs }) => {
