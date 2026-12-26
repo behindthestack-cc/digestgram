@@ -139,10 +139,11 @@ export async function asked(selectionId: string, more: object = {}) {
 }
 
 export async function settled(refreshId: string): Promise<RefreshView> {
-  for (let i = 0; i < 400; i++) {
+  // Tries, not a time: some tests move the clock by days.
+  for (let i = 0; i < 4000; i++) {
     const { body } = await call<RefreshView>('GET', `/api/refreshes/${refreshId}`);
     if (body.state !== 'running') return body;
-    await new Promise((r) => setTimeout(r, 25));
+    await new Promise((r) => setTimeout(r, 5));
   }
   throw new Error('the refresh did not finish');
 }

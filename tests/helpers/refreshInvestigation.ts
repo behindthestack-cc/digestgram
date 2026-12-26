@@ -1,6 +1,6 @@
 // An investigation with every kind of step, to be refreshed, for the tests of where one stops (#161).
 import { expect, vi } from 'vitest';
-import { setWorld } from '../fixtures/bubble.js';
+import { setWorld, waitForRun } from '../fixtures/bubble.js';
 import { asked, call, db, llm, post, seen, walked, world } from './refreshApp.js';
 
 export const NEW = 'A third crane was set up on the quay this week to unload the grain ships.';
@@ -29,11 +29,8 @@ export async function investigation() {
 }
 
 async function ended(runId: string) {
-  for (let i = 0; i < 400; i++) {
-    const run = db.getRun(runId)!;
-    if (run.status !== 'running') return expect(run.status, run.error ?? '').toBe('done');
-    await new Promise((r) => setTimeout(r, 25));
-  }
+  const run = await waitForRun(db, runId);
+  expect(run.status, run.error ?? '').toBe('done');
 }
 
 /** The texts Jev was asked about. */
