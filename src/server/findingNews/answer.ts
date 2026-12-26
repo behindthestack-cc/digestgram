@@ -3,7 +3,7 @@
 
 import { insertRun } from '../db/newRun.js';
 import { getConfig } from '../config.js';
-import { getDb, newId, nowIso, type Row } from '../sqlite.js';
+import { getDb, nowIso, type Row } from '../sqlite.js';
 import { inTransaction } from '../db/parts.js';
 import { changeAnswers, saveChangeAnswer } from '../db/changeAnswers.js';
 import { evidenceOf } from '../db/questions.js';

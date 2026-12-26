@@ -1,6 +1,5 @@
 // The comments of a selection: the sets, their posts and comments, and the commenters.
 
-import { insertRun } from './newRun.js';
 import { createHmac, randomBytes } from 'node:crypto';
 import type {
   CommentCandidate,
@@ -26,6 +25,7 @@ import type { Id, RunStats } from '../../shared/types.js';
 import type { FetchedComment } from '../comments/port.js';
 import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
 import { accountsOfSet } from './commentAccounts.js';
+import { insertRun } from './newRun.js';
 import { close, inTransaction, mustBeBeingMade, mustStillExist } from './parts.js';
 import { postUrl } from './posts.js';
 import { stageOf } from './postPages.js';

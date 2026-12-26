@@ -1,14 +1,14 @@
 // The posts of the two sides of a combination and what they said of them (#160).
 
-import { insertRun } from './newRun.js';
 import { setImmediate } from 'node:timers/promises';
 import { isIn, jevWasOffFor, type CombineOperation, type SideState, type SideVerdict } from '../../shared/combine.js';
 import type { Id, JevVerdict, RunStats } from '../../shared/types.js';
 import { combinationOf } from '../../shared/madeFrom.js';
 import { isUnjudgedReason } from '../../shared/reasons.js';
-import { getDb, json, newId, nowIso, type Row } from '../sqlite.js';
+import { getDb, json, nowIso, type Row } from '../sqlite.js';
 import { close, inTransaction, mustStillExist } from './parts.js';
 import { originsOfPosts, isMerged, type PostOrigin } from './merged.js';
+import { insertRun } from './newRun.js';
 import { stageOf } from './postPages.js';
 import { createSelection, selectionRecord, selectionSnapshot } from './selections.js';
 import type { SelectionSnapshot } from '../snapshot.js';
