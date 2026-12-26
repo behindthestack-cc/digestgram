@@ -9,14 +9,14 @@ import { readSource } from '../selections/source.js';
 import { SWITCHABLE_KINDS, type SelectionSettings } from '../../shared/selectionSettings.js';
 import type { Id } from '../../shared/types.js';
 import type { RunPlan } from './runPlan.js';
-import type { RunLedger } from './runLedger.js';
+import type { WalkLedger } from './walkLedger.js';
 
 /**
  * Makes the selection with the criteria from the walk's one, and points the run at it. Returns its id,
  * or null when the run has ended, cancelled or failed: the walk's selection and the collection stay
  * as they are, and the one with the criteria is incomplete.
  */
-export async function makeCriteriaSelection(runId: Id, walkSelectionId: Id, plan: RunPlan, ledger: RunLedger): Promise<Id | null> {
+export async function makeCriteriaSelection(runId: Id, walkSelectionId: Id, plan: RunPlan, ledger: WalkLedger): Promise<Id | null> {
   const source = readSource(walkSelectionId);
   if (!source) throw new Error('The selection of the walk is gone.');
   const { topicStatement, coverage, filterRules } = plan.brief;

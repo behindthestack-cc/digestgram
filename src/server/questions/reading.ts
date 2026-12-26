@@ -108,7 +108,12 @@ export async function readInto(ledger: RunLedger, task: ReaderTask<FindingRow>, 
         const added = store.piece({ ...result, error, number: w.part, rows }, w);
         const failed = result.state === 'failed' && !failedParts.has(result.number);
         if (failed) failedParts.add(result.number);
-        ledger.partRead(result.state === 'read' ? completed(posts) : 0, failed ? 1 : 0, added ?? result.rows.length);
+        ledger.count((stats) => {
+          const reading = stats.reading!;
+          reading.postsRead += result.state === 'read' ? completed(posts) : 0;
+          reading.partsFailed += failed ? 1 : 0;
+          reading.findings += added ?? result.rows.length;
+        });
         ledger.checkpoint();
       });
       if (result.state === 'read') {

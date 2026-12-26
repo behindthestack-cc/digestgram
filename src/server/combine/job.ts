@@ -72,6 +72,8 @@ async function readAndWrite(ledger: RunLedger, projectId: Id, runId: Id, sources
     snapshot: JSON.stringify(mergedSnapshot(walks)),
     readAt: walks.map((w) => w.readAt).sort().at(-1)!,
   });
-  ledger.merged(merged.posts.length, merged.channels.length);
+  ledger.count((stats) => {
+    if (stats.merge) stats.merge = { ...stats.merge, posts: merged.posts.length, channels: merged.channels.length };
+  });
   return id;
 }

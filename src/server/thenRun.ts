@@ -39,7 +39,9 @@ export async function askThen(selectionId: Id, then: RunThen, ledger: RunLedger)
   if (ledger.cancelRequested()) return ledger.cancelled();
   const started = startQuestionJob(selectionId, parsed.question, prices);
   if (!started.ok) return couldNot(started.error);
-  ledger.followedBy(started.runId, started.analysisId);
+  ledger.count((stats) => {
+    stats.thenRun = { ...stats.thenRun!, runId: started.runId, analysisId: started.analysisId };
+  });
   ledger.event('llm', 'info', `Asking “${prompt.name}” of the selection, in a run of its own`);
   ledger.done(null);
 }

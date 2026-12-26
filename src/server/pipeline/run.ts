@@ -6,7 +6,8 @@ import { planRun, snapshotsOf, type RunPlan } from './runPlan.js';
 import { walkBubble } from './walk.js';
 import { makeCriteriaSelection } from './criteriaSelection.js';
 import { mtprotoTelegram } from './mtprotoTelegram.js';
-import { cancelRun, createRun, type RunLedger } from './runLedger.js';
+import { cancelRun, type RunLedger } from './runLedger.js';
+import { createRun, type WalkLedger } from './walkLedger.js';
 import { runWalk } from './runWalk.js';
 import { lookbackHoursSchema, rememberDigestLength, rememberThenRun } from '../projects.js';
 import { UNKNOWN_LENGTH, isRequestedLength, mostOutputOf } from './digestLimits.js';
@@ -74,7 +75,7 @@ export async function startWalk(projectId: Id, options: StartRunOptions, follows
 }
 
 async function execute(
-  ledger: RunLedger,
+  ledger: WalkLedger,
   runId: Id,
   project: Project,
   cfg: AppConfig,

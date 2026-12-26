@@ -89,6 +89,9 @@ async function combine(ledger: RunLedger, runId: Id, request: CombineRequest): P
     madeName: own,
     posts,
   });
-  ledger.combined(made.posts, made.kept);
+  ledger.count((stats) => {
+    stats.combine = { ...stats.combine!, posts: made.kept };
+    Object.assign(stats.funnel, { postsFetched: made.posts, postsAfterPrefilter: made.posts, postsAfterJev: made.kept });
+  });
   ledger.done(null);
 }

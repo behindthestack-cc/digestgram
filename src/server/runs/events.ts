@@ -14,7 +14,7 @@ export function publish(runId: Id, ev: Omit<RunEvent, 'id' | 'ts'>): RunEvent {
       try {
         fn(stored);
       } catch {
-        /* a broken listener must not break the pipeline */
+        /* a broken listener must not break the job */
       }
     }
   }
