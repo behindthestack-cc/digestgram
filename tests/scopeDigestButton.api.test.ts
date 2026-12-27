@@ -5,12 +5,19 @@ import fs from 'node:fs';
 import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
 import { unzip } from './helpers/unzip.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { appOf } from './helpers/appOf.js';
 
 let t: ScopeApp;
 beforeAll(async () => {
   // As shipped: the check of a question starts by itself, that of a digest doesn't.
   fs.writeFileSync(process.env.CONFIG_PATH!, fs.readFileSync(process.env.CONFIG_PATH!, 'utf8').replace('\n  automaticDigest: true', ''));
-  t = await scopeApp();
+  t = await scopeApp(async () => {
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+    const { registerExport } = await import('../src/server/export/routes.js');
+    return appOf(registerRuns, registerAnalyses, registerScopeChecks, registerExport);
+  });
 });
 beforeEach(() => t.gate.reset());
 

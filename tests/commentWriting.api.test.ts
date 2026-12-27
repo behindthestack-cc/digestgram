@@ -8,6 +8,7 @@ import { fakeGateway } from './helpers/fakeGateway.js';
 import { unzip } from './helpers/unzip.js';
 import type { CommentSpec } from './helpers/fake-comments-telegram.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /**
  * What the writer of an answer is told of comments, and what code counts beside what it writes (#125):
@@ -62,7 +63,13 @@ vi.mock('../src/server/llm.js', async (original) => ({
 let t: Awaited<ReturnType<typeof commentsApp>>;
 const gateway = fakeGateway();
 beforeAll(async () => {
-  t = await commentsApp({ llm: { maxConcurrency: 1 } });
+  t = await commentsApp(async () => {
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerQuestions } = await import('../src/server/questions/routes.js');
+    const { registerExport } = await import('../src/server/export/routes.js');
+    const { registerComments } = await import('../src/server/comments/routes.js');
+    return appOf(registerRuns, registerQuestions(noCheck), registerExport, registerComments);
+  }, { llm: { maxConcurrency: 1 } });
   gateway.install();
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
 });

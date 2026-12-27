@@ -4,6 +4,7 @@ import { answerPlaces, seedSelection, type SeedPost } from './helpers/commentedS
 import { fakeGateway } from './helpers/fakeGateway.js';
 import type { CommentSpec } from './helpers/fake-comments-telegram.js';
 import type { AnalysisView } from '../src/shared/questions.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /**
  * Which posts a question reads, over the HTTP API with a fake model: the price, the start, the page, a
@@ -43,7 +44,15 @@ vi.mock('../src/server/llm.js', async (original) => ({
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
 beforeAll(async () => {
-  t = await commentsApp({ llm: { maxConcurrency: 1 } });
+  t = await commentsApp(async () => {
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerQuestions } = await import('../src/server/questions/routes.js');
+    const { registerMissingParts } = await import('../src/server/questions/missingRoutes.js');
+    const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
+    const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
+    const { registerComments } = await import('../src/server/comments/routes.js');
+    return appOf(registerRuns, registerQuestions(noCheck), registerMissingParts, registerQuestionForm, registerTrials, registerComments);
+  }, { llm: { maxConcurrency: 1 } });
   fakeGateway().install();
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
 });

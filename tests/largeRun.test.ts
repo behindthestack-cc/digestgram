@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { channel, loadPipeline, patchedConfig, setWorld, tmp, waitForRun, type Pipeline } from './fixtures/bubble.js';
+import { appOf } from './helpers/appOf.js';
 
 /**
  * A run larger than the post caps the pipeline used to read with (#62): 5,000 survivors, 5,000 stored
@@ -100,8 +101,8 @@ describe('a run with more posts than the old read caps', { timeout: 120_000 }, (
   });
 
   it('still answers the posts endpoint with a page of 300', async () => {
-    const { buildApp } = await import('../src/server/api.js');
-    const app = buildApp();
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const app = appOf(registerRuns);
     const res = await app.inject({ method: 'GET', url: `/api/runs/${runId}/posts` });
     expect(res.json().posts).toHaveLength(300);
     await app.close();

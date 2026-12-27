@@ -4,6 +4,7 @@ import { seedSelection } from './helpers/commentedSelection.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
 import type { CommentSpec } from './helpers/fake-comments-telegram.js';
 import type { QuestionEstimate } from '../src/shared/questionForm.js';
+import { appOf } from './helpers/appOf.js';
 
 /** What a question with comments is said to cost (#125): by the comments' number and lengths, and after a trial. */
 
@@ -45,7 +46,13 @@ let chatTokens: (text: string) => number;
 let t: Awaited<ReturnType<typeof commentsApp>>;
 const gateway = fakeGateway();
 beforeAll(async () => {
-  t = await commentsApp({ llm: { maxConcurrency: 4 } });
+  t = await commentsApp(async () => {
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
+    const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
+    const { registerComments } = await import('../src/server/comments/routes.js');
+    return appOf(registerRuns, registerQuestionForm, registerTrials, registerComments);
+  }, { llm: { maxConcurrency: 4 } });
   gateway.install();
   ({ chatTokens } = await import('../src/server/questions/assumed.js'));
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');

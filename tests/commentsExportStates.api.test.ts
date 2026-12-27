@@ -8,6 +8,7 @@ import type { CommentSpec } from './helpers/fake-comments-telegram.js';
 import { fakeGateway, KEY } from './helpers/fakeGateway.js';
 import { parseCsv, unmarked } from './helpers/parseCsv.js';
 import { unzip } from './helpers/unzip.js';
+import { appOf } from './helpers/appOf.js';
 
 /** What the export of a comment set (#126) says of sets that are cut short, not judged, or only partly. */
 
@@ -23,7 +24,12 @@ const thread = (size: number, sender: CommentSpec['sender'] = 'person') => ({
 });
 
 beforeAll(async () => {
-  t = await commentsApp({ comments: { perPost: 1000 }, llm: { maxConcurrency: 1 } });
+  t = await commentsApp(async () => {
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerComments } = await import('../src/server/comments/routes.js');
+    const { registerCommentExport } = await import('../src/server/export/commentRoutes.js');
+    return appOf(registerRuns, registerComments, registerCommentExport);
+  }, { comments: { perPost: 1000 }, llm: { maxConcurrency: 1 } });
   gateway.install();
   const { comments } = thread(40);
   const withOthers = comments.map((c, i) => (i % 10 === 3 ? { ...c, sender: 'self' as const } : c));

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { loadPipeline, type Pipeline } from './fixtures/bubble.js';
 import type { JevVerdict } from '../src/shared/types.js';
+import { appOf } from './helpers/appOf.js';
 
 /** Search, as the lists of posts of a collection and of a selection answer it (#86). */
 
@@ -15,8 +16,10 @@ let projectId: string;
 
 beforeAll(async () => {
   ({ db } = await loadPipeline());
-  const { buildApp } = await import('../src/server/api.js');
-  app = buildApp();
+  const { registerCollections } = await import('../src/server/api/collections.js');
+  const { registerSelections } = await import('../src/server/selections/routes.js');
+  const { registerCompare } = await import('../src/server/selections/compareRoutes.js');
+  app = appOf(registerCollections, registerSelections, registerCompare);
   await app.ready();
   projectId = db.createProject({
     name: 'Tide pools',

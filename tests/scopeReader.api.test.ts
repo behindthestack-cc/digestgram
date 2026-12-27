@@ -4,10 +4,14 @@
 import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readingSentence } from '../src/shared/scopeCheckWords.js';
+import { appOf } from './helpers/appOf.js';
 
 let t: ScopeApp;
 beforeAll(async () => {
-  t = await scopeApp();
+  t = await scopeApp(async () => {
+    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+    return appOf(registerScopeChecks);
+  });
 });
 beforeEach(() => t.gate.reset());
 

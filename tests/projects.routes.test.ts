@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { buildApp } from '../src/server/api.js';
+import { registerProjects } from '../src/server/api/projects.js';
+import { appOf } from './helpers/appOf.js';
 import * as db from '../src/server/db.js';
 
 // The project oracle at route level: buildApp() and app.inject on a throwaway database and
@@ -52,7 +53,7 @@ describe('project routes', () => {
   let app: FastifyInstance;
 
   beforeAll(async () => {
-    app = buildApp();
+    app = appOf(registerProjects);
     await app.ready();
   });
 

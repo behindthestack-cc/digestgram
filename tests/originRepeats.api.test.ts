@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { combineWorld, rec, snapshotAbout, type CombineWorld } from './helpers/combineWorld.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
 import { unzip } from './helpers/unzip.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /** What the prefilter's removal of repeats took from each origin of a merged collection (#162). */
 
@@ -10,7 +11,13 @@ const gateway = fakeGateway();
 
 beforeAll(async () => {
   gateway.install();
-  w = await combineWorld();
+  w = await combineWorld(async () => {
+    const { registerQuestions } = await import('../src/server/questions/routes.js');
+    const { registerExport } = await import('../src/server/export/routes.js');
+    const { registerSelections } = await import('../src/server/selections/routes.js');
+    const { registerMerge } = await import('../src/server/combine/routes.js');
+    return appOf(registerQuestions(noCheck), registerExport, registerSelections, registerMerge);
+  });
 });
 afterAll(() => w.close());
 

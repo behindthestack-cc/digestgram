@@ -4,11 +4,21 @@
 import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
 import { unzip } from './helpers/unzip.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { appOf } from './helpers/appOf.js';
 
 let t: ScopeApp;
 let sent: { model: string; system: string; user: string }[] = [];
 beforeAll(async () => {
-  t = await scopeApp();
+  t = await scopeApp(async () => {
+    const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+    const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+    const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
+    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+    const { registerWayOut } = await import('../src/server/scopeCheck/wayOutRoutes.js');
+    const { registerDigests } = await import('../src/server/analyses/digestRoutes.js');
+    const { registerExport } = await import('../src/server/export/routes.js');
+    return appOf(registerNewSelection, registerAnalyses, registerQuestionForm, registerScopeChecks, registerWayOut, registerDigests, registerExport);
+  });
   const llm = await import('../src/server/llm.js');
   const chat = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {

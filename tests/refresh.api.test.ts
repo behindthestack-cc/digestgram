@@ -1,7 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { setWorld } from './fixtures/bubble.js';
-import { app, asked, broken, call, db, HARBOUR, llm, madeOf, messages, refresh, seen, settled, textsOf, tg, walked, world, post } from './helpers/refreshApp.js';
+import { app, asked, asks, broken, call, db, HARBOUR, llm, madeOf, messages, post, refresh, seen, settled, textsOf, tg, walked, world } from './helpers/refreshApp.js';
 import type { RefreshPreview } from '../src/shared/refresh.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerQuestions(noCheck), registerFindings, registerRefresh);
+});
 
 /** Refreshing a collection (#161), over the HTTP API with a fake Telegram and a fake model gateway. */
 

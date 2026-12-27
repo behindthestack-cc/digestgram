@@ -12,6 +12,7 @@ import { answerPlaces, seedSelection, type SeedPost } from './helpers/commentedS
 import { fakeGateway } from './helpers/fakeGateway.js';
 import { parseCsv, unmarked } from './helpers/parseCsv.js';
 import { unzip } from './helpers/unzip.js';
+import { appOf } from './helpers/appOf.js';
 
 /**
  * The export of a comment set (#126): its CSVs against what the page shows and what is stored, for
@@ -35,7 +36,12 @@ function random(seed: number) {
 }
 
 beforeAll(async () => {
-  t = await commentsApp({ comments: { perPost: 1000 } });
+  t = await commentsApp(async () => {
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerComments } = await import('../src/server/comments/routes.js');
+    const { registerCommentExport } = await import('../src/server/export/commentRoutes.js');
+    return appOf(registerRuns, registerComments, registerCommentExport);
+  }, { comments: { perPost: 1000 } });
   gateway.install();
   const next = random(11);
   const pick = <T>(of: T[]) => of[Math.floor(next() * of.length)]!;

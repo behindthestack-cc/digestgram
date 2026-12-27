@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
 import type { SelectionPreview } from '../src/shared/newSelection.js';
 import type { SelectionSnapshot } from '../src/server/snapshot.js';
+import { appOf } from './helpers/appOf.js';
 
 /**
  * Answers to different questions are never mixed (#88). The fake Jev works each answer out from
@@ -64,8 +65,8 @@ beforeAll(async () => {
   fs.writeFileSync(process.env.CONFIG_PATH!, patchedConfig([['maxPostsPerRequest: 30', 'maxPostsPerRequest: 5'], ['maxConcurrency: 4', 'maxConcurrency: 2']]));
   const pipeline = await loadPipeline();
   db = pipeline.db;
-  const { buildApp } = await import('../src/server/api.js');
-  app = buildApp();
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  app = appOf(registerNewSelection);
   const { setSecret } = await import('../src/server/secrets.js');
   setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ data: [] }), { status: 200 }));

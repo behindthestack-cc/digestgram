@@ -9,6 +9,7 @@ import type { CommentSpec } from './helpers/fake-comments-telegram.js';
 import { answerPlaces, seedSelection, type SeedPost } from './helpers/commentedSelection.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
 import { urlsOf } from './helpers/privacyOracle.js';
+import { wholeApp } from './helpers/wholeApp.js';
 
 /**
  * Finding posts by their reaction (#123): the numbers of each channel and of the whole set, the few
@@ -30,7 +31,7 @@ function random(seed: number) {
 }
 
 beforeAll(async () => {
-  t = await commentsApp({ comments: { hostileFrom: 0.6, perPost: 1000 } });
+  t = await commentsApp(wholeApp, { comments: { hostileFrom: 0.6, perPost: 1000 } });
   gateway.install();
   // What a mark "[c=0.95]" says is how sure Jev is.
   gateway.answer = (answers, request) => {

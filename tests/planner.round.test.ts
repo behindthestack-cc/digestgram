@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import { appOf } from './helpers/appOf.js';
 
 // The interview rounds and the interview summary through the HTTP API, gateway mocked (spec #38, #51).
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-round-'));
@@ -18,7 +19,7 @@ fs.writeFileSync(
 const chatMock = vi.fn();
 vi.mock('../src/server/llm.js', async (orig) => ({ ...(await orig<typeof import('../src/server/llm.js')>()), chat: chatMock }));
 
-const { buildApp } = await import('../src/server/api.js');
+const { registerPlanner } = await import('../src/server/api/planner.js');
 const { loadConfig } = await import('../src/server/config.js');
 
 const reply = (text: string, costUsd = 0.02) => ({ text, model: 'planner/m', usage: { inputTokens: 10, outputTokens: 5, costUsd } });
@@ -69,7 +70,7 @@ describe('POST /api/planner/round', () => {
 
   beforeAll(async () => {
     loadConfig();
-    app = buildApp();
+    app = appOf(registerPlanner);
     await app.ready();
   });
   afterAll(() => app.close());

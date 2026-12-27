@@ -6,6 +6,7 @@ import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeli
 import { wholeWords } from './helpers/wholeWords.js';
 import type { TrialView } from '../src/shared/trials.js';
 import type { QuestionEstimate } from '../src/shared/questionForm.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /** A trial of a question on 20 posts (#110). The main seam is the HTTP API with a fake model gateway. */
 
@@ -60,7 +61,13 @@ const silentNumber = (t: string) => Number(t.match(/Statement (\d+)/)![1]) % 3 =
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerRuns } = await import('../src/server/api/runs.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
+  const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
+  const { registerSelections } = await import('../src/server/selections/routes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  app = appOf(registerRuns, registerQuestions(noCheck), registerQuestionForm, registerTrials, registerSelections, registerDeletion);
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   vi.spyOn(llm, 'listModels').mockResolvedValue({

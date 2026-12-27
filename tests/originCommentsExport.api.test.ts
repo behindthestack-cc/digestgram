@@ -3,12 +3,19 @@ import { commentsApp } from './helpers/commentsApp.js';
 import { seedSelection } from './helpers/commentedSelection.js';
 import { parseCsv } from './helpers/parseCsv.js';
 import { unzip } from './helpers/unzip.js';
+import { appOf } from './helpers/appOf.js';
 
 /** The table of posts of a comment set of a combined selection says each post's origin (#162). */
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
 beforeAll(async () => {
-  t = await commentsApp();
+  t = await commentsApp(async () => {
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerCombine } = await import('../src/server/combined/routes.js');
+    const { registerComments } = await import('../src/server/comments/routes.js');
+    const { registerCommentExport } = await import('../src/server/export/commentRoutes.js');
+    return appOf(registerRuns, registerCombine, registerComments, registerCommentExport);
+  });
 });
 afterAll(async () => {
   vi.unstubAllGlobals();

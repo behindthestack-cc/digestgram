@@ -6,6 +6,7 @@ import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeli
 import type { ScopeCheckView } from '../src/shared/scopeCheck.js';
 import { fakeReader, READER } from './helpers/fakeReader.js';
 import type { NewCollectionPrefill, SelectionPrefill, WayOut } from '../src/shared/wayOut.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /** The way out of a bad result (#149), over the HTTP API with a fake model gateway. */
 
@@ -65,7 +66,14 @@ function world(list: Post[]): World {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
+  const { registerPrompts } = await import('../src/server/api/prompts.js');
+  const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+  const { registerWayOut } = await import('../src/server/scopeCheck/wayOutRoutes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  app = appOf(registerNewSelection, registerQuestions(noCheck), registerQuestionForm, registerPrompts, registerScopeChecks, registerWayOut, registerDeletion);
   sqlite = await import('../src/server/sqlite.js');
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockImplementation(async () => ({

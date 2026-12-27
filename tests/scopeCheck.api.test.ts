@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
 import { fakeReader, READER, type FakeReader } from './helpers/fakeReader.js';
 import { CHECK_LIMIT_USD, type ScopeCheckView, type ScopeEstimate, type ScopePostPage } from '../src/shared/scopeCheck.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /**
  * The scope check (#145). The main seam is the HTTP API with a fake model gateway: a made-up
@@ -67,7 +68,11 @@ function world(mix: Mix): World {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerRuns } = await import('../src/server/api/runs.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  app = appOf(registerRuns, registerQuestions(noCheck), registerScopeChecks, registerDeletion);
   secrets = await import('../src/server/secrets.js');
   secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockResolvedValue({

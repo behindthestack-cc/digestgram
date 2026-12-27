@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { setWorld } from './fixtures/bubble.js';
-import { asked, call, db, madeOf, PIER, post, refresh, seen, walked, world } from './helpers/refreshApp.js';
+import { asked, asks, call, db, madeOf, PIER, post, refresh, seen, walked, world } from './helpers/refreshApp.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerMerge } = await import('../src/server/combine/routes.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerQuestions(noCheck), registerMerge, registerRefresh);
+});
 
 /** A question on posts with origins (#162) in a merged collection that is refreshed (#161). */
 

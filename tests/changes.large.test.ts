@@ -1,12 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { longestBlock } from './helpers/longestBlock.js';
 import { at, mergeWorld, type MergeWorld, type SeedPost } from './helpers/mergeWorld.js';
+import { appOf } from './helpers/appOf.js';
 
 /** Comparing two collections of 8,000 posts, on a file, while the server goes on answering (#163). */
 
 let w: MergeWorld;
 beforeAll(async () => {
-  w = await mergeWorld();
+  w = await mergeWorld(async () => {
+    const { registerChanges } = await import('../src/server/changes/routes.js');
+    return appOf(registerChanges);
+  });
 });
 afterAll(() => w.close());
 

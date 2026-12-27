@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { defaultWorld, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
 import type { Deletion } from '../src/shared/deletion.js';
 import type { SelectionPreview } from '../src/shared/newSelection.js';
+import { appOf } from './helpers/appOf.js';
 
 /** New selections with other criteria (#88) where a selection they start from or take answers from was deleted (#90). */
 
@@ -27,8 +28,10 @@ let walkSelection: string;
 beforeAll(async () => {
   fs.writeFileSync(process.env.CONFIG_PATH!, patchedConfig());
   ({ db, llm, startRun } = await loadPipeline());
-  const { buildApp } = await import('../src/server/api.js');
-  app = buildApp();
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  app = appOf(registerProjects, registerNewSelection, registerDeletion);
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(defaultWorld);
 });

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { defaultWorld, loadPipeline, setWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
 import type { Deletion, DeletionList } from '../src/shared/deletion.js';
+import { appOf } from './helpers/appOf.js';
 
 /** Renaming and deleting collections and selections (#90). */
 
@@ -19,8 +20,12 @@ let app: FastifyInstance;
 
 beforeAll(async () => {
   ({ db, startRun, llm } = await loadPipeline());
-  const { buildApp } = await import('../src/server/api.js');
-  app = buildApp();
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+  const { registerSelections } = await import('../src/server/selections/routes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  app = appOf(registerProjects, registerNewSelection, registerAnalyses, registerSelections, registerDeletion);
   setWorld(defaultWorld);
 });
 

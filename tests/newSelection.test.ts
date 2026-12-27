@@ -6,6 +6,7 @@ import type { SelectionSettings } from '../src/shared/selectionSettings.js';
 import type { SelectionPreview } from '../src/shared/newSelection.js';
 import type { Comparison } from '../src/shared/compare.js';
 import type { CollectionDetail, SelectionDetail } from '../src/shared/collections.js';
+import { appOf } from './helpers/appOf.js';
 
 /** A new selection with other thresholds or dropped kinds, and its free preview (#85). */
 
@@ -51,8 +52,13 @@ let source: string;
 beforeAll(async () => {
   ({ db, startRun, llm } = await loadPipeline());
   tg = await import('../src/server/telegram.js');
-  const { buildApp } = await import('../src/server/api.js');
-  app = buildApp();
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerRuns } = await import('../src/server/api/runs.js');
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerCollections } = await import('../src/server/api/collections.js');
+  const { registerSelections } = await import('../src/server/selections/routes.js');
+  const { registerCompare } = await import('../src/server/selections/compareRoutes.js');
+  app = appOf(registerProjects, registerRuns, registerNewSelection, registerCollections, registerSelections, registerCompare);
 
   const fake = vi.mocked(llm.decide).getMockImplementation()!;
   vi.mocked(llm.decide).mockImplementation(async (opts) => {

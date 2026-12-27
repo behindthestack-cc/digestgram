@@ -1,10 +1,22 @@
 // What changed between two collections of a line (#163), over the HTTP API with a fake Telegram that
 // answers otherwise the second time. The rule: nothing is news that isn't.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { app, call, refresh } from './helpers/refreshApp.js';
+import { app, asks, call, refresh } from './helpers/refreshApp.js';
 import { ended, job, portProject, remove, rows, telegram, walk, type Channel, type Message } from './helpers/refreshWorld.js';
 import { getDb } from '../src/server/sqlite.js';
 import type { Changes } from '../src/shared/changes.js';
+import { appOf } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerRuns } = await import('../src/server/api/runs.js');
+  const { registerChanges } = await import('../src/server/changes/routes.js');
+  const { registerMerge } = await import('../src/server/combine/routes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerRuns, registerChanges, registerMerge, registerDeletion, registerRefresh);
+});
 
 const HOUR = 3600;
 const now = () => Math.floor(Date.now() / 1000);

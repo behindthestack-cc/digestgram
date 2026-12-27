@@ -3,13 +3,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
+import { appOf } from './helpers/appOf.js';
 
 /** The measurement's one check of a selection's criteria (#151) is the one a digest of it gets. */
 let t: ScopeApp;
 let criteriaModule: typeof import('../scripts/scopeMeasure/criteria.js');
 let storeModule: typeof import('../scripts/scopeMeasure/store.js');
 beforeAll(async () => {
-  t = await scopeApp();
+  t = await scopeApp(async () => {
+    const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+    return appOf(registerAnalyses, registerScopeChecks);
+  });
   criteriaModule = await import('../scripts/scopeMeasure/criteria.js');
   storeModule = await import('../scripts/scopeMeasure/store.js');
 });

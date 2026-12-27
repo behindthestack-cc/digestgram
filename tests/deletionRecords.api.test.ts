@@ -4,6 +4,7 @@ import { defaultWorld, loadPipeline, setWorld, waitForRun, type Pipeline } from 
 import type { Deletion } from '../src/shared/deletion.js';
 import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../src/shared/collections.js';
 import type { RunSummary } from '../src/shared/types.js';
+import { appOf } from './helpers/appOf.js';
 
 /** What is left to see after a deletion, and after renaming (#90). */
 
@@ -13,8 +14,16 @@ let app: FastifyInstance;
 
 beforeAll(async () => {
   ({ db, startRun } = await loadPipeline());
-  const { buildApp } = await import('../src/server/api.js');
-  app = buildApp();
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerRuns } = await import('../src/server/api/runs.js');
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+  const { registerDigests } = await import('../src/server/analyses/digestRoutes.js');
+  const { registerCollections } = await import('../src/server/api/collections.js');
+  const { registerSelections } = await import('../src/server/selections/routes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerNames } = await import('../src/server/api/names.js');
+  app = appOf(registerProjects, registerRuns, registerNewSelection, registerAnalyses, registerDigests, registerCollections, registerSelections, registerDeletion, registerNames);
   setWorld(defaultWorld);
 });
 

@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { setWorld } from './fixtures/bubble.js';
-import { broken, call, db, madeOf, PIER, post, refresh, seen, walked, world } from './helpers/refreshApp.js';
+import { asks, broken, call, db, madeOf, PIER, post, refresh, seen, walked, world } from './helpers/refreshApp.js';
 import type { AnalysisView } from '../src/shared/questions.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerMissingParts } = await import('../src/server/questions/missingRoutes.js');
+  const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
+  const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
+  const { registerMerge } = await import('../src/server/combine/routes.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerQuestions(noCheck), registerMissingParts, registerQuestionForm, registerTrials, registerMerge, registerRefresh);
+});
 
 /**
  * The rows of questionReads.oracle.test.ts that need a merged collection and a refresh: posts with

@@ -1,7 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
-import { broken, call, db, llm, madeOf, refresh, settled } from './helpers/refreshApp.js';
+import { asks, broken, call, db, llm, madeOf, refresh, settled } from './helpers/refreshApp.js';
 import { ask, ended, findings, forget, goOn, jev, job, message, portProject, QUESTION, readers, remove, report, rows, telegram, walk } from './helpers/refreshWorld.js';
 import type { RefreshView } from '../src/shared/refresh.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerMerge } = await import('../src/server/combine/routes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerComments } = await import('../src/server/comments/routes.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerNewSelection, registerAnalyses, registerQuestions(noCheck), registerMerge, registerDeletion, registerComments, registerRefresh);
+});
 
 /** The chain of steps where something happens in the middle of it (#161). */
 

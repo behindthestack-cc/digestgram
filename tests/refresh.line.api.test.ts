@@ -1,10 +1,24 @@
 import { describe, expect, it, vi } from 'vitest';
-import { app, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
+import { app, asks, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
 import { parseCsv } from './helpers/parseCsv.js';
 import { unzip } from './helpers/unzip.js';
 import { analysis, ask, ended, findings, forget, job, jev, lineOf, message, portProject, readers, remove, report, rows, telegram, walk } from './helpers/refreshWorld.js';
 import type { CollectionLine } from '../src/shared/refresh.js';
 import type { CollectionSummary } from '../src/shared/collections.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
+  const { registerExport } = await import('../src/server/export/routes.js');
+  const { registerCollections } = await import('../src/server/api/collections.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerNewSelection, registerQuestions(noCheck), registerFindings, registerExport, registerCollections, registerDeletion, registerRefresh);
+});
 
 /** The line of refreshes, and what is known along it (#161). */
 

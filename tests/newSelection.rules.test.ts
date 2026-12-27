@@ -5,6 +5,7 @@ import type { JevVerdict, PostRecord } from '../src/shared/types.js';
 import type { SelectionPostRow } from '../src/server/db.js';
 import type { SelectionSnapshot } from '../src/server/snapshot.js';
 import type { SelectionPreview } from '../src/shared/newSelection.js';
+import { appOf } from './helpers/appOf.js';
 
 /** A new selection with other prefilter rules (#91). Jev is asked only about posts it hasn't answered. */
 
@@ -36,9 +37,10 @@ let source: string;
 
 beforeAll(async () => {
   ({ db, startRun, llm } = await loadPipeline());
-  const { buildApp } = await import('../src/server/api.js');
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerSelections } = await import('../src/server/selections/routes.js');
   const { getConfig } = await import('../src/server/config.js');
-  app = buildApp();
+  app = appOf(registerNewSelection, registerSelections);
   const secrets = await import('../src/server/secrets.js');
   secrets.setSecret('llm.apiKey', 'sk-invented');
   getConfig().prefilter.adPatterns = ['(?i)sponsored'];

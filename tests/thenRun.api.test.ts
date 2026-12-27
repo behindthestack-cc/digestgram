@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
 import type { PromptEntry } from '../src/shared/prompts.js';
 import type { Project } from '../src/shared/types.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /** “Run now” makes a selection and then what the user chose (#114), over the HTTP API with a fake model gateway. */
 
@@ -47,7 +48,13 @@ let during: (() => void) | null = null;
 
 beforeAll(async () => {
   ({ db, llm } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerPrompts } = await import('../src/server/api/prompts.js');
+  const { registerSelections } = await import('../src/server/selections/routes.js');
+  app = appOf(registerProjects, registerStartRun, registerAnalyses, registerQuestions(noCheck), registerPrompts, registerSelections);
   setSecret = (await import('../src/server/secrets.js')).setSecret;
   cancelRun = (await import('../src/server/runs.js')).cancelRun;
   setWorld(world);

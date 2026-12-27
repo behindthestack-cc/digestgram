@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { StageCounts } from '../src/shared/postPages.js';
 import { mergeWorld, type MergeWorld } from './helpers/mergeWorld.js';
+import { appOf } from './helpers/appOf.js';
 
 /** Where a selection leaves a post, for every kind of stored verdict. */
 
 let w: MergeWorld;
 beforeAll(async () => {
-  w = await mergeWorld();
+  w = await mergeWorld(async () => appOf());
 });
 afterAll(() => w.close());
 

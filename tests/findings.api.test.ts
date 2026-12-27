@@ -7,6 +7,7 @@ import { numbersSent, staged, writes } from './fixtures/staged.js';
 import { NO_FILTER, facetsOf, filterFindings } from '../src/shared/findingFilter.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 import { wholeWords } from './helpers/wholeWords.js';
+import { appOf } from './helpers/appOf.js';
 
 /**
  * Working with the findings (#108), through the HTTP API with a fake model gateway: excluding by
@@ -55,7 +56,15 @@ const world: World = {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerRuns } = await import('../src/server/api/runs.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
+  const { registerMissingParts } = await import('../src/server/questions/missingRoutes.js');
+  const { registerPrompts } = await import('../src/server/api/prompts.js');
+  const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { checkForRun } = await import('../src/server/scopeCheck/attach.js');
+  app = appOf(registerRuns, registerQuestions(checkForRun), registerFindings, registerMissingParts, registerPrompts, registerTrials, registerDeletion);
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;

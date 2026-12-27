@@ -5,6 +5,7 @@ import { answerPlaces, seedSelection } from './helpers/commentedSelection.js';
 import type { CommentSpec } from './helpers/fake-comments-telegram.js';
 import { unzip } from './helpers/unzip.js';
 import { checkDay } from '../src/server/days/check.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /**
  * A day that doesn't fit (#150) in a finding from a comment: it is compared with what the comment
@@ -43,7 +44,15 @@ vi.mock('../src/server/days/check.js', async (original) => {
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
 beforeAll(async () => {
-  t = await commentsApp();
+  t = await commentsApp(async () => {
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerQuestions } = await import('../src/server/questions/routes.js');
+    const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
+    const { registerExport } = await import('../src/server/export/routes.js');
+    const { registerDeletion } = await import('../src/server/api/deletion.js');
+    const { registerComments } = await import('../src/server/comments/routes.js');
+    return appOf(registerRuns, registerQuestions(noCheck), registerTrials, registerExport, registerDeletion, registerComments);
+  });
 });
 afterAll(() => t.close());
 

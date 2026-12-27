@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { combineWorld, keyOfPost, rec, snapshotAbout, type CombineWorld } from './helpers/combineWorld.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
 import { unzip } from './helpers/unzip.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /** Combining two selections through the API: what is refused, what is recorded and what goes on working (#160). */
 
@@ -10,7 +11,20 @@ const gateway = fakeGateway();
 
 beforeAll(async () => {
   gateway.install();
-  w = await combineWorld();
+  w = await combineWorld(async () => {
+    const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+    const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+    const { registerQuestions } = await import('../src/server/questions/routes.js');
+    const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
+    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+    const { registerExport } = await import('../src/server/export/routes.js');
+    const { registerCollections } = await import('../src/server/api/collections.js');
+    const { registerSelections } = await import('../src/server/selections/routes.js');
+    const { registerCompare } = await import('../src/server/selections/compareRoutes.js');
+    const { registerCombine } = await import('../src/server/combined/routes.js');
+    const { registerDeletion } = await import('../src/server/api/deletion.js');
+    return appOf(registerNewSelection, registerAnalyses, registerQuestions(noCheck), registerQuestionForm, registerScopeChecks, registerExport, registerCollections, registerSelections, registerCompare, registerCombine, registerDeletion);
+  });
 });
 afterAll(() => w.close());
 

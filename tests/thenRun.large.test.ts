@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
 import type { PostPage } from '../src/shared/postPages.js';
+import { appOf } from './helpers/appOf.js';
 
 /**
  * “Run now” at the measured thresholds of jev-1.16 (#114), which keep several times as many posts as
@@ -45,7 +46,8 @@ describe('a run that keeps four times as many posts as its walk', { timeout: 120
   beforeAll(async () => {
     const pipeline = await loadPipeline();
     db = pipeline.db;
-    app = (await import('../src/server/api.js')).buildApp();
+    const { registerSelections } = await import('../src/server/selections/routes.js');
+    app = appOf(registerSelections);
     (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
     setWorld({ channels: { big: channel('9', 'big', 'Big') }, similar: {}, posts: { big: posts } });
     vi.mocked(pipeline.llm.chat).mockImplementation(async (opts) => {

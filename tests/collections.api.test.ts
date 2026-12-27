@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildFrozenDb } from './helpers/frozenDb.js';
+import { appOf } from './helpers/appOf.js';
 
 /** What the pages of collections and selections ask for, answered on the frozen database (#83). */
 
@@ -20,8 +21,11 @@ let getDb: () => import('node:sqlite').DatabaseSync;
 
 beforeAll(async () => {
   ({ getDb } = await import('../src/server/db.js'));
-  const { buildApp } = await import('../src/server/api.js');
-  app = buildApp();
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerRuns } = await import('../src/server/api/runs.js');
+  const { registerCollections } = await import('../src/server/api/collections.js');
+  const { registerSelections } = await import('../src/server/selections/routes.js');
+  app = appOf(registerProjects, registerRuns, registerCollections, registerSelections);
   await app.ready();
 });
 afterAll(async () => {

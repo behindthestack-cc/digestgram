@@ -6,6 +6,7 @@ import type { CommentPage, CommentSetView } from '../src/shared/comments.js';
 import { commentsApp } from './helpers/commentsApp.js';
 import { answerPlaces, seedSelection, type SeedPost } from './helpers/commentedSelection.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
+import { appOf } from './helpers/appOf.js';
 
 /**
  * The numbers of every post against a slow, plain count from the stored comments and answers, for
@@ -33,7 +34,12 @@ function random(seed: number) {
 }
 
 beforeAll(async () => {
-  t = await commentsApp({ comments: { hostileFrom: HOSTILE_FROM, perPost: 1000 }, jev: { maxCharsPerRequest: 600 } });
+  t = await commentsApp(async () => {
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerComments } = await import('../src/server/comments/routes.js');
+    const { registerCommentJudging } = await import('../src/server/comments/judgeRoutes.js');
+    return appOf(registerRuns, registerComments, registerCommentJudging);
+  }, { comments: { hostileFrom: HOSTILE_FROM, perPost: 1000 }, jev: { maxCharsPerRequest: 600 } });
   gateway.install();
   const next = random(7);
   const pick = <T>(of: T[]) => of[Math.floor(next() * of.length)]!;

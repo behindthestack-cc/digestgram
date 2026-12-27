@@ -1,7 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { setWorld } from './fixtures/bubble.js';
-import { asked, broken, call, db, madeOf, messages, refresh, seen, settled, tg, walked, world } from './helpers/refreshApp.js';
+import { asked, asks, broken, call, db, madeOf, messages, refresh, seen, settled, tg, walked, world } from './helpers/refreshApp.js';
 import type { RefreshPreview } from '../src/shared/refresh.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerCollections } = await import('../src/server/api/collections.js');
+  const { registerComments } = await import('../src/server/comments/routes.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerQuestions(noCheck), registerCollections, registerComments, registerRefresh);
+});
 
 /** Comments, the window since the old one was read, and a post that Telegram no longer returns (#161). */
 
