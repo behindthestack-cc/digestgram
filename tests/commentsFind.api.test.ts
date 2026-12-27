@@ -312,7 +312,7 @@ describe('a commenter’s number', () => {
   const NAMES = ['commenter', 'commenterId', 'commenter_id', 'number', 'who', 'author', 'account', 'sender', 'by', 'user', 'q', 'search', 'sort', 'show', 'filter'];
 
   it('as a parameter of any route changes nothing', { timeout: 60_000 }, async () => {
-    const { routesOf } = await import('../src/server/api.js');
+    const { routesOf } = await import('../src/server/http/app.js');
     // Every route that reads; a run's events are a stream without an end, and hold no comments.
     const routes = [...new Set(routesOf.get(t.app)!.filter((r) => r.method === 'GET' && !r.url.endsWith('/events')).map((r) => r.url))];
     const d = new DatabaseSync(path.join(t.tmp, 'db.sqlite'), { readOnly: true });
