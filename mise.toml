@@ -1,0 +1,2 @@
+[tools]
+node = "26" # as in the Dockerfile and in checks.yml

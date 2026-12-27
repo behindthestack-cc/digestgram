@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+# Runs once on each new Dev server. This project needs nothing beyond the Snapshot.
