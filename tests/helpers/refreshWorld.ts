@@ -1,8 +1,8 @@
 // A Telegram whose posts keep their numbers and dates while the test edits, adds and removes some, and
 // a log of what was asked of whom, for the tests of refreshing (#161). Beside the routes of refreshApp.ts,
-// `walk` asks that of startRun, `portProject` those of projects, `ask` and `analysis` those of questions,
-// `findings` those of findings, `preview` and `goOn` those of refresh, and `remove` those of deletion. A
-// test names those of the functions it uses in `asks`.
+// `walk` asks that of startRun, and without a project those of projects, as `portProject` does. `ask`,
+// `analysis` and `findings` ask those of questions, `preview` and `goOn` those of refresh, and `remove`
+// those of deletion. A test names those of the functions it uses in `asks`.
 import { beforeAll, beforeEach, expect, vi } from 'vitest';
 import { waitForRun } from '../fixtures/bubble.js';
 import { app, call, db, llm, settled, tg, type Finding } from './refreshApp.js';

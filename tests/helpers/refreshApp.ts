@@ -1,7 +1,7 @@
 // The app with a fake Telegram and a fake model gateway, for the tests of refreshing a collection (#161).
 // A test says which routes it asks with `asks`. `newProject` asks those of projects, `walked` that of
-// startRun, `asked` those of questions, `refresh` and `settled` those of refresh, and `messages` those of
-// questions and findings, so a test names those of the functions it uses too.
+// startRun, `asked` and `messages` those of questions, and `refresh` and `settled` those of refresh, so a
+// test names those of the functions it uses too.
 import { beforeAll, beforeEach, expect, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
