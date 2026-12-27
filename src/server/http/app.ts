@@ -37,8 +37,6 @@ export function appWith(...parts: Routes[]): FastifyInstance {
     }
   });
 
-  for (const register of parts) register(app);
-
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
     // Respect the status the error carries (400 for a bad body, 413 for too large, …) and
     // only treat genuinely unexpected failures as 500s.
@@ -46,6 +44,8 @@ export function appWith(...parts: Routes[]): FastifyInstance {
     if (status >= 500) console.error('[api]', err);
     reply.code(status).send({ error: errorMessage(err) });
   });
+
+  for (const register of parts) register(app);
 
   return app;
 }

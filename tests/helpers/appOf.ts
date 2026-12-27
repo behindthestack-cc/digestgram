@@ -23,8 +23,8 @@ export function appOf(...routes: Routes[]): FastifyInstance {
 }
 
 /**
- * For the start of a scope check, where a test asks a question and none of its rules is about the check
- * beside it. With it no check is made and none is noted on the run, so a test that reads a run's check,
- * or what a check changes such as the cost or a selection in use, takes the real one.
+ * Handed in where the start of a question's scope check is asked for: no check starts, and the run has none.
+ * For a test that asks a question and has no rule about the check beside it. A test that reads the check,
+ * or what a check changes, such as the cost of a run or whether a selection is in use, hands in the real one.
  */
 export const noCheck = (): void => {};
