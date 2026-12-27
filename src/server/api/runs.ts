@@ -1,26 +1,14 @@
-// The run routes.
+// The routes that read runs, follow them and cancel them. Starting one is in ./startRun.ts.
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import * as db from '../db.js';
 import { replay, subscribe, cancelRun } from '../runs.js';
-import { startRun } from '../runNow.js';
 import { WRITING_PHASES } from '../../shared/runPhases.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 export function registerRuns(app: FastifyInstance): void {
   // ---------------------------------------------------------------- runs
-  app.post('/api/projects/:id/runs', async (req, reply) => {
-    try {
-      const body = req.body as { lookbackHours?: unknown; thenRun?: unknown; digestLength?: unknown } | null | undefined;
-      const { lookbackHours, thenRun, digestLength } = body ?? {};
-      const res = await startRun((req.params as { id: Id }).id, { lookbackHours, thenRun, digestLength });
-      return reply.code(202).send(res);
-    } catch (err) {
-      return fail(reply, err);
-    }
-  });
-
   /** The channels and edges of the collection a run wrote into; empty for an unknown run. */
   const walkOf = (runId: Id) => {
     const collectionId = db.collectionOfRun(runId);

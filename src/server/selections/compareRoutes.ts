@@ -5,8 +5,8 @@ import { comparison } from '../db/compare.js';
 import { postPage } from '../db/postPages.js';
 import { selectionRecord } from '../db/selections.js';
 import type { Id } from '../../shared/types.js';
-import { parsePostQuery } from './postFilter.js';
-import { fail } from './shared.js';
+import { parsePostQuery } from '../http/postFilter.js';
+import { fail } from '../http/fail.js';
 
 type Pair = { a: Id; b: Id };
 

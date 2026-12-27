@@ -27,23 +27,23 @@ export const levels = [
   ],
   [
     { name: 'combine', files: ['combine/'], entries: ['job.ts', 'overview.ts', 'read.ts', 'template.ts'] },
-    { name: 'comments', files: ['comments/'], entries: ['cost.ts', 'estimate.ts', 'job.ts', 'judge.ts', 'plan.ts', 'reliability.ts'] },
+    { name: 'comments', files: ['comments/'], entries: ['cost.ts', 'job.ts', 'judge.ts', 'plan.ts', 'reliability.ts'] },
   ],
-  [{ name: 'combined', files: ['combined/'], entries: ['criteria.ts', 'job.ts', 'preview.ts', 'refuse.ts', 'sides.ts'] }],
+  [{ name: 'combined', files: ['combined/'], entries: ['criteria.ts', 'sides.ts'] }],
   [
-    { name: 'changes', files: ['changes/'], entries: ['choose.ts', 'compare.ts', 'coverage.ts', 'groups.ts', 'load.ts', 'selections.ts'] },
-    { name: 'questions', files: ['questions/'], entries: ['after.ts', 'commentsAsked.ts', 'estimate.ts', 'formDefaults.ts', 'from.ts', 'job.ts', 'madeFor.ts', 'missing.ts', 'mix.ts', 'only.ts', 'origins.ts', 'posts.ts', 'postsLanguage.ts', 'prompt.ts', 'prompts.ts', 'reading.ts', 'request.ts', 'rewrite.ts', 'snapshotFor.ts', 'suggest.ts', 'supplied.ts', 'task.ts', 'toSelection.ts', 'trial.ts', 'view.ts'] },
+    { name: 'changes', files: ['changes/'], entries: ['compare.ts', 'coverage.ts', 'load.ts'] },
+    { name: 'questions', files: ['questions/'], entries: ['commentsAsked.ts', 'estimate.ts', 'formDefaults.ts', 'job.ts', 'madeFor.ts', 'missing.ts', 'mix.ts', 'origins.ts', 'posts.ts', 'postsLanguage.ts', 'prompt.ts', 'prompts.ts', 'reading.ts', 'request.ts', 'snapshotFor.ts', 'supplied.ts', 'task.ts', 'view.ts'] },
   ],
   [
     { name: 'pipeline', files: ['pipeline/'], entries: ['criteriaSelection.ts', 'digest.ts', 'digestCorpus.ts', 'digestEstimate.ts', 'digestLimits.ts', 'digestPrompt.ts', 'expansionGate.ts', 'lookback.ts', 'mtprotoTelegram.ts', 'proofread.ts', 'renderer.ts', 'run.ts', 'runPlan.ts', 'runWalk.ts', 'sources.ts', 'walk.ts', 'walkLedger.ts', 'writer.ts'] },
-    { name: 'scopeCheck', files: ['scopeCheck/'], entries: ['attach.ts', 'auto.ts', 'criteria.ts', 'facts.ts', 'job.ts', 'larger.ts', 'linked.ts', 'ofCriteria.ts', 'prices.ts', 'projectSettings.ts', 'reading.ts', 'request.ts', 'settle.ts', 'switches.ts', 'values.ts', 'view.ts', 'wayOut.ts'] },
+    { name: 'scopeCheck', files: ['scopeCheck/'], entries: ['attach.ts', 'facts.ts', 'job.ts', 'linked.ts', 'ofCriteria.ts', 'prices.ts', 'projectSettings.ts', 'switches.ts', 'values.ts'] },
   ],
   [
-    { name: 'analyses', files: ['analyses/'], entries: ['job.ts'] },
+    { name: 'analyses', files: ['analyses/'], entries: [] },
     { name: 'projects', files: ['projects.ts', 'interview.ts', 'planner.ts', 'sample.ts', 'walkTopicSuggestion.ts', 'walkTopicCost.ts'] },
-    { name: 'refresh', files: ['refresh/'], entries: ['chain.ts', 'plan.ts', 'takeover.ts'] },
+    { name: 'refresh', files: ['refresh/'], entries: ['takeover.ts'] },
   ],
-  [{ name: 'findingNews', files: ['findingNews/'], entries: ['answer.ts', 'compare.ts', 'versions.ts'] }],
-  [{ name: 'export', files: ['export/'], entries: ['comments.ts', 'digest.ts', 'name.ts', 'question.ts', 'zip.ts'] }],
+  [{ name: 'findingNews', files: ['findingNews/'], entries: ['answer.ts', 'compare.ts'] }],
+  [{ name: 'export', files: ['export/'], entries: [] }],
   [{ name: 'server', files: ['main.ts', 'api.ts', 'api/', 'atStart.ts', 'runNow.ts', 'thenRun.ts'] }],
 ];

@@ -2,7 +2,7 @@
 // and for one of its selections.
 
 import type { FastifyInstance } from 'fastify';
-import { shapeOfSelection } from '../analyses/job.js';
+import { shapeOfSelection } from './job.js';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { DIGEST_WORDING } from '../pipeline/digest.js';
@@ -14,7 +14,7 @@ import { writerFixed } from '../pipeline/writer.js';
 import { DEFAULT_LENGTH, DIGEST_LENGTHS, DIGEST_LENGTH_IDS, type DigestLength, type DigestPromptView, type LengthChoice } from '../../shared/digestLength.js';
 import type { CostRange } from '../../shared/questionForm.js';
 import type { Id, Project } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 /** The tokens a digest of any length needs at the least, thinking included. */
 const NEEDS = 16_000;

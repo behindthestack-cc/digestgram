@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import * as db from '../db.js';
 import { walkTopicCost } from '../walkTopicCost.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 export function registerWalkTopic(app: FastifyInstance): void {
   app.get('/api/projects/:id/walk-topic-cost', async (req, reply) => {

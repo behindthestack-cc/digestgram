@@ -2,10 +2,10 @@
 
 import type { FastifyInstance } from 'fastify';
 import { selectionExists } from '../db/overview.js';
-import { parseTrial } from '../questions/request.js';
-import { prepareTrial, startTrial, trialView } from '../questions/trial.js';
+import { parseTrial } from './request.js';
+import { prepareTrial, startTrial, trialView } from './trial.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 export function registerTrials(app: FastifyInstance): void {
   app.post('/api/selections/:id/trials', async (req, reply) => {

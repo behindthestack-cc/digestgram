@@ -3,18 +3,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { renameCollection, renameSelection } from '../db/names.js';
-import { MAX_NAME_LENGTH } from '../../shared/names.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
-
-const SOMETHING_TO_SEE = /[^\p{C}\p{Z}]/u;
-
-/** A name as it is stored; empty for none, also when it holds only characters that can't be seen, such as joiners. */
-export const nameField = z
-  .string({ error: 'Send a name; an empty one brings the made name back.' })
-  .trim()
-  .max(MAX_NAME_LENGTH, `A name has at most ${MAX_NAME_LENGTH} characters.`)
-  .transform((name) => (SOMETHING_TO_SEE.test(name) ? name : ''));
+import { fail } from '../http/fail.js';
+import { nameField } from '../http/nameField.js';
 
 const body = z.object({ name: nameField });
 

@@ -2,10 +2,10 @@
 
 import type { FastifyInstance } from 'fastify';
 import { madeForOf } from '../questions/madeFor.js';
-import { suggestCriteria } from '../scopeCheck/criteria.js';
-import { collectionPrefill, criteriaAsk, selectionPrefill, wayOutOf } from '../scopeCheck/wayOut.js';
+import { suggestCriteria } from './criteria.js';
+import { collectionPrefill, criteriaAsk, selectionPrefill, wayOutOf } from './wayOut.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 const GONE = 'This check isn’t kept any more.';
 

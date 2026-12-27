@@ -1,21 +1,21 @@
 // The routes that say what changed between two collections of a line (#163).
 
 import type { FastifyInstance } from 'fastify';
-import { compareCollections, lineCollections } from '../changes/compare.js';
+import { compareCollections, lineCollections } from './compare.js';
 import { collectionCalled } from '../combined/sides.js';
 import { collectionRow, readAtOf } from '../combine/read.js';
 import { z } from 'zod';
-import { chooseGroup } from '../changes/choose.js';
-import { groupOf } from '../changes/groups.js';
-import { areOf, selectionChanges, selectionChoices } from '../changes/selections.js';
+import { chooseGroup } from './choose.js';
+import { groupOf } from './groups.js';
+import { areOf, selectionChanges, selectionChoices } from './selections.js';
 import { postPage } from '../db/postPages.js';
 import { getDb, type Row } from '../sqlite.js';
 import { isGroup } from '../../shared/changes.js';
-import { parsePostQuery } from './postFilter.js';
-import { nameField } from './names.js';
+import { parsePostQuery } from '../http/postFilter.js';
+import { nameField } from '../http/nameField.js';
 import type { FastifyReply } from 'fastify';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 export function registerChanges(app: FastifyInstance): void {
   /** The collections of its line that a collection can be compared with, the oldest first. */

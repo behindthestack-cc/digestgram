@@ -10,7 +10,7 @@ import * as tg from '../telegram.js';
 import { errorMessage } from '../util.js';
 import { appVersion } from '../version.js';
 import type { SetupStatus } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 async function status(): Promise<SetupStatus> {
   const cfg = getConfig();

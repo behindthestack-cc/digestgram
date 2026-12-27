@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import * as db from '../db.js';
 import { commentedPosts, commentExamples } from '../db/commentExamples.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 export function registerCommentFinding(app: FastifyInstance): void {
   app.get('/api/comments/:id/examples', async (req, reply) => {

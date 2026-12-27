@@ -3,14 +3,14 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import * as db from '../db.js';
 import { analysisView, findingsOf } from '../questions/view.js';
-import { digestFiles } from '../export/digest.js';
+import { digestFiles } from './digest.js';
 import { storedChangeAnswers } from '../findingNews/answer.js';
 import { newsOf } from '../findingNews/compare.js';
-import { exportName } from '../export/name.js';
-import { questionFiles } from '../export/question.js';
-import { makeZip } from '../export/zip.js';
+import { exportName } from './name.js';
+import { questionFiles } from './question.js';
+import { makeZip } from './zip.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 /** Control characters that a model wrote make a file unreadable for other programs: Python takes no CSV with a NUL. */
 const printable = (text: string): string => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '\ufffd');

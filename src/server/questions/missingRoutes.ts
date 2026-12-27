@@ -1,9 +1,9 @@
 // The routes of the parts of a question that weren't read (#109): what reading them costs, and reading them.
 
 import type { FastifyInstance } from 'fastify';
-import { readingCost, startReadJob } from '../questions/missing.js';
+import { readingCost, startReadJob } from './missing.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 export function registerMissingParts(app: FastifyInstance): void {
   app.get('/api/analyses/:id/missing-parts', async (req, reply) => {

@@ -2,11 +2,11 @@
 
 import type { FastifyInstance } from 'fastify';
 import { commentSetView } from '../db/comments.js';
-import { commentSetFiles } from '../export/comments.js';
-import { exportName } from '../export/name.js';
+import { commentSetFiles } from './comments.js';
+import { exportName } from './name.js';
 import type { Id } from '../../shared/types.js';
-import { sendZip } from './export.js';
-import { fail } from './shared.js';
+import { sendZip } from './routes.js';
+import { fail } from '../http/fail.js';
 
 export function registerCommentExport(app: FastifyInstance): void {
   app.get('/api/comments/:id/export', async (req, reply) => {
