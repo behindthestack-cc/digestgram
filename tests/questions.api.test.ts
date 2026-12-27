@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 import { wholeWords } from './helpers/wholeWords.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /**
  * A question asked of a selection (#104): every post of it is read by a reader, and the findings are
@@ -60,7 +61,12 @@ const world: World = {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerRuns } = await import('../src/server/api/runs.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerSelections } = await import('../src/server/selections/routes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  app = appOf(registerProjects, registerRuns, registerQuestions(noCheck), registerSelections, registerDeletion);
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;

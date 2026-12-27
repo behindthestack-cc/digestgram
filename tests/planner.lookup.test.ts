@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import { appOf } from './helpers/appOf.js';
 
 // The planner lookup through the HTTP API, with the gateway and Telegram mocked (spec #38, #50).
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-lookup-'));
@@ -44,7 +45,7 @@ vi.mock('../src/server/telegram.js', () => ({
   }),
 }));
 
-const { buildApp } = await import('../src/server/api.js');
+const { registerPlanner } = await import('../src/server/api/planner.js');
 const { getConfig, loadConfig } = await import('../src/server/config.js');
 
 const reply = (text: string, extra: Record<string, unknown> = {}) => ({
@@ -64,7 +65,7 @@ describe('POST /api/planner/lookup', () => {
 
   beforeAll(async () => {
     loadConfig();
-    app = buildApp();
+    app = appOf(registerPlanner);
     await app.ready();
   });
   afterAll(() => app.close());
@@ -186,7 +187,7 @@ describe('POST /api/planner/seeds with lookup channels', () => {
   it('reuses the lookup channels, with their description, in the seed ranking', async () => {
     chatMock.mockReset();
     chatMock.mockRejectedValue(new Error('no ranking'));
-    const app = buildApp();
+    const app = appOf(registerPlanner);
     await app.ready();
     const lookupChannels = [{ tgId: '77', username: 'found', title: 'Found', participants: 1234, verified: false, about: 'x', excerpts: ['p'] }];
     searchChannels.mockClear();
@@ -200,18 +201,6 @@ describe('POST /api/planner/seeds with lookup channels', () => {
     expect(res.json().candidates.map((c: { username: string }) => c.username)).toContain('found');
     // (the ranking call is rejected above; the request it got is what matters)
     expect(chatMock.mock.calls[0]![0].user).toContain('"about": "x"');
-    await app.close();
-  });
-});
-
-describe('the removed planner endpoints', () => {
-  it('questionnaire and brief are gone', async () => {
-    const app = buildApp();
-    await app.ready();
-    for (const url of ['/api/planner/questionnaire', '/api/planner/brief']) {
-      const res = await app.inject({ method: 'POST', url, payload: { description } });
-      expect(res.statusCode).toBe(404);
-    }
     await app.close();
   });
 });

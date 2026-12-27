@@ -9,6 +9,7 @@ import type { CommentSpec } from './helpers/fake-comments-telegram.js';
 import { answerPlaces, seedSelection, type SeedPost } from './helpers/commentedSelection.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
 import { urlsOf } from './helpers/privacyOracle.js';
+import { wholeApp } from './helpers/wholeApp.js';
 
 /**
  * Finding posts by their reaction (#123): the numbers of each channel and of the whole set, the few
@@ -30,7 +31,7 @@ function random(seed: number) {
 }
 
 beforeAll(async () => {
-  t = await commentsApp({ comments: { hostileFrom: 0.6, perPost: 1000 } });
+  t = await commentsApp(wholeApp, { comments: { hostileFrom: 0.6, perPost: 1000 } });
   gateway.install();
   // What a mark "[c=0.95]" says is how sure Jev is.
   gateway.answer = (answers, request) => {
@@ -312,7 +313,7 @@ describe('a commenter’s number', () => {
   const NAMES = ['commenter', 'commenterId', 'commenter_id', 'number', 'who', 'author', 'account', 'sender', 'by', 'user', 'q', 'search', 'sort', 'show', 'filter'];
 
   it('as a parameter of any route changes nothing', { timeout: 60_000 }, async () => {
-    const { routesOf } = await import('../src/server/api.js');
+    const { routesOf } = await import('../src/server/http/app.js');
     // Every route that reads; a run's events are a stream without an end, and hold no comments.
     const routes = [...new Set(routesOf.get(t.app)!.filter((r) => r.method === 'GET' && !r.url.endsWith('/events')).map((r) => r.url))];
     const d = new DatabaseSync(path.join(t.tmp, 'db.sqlite'), { readOnly: true });

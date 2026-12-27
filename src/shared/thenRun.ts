@@ -1,6 +1,6 @@
 // What “Run now” runs on the selection it makes: nothing, the digest, or a supplied or saved prompt.
 
-import type { Id } from './types.js';
+import type { Id, Project } from './types.js';
 
 export const NOTHING = 'nothing';
 export const DIGEST = 'digest';
@@ -19,3 +19,10 @@ export interface RunThen {
   runId?: Id;
   analysisId?: Id;
 }
+
+/** What a run is to be followed by: the request's choice, else the project's last one. */
+export const choiceOf = (project: Project, requested: unknown): unknown => requested ?? project.settings.thenRun ?? UNSET_CHOICE;
+
+/** A choice as a run records it: the digest by saying nothing. */
+export const recordedThen = (choice: string, name?: string): RunThen | undefined =>
+  choice === DIGEST ? undefined : { choice, ...(name === undefined ? {} : { name }) };

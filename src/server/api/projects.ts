@@ -8,7 +8,7 @@ import { jobGoingIn } from '../runs.js';
 import { createProjectFrom, patchProject } from '../projects.js';
 import { inUseWords } from '../../shared/deletion.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 export function registerProjects(app: FastifyInstance): void {
   // ---------------------------------------------------------------- projects

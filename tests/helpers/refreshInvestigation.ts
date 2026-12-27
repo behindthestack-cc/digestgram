@@ -1,4 +1,6 @@
 // An investigation with every kind of step, to be refreshed, for the tests of where one stops (#161).
+// `investigation` asks the routes of projects, startRun, newSelection, questions and analyses, so a test
+// that uses it names those in `asks` (refreshApp.ts).
 import { expect, vi } from 'vitest';
 import { setWorld, waitForRun } from '../fixtures/bubble.js';
 import { asked, call, db, llm, post, seen, walked, world } from './refreshApp.js';

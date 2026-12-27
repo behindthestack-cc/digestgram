@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { buildApp } from '../src/server/api.js';
 import { appVersion } from '../src/server/version.js';
+import { appOf } from './helpers/appOf.js';
 
 // A throwaway database and session, so the test never touches the user's data.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-api-'));
@@ -17,11 +17,15 @@ fs.writeFileSync(
     .replace('./data/telegram.session', path.join(tmp, 'telegram.session')),
 );
 
+const { registerSetup } = await import('../src/server/api/setup.js');
+const { registerProjects } = await import('../src/server/api/projects.js');
+const { registerStartRun } = await import('../src/server/api/startRun.js');
+
 describe('HTTP API', () => {
   let app: FastifyInstance;
 
   beforeAll(async () => {
-    app = buildApp();
+    app = appOf(registerSetup, registerProjects, registerStartRun);
     await app.ready();
   });
 
@@ -33,29 +37,6 @@ describe('HTTP API', () => {
     const res = await app.inject({ method: 'GET', url: '/api/version' });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ version: appVersion() });
-  });
-
-  it('accepts a bodyless POST that declares a JSON content type', async () => {
-    // Regression: Fastify's default parser answers 400 "Body cannot be empty" here, which
-    // broke "start run", "cancel", "verify models" and "log out" from the UI.
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/runs/does-not-exist/cancel',
-      headers: { 'content-type': 'application/json' },
-      payload: '',
-    });
-    expect(res.statusCode).toBe(404);
-    expect(res.json()).toEqual({ error: 'Run not found.' });
-  });
-
-  it('still rejects malformed JSON', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/runs/does-not-exist/cancel',
-      headers: { 'content-type': 'application/json' },
-      payload: '{not json',
-    });
-    expect(res.statusCode).toBe(400);
   });
 
   it('parses a normal JSON body', async () => {

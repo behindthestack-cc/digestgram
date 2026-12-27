@@ -4,10 +4,17 @@
 import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { numbersSentence, rareSentence } from '../src/shared/scopeCheckWords.js';
+import { appOf } from './helpers/appOf.js';
 
 let t: ScopeApp;
 beforeAll(async () => {
-  t = await scopeApp();
+  t = await scopeApp(async () => {
+    const { registerProjects } = await import('../src/server/api/projects.js');
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+    const { registerDeletion } = await import('../src/server/api/deletion.js');
+    return appOf(registerProjects, registerRuns, registerScopeChecks, registerDeletion);
+  });
 });
 beforeEach(() => t.gate.reset());
 

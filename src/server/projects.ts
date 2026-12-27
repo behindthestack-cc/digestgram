@@ -3,15 +3,13 @@ import { QUESTION_TARGETS } from '../shared/types.js';
 import type { Id, Project } from '../shared/types.js';
 import { NOTHING } from '../shared/thenRun.js';
 import { MAX_DIGEST_INSTRUCTIONS } from '../shared/digestLength.js';
+import { lookbackHoursSchema } from './pipeline/lookback.js';
 import { ownInstructions } from './pipeline/digestPrompt.js';
 import { scopeSettingsSchema } from './scopeCheck/projectSettings.js';
 import { walkTopicToSave } from '../shared/walkTopic.js';
 import { createProject, getProject, updateProject } from './db/projects.js';
 
 // ------------------------------------------------------------------ schema
-
-/** The bounds of a project's lookback; a run's own window is held to the same ones. */
-export const lookbackHoursSchema = z.number().int().min(1).max(24 * 90);
 
 /** One recorded interview answer, as the create body, the interview round and the stored brief carry it. */
 export const interviewAnswerSchema = z.object({

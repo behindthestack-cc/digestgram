@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { app, madeOf, refresh } from './helpers/refreshApp.js';
+import { app, asks, madeOf, refresh } from './helpers/refreshApp.js';
 import { ask, job, remove, rows, walk } from './helpers/refreshWorld.js';
 import { unzip } from './helpers/unzip.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerExport } = await import('../src/server/export/routes.js');
+  const { registerCombine } = await import('../src/server/combined/routes.js');
+  const { registerMerge } = await import('../src/server/combine/routes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerQuestions(noCheck), registerExport, registerCombine, registerMerge, registerDeletion, registerRefresh);
+});
 
 /** What the method note of an export says of a refreshed collection (#165). */
 

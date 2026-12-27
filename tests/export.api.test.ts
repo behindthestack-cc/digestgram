@@ -12,6 +12,7 @@ import { formatNumber, formatUsd } from '../src/shared/format.js';
 import { parseCsv, unmarked } from './helpers/parseCsv.js';
 import { unzip } from './helpers/unzip.js';
 import { wholeWords } from './helpers/wholeWords.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /** Every result leaves the app as one ZIP that says how it was made (#115), through the HTTP API. */
 
@@ -57,7 +58,12 @@ const world: World = {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
+  const { registerFollowUp } = await import('../src/server/questions/toSelectionRoutes.js');
+  const { registerExport } = await import('../src/server/export/routes.js');
+  const { registerSelections } = await import('../src/server/selections/routes.js');
+  app = appOf(registerQuestions(noCheck), registerFindings, registerFollowUp, registerExport, registerSelections);
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;

@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
 import type { ColumnSuggestion, QuestionEstimate, QuestionFormData } from '../src/shared/questionForm.js';
 import { wholeWords } from './helpers/wholeWords.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /**
  * The form of a question (#107): what it starts from, what it costs before it starts and the
@@ -80,7 +81,11 @@ const world: World = {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
+  const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
+  app = appOf(registerProjects, registerQuestions(noCheck), registerQuestionForm, registerTrials);
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   vi.spyOn(llm, 'listModels').mockResolvedValue({

@@ -5,8 +5,8 @@ import * as db from '../db.js';
 import { collectionDetail, collectionExists, projectCollections } from '../db/overview.js';
 import { postPage } from '../db/postPages.js';
 import type { Id } from '../../shared/types.js';
-import { parsePostQuery } from './postFilter.js';
-import { fail } from './shared.js';
+import { parsePostQuery } from '../http/postFilter.js';
+import { fail } from '../http/fail.js';
 
 export function registerCollections(app: FastifyInstance): void {
   app.get('/api/projects/:id/collections', async (req, reply) => {

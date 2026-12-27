@@ -20,6 +20,7 @@ import { ROLES } from './helpers/fake-comments-telegram.js';
 import { seedSelection } from './helpers/commentedSelection.js';
 import type { SetQuestion } from '../src/shared/commentQuestions.js';
 import { answersOf, captureOutput, leaks, type Looked } from './helpers/privacyOracle.js';
+import { wholeApp } from './helpers/wholeApp.js';
 
 /** After a fetch and a judgement, nobody's name, username or account number is anywhere (#119, #121). */
 
@@ -33,7 +34,7 @@ let otherSelection: string;
 
 beforeAll(async () => {
   output = captureOutput();
-  t = await commentsApp();
+  t = await commentsApp(wholeApp);
   gateway.install();
   // Some requests fail and some answers are refused, so that those paths are looked into too.
   gateway.fail = (n) => (n % 5 === 2 ? 400 : null);

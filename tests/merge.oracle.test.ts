@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { at, key, mergeWorld, random, type MergeWorld, type SeedPost, type Spec } from './helpers/mergeWorld.js';
+import { appOf } from './helpers/appOf.js';
 
 /** Merged collections against plain sets of keys (#159). */
 
@@ -11,7 +12,12 @@ beforeAll(async () => {
     requests.push(String(url));
     throw new Error('a merge asks nothing outside');
   });
-  w = await mergeWorld();
+  w = await mergeWorld(async () => {
+    const { registerCollections } = await import('../src/server/api/collections.js');
+    const { registerMerge } = await import('../src/server/combine/routes.js');
+    const { registerDeletion } = await import('../src/server/api/deletion.js');
+    return appOf(registerCollections, registerMerge, registerDeletion);
+  });
 });
 afterAll(() => w.close());
 

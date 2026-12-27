@@ -3,12 +3,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { buildApp } from '../src/server/api.js';
+import { registerProjects } from '../src/server/api/projects.js';
+import { appOf } from './helpers/appOf.js';
 import * as db from '../src/server/db.js';
 import { briefInNewShape, briefToSave } from '../src/shared/brief.js';
 
 // PATCH /api/projects/:id (spec #25, ticket 4; ADR 0001): validated as on create, each field
-// present replaces the stored value whole. Route seam: buildApp() and app.inject on a throwaway
+// present replaces the stored value whole. Route seam: appOf(registerProjects) and app.inject on a throwaway
 // database and config, set up as tests/projects.routes.test.ts does. Stored rows are read
 // through the database facade. zod is v4, so the messages use its wording.
 
@@ -47,7 +48,7 @@ describe('PATCH /api/projects/:id', () => {
   let app: FastifyInstance;
 
   beforeAll(async () => {
-    app = buildApp();
+    app = appOf(registerProjects);
     await app.ready();
   });
 

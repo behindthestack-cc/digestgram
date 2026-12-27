@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
 import { staged } from './fixtures/staged.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /**
  * An analysis in which no day is wrong sends the same requests as v0.6.0, byte for byte (#150). The
@@ -57,7 +58,8 @@ const usage = { inputTokens: 100, outputTokens: 50, costUsd: 0.001 };
 beforeAll(async () => {
   const pipeline = await loadPipeline();
   db = pipeline.db;
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  app = appOf(registerQuestions(noCheck));
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   const fallback = vi.mocked(pipeline.llm.chat).getMockImplementation()!;

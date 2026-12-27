@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CommentPostView, CommentSetView } from '../src/shared/comments.js';
 import { commentsApp } from './helpers/commentsApp.js';
 import { seedSelection, type SeedChannel } from './helpers/commentedSelection.js';
+import { appOf } from './helpers/appOf.js';
 
 /**
  * Fetching the newest comments of the posts of a finished selection (#119), over the HTTP API with a
@@ -10,7 +11,14 @@ import { seedSelection, type SeedChannel } from './helpers/commentedSelection.js
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
 beforeAll(async () => {
-  t = await commentsApp();
+  t = await commentsApp(async () => {
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerDeletion } = await import('../src/server/api/deletion.js');
+    const { registerComments } = await import('../src/server/comments/routes.js');
+    const { registerCommentFinding } = await import('../src/server/comments/findRoutes.js');
+    const { registerCommentExport } = await import('../src/server/export/commentRoutes.js');
+    return appOf(registerRuns, registerDeletion, registerComments, registerCommentFinding, registerCommentExport);
+  });
 });
 afterAll(() => t.close());
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DROPPED_KINDS } from '../src/server/pipeline/jev.js';
+import { DROPPED_KINDS } from '../src/server/filter/jev.js';
 import {
   differenceOfSettings,
   madeName,

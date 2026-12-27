@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const chat = vi.hoisted(() => vi.fn());
 vi.mock('../src/server/llm.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../src/server/llm.js')>()), chat }));
 
-const { questionFromBrief, readerPrompt, readPosts, readReply } = await import('../src/server/pipeline/secondReader.js');
+const { questionFromBrief, readerPrompt, readPosts, readReply } = await import('../src/server/filter/secondReader.js');
 const { agreement, calledPerRelevant, counts, falseAlarms, isBelow, isUnclear, missed, sameVerdict, trialSet } = await import('../scripts/cheapJudge/score.js');
 
 const brief = { topicStatement: 'Baking bread at home', coverage: ['Sourdough', 'Ovens'], filterRules: ['Drop posts that sell flour'] };

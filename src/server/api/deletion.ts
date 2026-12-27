@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { deletePart, deletionOf, type DeleteResult } from '../db/deletion.js';
 import { DELETABLE_PATHS, inUseWords, type DeletableKind } from '../../shared/deletion.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 const WORDS = { collection: 'Collection', selection: 'Selection', analysis: 'Analysis', comment_set: 'Comment set' } as const;
 

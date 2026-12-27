@@ -7,7 +7,7 @@ import { setImmediate } from 'node:timers/promises';
 import { randomInt } from 'node:crypto';
 import * as db from '../db.js';
 import { postsOfSelection } from '../db/scopeChecks.js';
-import { jevSettings } from '../pipeline/jev.js';
+import { jevSettings } from '../filter/jev.js';
 import { getConfig } from '../config.js';
 import { MAX_DRAW } from '../../shared/trials.js';
 import { calibration } from '../selections/estimate.js';

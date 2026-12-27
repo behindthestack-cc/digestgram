@@ -1,12 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { combineWorld, type CombineWorld, type SeedPost } from './helpers/combineWorld.js';
 import { key } from './helpers/mergeWorld.js';
+import { appOf } from './helpers/appOf.js';
 
 /** Lists of posts with an origin, of two collections of 8,000 posts each, on a file (#162). */
 
 let w: CombineWorld;
 beforeAll(async () => {
-  w = await combineWorld();
+  w = await combineWorld(async () => {
+    const { registerSelections } = await import('../src/server/selections/routes.js');
+    const { registerCombine } = await import('../src/server/combined/routes.js');
+    return appOf(registerSelections, registerCombine);
+  });
 });
 afterAll(() => w.close());
 

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { combineWorld, rec, snapshotAbout, type CombineWorld } from './helpers/combineWorld.js';
+import { appOf } from './helpers/appOf.js';
 
 /** The scope check and the trial of a question on a combined selection (#162): samples of every origin. */
 
@@ -8,7 +9,13 @@ let w: CombineWorld;
 const asked: string[] = [];
 
 beforeAll(async () => {
-  w = await combineWorld();
+  w = await combineWorld(async () => {
+    const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+    const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
+    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+    const { registerCombine } = await import('../src/server/combined/routes.js');
+    return appOf(registerAnalyses, registerTrials, registerScopeChecks, registerCombine);
+  });
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   const llm = await import('../src/server/llm.js');
   vi.mocked(llm.decide).mockImplementation(async (opts: any) => {

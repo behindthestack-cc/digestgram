@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { vi } from 'vitest';
+import type { StartRunOptions, StartRunResult } from '../../src/server/pipeline/run.js';
 import type { PostCounts } from '../../src/shared/postCounts.js';
+import { DIGEST, NOTHING, choiceOf, recordedThen } from '../../src/shared/thenRun.js';
 import type { RunSummary } from '../../src/shared/types.js';
 
 // A throwaway database, using the real configuration with a few overrides.
@@ -223,16 +225,27 @@ vi.mock('../../src/server/llm.js', async (importOriginal) => {
 
 export interface Pipeline {
   db: typeof import('../../src/server/db.js');
-  startRun: typeof import('../../src/server/runNow.js').startRun;
+  startRun(projectId: string, options?: StartRunOptions): Promise<StartRunResult>;
   llm: typeof import('../../src/server/llm.js');
 }
 
 /** Import the pipeline after the fakes are registered. */
 export async function loadPipeline(): Promise<Pipeline> {
   const db = await import('../../src/server/db.js');
-  const run = await import('../../src/server/runNow.js');
+  const { startWalk } = await import('../../src/server/pipeline/run.js');
   const llm = await import('../../src/server/llm.js');
-  return { db, startRun: run.startRun, llm };
+  // A walk followed by the digest or by nothing, with no scope check.
+  const startRun: Pipeline['startRun'] = (projectId, options = {}) =>
+    startWalk(projectId, options, {
+      chosenThen(project, requested) {
+        const choice = choiceOf(project, requested);
+        if (choice !== DIGEST && choice !== NOTHING) throw new Error('loadPipeline() asks no prompt: load runNow.ts.');
+        return { choice, then: recordedThen(choice) };
+      },
+      askThen: () => Promise.reject(new Error('loadPipeline() asks no prompt: load runNow.ts.')),
+      startCheck: () => {},
+    });
+  return { db, startRun, llm };
 }
 
 export async function waitForRun(db: Pipeline['db'], id: string, timeoutMs = 20000): Promise<RunSummary> {

@@ -6,7 +6,7 @@ import { keptPosts } from '../db/comments.js';
 import * as db from '../db.js';
 import { costOfRequests, jevPrice, roughTokens } from '../selections/estimate.js';
 import { textsOfCollection } from '../selections/kept.js';
-import { sentText } from '../pipeline/jev.js';
+import { sentText } from '../filter/jev.js';
 import type { CommentChoice, JudgingCost } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
 import { commentsToRead } from './estimate.js';

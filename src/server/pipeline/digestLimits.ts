@@ -2,7 +2,6 @@
 // the config and the limit of the writer's model.
 
 import type { AppConfig } from '../config.js';
-import { listModels } from '../llm.js';
 import { roomWithin } from '../outputLimit.js';
 import { DIGEST_LENGTHS, DIGEST_LENGTH_IDS, type DigestLength } from '../../shared/digestLength.js';
 
@@ -26,21 +25,3 @@ export const hasOwnRoom = (length: DigestLength): boolean => DIGEST_LENGTHS[leng
  */
 export const writerRoom = (cfg: AppConfig, length: DigestLength, modelMax?: number): number =>
   roomWithin(Math.max(cfg.llm.writerMaxTokens, DIGEST_LENGTHS[length].room ?? 0), modelMax);
-
-const LIST_WAIT_MS = 5_000;
-
-/** The most tokens a model writes, or undefined where the list of models doesn't say. */
-export async function mostOutputOf(model: string): Promise<number | undefined> {
-  let timer: NodeJS.Timeout | undefined;
-  try {
-    const wait = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('no list of models')), LIST_WAIT_MS);
-    });
-    const { chat } = await Promise.race([listModels(), wait]);
-    return chat.find((m) => m.id === model)?.maxOutput ?? undefined;
-  } catch {
-    return undefined;
-  } finally {
-    clearTimeout(timer);
-  }
-}

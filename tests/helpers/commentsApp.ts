@@ -1,6 +1,8 @@
 /**
  * The app with the fake Telegram of the comments, on a database of its own, for the tests of the
- * comments. A test file calls `commentsApp()` once, before anything imports the server.
+ * comments. A test file calls `commentsApp(build)` once, before anything imports the server.
+ * `build` imports the routes the test asks and returns `appOf` of them (appOf.ts). `ended` asks those
+ * of runs and `fetchComments` those of comments, so a test names these too.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,7 +11,7 @@ import type { FastifyInstance } from 'fastify';
 import { createFakeTelegram, type FakeTelegram } from './fake-comments-telegram.js';
 import { logInToFake } from './fakeLogin.js';
 
-export async function commentsApp(config: Record<string, object> = {}) {
+export async function commentsApp(build: () => Promise<FastifyInstance>, config: Record<string, object> = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-comments-'));
   process.env.CONFIG_PATH = path.join(tmp, 'config.yaml');
   // No key, so nothing is judged, unless a test brings a fake gateway and its key afterwards.
@@ -27,7 +29,7 @@ export async function commentsApp(config: Record<string, object> = {}) {
   const fake: FakeTelegram = createFakeTelegram();
   const uninstall = fake.install();
   await logInToFake();
-  const app: FastifyInstance = (await import('../../src/server/api.js')).buildApp();
+  const app = await build();
 
   /** Every answer the app gave to `json`, whatever the method. */
   const said: string[] = [];

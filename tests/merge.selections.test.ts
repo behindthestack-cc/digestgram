@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import { appOf } from './helpers/appOf.js';
 
 /** Selections of a merged collection (#159): the first one starts from a part's settings, and nothing judged is paid for twice. */
 process.env.OPENROUTER_API_KEY = 'sk-or-invented-test-key-000000000000';
@@ -35,8 +36,11 @@ let originBlocks: typeof import('../src/server/export/note.js').originBlocks;
 beforeAll(async () => {
   ({ db, startRun, llm } = await loadPipeline());
   ({ originBlocks } = await import('../src/server/export/note.js'));
-  const { buildApp } = await import('../src/server/api.js');
-  app = buildApp();
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerSelections } = await import('../src/server/selections/routes.js');
+  const { registerMerge } = await import('../src/server/combine/routes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  app = appOf(registerNewSelection, registerSelections, registerMerge, registerDeletion);
 });
 beforeEach(() => {
   setWorld(world);

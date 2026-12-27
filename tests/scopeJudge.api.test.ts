@@ -5,12 +5,20 @@ import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
 import { unzip } from './helpers/unzip.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScopeCheckView } from '../src/shared/scopeCheck.js';
+import { appOf } from './helpers/appOf.js';
 
 vi.setConfig({ testTimeout: 60_000 });
 
 let t: ScopeApp;
 beforeAll(async () => {
-  t = await scopeApp();
+  t = await scopeApp(async () => {
+    const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+    const { registerExport } = await import('../src/server/export/routes.js');
+    const { registerSelections } = await import('../src/server/selections/routes.js');
+    const { registerRefresh } = await import('../src/server/refresh/routes.js');
+    return appOf(registerAnalyses, registerScopeChecks, registerExport, registerSelections, registerRefresh);
+  });
 });
 beforeEach(() => t.gate.reset());
 
@@ -140,8 +148,8 @@ describe('a person’s answers on the left-out posts of a check', () => {
 
     // A new process reads the same database.
     vi.resetModules();
-    const { buildApp } = await import('../src/server/api.js');
-    const app = buildApp();
+    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+    const app = appOf(registerScopeChecks);
     const res = await app.inject({ method: 'GET', url: `/api/scope-checks/${checkId}` });
     expect(res.json().check.toJudge.find((p: { postId: number }) => p.postId === second).matters).toBe(false);
     await app.close();

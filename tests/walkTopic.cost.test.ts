@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
 import type { WalkTopicCost } from '../src/shared/walkTopic.js';
+import { appOf } from './helpers/appOf.js';
 
 /** What "Run now" says before the start about the second question (#92). */
 
@@ -17,7 +18,9 @@ let app: FastifyInstance;
 beforeAll(async () => {
   fs.writeFileSync(process.env.CONFIG_PATH!, patchedConfig());
   ({ db, startRun } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerWalkTopic } = await import('../src/server/api/walkTopic.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  app = appOf(registerWalkTopic, registerDeletion);
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ data: [{ id: 'typesafe/jev-1.14', name: 'Jev', pricing: { prompt: String(PRICE), completion: '0' } }] }), { status: 200 }));
   setWorld({

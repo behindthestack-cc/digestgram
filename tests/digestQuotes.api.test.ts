@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ChatOptions } from '../src/server/llm.js';
 import type { Digest, DigestBlock, RunSummary } from '../src/shared/types.js';
 import { channel, loadPipeline, setWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
+import { appOf } from './helpers/appOf.js';
 
 /** Every quote a digest shows is the post's own wording, or a labelled translation of it (#118). */
 
@@ -13,8 +14,8 @@ let app: FastifyInstance;
 
 beforeAll(async () => {
   ({ db, startRun, llm } = await loadPipeline());
-  const { buildApp } = await import('../src/server/api.js');
-  app = buildApp();
+  const { registerDigests } = await import('../src/server/analyses/digestRoutes.js');
+  app = appOf(registerDigests);
 });
 
 const EN = 'The harbour authority said it will not raise container tariffs before April, and 4,500 workers keep their jobs.';

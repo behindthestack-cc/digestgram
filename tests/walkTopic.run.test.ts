@@ -7,6 +7,7 @@ import type { SelectionSnapshot } from '../src/server/snapshot.js';
 import type { Deletion } from '../src/shared/deletion.js';
 import type { Comparison } from '../src/shared/compare.js';
 import type { WalkTopic } from '../src/shared/walkTopic.js';
+import { appOf } from './helpers/appOf.js';
 
 /**
  * A run of a project with a walk topic of its own (#92). The fake Jev answers by what it is asked:
@@ -57,7 +58,13 @@ beforeAll(async () => {
     ]),
   );
   ({ db, llm, startRun } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerRuns } = await import('../src/server/api/runs.js');
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerCollections } = await import('../src/server/api/collections.js');
+  const { registerSelections } = await import('../src/server/selections/routes.js');
+  const { registerCompare } = await import('../src/server/selections/compareRoutes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  app = appOf(registerRuns, registerNewSelection, registerCollections, registerSelections, registerCompare, registerDeletion);
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ data: [{ id: 'typesafe/jev-1.14', name: 'Jev', pricing: { prompt: '0.0000001', completion: '0' } }] }), { status: 200 }));
   vi.mocked(llm.decide).mockImplementation(async (opts) => {

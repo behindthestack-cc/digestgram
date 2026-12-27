@@ -1,5 +1,13 @@
 import { expect, it, vi } from 'vitest';
-import { refresh, tg, walked } from './helpers/refreshApp.js';
+import { asks, refresh, tg, walked } from './helpers/refreshApp.js';
+import { appOf } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerRefresh);
+});
 
 // Here the app waits as it does when it runs; in all other tests the pause takes no time (noPause.setup.ts).
 vi.unmock('../src/server/util.js');

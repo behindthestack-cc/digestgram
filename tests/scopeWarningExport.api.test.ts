@@ -7,13 +7,20 @@ import { resultSentence } from '../src/shared/scopeCheckWords.js';
 import type { LinkedCheck } from '../src/shared/linkedCheck.js';
 import type { ScopeCheckView } from '../src/shared/scopeCheck.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { appOf } from './helpers/appOf.js';
 
 // A check simulates its estimate: on a busy machine that takes seconds.
 vi.setConfig({ testTimeout: 60_000 });
 
 let t: ScopeApp;
 beforeAll(async () => {
-  t = await scopeApp();
+  t = await scopeApp(async () => {
+    const { registerQuestions } = await import('../src/server/questions/routes.js');
+    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+    const { registerExport } = await import('../src/server/export/routes.js');
+    const { checkForRun } = await import('../src/server/scopeCheck/attach.js');
+    return appOf(registerQuestions(checkForRun), registerScopeChecks, registerExport);
+  });
 });
 beforeEach(() => t.gate.reset());
 

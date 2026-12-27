@@ -5,6 +5,7 @@ import type { ScopeCheckView, ScopeEstimate } from '../src/shared/scopeCheck.js'
 import { unzip } from './helpers/unzip.js';
 import { commentsApp } from './helpers/commentsApp.js';
 import { seedSelection } from './helpers/commentedSelection.js';
+import { appOf } from './helpers/appOf.js';
 
 /**
  * A scope check looks at the posts of a selection and never at their comments (ADR 0004): the same
@@ -31,7 +32,17 @@ vi.mock('../src/server/llm.js', async (original) => ({
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
 beforeAll(async () => {
-  t = await commentsApp();
+  t = await commentsApp(async () => {
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerQuestions } = await import('../src/server/questions/routes.js');
+    const { registerPrompts } = await import('../src/server/api/prompts.js');
+    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+    const { registerExport } = await import('../src/server/export/routes.js');
+    const { registerDeletion } = await import('../src/server/api/deletion.js');
+    const { registerComments } = await import('../src/server/comments/routes.js');
+    const { checkForRun } = await import('../src/server/scopeCheck/attach.js');
+    return appOf(registerRuns, registerQuestions(checkForRun), registerPrompts, registerScopeChecks, registerExport, registerDeletion, registerComments);
+  });
 });
 afterAll(() => t.close());
 

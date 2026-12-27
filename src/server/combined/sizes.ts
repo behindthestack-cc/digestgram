@@ -1,21 +1,9 @@
 // The sizes of every choice, worked out from the two sides alone, by channel and message number:
 // no merge and no request (#160).
 
-import { COMBINE_OPERATIONS, isIn, type CombineOperation, type SideState } from '../../shared/combine.js';
+import { COMBINE_OPERATIONS, isIn, type SideState } from '../../shared/combine.js';
+import type { Sizes } from '../../shared/combinePreview.js';
 import type { SidePost } from '../db/combined.js';
-
-export interface Sizes {
-  sizes: Record<CombineOperation, number>;
-  /** The kept posts of the two: only the first's, both's, only the second's. */
-  overlap: { onlyFirst: number; both: number; onlySecond: number };
-  /** Of each side: its posts without an answer, and the kept posts of the other that its collection never had. */
-  unanswered: [number, number];
-  neverInOther: [number, number];
-  /** Of those only the first kept, the second has no answer for so many; and the other way round. */
-  unansweredInOther: [number, number];
-  /** Posts both collections have with different texts. */
-  edited: number;
-}
 
 export function sizesOf(a: Map<string, SidePost>, b: Map<string, SidePost>): Sizes {
   const out: Sizes = {

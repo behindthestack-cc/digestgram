@@ -6,6 +6,7 @@ import type { ChatOptions } from '../src/server/llm.js';
 import type { DigestPromptView } from '../src/shared/digestLength.js';
 import type { Digest, Project, RunSummary } from '../src/shared/types.js';
 import { channel, loadPipeline, patchedConfig, setWorld, tmp, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import { appOf } from './helpers/appOf.js';
 
 /** A digest can be short, medium or long, with a project's own instructions (#112), over the HTTP API. */
 
@@ -33,9 +34,14 @@ beforeAll(async () => {
   ({ loadConfig } = await import('../src/server/config.js'));
   configure();
   ({ db, startRun, llm } = await loadPipeline());
-  const { buildApp } = await import('../src/server/api.js');
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+  const { registerPrompts } = await import('../src/server/api/prompts.js');
+  const { registerDigests } = await import('../src/server/analyses/digestRoutes.js');
+  const { registerDigestPrompt } = await import('../src/server/analyses/digestPromptRoutes.js');
   setSecret = (await import('../src/server/secrets.js')).setSecret;
-  app = buildApp();
+  app = appOf(registerProjects, registerStartRun, registerAnalyses, registerPrompts, registerDigests, registerDigestPrompt);
 });
 
 beforeEach(() => {

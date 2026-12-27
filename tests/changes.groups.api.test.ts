@@ -1,6 +1,6 @@
 // The groups of a comparison as lists and selections, and what two selections kept (#163).
 import { describe, expect, it } from 'vitest';
-import { app, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
+import { app, asks, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
 import { ask, forget, jev, message, remove, report, rows, telegram, walk } from './helpers/refreshWorld.js';
 import { vi } from 'vitest';
 import { getDb } from '../src/server/sqlite.js';
@@ -8,6 +8,20 @@ import { unzip } from './helpers/unzip.js';
 import type { Changes, SelectionChanges, SelectionChoices } from '../src/shared/changes.js';
 import { selectionWarnings } from '../src/shared/selectionWarnings.js';
 import type { PostPage } from '../src/shared/postPages.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerExport } = await import('../src/server/export/routes.js');
+  const { registerSelections } = await import('../src/server/selections/routes.js');
+  const { registerChanges } = await import('../src/server/changes/routes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerNewSelection, registerQuestions(noCheck), registerExport, registerSelections, registerChanges, registerDeletion, registerRefresh);
+});
 
 const alpha = () => telegram.channels[0]!;
 /** Higher numbers are newer. */

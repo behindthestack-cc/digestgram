@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /**
  * Two oracles of a question (#104), both read at the fake model gateway and the HTTP API. Every post
@@ -49,7 +50,8 @@ const world: World = {
 beforeAll(async () => {
   let startRun: Pipeline['startRun'];
   ({ db, llm, startRun } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  app = appOf(registerQuestions(noCheck));
   cfg = (await import('../src/server/config.js')).getConfig();
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);

@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
 import { fakeReader, READER, type FakeReader } from './helpers/fakeReader.js';
 import { DEFAULT_LIMITS, type ScopeCheckView } from '../src/shared/scopeCheck.js';
+import { appOf } from './helpers/appOf.js';
 
 /** The replay of the measurement (#151) is the app's check: the same seed and answers give the same numbers. */
 vi.setConfig({ testTimeout: 120_000 });
@@ -40,7 +41,8 @@ const PRICES = { jev: { prompt: 0.02, completion: 0 }, chat: { prompt: 0.02, com
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+  app = appOf(registerScopeChecks);
   replayModule = await import('../scripts/scopeMeasure/replay.js');
   scopeDb = await import('../src/server/db/scopeChecks.js');
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');

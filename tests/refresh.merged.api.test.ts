@@ -1,7 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { setWorld } from './fixtures/bubble.js';
-import { app, asked, call, db, llm, madeOf, messages, post, refresh, seen, walked, world } from './helpers/refreshApp.js';
+import { app, asked, asks, call, db, llm, madeOf, messages, post, refresh, seen, walked, world } from './helpers/refreshApp.js';
 import type { RefreshPreview } from '../src/shared/refresh.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerCollections } = await import('../src/server/api/collections.js');
+  const { registerMerge } = await import('../src/server/combine/routes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerQuestions(noCheck), registerCollections, registerMerge, registerDeletion, registerRefresh);
+});
 
 /** Refreshing a merged collection (#161): every part is walked again and merged again, also a deleted one. */
 

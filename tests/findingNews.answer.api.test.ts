@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { app, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
+import { app, asks, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
 import { unzip } from './helpers/unzip.js';
 import { ask, ended, forget, job, message, readers, remove, report, telegram, walk } from './helpers/refreshWorld.js';
 import { getDb } from '../src/server/sqlite.js';
@@ -8,6 +8,22 @@ import type { RefreshOf } from '../src/shared/refresh.js';
 import type { NewsView } from '../src/shared/findingNews.js';
 import type { AnalysisView } from '../src/shared/questions.js';
 import type { ChangeAnswerView, ChangeRuns } from '../src/shared/findingNews.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerRuns } = await import('../src/server/api/runs.js');
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
+  const { registerExport } = await import('../src/server/export/routes.js');
+  const { registerFindingNews } = await import('../src/server/findingNews/routes.js');
+  const { registerMerge } = await import('../src/server/combine/routes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerRuns, registerNewSelection, registerQuestions(noCheck), registerFindings, registerExport, registerFindingNews, registerMerge, registerDeletion, registerRefresh);
+});
 
 /** The written answer to what changed (#164), over the HTTP API: the request is read by the test. */
 

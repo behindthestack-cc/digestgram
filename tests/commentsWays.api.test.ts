@@ -3,12 +3,17 @@ import type { CommentPage, CommentPostView, CommentSetView, CommentView, Comment
 import { commentsApp } from './helpers/commentsApp.js';
 import { seedSelection, type SeedChannel } from './helpers/commentedSelection.js';
 import type { CommentSpec, ThreadOptions } from './helpers/fake-comments-telegram.js';
+import { appOf } from './helpers/appOf.js';
 
 /** The ways of choosing comments, and the estimate of a fetch (#120), with the fake Telegram. */
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
 beforeAll(async () => {
-  t = await commentsApp();
+  t = await commentsApp(async () => {
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerComments } = await import('../src/server/comments/routes.js');
+    return appOf(registerRuns, registerComments);
+  });
 });
 afterAll(() => t.close());
 

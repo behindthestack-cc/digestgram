@@ -1,12 +1,19 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { warningsFor } from '../src/shared/warnings.js';
 import { at, mergeWorld, type MergeWorld, type Spec } from './helpers/mergeWorld.js';
+import { appOf } from './helpers/appOf.js';
 
 /** Merging through the API: what is refused, what the overlap says, and what a merged collection holds (#159). */
 
 let w: MergeWorld;
 beforeAll(async () => {
-  w = await mergeWorld();
+  w = await mergeWorld(async () => {
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerCollections } = await import('../src/server/api/collections.js');
+    const { registerMerge } = await import('../src/server/combine/routes.js');
+    const { registerDeletion } = await import('../src/server/api/deletion.js');
+    return appOf(registerRuns, registerCollections, registerMerge, registerDeletion);
+  });
 });
 afterAll(() => w.close());
 

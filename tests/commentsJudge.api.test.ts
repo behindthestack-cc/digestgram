@@ -5,13 +5,20 @@ import type { CommentPage, CommentSetView } from '../src/shared/comments.js';
 import { commentsApp } from './helpers/commentsApp.js';
 import { answerPlaces, seedSelection, type SeedPost } from './helpers/commentedSelection.js';
 import { fakeGateway, KEY } from './helpers/fakeGateway.js';
+import { appOf } from './helpers/appOf.js';
 
 /** Jev judges every comment together with its post, as the second step of the fetch (#121). */
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
 const gateway = fakeGateway();
 beforeAll(async () => {
-  t = await commentsApp();
+  t = await commentsApp(async () => {
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerDeletion } = await import('../src/server/api/deletion.js');
+    const { registerComments } = await import('../src/server/comments/routes.js');
+    const { registerCommentJudging } = await import('../src/server/comments/judgeRoutes.js');
+    return appOf(registerRuns, registerDeletion, registerComments, registerCommentJudging);
+  });
   gateway.install();
 });
 afterAll(async () => {

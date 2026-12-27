@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import { appOf } from './helpers/appOf.js';
 
 // The sample paragraph through the HTTP API, with the gateway and Telegram mocked (spec #38, #55).
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-sample-'));
@@ -50,7 +51,8 @@ vi.mock('../src/server/telegram.js', () => ({
   fetchPosts,
 }));
 
-const { buildApp } = await import('../src/server/api.js');
+const { registerPlanner } = await import('../src/server/api/planner.js');
+const { registerProjects } = await import('../src/server/api/projects.js');
 const { getConfig, loadConfig } = await import('../src/server/config.js');
 
 const seeds = [
@@ -85,7 +87,7 @@ describe('POST /api/planner/sample', () => {
 
   beforeAll(async () => {
     loadConfig();
-    app = buildApp();
+    app = appOf(registerPlanner, registerProjects);
     await app.ready();
   });
   afterAll(() => app.close());
@@ -251,7 +253,7 @@ describe('a sample paragraph whose answer is cut off (#99)', () => {
     postsBySeed.alpha = [{ text: body('a-top'), views: 500 }];
     chatMock.mockReset();
     chatMock.mockResolvedValue({ ...writerReply('x'), text: '{"parag', cutOff: { maxTokens: 32000 } });
-    const app = buildApp();
+    const app = appOf(registerPlanner, registerProjects);
     const res = await app.inject({ method: 'POST', url: '/api/planner/sample', payload: { brief, seeds, language: 'en' } });
     expect(res.json().error).toMatch(/longer than the limit of 32,000 tokens.*llm\.writerMaxTokens/s);
     await app.close();

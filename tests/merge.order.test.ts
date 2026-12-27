@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mergeWorld, random, type MergeWorld, type SeedPost } from './helpers/mergeWorld.js';
+import { appOf } from './helpers/appOf.js';
 
 /**
  * The prefilter goes through the channels in the order in which their posts are stored and drops a
@@ -9,7 +10,10 @@ import { mergeWorld, random, type MergeWorld, type SeedPost } from './helpers/me
 
 let w: MergeWorld;
 beforeAll(async () => {
-  w = await mergeWorld();
+  w = await mergeWorld(async () => {
+    const { registerMerge } = await import('../src/server/combine/routes.js');
+    return appOf(registerMerge);
+  });
 });
 afterAll(() => w.close());
 

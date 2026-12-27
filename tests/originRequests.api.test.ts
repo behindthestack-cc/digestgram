@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { combineWorld, type CombineWorld } from './helpers/combineWorld.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /** A question on posts with an origin (#162), with a fake model that notes what it is sent. */
 
@@ -25,7 +26,16 @@ const chat = async (request: { model: string; system: string; user: string }) =>
 
 let w: CombineWorld;
 beforeAll(async () => {
-  w = await combineWorld();
+  w = await combineWorld(async () => {
+    const { registerQuestions } = await import('../src/server/questions/routes.js');
+    const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
+    const { registerFollowUp } = await import('../src/server/questions/toSelectionRoutes.js');
+    const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
+    const { registerSelections } = await import('../src/server/selections/routes.js');
+    const { registerCombine } = await import('../src/server/combined/routes.js');
+    const { registerMerge } = await import('../src/server/combine/routes.js');
+    return appOf(registerQuestions(noCheck), registerFindings, registerFollowUp, registerQuestionForm, registerSelections, registerCombine, registerMerge);
+  });
   const llm = await import('../src/server/llm.js');
   vi.mocked(llm.chat).mockImplementation(chat as never);
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');

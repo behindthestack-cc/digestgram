@@ -5,9 +5,10 @@
 import { prepareQuestion, startQuestion } from './questions/job.js';
 import { promptById } from './questions/prompts.js';
 import { parseQuestion } from './questions/request.js';
+import { checkForRun } from './scopeCheck/attach.js';
 import { selectionReady } from './selections/ready.js';
 import type { Id, Project } from '../shared/types.js';
-import { DIGEST, NOTHING, UNSET_CHOICE, type RunThen } from '../shared/thenRun.js';
+import { DIGEST, NOTHING, choiceOf, recordedThen, type RunThen } from '../shared/thenRun.js';
 import type { RunLedger } from './runs.js';
 
 /**
@@ -15,12 +16,12 @@ import type { RunLedger } from './runs.js';
  * prompt that doesn't exist. Undefined for the digest, which a run records by saying nothing.
  */
 export function chosenThen(project: Project, requested: unknown): { choice: string; then: RunThen | undefined } {
-  const choice = requested ?? project.settings.thenRun ?? UNSET_CHOICE;
+  const choice = choiceOf(project, requested);
   const prompt = typeof choice === 'string' && choice !== DIGEST && choice !== NOTHING ? promptById(choice) : null;
   if (typeof choice !== 'string' || (requested !== undefined && choice !== DIGEST && choice !== NOTHING && !prompt)) {
     throw new Error('This prompt doesn’t exist any more. Choose what to run.');
   }
-  return { choice, then: choice === DIGEST ? undefined : { choice, ...(prompt ? { name: prompt.name } : {}) } };
+  return { choice, then: recordedThen(choice, prompt?.name) };
 }
 
 const SELECTED = 'The walk and the selection are finished';
@@ -39,7 +40,7 @@ export async function askThen(selectionId: Id, then: RunThen, ledger: RunLedger)
   // The wait is long enough for somebody to cancel: then no question starts.
   if (ledger.cancelRequested()) return ledger.cancelled();
   if (!prepared.ok) return couldNot(prepared.error);
-  const started = startQuestion(prepared);
+  const started = startQuestion(prepared, checkForRun);
   if (!started.ok) return couldNot(started.error);
   ledger.count((stats) => {
     stats.thenRun = { ...stats.thenRun!, runId: started.runId, analysisId: started.analysisId };

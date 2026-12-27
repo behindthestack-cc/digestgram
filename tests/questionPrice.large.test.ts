@@ -4,6 +4,7 @@ import type { CombineWorld, SeedPost } from './helpers/combineWorld.js';
 import { longestBlock } from './helpers/longestBlock.js';
 import { key } from './helpers/mergeWorld.js';
 import { combineWorldInMemory, expectShortBlock } from './helpers/shortBlock.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /** The price and the start of a question and of a trial on a large selection, on a file, while the server goes on answering (#170). */
 
@@ -52,7 +53,13 @@ function comment(selectionId: string, collectionId: string): void {
 }
 
 beforeAll(async () => {
-  w = await combineWorldInMemory();
+  w = await combineWorldInMemory(async () => {
+    const { registerQuestions } = await import('../src/server/questions/routes.js');
+    const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
+    const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
+    const { registerCombine } = await import('../src/server/combined/routes.js');
+    return appOf(registerQuestions(noCheck), registerQuestionForm, registerTrials, registerCombine);
+  });
   const llm = await import('../src/server/llm.js');
   const { llm: config } = (await import('../src/server/config.js')).getConfig();
   vi.spyOn(llm, 'listModels').mockResolvedValue({

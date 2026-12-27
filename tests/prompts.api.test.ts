@@ -10,6 +10,7 @@ import type { PromptEntry, PromptPage, PromptValues } from '../src/shared/prompt
 import { SUPPLIED } from '../src/server/questions/supplied.js';
 import { bodyOf, stateOf } from '../src/client/questions/draft.js';
 import type { QuestionFormData } from '../src/shared/questionForm.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /** Saved and supplied prompts (#111), over the HTTP API with a fake model gateway. */
 
@@ -54,7 +55,12 @@ const world: World = {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
+  const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
+  const { registerPrompts } = await import('../src/server/api/prompts.js');
+  const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
+  app = appOf(registerQuestions(noCheck), registerFindings, registerQuestionForm, registerPrompts, registerTrials);
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;

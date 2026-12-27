@@ -1,7 +1,18 @@
 import { expect, it, vi } from 'vitest';
-import { call, llm, madeOf, refresh } from './helpers/refreshApp.js';
+import { asks, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
 import { ask, ended, goOn, QUESTION, walk } from './helpers/refreshWorld.js';
 import { markWords, type NewsView } from '../src/shared/findingNews.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerFindingNews } = await import('../src/server/findingNews/routes.js');
+  const { registerComments } = await import('../src/server/comments/routes.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerQuestions(noCheck), registerFindingNews, registerComments, registerRefresh);
+});
 
 /** What is new in the findings of comments (#164): two sets, of which each has a comment of its own. */
 
