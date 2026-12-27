@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Prefilter, detectScript } from '../src/server/filter/prefilter.js';
+import { getConfig } from '../src/server/config.js';
+import { Prefilter, detectScript, prefilterRules } from '../src/server/filter/prefilter.js';
 import { hamming, normalizeText, simhash } from '../src/shared/sameText.js';
 import type { NewPost } from '../src/server/db.js';
 
@@ -85,11 +86,11 @@ describe('Prefilter', () => {
     expect(result?.verdict).toEqual({ keep: false, reason: 'ad_pattern' });
   });
 
-  it('drops forwards when configured to', () => {
-    const cfg = pf as unknown as { staticCheck: (p: NewPost) => { keep: boolean; reason: string | null } };
-    // dropForwards is off by default, so a forward survives the static checks
-    const verdict = cfg.staticCheck(post({ text: long, isForward: true }));
-    expect(verdict.keep).toBe(true);
+  it('drops forwards only when configured to', () => {
+    const forward = post({ text: long, isForward: true });
+    const verdict = (dropForwards: boolean) => new Prefilter({ ...prefilterRules(getConfig()), dropForwards }).apply([forward])[0]?.verdict;
+    expect(verdict(true)).toEqual({ keep: false, reason: 'forward' });
+    expect(verdict(false)).toEqual({ keep: true, reason: null });
   });
 
   it('drops exact and near duplicates, preferring the original over the forward', () => {
