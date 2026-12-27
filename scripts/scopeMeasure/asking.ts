@@ -2,8 +2,8 @@
 import { getConfig } from '../../src/server/config.js';
 import type { GroupablePost } from '../../src/server/db/scopeChecks.js';
 import { decide, listModels } from '../../src/server/llm.js';
-import { buildBatches, jevSettings, type JevInput } from '../../src/server/pipeline/jev.js';
-import { readPosts, type ReaderQuestion } from '../../src/server/pipeline/secondReader.js';
+import { buildBatches, jevSettings, type JevInput } from '../../src/server/filter/jev.js';
+import { readPosts, type ReaderQuestion } from '../../src/server/filter/secondReader.js';
 import { buildCheckRequest, parseCheckAnswers } from '../../src/server/scopeCheck/question.js';
 import { readerSettings, readingUsd } from '../../src/server/scopeCheck/reading.js';
 import { askForWords, suggestionUsd, suggestRequest } from '../../src/server/scopeCheck/suggest.js';

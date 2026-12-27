@@ -6,7 +6,7 @@
 import { getConfig } from '../../../src/server/config.js';
 import { truncate } from '../../../src/server/util.js';
 import { instructionSentenceFor, type LanguageCode } from '../../../src/shared/languages.js';
-import { rankedCoverageLine } from '../../../src/server/pipeline/brief.js';
+import { rankedCoverageLine } from '../../../src/server/filter/brief.js';
 import type { WriterInput } from '../../../src/server/pipeline/writer.js';
 import { OLD_SETTINGS } from './settings.js';
 

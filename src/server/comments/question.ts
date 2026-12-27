@@ -2,7 +2,7 @@
 // the text of one post and of some of its comments, and no number of a commenter, date, link or name.
 
 import type { PostThread, ReadAnswer, ThreadComment } from '../db/commentThread.js';
-import { sentText } from '../pipeline/jev.js';
+import { sentText } from '../filter/jev.js';
 import { roughTokens } from '../selections/estimate.js';
 import { STANCES, type Stance } from '../../shared/commentNumbers.js';
 import { valuesOf, type OwnQuestion } from '../../shared/commentQuestions.js';

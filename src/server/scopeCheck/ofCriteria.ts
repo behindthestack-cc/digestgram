@@ -12,8 +12,8 @@ import { checkPosts, checkRecord, checksOf, createCheckRun, readerAnswersOfPair,
 import { digestRuns, insertRunCheck, runCheckOfDigest, selectionOfDigest, setRunCheck, wantsCheck } from '../db/runChecks.js';
 import { runCheckJob } from './runCheck.js';
 import type { RunLedger } from '../runs.js';
-import { questionFromBrief, type ReaderQuestion } from '../pipeline/secondReader.js';
-import type { FilterBrief } from '../pipeline/brief.js';
+import { questionFromBrief, type ReaderQuestion } from '../filter/secondReader.js';
+import type { FilterBrief } from '../filter/brief.js';
 import { openRouterKey } from '../secrets.js';
 import { priceOf, type Price } from '../selections/estimate.js';
 import { appVersion } from '../version.js';

@@ -8,7 +8,7 @@
 import { getConfig } from '../../src/server/config.js';
 import type { GroupablePost, PostRow } from '../../src/server/db/scopeChecks.js';
 import { REFUSED } from '../../src/server/db/scopeChecks.js';
-import { jevSettings } from '../../src/server/pipeline/jev.js';
+import { jevSettings } from '../../src/server/filter/jev.js';
 import { drawOrder } from '../../src/server/scopeCheck/draw.js';
 import { groupsOf } from '../../src/server/scopeCheck/groups.js';
 import { costFunction } from '../../src/server/scopeCheck/job.js';

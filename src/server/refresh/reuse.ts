@@ -4,9 +4,9 @@
 import * as db from '../db.js';
 import { getDb } from '../db.js';
 import { collectionsWhoseAnswersCount } from '../db/merged.js';
-import { applyThresholds, classifyWithJev, DROPPED_KINDS, type JevSettings } from '../pipeline/jev.js';
+import { applyThresholds, classifyWithJev, DROPPED_KINDS, type JevSettings } from '../filter/jev.js';
 import type { WalkClassify } from '../pipeline/walk.js';
-import type { FilterBrief } from '../pipeline/brief.js';
+import type { FilterBrief } from '../filter/brief.js';
 import { askedNow, questionOf, recordedContext } from '../selections/question.js';
 import { isWithoutAnswer } from '../../shared/verdicts.js';
 import { zeroUsage } from '../llm.js';

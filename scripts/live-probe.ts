@@ -10,8 +10,8 @@ import fs from 'node:fs';
 import { absolutePath, getConfig } from '../src/server/config.js';
 import { openDbForScript } from '../src/server/db.js';
 import { describeChannel, disconnect, fetchPosts, resolveChannel, similarChannels } from '../src/server/telegram.js';
-import { Prefilter } from '../src/server/pipeline/prefilter.js';
-import { classifyWithJev } from '../src/server/pipeline/jev.js';
+import { Prefilter } from '../src/server/filter/prefilter.js';
+import { classifyWithJev } from '../src/server/filter/jev.js';
 
 const seed = process.argv[2] ?? 'DeepTechNET';
 const cfg = getConfig();

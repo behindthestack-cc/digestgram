@@ -21,7 +21,7 @@ import * as db from '../db.js';
 import { analysisSnapshotJson, anythingRead, cannotCount, createAnswerRun, createQuestionRun, finishQuestion, halvePiece, heldBackOf, saveAnswer, savePart, storedAnalysis } from '../db/questions.js';
 import { evidenceOf } from './view.js';
 import { inTransaction } from '../db/parts.js';
-import { mostOutputOf } from '../pipeline/digestLimits.js';
+import { mostOutputOf } from '../models/mostOutput.js';
 import { runJob, type RunLedger } from '../runs.js';
 import { askedComments, type ReaderPost } from '../readers/split.js';
 import { resolveOnly } from './only.js';
@@ -31,7 +31,6 @@ import { jevGaveNoAnswer } from '../db/selectionPosts.js';
 import { chosenPosts, keptPosts } from './posts.js';
 import { originMaterial } from './origins.js';
 import { reconcile } from '../reconciler/reconcile.js';
-import { checkForRun } from '../scopeCheck/attach.js';
 import { openRouterKey } from '../secrets.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
@@ -175,8 +174,23 @@ export async function prepareQuestion(selectionId: Id, request: QuestionRequest)
   });
 }
 
+/** What the scope check of a question is made from. */
+export interface CheckAsked {
+  question: string;
+  columns: QuestionRequest['columns'];
+  /** Read only the posts a result cites. */
+  cited: boolean;
+  /** Switched off for this one question. */
+  off: boolean;
+  /** The prompt it is based on needs comments. */
+  aboutComments: boolean;
+}
+
+/** Starts the scope check beside a question's run; whoever starts a question hands it in (ADR 0010). */
+export type StartCheck = (runId: Id, selectionId: Id, asked: CheckAsked) => void;
+
 /** Stores a prepared question and starts its run, in the moment it is called: what was deleted meanwhile is said. */
-export function startQuestion({ selectionId, request, snapshot, parts, stats, aboutComments }: Prepared): StartQuestionResult {
+export function startQuestion({ selectionId, request, snapshot, parts, stats, aboutComments }: Prepared, startCheck: StartCheck): StartQuestionResult {
   const from = startable(selectionId, request.comments);
   if (!from.ok) return from;
   const { selection, project } = from;
@@ -189,7 +203,7 @@ export function startQuestion({ selectionId, request, snapshot, parts, stats, ab
     parts: parts.map((p) => p.length),
     ...(snapshot.comments ? { entries: parts.map((p) => p.map((entry) => ({ postId: entry.postId, comments: askedComments(entry) }))) } : {}),
   });
-  checkForRun(runId, selectionId, { question: request.question, columns: request.columns, cited: snapshot.only !== undefined, off: request.scopeCheck === false, aboutComments });
+  startCheck(runId, selectionId, { question: request.question, columns: request.columns, cited: snapshot.only !== undefined, off: request.scopeCheck === false, aboutComments });
   runJob(runId, (ledger) => read(ledger, analysisId, snapshot, wholeParts(parts)));
   return { ok: true, runId, analysisId };
 }

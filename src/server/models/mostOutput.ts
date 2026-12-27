@@ -1,0 +1,21 @@
+// What the list of models says of the room a model has for its answer.
+
+import { listModels } from '../llm.js';
+
+const LIST_WAIT_MS = 5_000;
+
+/** The most tokens a model writes, or undefined where the list of models doesn't say. */
+export async function mostOutputOf(model: string): Promise<number | undefined> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const wait = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('no list of models')), LIST_WAIT_MS);
+    });
+    const { chat } = await Promise.race([listModels(), wait]);
+    return chat.find((m) => m.id === model)?.maxOutput ?? undefined;
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}

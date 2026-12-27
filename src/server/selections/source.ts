@@ -2,7 +2,7 @@
 
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
-import { topicForProject } from '../pipeline/brief.js';
+import { topicForProject } from '../filter/brief.js';
 import type { SelectionSnapshot } from '../snapshot.js';
 import type { PartState } from '../../shared/collections.js';
 import type { Template } from '../../shared/merge.js';

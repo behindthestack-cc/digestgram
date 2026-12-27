@@ -3,14 +3,14 @@
 
 import * as db from '../db.js';
 import type { WalkedChannel } from '../db/refresh.js';
-import { Prefilter } from '../pipeline/prefilter.js';
+import { Prefilter } from '../filter/prefilter.js';
 import { judgeLevel } from '../pipeline/expansionGate.js';
 import { postKey } from '../pipeline/digestCorpus.js';
 import type { WalkLedger } from '../pipeline/walkLedger.js';
 import type { TelegramPort, WalkClassify, WalkResult, WalkSettings } from '../pipeline/walk.js';
 import { errorMessage } from '../util.js';
 import type { Id, JevVerdict } from '../../shared/types.js';
-import type { JevInput } from '../pipeline/jev.js';
+import type { JevInput } from '../filter/jev.js';
 
 export type OldChannel = Omit<WalkedChannel, 'status'>;
 

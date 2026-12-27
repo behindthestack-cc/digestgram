@@ -2,8 +2,8 @@
 // the job both ask here. How posts are grouped into requests is no part of it.
 
 import { getConfig } from '../config.js';
-import { JEV_WORDING, sentText, topicState, type JevSettings } from '../pipeline/jev.js';
-import type { FilterBrief } from '../pipeline/brief.js';
+import { JEV_WORDING, sentText, topicState, type JevSettings } from '../filter/jev.js';
+import type { FilterBrief } from '../filter/brief.js';
 import type { SelectionSnapshot } from '../snapshot.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 

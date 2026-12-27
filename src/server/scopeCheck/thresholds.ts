@@ -1,7 +1,7 @@
 // Lower thresholds for a selection that left out posts its own criteria ask for (#149): the highest
 // pair that would have let in 80% of those found, on Jev's stored answers. No model.
 
-import { judgeAgain } from '../pipeline/jev.js';
+import { judgeAgain } from '../filter/jev.js';
 import type { SelectionSettings } from '../../shared/selectionSettings.js';
 import type { JevVerdict } from '../../shared/types.js';
 import { isWithoutAnswer } from '../../shared/verdicts.js';

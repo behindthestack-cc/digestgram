@@ -5,6 +5,7 @@
 import { prepareQuestion, startQuestion } from './questions/job.js';
 import { promptById } from './questions/prompts.js';
 import { parseQuestion } from './questions/request.js';
+import { checkForRun } from './scopeCheck/attach.js';
 import { selectionReady } from './selections/ready.js';
 import type { Id, Project } from '../shared/types.js';
 import { DIGEST, NOTHING, UNSET_CHOICE, type RunThen } from '../shared/thenRun.js';
@@ -39,7 +40,7 @@ export async function askThen(selectionId: Id, then: RunThen, ledger: RunLedger)
   // The wait is long enough for somebody to cancel: then no question starts.
   if (ledger.cancelRequested()) return ledger.cancelled();
   if (!prepared.ok) return couldNot(prepared.error);
-  const started = startQuestion(prepared);
+  const started = startQuestion(prepared, checkForRun);
   if (!started.ok) return couldNot(started.error);
   ledger.count((stats) => {
     stats.thenRun = { ...stats.thenRun!, runId: started.runId, analysisId: started.analysisId };

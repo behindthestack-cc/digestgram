@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
-import type { FilterBrief } from '../../src/server/pipeline/brief.js';
-import type { JevInput } from '../../src/server/pipeline/jev.js';
+import type { FilterBrief } from '../../src/server/filter/brief.js';
+import type { JevInput } from '../../src/server/filter/jev.js';
 import { paidUsage } from '../../src/server/usage.js';
 import { mapPool } from '../../src/server/util.js';
 import { isWithoutAnswer } from '../../src/shared/verdicts.js';

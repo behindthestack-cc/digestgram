@@ -1,10 +1,10 @@
 import * as db from '../db.js';
-import { Prefilter, type PrefilterRules } from './prefilter.js';
+import { Prefilter, type PrefilterRules } from '../filter/prefilter.js';
 import { judgeLevel, type GateChannel, type GateConfig, type GateResult } from './expansionGate.js';
 import { postKey } from './digestCorpus.js';
 import type { WalkLedger } from './walkLedger.js';
 import type { TgChannel } from '../telegram.js';
-import type { ClassifyOptions, JevInput, JevOutcome } from './jev.js';
+import type { ClassifyOptions, JevInput, JevOutcome } from '../filter/jev.js';
 import { errorMessage } from '../util.js';
 import { isWithoutAnswer } from '../../shared/verdicts.js';
 import type { Id, JevVerdict } from '../../shared/types.js';

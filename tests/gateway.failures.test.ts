@@ -20,7 +20,7 @@ fs.writeFileSync(
 
 const { chat, decide, extractJson, listModels, LlmError, verifyKey } = await import('../src/server/llm.js');
 const { chatJsonWithWriterLimit } = await import('../src/server/writerLimit.js');
-const { classifyWithJev } = await import('../src/server/pipeline/jev.js');
+const { classifyWithJev } = await import('../src/server/filter/jev.js');
 const { parseJsonReply, repairFor } = await import('../src/server/structuredChat.js');
 const { loadConfig, getConfig } = await import('../src/server/config.js');
 const { z } = await import('zod');

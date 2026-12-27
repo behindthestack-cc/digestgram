@@ -1,6 +1,6 @@
 // What the page is told before two selections are combined (#160).
 
-import type { Sizes } from '../server/combined/sizes.js';
+import type { CombineOperation } from './combine.js';
 import type { Id } from './types.js';
 
 export interface PreviewSide {
@@ -13,6 +13,19 @@ export interface PreviewSide {
   unanswered: number;
   incomplete: boolean;
   commentSets: number;
+}
+
+export interface Sizes {
+  sizes: Record<CombineOperation, number>;
+  /** The kept posts of the two: only the first's, both's, only the second's. */
+  overlap: { onlyFirst: number; both: number; onlySecond: number };
+  /** Of each side: its posts without an answer, and the kept posts of the other that its collection never had. */
+  unanswered: [number, number];
+  neverInOther: [number, number];
+  /** Of those only the first kept, the second has no answer for so many; and the other way round. */
+  unansweredInOther: [number, number];
+  /** Posts both collections have with different texts. */
+  edited: number;
 }
 
 export type CombinePreview = Sizes & {

@@ -117,7 +117,7 @@ export const collectionV3 = collectionV2.extend({ version: z.literal(3) });
 
 export const selectionV2 = selectionV1.extend({
   version: z.literal(2),
-  /** The number of the wording of Jev's questions (JEV_WORDING in pipeline/jev.ts). */
+  /** The number of the wording of Jev's questions (JEV_WORDING in filter/jev.ts). */
   wording: number,
   /** The kinds of post that were dropped. */
   dropKinds: texts,

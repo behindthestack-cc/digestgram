@@ -1,4 +1,4 @@
-import { applyThresholds, DROPPED_KINDS } from '../../src/server/pipeline/jev.js';
+import { applyThresholds, DROPPED_KINDS } from '../../src/server/filter/jev.js';
 import type { JevVerdict } from '../../src/shared/types.js';
 import { BINS, scoreBin } from './sample.js';
 
