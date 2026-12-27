@@ -467,8 +467,24 @@ A run's counts of channels and posts at each stage, as they stood for that run's
 _Avoid_: stats (a run's stats also hold its run cost and timings), pipeline counts
 
 **Run cost**:
-What a run spent on models, charged either to Jev or to chat (the readers, the writer and the proofreading pass), with the two added up as its total.
+What a run spent on models, charged either to Jev or to chat (the readers, the writer and the proofreading pass), with the two added up as its total. Requests on the Claude subscription count as nothing, and their tokens are shown instead.
 _Avoid_: LLM cost (Jev is an LLM too), spend
+
+**Model source**:
+Where an install's chat models are asked: OpenRouter or the Claude subscription. It holds for all chat roles together. Jev is always asked through OpenRouter.
+_Avoid_: provider (OpenRouter has providers of its own), backend
+
+**Claude subscription**:
+The user's own Claude plan, used through the Claude Code that they installed and logged in to. Requests on it have no price; they count towards its usage limit.
+_Avoid_: Claude API (that is paid by the token), Claude account
+
+**Usage limit**:
+What a Claude subscription allows in a time span, such as a week. Anthropic sets it, and it resets at a known time.
+_Avoid_: quota, rate limit (that is about too many requests at once)
+
+**Usage stop**:
+The share of the weekly usage limit at which Digestgram asks the Claude subscription nothing further, so that the user's own work has room. The user can change it or turn it off.
+_Avoid_: usage limit (that is Anthropic's), cap
 
 **Cancel request**:
 A request to stop a running run. A walk honours it while the walk is under way, while Jev is asked the criteria after a walk with a walk topic of its own, and while the digest's readers read, once the step in progress finishes; a request that arrives after the writer has started is ignored.
