@@ -858,7 +858,10 @@ scripts/                  typecheck.mjs and check-modules.mjs (what `npm run typ
 npm test
 npm run typecheck
 npx vitest run tests/walk.test.ts      # one file
+npm run test:changed                   # the tests a change can affect
 ```
+
+`npm run test:changed` takes the files that differ from `origin/main` (or those you name after `--`) and runs the tests that import them, that start a process or read their folder, or that hold the name of a changed file that isn't code; above a quarter of all it runs nothing and says so (`-- --anyway` runs them, `-- --list` only names them). It can't see a test that reaches a file in no such way, such as one that reads `config.yaml` only through the app's code, or what a deleted or renamed source file was imported by.
 
 GitHub runs the tests, the types and the build on every push of a branch (`.github/workflows/checks.yml`).
 
