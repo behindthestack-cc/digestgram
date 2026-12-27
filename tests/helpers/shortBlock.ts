@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import type { FastifyInstance } from 'fastify';
 import { expect } from 'vitest';
 import { combineWorld, type CombineWorld } from './combineWorld.js';
 
@@ -8,9 +9,9 @@ const DISK_IN_MEMORY = '/dev/shm';
  * `combineWorld` with its database on a disk in memory, where the machine has one (GitHub's Linux).
  * One of 24 machines of GitHub was over a limit in all its tries: it mostly waited, probably for its
  * disk, and trying again doesn't help there. What this gives up: a server that waits for the disk
- * itself isn't seen here (#97).
+ * itself isn't seen here (#97). `build` is that of `combineWorld`.
  */
-export async function combineWorldInMemory(): Promise<CombineWorld> {
+export async function combineWorldInMemory(build: () => Promise<FastifyInstance>): Promise<CombineWorld> {
   const before = process.env.TMPDIR;
   const putBack = () => {
     if (before === undefined) delete process.env.TMPDIR;
@@ -20,7 +21,7 @@ export async function combineWorldInMemory(): Promise<CombineWorld> {
   // `close`, as it was when the limits were measured.
   if (fs.existsSync(DISK_IN_MEMORY)) process.env.TMPDIR = DISK_IN_MEMORY;
   try {
-    const w = await combineWorld();
+    const w = await combineWorld(build);
     console.log(`database: ${w.db.getDb().prepare('PRAGMA database_list').get()!.file}`);
     return { ...w, close: () => w.close().finally(putBack) };
   } catch (err) {

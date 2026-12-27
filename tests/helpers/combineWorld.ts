@@ -1,7 +1,10 @@
 /**
  * Selections made straight in the database over the collections of `mergeWorld`, each from plain sets
- * of post keys, and the calls of combining them (#160).
+ * of post keys, and the calls of combining them (#160). `combineWorld(build)` takes what `mergeWorld`
+ * takes. `preview`, `start` and `combine` ask the routes of combine, and `selectionPosts` and `keptKeys`
+ * those of selections, so a test names those of the functions it uses too.
  */
+import type { FastifyInstance } from 'fastify';
 import { key, mergeWorld, type SeedPost } from './mergeWorld.js';
 
 /** What a selection says of the posts of its collection: by key. A post in none of the sets was left out by Jev. */
@@ -36,8 +39,8 @@ export function snapshotAbout(topic: string, coverage: string[] = [], filterRule
   };
 }
 
-export async function combineWorld() {
-  const w = await mergeWorld();
+export async function combineWorld(build: () => Promise<FastifyInstance>) {
+  const w = await mergeWorld(build);
   const selections = await import('../../src/server/db/selections.js');
   const parts = await import('../../src/server/db/parts.js');
 

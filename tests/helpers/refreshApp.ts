@@ -1,4 +1,7 @@
 // The app with a fake Telegram and a fake model gateway, for the tests of refreshing a collection (#161).
+// A test says which routes it asks with `asks`. `newProject` asks those of projects, `walked` that of
+// startRun, `asked` those of questions, `refresh` and `settled` those of refresh, and `messages` those of
+// questions and findings, so a test names those of the functions it uses too.
 import { beforeAll, beforeEach, expect, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
@@ -19,6 +22,12 @@ export let llm: Pipeline['llm'];
 export let app: FastifyInstance;
 export let tg: typeof import('../../src/server/telegram.js');
 
+let buildOwn: (() => Promise<FastifyInstance>) | null = null;
+/** Takes the app of the test: `build` imports the routes it asks and returns `appOf` of them. Call it at the top of the file. */
+export function asks(build: () => Promise<FastifyInstance>): void {
+  buildOwn = build;
+}
+
 const usage = { inputTokens: 100, outputTokens: 30, costUsd: 0.001 };
 export const post = (text: string) => ({ text, views: 1000, comments: 1 });
 export const HARBOUR = 'The harbour council said the new quay opens in spring for every boat in the town.';
@@ -38,7 +47,8 @@ const fakes: { chat?: Pipeline['llm']['chat']; decide?: Pipeline['llm']['decide'
 
 async function load() {
   ({ db, llm } = await loadPipeline());
-  app = (await import('../../src/server/api.js')).buildApp();
+  if (!buildOwn) throw new Error('This test did not say which routes it asks: call asks(build) at the top of the file (tests/helpers/refreshApp.ts).');
+  app = await buildOwn();
   (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   tg = await import('../../src/server/telegram.js');
   // The fakes themselves outlive a restart, so they are wrapped once.
