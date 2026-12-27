@@ -60,7 +60,9 @@ describe('a run that keeps four times as many posts as its walk', { timeout: 120
       seeds: [{ tgId: '9', username: 'big', title: 'Big', participants: 50_000 }],
       settings: { depth: 0, lookbackHours: 720, postsPerChannel: 10_000, maxChannelsTotal: 5, maxSimilarPerChannel: 5, language: 'en' },
     });
-    const { runId } = await pipeline.startRun(project.id, { thenRun: 'positions' });
+    // The fixture's own start asks no prompt.
+    const { startRun } = await import('../src/server/runNow.js');
+    const { runId } = await startRun(project.id, { thenRun: 'positions' });
     run = await waitForRun(db, runId, 100_000);
     expect(run.status, run.error ?? '').toBe('done');
   }, 120_000);
