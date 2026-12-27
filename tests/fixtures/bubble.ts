@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { vi } from 'vitest';
+import type { StartRunOptions, StartRunResult } from '../../src/server/pipeline/run.js';
 import type { PostCounts } from '../../src/shared/postCounts.js';
 import { DIGEST, NOTHING, choiceOf, recordedThen } from '../../src/shared/thenRun.js';
 import type { RunSummary } from '../../src/shared/types.js';
@@ -224,7 +225,7 @@ vi.mock('../../src/server/llm.js', async (importOriginal) => {
 
 export interface Pipeline {
   db: typeof import('../../src/server/db.js');
-  startRun: typeof import('../../src/server/runNow.js').startRun;
+  startRun(projectId: string, options?: StartRunOptions): Promise<StartRunResult>;
   llm: typeof import('../../src/server/llm.js');
 }
 
@@ -238,10 +239,10 @@ export async function loadPipeline(): Promise<Pipeline> {
     startWalk(projectId, options, {
       chosenThen(project, requested) {
         const choice = choiceOf(project, requested);
-        if (choice !== DIGEST && choice !== NOTHING) throw new Error('loadPipeline() asks no prompt: load src/server/runNow.js.');
+        if (choice !== DIGEST && choice !== NOTHING) throw new Error('loadPipeline() asks no prompt: load runNow.ts.');
         return { choice, then: recordedThen(choice) };
       },
-      askThen: () => Promise.reject(new Error('loadPipeline() asks no prompt: load src/server/runNow.js.')),
+      askThen: () => Promise.reject(new Error('loadPipeline() asks no prompt: load runNow.ts.')),
       startCheck: () => {},
     });
   return { db, startRun, llm };
