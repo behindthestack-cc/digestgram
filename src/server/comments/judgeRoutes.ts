@@ -3,11 +3,11 @@
 import type { FastifyInstance } from 'fastify';
 import * as db from '../db.js';
 import { commentSetRecord } from '../db/comments.js';
-import { costOfFetch, costOfSet } from '../comments/cost.js';
-import { addQuestion, questionToAdd, startJudging } from '../comments/judge.js';
+import { costOfFetch, costOfSet } from './cost.js';
+import { addQuestion, questionToAdd, startJudging } from './judge.js';
 import type { Id } from '../../shared/types.js';
-import { choiceOf, questionBody, startBody } from './comments.js';
-import { fail } from './shared.js';
+import { choiceOf, questionBody, startBody } from './routes.js';
+import { fail } from '../http/fail.js';
 
 export function registerCommentJudging(app: FastifyInstance): void {
   /** Before a fetch: what judging what it reads will cost. */

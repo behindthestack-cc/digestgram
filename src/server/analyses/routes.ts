@@ -1,12 +1,12 @@
 // The routes of the analyses: writing a digest from a selection, and what a digest was made from.
 
 import type { FastifyInstance } from 'fastify';
-import { startDigestJob } from '../analyses/job.js';
+import { startDigestJob } from './job.js';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { mostOutputOf } from '../models/mostOutput.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 export function registerAnalyses(app: FastifyInstance): void {
   app.post('/api/selections/:id/digests', async (req, reply) => {

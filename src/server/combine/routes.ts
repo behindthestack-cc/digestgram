@@ -3,20 +3,20 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import * as db from '../db.js';
-import { startMerge } from '../combine/job.js';
-import { templateSource } from '../combine/template.js';
+import { startMerge } from './job.js';
+import { templateSource } from './template.js';
 import { jevPrice } from '../selections/estimate.js';
 import { previewSelection } from '../selections/preview.js';
 import { startSelection } from '../selections/job.js';
 import { parseSettings } from '../selections/requestedSettings.js';
 import { SlowPattern } from '../selections/prefiltering.js';
 import { MOVABLE } from '../../shared/newSelection.js';
-import { nameField } from './names.js';
-import { mergePreview } from '../combine/overview.js';
-import { collectionRow, type CollectionRow } from '../combine/read.js';
+import { nameField } from '../api/names.js';
+import { mergePreview } from './overview.js';
+import { collectionRow, type CollectionRow } from './read.js';
 import { shortNamesProblem, tidyShortName } from '../../shared/shortNames.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 const previewBody = z.object({ collections: z.array(z.string()).max(50) });
 const startBody = z.object({ collections: z.array(z.object({ id: z.string(), name: z.string() })).max(50) });

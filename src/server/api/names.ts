@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { renameCollection, renameSelection } from '../db/names.js';
 import { MAX_NAME_LENGTH } from '../../shared/names.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 const SOMETHING_TO_SEE = /[^\p{C}\p{Z}]/u;
 

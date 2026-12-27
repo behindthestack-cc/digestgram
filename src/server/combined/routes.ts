@@ -2,13 +2,13 @@
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { startCombine } from '../combined/job.js';
-import { combinePreview } from '../combined/preview.js';
-import { choiceProblem, sidesOf } from '../combined/refuse.js';
+import { startCombine } from './job.js';
+import { combinePreview } from './preview.js';
+import { choiceProblem, sidesOf } from './refuse.js';
 import { COMBINE_OPERATIONS } from '../../shared/combine.js';
 import { shortNamesProblem, tidyShortName } from '../../shared/shortNames.js';
-import { nameField } from './names.js';
-import { fail } from './shared.js';
+import { nameField } from '../api/names.js';
+import { fail } from '../http/fail.js';
 
 const pair = z.object({ first: z.string(), second: z.string() });
 const twoNames = z.tuple([z.string(), z.string()]);

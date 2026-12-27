@@ -6,7 +6,7 @@ import { replay, subscribe, cancelRun } from '../runs.js';
 import { startRun } from '../runNow.js';
 import { WRITING_PHASES } from '../../shared/runPhases.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 export function registerRuns(app: FastifyInstance): void {
   // ---------------------------------------------------------------- runs

@@ -6,15 +6,15 @@ import { z } from 'zod';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { candidates, commentPage, commentSetsOfSelection, commentSetView, keptPosts } from '../db/comments.js';
-import { estimate } from '../comments/estimate.js';
-import { reliabilityOf } from '../comments/reliability.js';
+import { estimate } from './estimate.js';
+import { reliabilityOf } from './reliability.js';
 import { askedWith } from '../db/commentAnswers.js';
-import { startCommentFetch } from '../comments/job.js';
+import { startCommentFetch } from './job.js';
 import { questionsOfSet, rememberedQuestions } from '../db/commentQuestions.js';
 import { checkQuestions, type QuestionDraft } from '../../shared/commentQuestions.js';
 import { SHOWN_BY, type CommentChoice, type CommentSetsOfSelection, type ShownBy } from '../../shared/comments.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 const count = (what: string) => z.number(`${what} is a whole number.`).int(`${what} is a whole number.`).min(1, `${what} is at least 1.`);
 

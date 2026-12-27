@@ -15,7 +15,7 @@ import {
 } from '../questions/prompts.js';
 import { SUPPLIED } from '../questions/supplied.js';
 import { MAX_PROMPT_NAME, type ListedPrompt, type PromptPage, type PromptValues } from '../../shared/prompts.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 import { DIGEST_WORDING } from '../pipeline/digest.js';
 import { SUPPLIED_DIGEST } from '../../shared/digestLength.js';
 

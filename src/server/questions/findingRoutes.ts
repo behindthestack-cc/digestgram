@@ -4,11 +4,11 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { findingPost, setExcluded } from '../db/findings.js';
 import { storedAnalysis } from '../db/questions.js';
-import { BUSY } from '../questions/job.js';
-import { rewriteCost, startRewriteJob } from '../questions/rewrite.js';
+import { BUSY } from './job.js';
+import { rewriteCost, startRewriteJob } from './rewrite.js';
 import { MAX_REASON_LENGTH } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 function change(reply: FastifyReply, id: Id, body: unknown, excluded: boolean) {
   const view = storedAnalysis(id);

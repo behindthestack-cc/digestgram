@@ -2,15 +2,15 @@
 
 import type { FastifyInstance } from 'fastify';
 import * as db from '../db.js';
-import { analysisView, findingsOf } from '../questions/view.js';
+import { analysisView, findingsOf } from './view.js';
 import { questionsOf, storedAnalysis } from '../db/questions.js';
-import { prepareQuestion, startAnswerJob, startQuestion } from '../questions/job.js';
-import { parseQuestion } from '../questions/request.js';
+import { prepareQuestion, startAnswerJob, startQuestion } from './job.js';
+import { parseQuestion } from './request.js';
 import { checkForRun } from '../scopeCheck/attach.js';
 import { selectionExists } from '../db/overview.js';
 import type { AnalysisView, FindingView } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 export function registerQuestions(app: FastifyInstance): void {
   app.post('/api/selections/:id/analyses', async (req, reply) => {
