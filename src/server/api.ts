@@ -1,6 +1,7 @@
-// The API's front: the app, its body parser and error handler. The routes are in ./api/.
+// The server's app: every route there is, in ./api/. What every answer needs comes with appWith (./http/app.ts).
 
-import Fastify, { type FastifyInstance } from 'fastify';
+import type { FastifyInstance } from 'fastify';
+import { appWith } from './http/app.js';
 import { registerAnalyses } from './api/analyses.js';
 import { registerCollections } from './api/collections.js';
 import { registerCommentExport } from './api/commentExport.js';
@@ -34,80 +35,41 @@ import { registerSelections } from './api/selections.js';
 import { registerTrials } from './api/trials.js';
 import { registerWalkTopic } from './api/walkTopic.js';
 import { registerSecretsMask, registerSetup } from './api/setup.js';
-import { errorMessage } from './util.js';
 
-/** The routes of each app that was built, for what has to know all of them, such as a test that looks into every answer. */
-export const routesOf = new WeakMap<FastifyInstance, { method: string; url: string }[]>();
-
-export function buildApp(): FastifyInstance {
-  const app = Fastify({ logger: false, bodyLimit: 2 * 1024 * 1024 });
-  const routes: { method: string; url: string }[] = [];
-  routesOf.set(app, routes);
-  app.addHook('onRoute', (route) => {
-    for (const method of [route.method].flat()) routes.push({ method, url: route.url });
-  });
-
-  // Answers hold people's comments, and a copy on the browser's disk would outlast their deletion.
-  app.addHook('onRequest', async (req, reply) => {
-    if (req.url.startsWith('/api/')) reply.header('cache-control', 'no-store');
-  });
-
-  // A bodyless POST is legitimate here ("start run", "cancel", "verify", "logout"). Fastify's
-  // default JSON parser rejects an empty body with a 400, so treat it as an empty object.
-  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
-    const text = (body as string).trim();
-    if (text === '') return done(null, {});
-    try {
-      done(null, JSON.parse(text));
-    } catch {
-      const err = new Error('Body is not valid JSON.') as Error & { statusCode?: number };
-      err.statusCode = 400;
-      done(err, undefined);
-    }
-  });
-
-  registerSetup(app);
-  registerPlanner(app);
-  registerProjects(app);
-  registerRuns(app);
-  registerNewSelection(app);
-  registerAnalyses(app);
-  registerQuestions(app);
-  registerFindings(app);
-  registerFollowUp(app);
-  registerMissingParts(app);
-  registerQuestionForm(app);
-  registerPrompts(app);
-  registerTrials(app);
-  registerScopeChecks(app);
-  registerWayOut(app);
-  registerDigests(app);
-  registerDigestPrompt(app);
-  registerExport(app);
-  registerCollections(app);
-  registerSelections(app);
-  registerCompare(app);
-  registerCombine(app);
-  registerChanges(app);
-  registerFindingNews(app);
-  registerMerge(app);
-  registerWalkTopic(app);
-  registerDeletion(app);
-  registerComments(app);
-  registerCommentFinding(app);
-  registerCommentExport(app);
-  registerCommentJudging(app);
-  registerNames(app);
-  registerRefresh(app);
-  registerSecretsMask(app);
-
-  app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
-    // Respect the status the error carries (400 for a bad body, 413 for too large, …) and
-    // only treat genuinely unexpected failures as 500s.
-    const status = typeof err.statusCode === 'number' && err.statusCode >= 400 ? err.statusCode : 500;
-    if (status >= 500) console.error('[api]', err);
-    reply.code(status).send({ error: errorMessage(err) });
-  });
-
-  return app;
-}
+export const buildApp = (): FastifyInstance =>
+  appWith(
+    registerSetup,
+    registerPlanner,
+    registerProjects,
+    registerRuns,
+    registerNewSelection,
+    registerAnalyses,
+    registerQuestions,
+    registerFindings,
+    registerFollowUp,
+    registerMissingParts,
+    registerQuestionForm,
+    registerPrompts,
+    registerTrials,
+    registerScopeChecks,
+    registerWayOut,
+    registerDigests,
+    registerDigestPrompt,
+    registerExport,
+    registerCollections,
+    registerSelections,
+    registerCompare,
+    registerCombine,
+    registerChanges,
+    registerFindingNews,
+    registerMerge,
+    registerWalkTopic,
+    registerDeletion,
+    registerComments,
+    registerCommentFinding,
+    registerCommentExport,
+    registerCommentJudging,
+    registerNames,
+    registerRefresh,
+    registerSecretsMask,
+  );
