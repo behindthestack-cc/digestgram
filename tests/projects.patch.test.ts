@@ -9,7 +9,7 @@ import * as db from '../src/server/db.js';
 import { briefInNewShape, briefToSave } from '../src/shared/brief.js';
 
 // PATCH /api/projects/:id (spec #25, ticket 4; ADR 0001): validated as on create, each field
-// present replaces the stored value whole. Route seam: buildApp() and app.inject on a throwaway
+// present replaces the stored value whole. Route seam: appOf(registerProjects) and app.inject on a throwaway
 // database and config, set up as tests/projects.routes.test.ts does. Stored rows are read
 // through the database facade. zod is v4, so the messages use its wording.
 

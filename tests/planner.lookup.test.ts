@@ -204,15 +204,3 @@ describe('POST /api/planner/seeds with lookup channels', () => {
     await app.close();
   });
 });
-
-describe('the removed planner endpoints', () => {
-  it('questionnaire and brief are gone', async () => {
-    const app = appOf(registerPlanner);
-    await app.ready();
-    for (const url of ['/api/planner/questionnaire', '/api/planner/brief']) {
-      const res = await app.inject({ method: 'POST', url, payload: { description } });
-      expect(res.statusCode).toBe(404);
-    }
-    await app.close();
-  });
-});

@@ -9,7 +9,7 @@ import { initialDraft, recordRound, setOwnAnswer, wizardBrief } from '../src/sha
 import type { InterviewSummary, RoundQuestion } from '../src/shared/planner.js';
 
 // The wizard's create: a project is created with the brief in the new shape (answers with round,
-// how and target, and the round notes). buildApp() and app.inject on a throwaway database and config.
+// how and target, and the round notes). appOf(registerProjects) and app.inject on a throwaway database and config.
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-projects-create-'));
 const real = fs.readFileSync(path.join(process.cwd(), 'config', 'config.yaml'), 'utf8');

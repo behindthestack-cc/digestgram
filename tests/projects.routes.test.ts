@@ -7,7 +7,7 @@ import { registerProjects } from '../src/server/api/projects.js';
 import { appOf } from './helpers/appOf.js';
 import * as db from '../src/server/db.js';
 
-// The project oracle at route level: buildApp() and app.inject on a throwaway database and
+// The project oracle at route level: appOf(registerProjects) and app.inject on a throwaway database and
 // config, set up as tests/api.test.ts does. Stored rows are read through the database facade.
 // Ids and timestamps are checked by shape or replaced before comparing, never pinned by value.
 // Only behaviour that survives the validated PATCH (spec #25, ticket 4) is pinned for PATCH.

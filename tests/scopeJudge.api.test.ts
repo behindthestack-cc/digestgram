@@ -148,8 +148,8 @@ describe('a person’s answers on the left-out posts of a check', () => {
 
     // A new process reads the same database.
     vi.resetModules();
-    const { buildApp } = await import('../src/server/api.js');
-    const app = buildApp();
+    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+    const app = appOf(registerScopeChecks);
     const res = await app.inject({ method: 'GET', url: `/api/scope-checks/${checkId}` });
     expect(res.json().check.toJudge.find((p: { postId: number }) => p.postId === second).matters).toBe(false);
     await app.close();
