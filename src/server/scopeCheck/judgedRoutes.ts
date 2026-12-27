@@ -5,11 +5,11 @@ import type { FastifyInstance } from 'fastify';
 import { checkRecord } from '../db/scopeChecks.js';
 import { keepNote } from '../db/runChecks.js';
 import { saveJudged } from '../db/scopeJudged.js';
-import { noteOf } from '../scopeCheck/linked.js';
-import { forgetView, scopeView } from '../scopeCheck/view.js';
+import { noteOf } from './linked.js';
+import { forgetView, scopeView } from './view.js';
 import type { Id } from '../../shared/types.js';
 import type { ScopeCheckView } from '../../shared/scopeCheck.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 const GONE = 'This check isn’t kept any more.';
 const NOT_LISTED = 'This post isn’t one of the left-out posts to judge.';

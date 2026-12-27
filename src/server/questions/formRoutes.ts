@@ -4,24 +4,24 @@
 import type { FastifyInstance } from 'fastify';
 import * as db from '../db.js';
 import { selectionExists } from '../db/overview.js';
-import { estimateQuestion, pricesOf } from '../questions/estimate.js';
-import { parseEstimated } from '../questions/request.js';
-import { formDefaults } from '../questions/formDefaults.js';
-import { fromAnalysis } from '../questions/from.js';
-import { allPrompts } from '../questions/prompts.js';
-import { askedPostsLanguage, modelsAsked, snapshotFor } from '../questions/snapshotFor.js';
-import { keptPosts } from '../questions/posts.js';
-import { suggestColumns } from '../questions/suggest.js';
-import { resolveOnly } from '../questions/only.js';
-import { NO_SUCH_SET } from '../questions/commentsAsked.js';
+import { estimateQuestion, pricesOf } from './estimate.js';
+import { parseEstimated } from './request.js';
+import { formDefaults } from './formDefaults.js';
+import { fromAnalysis } from './from.js';
+import { allPrompts } from './prompts.js';
+import { askedPostsLanguage, modelsAsked, snapshotFor } from './snapshotFor.js';
+import { keptPosts } from './posts.js';
+import { suggestColumns } from './suggest.js';
+import { resolveOnly } from './only.js';
+import { NO_SUCH_SET } from './commentsAsked.js';
 import { readableSet, readableSets } from '../db/commentEntries.js';
-import { afterOf } from '../questions/after.js';
+import { afterOf } from './after.js';
 import { originsOfASelection } from '../db/origins.js';
 import { MAX_QUESTION_LENGTH } from '../../shared/questions.js';
 import type { Id, Project } from '../../shared/types.js';
 import { SOMETHING_TO_SEE } from '../../shared/columnCheck.js';
-import { fail } from './shared.js';
-import { formFromMadeFor } from '../questions/madeFor.js';
+import { fail } from '../http/fail.js';
+import { formFromMadeFor } from './madeFor.js';
 
 /** A selection and its project, or null. */
 function selectionProject(id: Id): Project | null {

@@ -1,38 +1,41 @@
-// The server's app: every route there is, in ./api/. What every answer needs comes with appWith (./http/app.ts).
+// The server's app: every route there is. Routes lie in the module whose data they show, as routes.ts or *Routes.ts;
+// ./api/ holds those of no such module. What every answer needs comes with appWith (./http/app.ts).
 
 import type { FastifyInstance } from 'fastify';
 import { appWith } from './http/app.js';
-import { registerAnalyses } from './api/analyses.js';
+import { checkForRun } from './scopeCheck/attach.js';
+import { registerAnalyses } from './analyses/routes.js';
 import { registerCollections } from './api/collections.js';
-import { registerCommentExport } from './api/commentExport.js';
-import { registerCommentFinding } from './api/commentFinding.js';
-import { registerCommentJudging } from './api/commentJudging.js';
-import { registerComments } from './api/comments.js';
-import { registerChanges } from './api/changes.js';
-import { registerCombine } from './api/combine.js';
-import { registerCompare } from './api/compare.js';
+import { registerCommentExport } from './export/commentRoutes.js';
+import { registerCommentFinding } from './comments/findRoutes.js';
+import { registerCommentJudging } from './comments/judgeRoutes.js';
+import { registerComments } from './comments/routes.js';
+import { registerChanges } from './changes/routes.js';
+import { registerCombine } from './combined/routes.js';
+import { registerCompare } from './selections/compareRoutes.js';
 import { registerDeletion } from './api/deletion.js';
 import { registerNames } from './api/names.js';
-import { registerMerge } from './api/merge.js';
-import { registerFindingNews } from './api/findingNews.js';
-import { registerFindings } from './api/findings.js';
-import { registerDigestPrompt } from './api/digestPrompt.js';
-import { registerDigests } from './api/digests.js';
-import { registerExport } from './api/export.js';
-import { registerFollowUp } from './api/followUp.js';
+import { registerMerge } from './combine/routes.js';
+import { registerFindingNews } from './findingNews/routes.js';
+import { registerFindings } from './questions/findingRoutes.js';
+import { registerDigestPrompt } from './analyses/digestPromptRoutes.js';
+import { registerDigests } from './analyses/digestRoutes.js';
+import { registerExport } from './export/routes.js';
+import { registerFollowUp } from './questions/toSelectionRoutes.js';
 import { registerNewSelection } from './api/newSelection.js';
 import { registerPlanner } from './api/planner.js';
 import { registerProjects } from './api/projects.js';
 import { registerPrompts } from './api/prompts.js';
-import { registerMissingParts } from './api/missingParts.js';
-import { registerQuestionForm } from './api/questionForm.js';
-import { registerQuestions } from './api/questions.js';
-import { registerRefresh } from './api/refresh.js';
+import { registerMissingParts } from './questions/missingRoutes.js';
+import { registerQuestionForm } from './questions/formRoutes.js';
+import { registerQuestions } from './questions/routes.js';
+import { registerRefresh } from './refresh/routes.js';
 import { registerRuns } from './api/runs.js';
-import { registerScopeChecks } from './api/scopeChecks.js';
-import { registerWayOut } from './api/wayOut.js';
-import { registerSelections } from './api/selections.js';
-import { registerTrials } from './api/trials.js';
+import { registerStartRun } from './api/startRun.js';
+import { registerScopeChecks } from './scopeCheck/routes.js';
+import { registerWayOut } from './scopeCheck/wayOutRoutes.js';
+import { registerSelections } from './selections/routes.js';
+import { registerTrials } from './questions/trialRoutes.js';
 import { registerWalkTopic } from './api/walkTopic.js';
 import { registerSecretsMask, registerSetup } from './api/setup.js';
 
@@ -41,10 +44,11 @@ export const buildApp = (): FastifyInstance =>
     registerSetup,
     registerPlanner,
     registerProjects,
+    registerStartRun,
     registerRuns,
     registerNewSelection,
     registerAnalyses,
-    registerQuestions,
+    registerQuestions(checkForRun),
     registerFindings,
     registerFollowUp,
     registerMissingParts,

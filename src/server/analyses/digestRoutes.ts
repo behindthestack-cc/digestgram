@@ -3,7 +3,7 @@
 import type { FastifyInstance } from 'fastify';
 import * as db from '../db.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 export function registerDigests(app: FastifyInstance): void {
   // ---------------------------------------------------------------- digests

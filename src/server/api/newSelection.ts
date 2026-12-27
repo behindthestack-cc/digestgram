@@ -13,10 +13,10 @@ import { MOVABLE } from '../../shared/newSelection.js';
 import { sameQuestion, sameSetting, type SelectionSettings } from '../../shared/selectionSettings.js';
 import { SlowPattern } from '../selections/prefiltering.js';
 import type { Id } from '../../shared/types.js';
-import { nameField } from './names.js';
+import { nameField } from '../http/nameField.js';
 import { COMBINED_HAS_NO_CRITERIA } from '../../shared/combine.js';
 import { CHOSEN_HAS_NO_THRESHOLDS, changesOf, combinationOf, fromFindingsOf } from '../../shared/madeFrom.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 import { madeForSchema, saveMadeFor } from '../questions/madeFor.js';
 
 const askAgain = z.boolean().optional();

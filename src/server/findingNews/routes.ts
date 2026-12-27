@@ -4,11 +4,11 @@ import type { FastifyInstance } from 'fastify';
 import { changeRuns } from '../db/changeAnswers.js';
 import { nearestBefore } from '../db/refreshLine.js';
 import { getDb, type Row } from '../sqlite.js';
-import { changeCost, startChangeAnswer, storedChangeAnswers } from '../findingNews/answer.js';
-import { newsOf } from '../findingNews/compare.js';
-import { versionsOf } from '../findingNews/versions.js';
+import { changeCost, startChangeAnswer, storedChangeAnswers } from './answer.js';
+import { newsOf } from './compare.js';
+import { versionsOf } from './versions.js';
 import type { Id } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 export function registerFindingNews(app: FastifyInstance): void {
   app.get('/api/analyses/:id/news', async (req, reply) => {

@@ -8,7 +8,7 @@ import { interviewAnswerSchema, seedSchema } from '../projects.js';
 import { writeSample } from '../sample.js';
 import { suggestWalkTopic } from '../walkTopicSuggestion.js';
 import { QUESTION_TARGETS } from '../../shared/types.js';
-import { fail } from './shared.js';
+import { fail } from '../http/fail.js';
 
 /** A Telegram channel candidate as the planner endpoints receive it. */
 const candidateSchema = z.object({
