@@ -775,7 +775,10 @@ npx tsx scripts/writer-ab.ts --db <copy.sqlite> [--run <id>] [--models a,b] [--o
 config/config.yaml        all tunables
 modules.mjs               the modules of src/server/ in their order and the files others may import (ADR 0012)
 src/server/
-  api.ts                  the HTTP API's front (Fastify); the routes are in api/, one file per part (projects, runs, collections, selections, compare, merge, combine, refresh, changes, findingNews, deletion, digests, questions, planner, setup)
+  api.ts                  the HTTP API's front (Fastify): buildApp(), the app with every route
+  api/                    the routes of no module below, or of modules that may not import each other: setup, projects, planner, walk topic, collections, names, deletion, runs, the start of a run, new selection, prompts
+  http/                   what every answer needs (app.ts: appWith(...routes), which makes an app from functions of routes) and what routes of several modules share
+  <module>/routes.ts, <module>/*Routes.ts   the routes of a module lie beside the data they show: selections, analyses, questions, scopeCheck, export, combined, combine, changes, findingNews, comments, refresh
   db.ts                   the database module's front; the queries are in db/, one file per part; the module imports nothing above it (ADR 0011)
   config.ts, secrets.ts   YAML + env, secret resolution
   sqlite.ts               the SQLite connection: getDb and the read-only one for the scripts

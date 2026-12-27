@@ -1,7 +1,9 @@
-// The server's app: every route there is, in ./api/. What every answer needs comes with appWith (./http/app.ts).
+// The server's app: every route there is. Routes lie in the module whose data they show, as routes.ts or *Routes.ts;
+// ./api/ holds those of no such module. What every answer needs comes with appWith (./http/app.ts).
 
 import type { FastifyInstance } from 'fastify';
 import { appWith } from './http/app.js';
+import { checkForRun } from './scopeCheck/attach.js';
 import { registerAnalyses } from './analyses/routes.js';
 import { registerCollections } from './api/collections.js';
 import { registerCommentExport } from './export/commentRoutes.js';
@@ -29,6 +31,7 @@ import { registerQuestionForm } from './questions/formRoutes.js';
 import { registerQuestions } from './questions/routes.js';
 import { registerRefresh } from './refresh/routes.js';
 import { registerRuns } from './api/runs.js';
+import { registerStartRun } from './api/startRun.js';
 import { registerScopeChecks } from './scopeCheck/routes.js';
 import { registerWayOut } from './scopeCheck/wayOutRoutes.js';
 import { registerSelections } from './selections/routes.js';
@@ -41,10 +44,11 @@ export const buildApp = (): FastifyInstance =>
     registerSetup,
     registerPlanner,
     registerProjects,
+    registerStartRun,
     registerRuns,
     registerNewSelection,
     registerAnalyses,
-    registerQuestions,
+    registerQuestions(checkForRun),
     registerFindings,
     registerFollowUp,
     registerMissingParts,

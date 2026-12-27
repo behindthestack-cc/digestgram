@@ -12,7 +12,7 @@ import { postPage } from '../db/postPages.js';
 import { getDb, type Row } from '../sqlite.js';
 import { isGroup } from '../../shared/changes.js';
 import { parsePostQuery } from '../http/postFilter.js';
-import { nameField } from '../api/names.js';
+import { nameField } from '../http/nameField.js';
 import type { FastifyReply } from 'fastify';
 import type { Id } from '../../shared/types.js';
 import { fail } from '../http/fail.js';

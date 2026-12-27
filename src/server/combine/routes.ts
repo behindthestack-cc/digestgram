@@ -11,7 +11,7 @@ import { startSelection } from '../selections/job.js';
 import { parseSettings } from '../selections/requestedSettings.js';
 import { SlowPattern } from '../selections/prefiltering.js';
 import { MOVABLE } from '../../shared/newSelection.js';
-import { nameField } from '../api/names.js';
+import { nameField } from '../http/nameField.js';
 import { mergePreview } from './overview.js';
 import { collectionRow, type CollectionRow } from './read.js';
 import { shortNamesProblem, tidyShortName } from '../../shared/shortNames.js';

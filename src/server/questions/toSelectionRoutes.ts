@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { chooseFromFindings } from './toSelection.js';
 import type { Id } from '../../shared/types.js';
-import { nameField } from '../api/names.js';
+import { nameField } from '../http/nameField.js';
 import { fail } from '../http/fail.js';
 
 const body = z

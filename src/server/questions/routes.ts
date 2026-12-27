@@ -4,15 +4,15 @@ import type { FastifyInstance } from 'fastify';
 import * as db from '../db.js';
 import { analysisView, findingsOf } from './view.js';
 import { questionsOf, storedAnalysis } from '../db/questions.js';
-import { prepareQuestion, startAnswerJob, startQuestion } from './job.js';
+import { prepareQuestion, startAnswerJob, startQuestion, type StartCheck } from './job.js';
 import { parseQuestion } from './request.js';
-import { checkForRun } from '../scopeCheck/attach.js';
 import { selectionExists } from '../db/overview.js';
 import type { AnalysisView, FindingView } from '../../shared/questions.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from '../http/fail.js';
 
-export function registerQuestions(app: FastifyInstance): void {
+/** The routes, with the start of the scope check that goes beside a question handed in: the check stands above the questions. */
+export const registerQuestions = (startCheck: StartCheck) => (app: FastifyInstance): void => {
   app.post('/api/selections/:id/analyses', async (req, reply) => {
     const { id } = req.params as { id: Id };
     if (!selectionExists(id)) return fail(reply, 'Selection not found.', 404);
@@ -20,7 +20,7 @@ export function registerQuestions(app: FastifyInstance): void {
     if (!parsed.ok) return fail(reply, parsed.error);
     const prepared = await prepareQuestion(id, parsed.question);
     if (!prepared.ok) return fail(reply, prepared.error);
-    const started = startQuestion(prepared, checkForRun);
+    const started = startQuestion(prepared, startCheck);
     if (!started.ok) return fail(reply, started.error);
     return reply.code(202).send({ runId: started.runId, analysisId: started.analysisId });
   });
@@ -55,4 +55,4 @@ export function registerQuestions(app: FastifyInstance): void {
     if (!storedAnalysis(id)) return fail(reply, 'Analysis not found.', 404);
     return reply.send({ findings: findingsOf(id) } satisfies { findings: FindingView[] });
   });
-}
+};

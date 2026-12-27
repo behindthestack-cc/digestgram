@@ -7,7 +7,7 @@ import { combinePreview } from './preview.js';
 import { choiceProblem, sidesOf } from './refuse.js';
 import { COMBINE_OPERATIONS } from '../../shared/combine.js';
 import { shortNamesProblem, tidyShortName } from '../../shared/shortNames.js';
-import { nameField } from '../api/names.js';
+import { nameField } from '../http/nameField.js';
 import { fail } from '../http/fail.js';
 
 const pair = z.object({ first: z.string(), second: z.string() });
