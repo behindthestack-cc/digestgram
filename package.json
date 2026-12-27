@@ -9,7 +9,7 @@
     "dev:client": "vite",
     "build": "vite build",
     "start": "tsx src/server/main.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.client.json && tsc --noEmit -p tsconfig.tests.json",
+    "typecheck": "node scripts/typecheck.mjs",
     "test": "vitest run",
     "probe": "tsx scripts/live-probe.ts"
   },
@@ -26,11 +26,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@swc/core": "^1.16.32",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "dependency-cruiser": "^18.9.1",
     "dictionary-en": "^4.0.0",
     "dictionary-es": "^4.0.0",
     "dictionary-ru": "^3.0.0",
