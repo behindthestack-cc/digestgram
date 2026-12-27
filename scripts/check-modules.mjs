@@ -64,8 +64,8 @@ for (const file of files) {
 }
 for (const m of modules) {
   const own = files.filter((file) => new RegExp(path(m.files)).test(file));
-  for (const name of m.files) if (!own.some((file) => new RegExp(path([name])).test(file))) wrong.push(`name-without-file: modules.mjs names ${name} of ${m.name}, and there is no such file.`);
-  for (const entry of entriesOf(m)) if (!own.includes(S + entry)) wrong.push(`name-without-file: modules.mjs names the entry point ${entry} of ${m.name}, and the module has no such file.`);
+  for (const name of m.files) if (!own.some((file) => new RegExp(path([name])).test(file))) wrong.push(`name-without-file: modules.mjs names ${name} of ${m.name}, and there is no such file. Correct the name, or take it out.`);
+  for (const entry of entriesOf(m)) if (!own.includes(S + entry)) wrong.push(`name-without-file: modules.mjs names the entry point ${entry} of ${m.name}, and the module has no such file. Correct the name, or take it out.`);
 }
 
 const { output } = await cruise(['src'], {
@@ -82,7 +82,7 @@ const unread = files.filter((file) => !read.has(file));
 if (unread.length) wrong.push(`unread: ${unread.length} of ${files.length} files weren't read, such as ${unread[0]}. Is @swc/core installed?`);
 if (!output.modules.some((m) => m.dependencies.length)) wrong.push('unread: not one import was read. Is @swc/core installed?');
 for (const m of output.modules) {
-  for (const d of m.dependencies) if (d.couldNotResolve) wrong.push(`unresolved: ${m.source} imports ${d.module}, which wasn't found.`);
+  for (const d of m.dependencies) if (d.couldNotResolve) wrong.push(`unresolved: ${m.source} imports ${d.module}, which wasn't found. Correct the import line.`);
 }
 for (const v of output.summary.violations) wrong.push(`${v.rule.name}: ${v.from} → ${v.to}\n    ${forbidden.find((r) => r.name === v.rule.name).comment}`);
 
