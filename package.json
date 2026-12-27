@@ -11,6 +11,7 @@
     "start": "tsx src/server/main.ts",
     "typecheck": "node scripts/typecheck.mjs",
     "test": "vitest run",
+    "test:changed": "node scripts/test-changed.mjs",
     "probe": "tsx scripts/live-probe.ts"
   },
   "dependencies": {
