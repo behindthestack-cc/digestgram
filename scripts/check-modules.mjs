@@ -1,5 +1,6 @@
 // Part of `npm run typecheck`: the imports in src/ against modules.mjs (ADR 0012), the rules of the database module
-// (ADR 0011) and those of the client. It is also red for whatever would let it read less than there is.
+// (ADR 0011), those of the client, and that api.ts names all routes. It is also red for whatever would let it read less
+// than there is.
 import fs from 'node:fs';
 import { cruise } from 'dependency-cruiser';
 import { levels } from '../modules.mjs';
@@ -67,6 +68,19 @@ for (const m of modules) {
   const own = files.filter((file) => new RegExp(path(m.files)).test(file));
   for (const name of m.files) if (!own.some((file) => new RegExp(path([name])).test(file))) wrong.push(`name-without-file: modules.mjs names ${name} of ${m.name}, and there is no such file. Correct the name, or take it out.`);
   for (const entry of entriesOf(m)) if (!own.includes(S + entry)) wrong.push(`name-without-file: modules.mjs names the entry point ${entry} of ${m.name}, and the module has no such file. Correct the name, or take it out.`);
+}
+
+// The tests name the routes they ask, so none of them misses one that the server's app lacks.
+const textOf = (file) => fs.readFileSync(file, 'utf8');
+const routeFiles = files.filter((file) => file.startsWith(`${S}api/`) || (file.startsWith(S) && new RegExp(ROUTES).test(file)));
+for (const file of routeFiles) {
+  const names = [...textOf(file).matchAll(/^export (?:function|const) (register\w+)/gm)].map(([, name]) => name);
+  if (!names.length) wrong.push(`route-not-named: ${file} exports no register… function. Export one, and name it in src/server/api.ts.`);
+  // One file of routes may register another.
+  const callers = [textOf(`${S}api.ts`).split('appWith(').pop(), ...routeFiles.filter((other) => other !== file).map(textOf)];
+  for (const name of names) {
+    if (!callers.some((text) => new RegExp(`\\b${name}\\b`).test(text))) wrong.push(`route-not-named: the server's app lacks the routes of ${name} in ${file}. Name it in buildApp() in src/server/api.ts.`);
+  }
 }
 
 const { output } = await cruise(['src'], {

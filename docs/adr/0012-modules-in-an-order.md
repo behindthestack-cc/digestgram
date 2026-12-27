@@ -8,7 +8,7 @@ The folders of `src/server/` imported each other in circles, eleven pairs of the
 
 **Entry points stand where something is hidden.** A module that hides at least a third of its files, its routes not counted, lists the files that others may import. A new use of an inner file costs one line in `modules.mjs`, which the review sees. The others hide less than that, and their rule is what they import: the database (ADR 0011), settings, the base, what every answer needs, the filter, the readers, the reconciler, the selections and the projects. The models are listed all the same. They hide nothing yet, but a second way to ask one belongs behind the names that are there.
 
-**Routes lie in the module whose data they show.** Each file of routes exports a function that takes the app. `appWith` in `http/app.ts` makes an app from such functions and gives it what every answer needs: nothing kept by the browser, a body that may be empty, and errors as JSON. Nobody gets an app without these. `api.ts` names all routes. ADR 0010 rejected features that register themselves, because a missing one says nothing. Here a missing one is missing in a list, and a test compares that list. Routes that join modules on one level, or that belong to none with a folder, stay in `api/`.
+**Routes lie in the module whose data they show.** Each file of routes exports a function that takes the app. `appWith` in `http/app.ts` makes an app from such functions and gives it what every answer needs: nothing kept by the browser, a body that may be empty, and errors as JSON. Nobody gets an app without these. `api.ts` names all routes. ADR 0010 rejected features that register themselves, because a missing one says nothing. Here a missing one is missing in a list: a test compares the routes of that list, and the check is red for a file of routes that isn't in it. Routes that join modules on one level, or that belong to none with a folder, stay in `api/`.
 
 **The walk and the digest are one module**, `pipeline`. The walk writes the digest and the digest knows nothing of the walk, so the order would allow two. It would change where files lie and nothing else.
 
@@ -24,8 +24,8 @@ It is red when it read less than there is: a file that wasn't read, a file of no
 ## Considered Options
 
 - **A package for each module.** The boundary would be harder to cross, but every module would need its own build for one app that one person runs.
-- **Entry points for every module.** About 135 more names, nearly all of files that are used from outside anyway.
-- **All routes in one layer on top.** No file would move, but that layer would need 74 inner files open instead of 44.
+- **Entry points for every module.** About 100 more names, all of files that are used from outside anyway.
+- **All routes in one layer on top.** No file would move, but the modules would need 104 entry points instead of 73.
 - **Modules for the client too.** Its folders share parts in twelve pairs. Only two rules are checked: nobody but `main.tsx` imports `App.tsx`, and nobody but `App.tsx` imports from `pages/`. `src/shared/` and the client take nothing from the server but the types of the stored snapshots.
 
 ## Consequences

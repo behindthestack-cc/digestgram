@@ -3,7 +3,8 @@
 // scripts/check-modules.mjs; there is no other copy of it.
 //   files:   folders (with a slash) and files of src/server/; `*` stands for a part of a name
 //   entries: the files that other modules may import. A module of one folder names them from that folder, one with
-//            loose files from src/server/. A module without entries hides nothing: ADR 0012 says which and why.
+//            loose files from src/server/. Of a module without entries they may import every file but its routes:
+//            ADR 0012 says which and why.
 export const levels = [
   [
     { name: 'base', files: ['util.ts', 'version.ts'] },
