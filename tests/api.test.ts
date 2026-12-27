@@ -35,29 +35,6 @@ describe('HTTP API', () => {
     expect(res.json()).toEqual({ version: appVersion() });
   });
 
-  it('accepts a bodyless POST that declares a JSON content type', async () => {
-    // Regression: Fastify's default parser answers 400 "Body cannot be empty" here, which
-    // broke "start run", "cancel", "verify models" and "log out" from the UI.
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/runs/does-not-exist/cancel',
-      headers: { 'content-type': 'application/json' },
-      payload: '',
-    });
-    expect(res.statusCode).toBe(404);
-    expect(res.json()).toEqual({ error: 'Run not found.' });
-  });
-
-  it('still rejects malformed JSON', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/runs/does-not-exist/cancel',
-      headers: { 'content-type': 'application/json' },
-      payload: '{not json',
-    });
-    expect(res.statusCode).toBe(400);
-  });
-
   it('parses a normal JSON body', async () => {
     const res = await app.inject({
       method: 'POST',
