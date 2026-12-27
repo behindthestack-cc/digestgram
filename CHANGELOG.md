@@ -8,7 +8,15 @@ manual steps.
 
 ## [Unreleased]
 
-Spec: [#186](https://github.com/behindthestack-cc/digestgram/issues/186), the current schema is written down and the old conversions are deleted.
+## [0.10.0] - 2026-12-27
+
+Specs: [#186](https://github.com/behindthestack-cc/digestgram/issues/186), the current schema is written down and the old conversions are deleted; [#202](https://github.com/behindthestack-cc/digestgram/issues/202), other pages keep answering while a digest starts and a question is priced; [#216](https://github.com/behindthestack-cc/digestgram/issues/216), pages show no late answers. Three more change only how the code is built: [#192](https://github.com/behindthestack-cc/digestgram/issues/192), [#211](https://github.com/behindthestack-cc/digestgram/issues/211) and [#225](https://github.com/behindthestack-cc/digestgram/issues/225).
+
+**What an existing install sees:**
+
+- **From 0.9.0 you have nothing to do.** The database stays at version 6, nothing is converted, there are no new settings, and you can go back to 0.9.0 at any time.
+- **From a version before 0.9.0** you go through 0.9.0 once; see "Breaking".
+- **Digests, questions and prices are the same as in 0.9.0.** What costs money hasn't changed.
 
 ### Breaking
 
@@ -266,7 +274,8 @@ Spec: [#32](https://github.com/behindthestack-cc/digestgram/issues/32), semantic
 
 Initial prototype.
 
-[Unreleased]: https://github.com/behindthestack-cc/digestgram/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/behindthestack-cc/digestgram/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.6.0...v0.7.0
