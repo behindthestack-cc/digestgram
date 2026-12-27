@@ -272,7 +272,7 @@ export async function answersOf(
   /** Only the routes that match; all of them when left out. */
   only = /./,
 ): Promise<{ answers: Map<string, string>; unreached: string[] }> {
-  const { routesOf } = await import('../../src/server/api.js');
+  const { routesOf } = await import('../../src/server/http/app.js');
   const routes = routesOf.get(app)!.filter((r) => r.method === 'GET' && only.test(r.url)).map((r) => r.url);
   if (routes.length === 0) throw new Error('The app names no route.');
   const address = app.server.listening ? `http://127.0.0.1:${(app.server.address() as { port: number }).port}` : await app.listen({ host: '127.0.0.1', port: 0 });

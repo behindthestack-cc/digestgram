@@ -8,6 +8,8 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/server/api.js';
+import { appWith } from '../src/server/http/app.js';
+import { appOf } from './helpers/appOf.js';
 
 // A throwaway database and session, so the test never touches the user's data.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-answers-'));
@@ -99,7 +101,21 @@ function everyAnswer(of: string, build: () => FastifyInstance, addresses: Addres
   });
 }
 
-everyAnswer('the whole app', buildApp, {
+const OF_THE_RUNS: Addresses = {
   succeeds: { url: '/api/runs', status: 200, body: { runs: [] } },
   fails: { url: '/api/runs/does-not-exist', status: 404, body: { error: 'Run not found.' } },
+};
+
+everyAnswer('the whole app', buildApp, OF_THE_RUNS);
+
+const { registerRuns } = await import('../src/server/api/runs.js');
+const { registerNames } = await import('../src/server/api/names.js');
+everyAnswer('an app of a few routes', () => appWith(registerRuns, registerNames), OF_THE_RUNS);
+
+it('a test’s app answers 501 for an address it lacks, so no expected 404 passes by mistake', async () => {
+  const app = appOf(registerNames);
+  const res = await app.inject({ method: 'GET', url: '/api/runs' });
+  expect(res.statusCode).toBe(501);
+  expect(res.json()).toEqual({ error: 'This app has no such route: GET /api/runs' });
+  await app.close();
 });

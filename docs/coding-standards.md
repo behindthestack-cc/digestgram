@@ -10,3 +10,4 @@ A test stays only if it can fail for a realistic bug that a user or a caller wou
 - **Replace, don't add:** when a new test covers what an old one covered, delete the old one in the same change.
 - **Helper tests:** write as many as you need while building. Before handing off, delete those that don't meet the rule above.
 - **The last test of a real rule stays.** If you are unsure, keep it.
+- **A test names the routes it asks.** The whole app is for rules about every route.

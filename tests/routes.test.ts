@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { expect, it } from 'vitest';
-import { buildApp, routesOf } from '../src/server/api.js';
+import { routesOf } from '../src/server/http/app.js';
+import { wholeApp } from './helpers/wholeApp.js';
 
 /**
  * Every route the whole app has. A route that is added or dropped, or gets another address, changes
@@ -9,7 +10,7 @@ import { buildApp, routesOf } from '../src/server/api.js';
 const stored = fs.readFileSync(new URL('./routes.txt', import.meta.url), 'utf8').trim().split('\n');
 
 it('has the routes of the stored list', async () => {
-  const app = buildApp();
+  const app = await wholeApp();
   await app.ready();
   const routes = routesOf.get(app)!;
   const gets = new Set(routes.filter((r) => r.method === 'GET').map((r) => r.url));
