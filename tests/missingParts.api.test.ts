@@ -6,6 +6,7 @@ import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeli
 import { staged, writes } from './fixtures/staged.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 import { wholeWords } from './helpers/wholeWords.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /**
  * Reading the missing parts of a question (#109), through the HTTP API with a fake model gateway:
@@ -62,7 +63,11 @@ const world: World = {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerRuns } = await import('../src/server/api/runs.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerMissingParts } = await import('../src/server/questions/missingRoutes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  app = appOf(registerRuns, registerQuestions(noCheck), registerMissingParts, registerDeletion);
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;

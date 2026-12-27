@@ -6,6 +6,7 @@ import { staged } from './fixtures/staged.js';
 import { parseCsv } from './helpers/parseCsv.js';
 import { unzip } from './helpers/unzip.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /**
  * A day that a model got wrong, from the stored finding to the page's answers, the export and the
@@ -49,7 +50,11 @@ const usage = { inputTokens: 100, outputTokens: 50, costUsd: 0.001 };
 beforeAll(async () => {
   const pipeline = await loadPipeline();
   db = pipeline.db;
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
+  const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
+  const { registerExport } = await import('../src/server/export/routes.js');
+  app = appOf(registerQuestions(noCheck), registerFindings, registerTrials, registerExport);
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   const fallback = vi.mocked(pipeline.llm.chat).getMockImplementation()!;

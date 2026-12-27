@@ -4,10 +4,16 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { commentsApp } from './helpers/commentsApp.js';
 import { seedSelection } from './helpers/commentedSelection.js';
 import type { SelectionChanges } from '../src/shared/changes.js';
+import { appOf } from './helpers/appOf.js';
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
 beforeAll(async () => {
-  t = await commentsApp();
+  t = await commentsApp(async () => {
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerChanges } = await import('../src/server/changes/routes.js');
+    const { registerComments } = await import('../src/server/comments/routes.js');
+    return appOf(registerRuns, registerChanges, registerComments);
+  });
 });
 afterAll(() => t.close());
 

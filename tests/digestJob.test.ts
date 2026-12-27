@@ -6,6 +6,7 @@ import type { SelectionSnapshot } from '../src/server/snapshot.js';
 import type { FastifyInstance } from 'fastify';
 import { defaultWorld, loadPipeline, setWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
 import type { Digest, RunSummary } from '../src/shared/types.js';
+import { appOf } from './helpers/appOf.js';
 
 /** Writing a digest from a selection, as a job (#89). */
 
@@ -16,8 +17,14 @@ let app: FastifyInstance;
 
 beforeAll(async () => {
   ({ db, startRun, llm } = await loadPipeline());
-  const { buildApp } = await import('../src/server/api.js');
-  app = buildApp();
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerRuns } = await import('../src/server/api/runs.js');
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+  const { registerDigests } = await import('../src/server/analyses/digestRoutes.js');
+  const { registerSelections } = await import('../src/server/selections/routes.js');
+  const { registerCompare } = await import('../src/server/selections/compareRoutes.js');
+  app = appOf(registerProjects, registerRuns, registerNewSelection, registerAnalyses, registerDigests, registerSelections, registerCompare);
   setWorld(defaultWorld);
 });
 

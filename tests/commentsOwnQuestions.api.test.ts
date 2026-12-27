@@ -6,13 +6,21 @@ import type { QuestionDraft } from '../src/shared/commentQuestions.js';
 import { commentsApp } from './helpers/commentsApp.js';
 import { answerPlaces, seedSelection, type SeedPost } from './helpers/commentedSelection.js';
 import { fakeGateway, KEY } from './helpers/fakeGateway.js';
+import { appOf } from './helpers/appOf.js';
 
 /** The user's own questions about comments: asked, stored, counted and filtered like stance and hostility (#122). */
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
 const gateway = fakeGateway();
 beforeAll(async () => {
-  t = await commentsApp();
+  t = await commentsApp(async () => {
+    const { registerProjects } = await import('../src/server/api/projects.js');
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerDeletion } = await import('../src/server/api/deletion.js');
+    const { registerComments } = await import('../src/server/comments/routes.js');
+    const { registerCommentJudging } = await import('../src/server/comments/judgeRoutes.js');
+    return appOf(registerProjects, registerRuns, registerDeletion, registerComments, registerCommentJudging);
+  });
   gateway.install();
 });
 afterAll(async () => {

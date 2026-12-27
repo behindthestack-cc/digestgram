@@ -4,12 +4,23 @@
 // post is held against what really happened: nothing may be news that isn't, and what the app could
 // know it must say.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { broken, call, db, refresh, tg } from './helpers/refreshApp.js';
+import { asks, broken, call, db, refresh, tg } from './helpers/refreshApp.js';
 import { noWaiting } from './helpers/noWaiting.js';
 import { rows } from './helpers/refreshWorld.js';
 import { lineBefore, setRefreshOf } from '../src/server/db/refreshLine.js';
 import { getDb } from '../src/server/sqlite.js';
 import type { Changes } from '../src/shared/changes.js';
+import { appOf } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerRuns } = await import('../src/server/api/runs.js');
+  const { registerChanges } = await import('../src/server/changes/routes.js');
+  const { registerMerge } = await import('../src/server/combine/routes.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerRuns, registerChanges, registerMerge, registerRefresh);
+});
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

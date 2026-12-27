@@ -1,7 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
-import { call, llm, madeOf, refresh } from './helpers/refreshApp.js';
+import { asks, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
 import { ask, forget, message, readers, report, telegram, walk } from './helpers/refreshWorld.js';
 import type { NewsView } from '../src/shared/findingNews.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
+  const { registerFindingNews } = await import('../src/server/findingNews/routes.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerQuestions(noCheck), registerFindings, registerFindingNews, registerRefresh);
+});
 
 /** What is new in the findings of a repeated analysis (#164), over the HTTP API. */
 

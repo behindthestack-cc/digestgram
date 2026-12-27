@@ -4,10 +4,19 @@
 import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
 import { unzip } from './helpers/unzip.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { appOf } from './helpers/appOf.js';
 
 let t: ScopeApp;
 beforeAll(async () => {
-  t = await scopeApp();
+  t = await scopeApp(async () => {
+    const { registerQuestions } = await import('../src/server/questions/routes.js');
+    const { registerFollowUp } = await import('../src/server/questions/toSelectionRoutes.js');
+    const { registerPrompts } = await import('../src/server/api/prompts.js');
+    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+    const { registerExport } = await import('../src/server/export/routes.js');
+    const { checkForRun } = await import('../src/server/scopeCheck/attach.js');
+    return appOf(registerQuestions(checkForRun), registerFollowUp, registerPrompts, registerScopeChecks, registerExport);
+  });
 });
 beforeEach(() => t.gate.reset());
 

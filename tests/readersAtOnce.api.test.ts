@@ -4,6 +4,7 @@ import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeli
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { wholeWords } from './helpers/wholeWords.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /** How many requests are on their way at once, counted at the fake model gateway. */
 
@@ -49,7 +50,8 @@ const world: World = {
 beforeAll(async () => {
   let llm: Pipeline['llm'];
   ({ db, llm, startRun } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  app = appOf(registerQuestions(noCheck));
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   cfg = (await import('../src/server/config.js')).getConfig();
   setWorld(world);

@@ -7,6 +7,7 @@ import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeli
 import { LlmError } from '../src/server/llm.js';
 import { withPaidUsage } from '../src/server/usage.js';
 import { CHECK_LIMIT_USD, type ScopeCheckView, type ScopeEstimate, type ScopePostPage } from '../src/shared/scopeCheck.js';
+import { appOf } from './helpers/appOf.js';
 
 /**
  * The search of a scope check (#146): a fake model suggests words, the search counts them, and Jev is
@@ -70,7 +71,8 @@ function world(list: Post[]): World {
 let reader: FakeReader;
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+  app = appOf(registerScopeChecks);
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockImplementation(async () => ({
     chat: ['test/reader', 'test/reconciler', READER].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: chatPrice, completionPrice: chatPrice * 4, description: '' })),

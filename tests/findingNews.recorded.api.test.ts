@@ -1,9 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { madeOf, refresh } from './helpers/refreshApp.js';
+import { asks, madeOf, refresh } from './helpers/refreshApp.js';
 import { ask, rows, walk } from './helpers/refreshWorld.js';
 import { parseQuestionSnapshot } from '../src/server/snapshot.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerQuestions(noCheck), registerRefresh);
+});
 
 /**
  * Two analyses are said not to have asked the same (#164). Nobody could say so of something that isn't

@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { call, db, madeOf, refresh } from './helpers/refreshApp.js';
+import { asks, call, db, madeOf, refresh } from './helpers/refreshApp.js';
 import { ask, ended, findings, forget, jev, job, message, preview, readers, remove, report, rows, telegram, walk } from './helpers/refreshWorld.js';
 import type { CombineOperation } from '../src/shared/combine.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerCollections } = await import('../src/server/api/collections.js');
+  const { registerCombine } = await import('../src/server/combined/routes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerNewSelection, registerAnalyses, registerQuestions(noCheck), registerCollections, registerCombine, registerDeletion, registerRefresh);
+});
 
 /** Combined selections (#160) in a collection that is refreshed (#161). */
 

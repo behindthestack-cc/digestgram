@@ -8,6 +8,7 @@ import { commentsApp } from './helpers/commentsApp.js';
 import { seedSelection } from './helpers/commentedSelection.js';
 import { leaks } from './helpers/privacyOracle.js';
 import { freePort, nodeArgs, stopProcess } from './helpers/serverProcess.js';
+import { appOf } from './helpers/appOf.js';
 
 /** A server that is stopped in the middle of a fetch: what was read stays, and the set says so (#119). */
 
@@ -20,7 +21,7 @@ let selectionId: string;
 
 beforeAll(async () => {
   port = await freePort();
-  t = await commentsApp({ server: { port } });
+  t = await commentsApp(async () => appOf(), { server: { port } });
   ({ selectionId } = await seedSelection(t.fake, [
     { username: 'harbour', tgId: '100', posts: [{ msgId: 1, comments: 250 }, { msgId: 2, comments: 3 }] },
   ]));

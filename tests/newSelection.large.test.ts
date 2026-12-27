@@ -4,6 +4,7 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { SelectionPreview } from '../src/shared/newSelection.js';
+import { appOf } from './helpers/appOf.js';
 
 /** The preview at 8,000 posts in 200 channels, on the server's answer as a whole (#85). */
 
@@ -19,7 +20,7 @@ delete process.env.OPENROUTER_API_KEY;
 const db = await import('../src/server/db.js');
 const { getConfig } = await import('../src/server/config.js');
 const { planRun, snapshotsOf } = await import('../src/server/pipeline/runPlan.js');
-const { buildApp } = await import('../src/server/api.js');
+const { registerNewSelection } = await import('../src/server/api/newSelection.js');
 
 afterAll(() => {
   db.getDb().close();
@@ -70,7 +71,7 @@ function selection(): string {
 
 /** The median processor time of 15 previews in ms: the wall time also measures what else runs on the machine. */
 async function medianCpu(what: string, id: string, body: (i: number) => object, check: (preview: SelectionPreview) => void): Promise<number> {
-  const app = buildApp();
+  const app = appOf(registerNewSelection);
   await app.ready();
   const cpu: number[] = [];
   const wall: number[] = [];

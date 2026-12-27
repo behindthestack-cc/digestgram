@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { commentsApp } from './helpers/commentsApp.js';
 import { seedSelection } from './helpers/commentedSelection.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /**
  * A question that reads no comments stays as it was before comments could be read (#125): request for
@@ -37,7 +38,13 @@ vi.mock('../src/server/llm.js', async (original) => ({
 let t: Awaited<ReturnType<typeof commentsApp>>;
 let selectionId: string;
 beforeAll(async () => {
-  t = await commentsApp({ llm: { maxConcurrency: 1 } });
+  t = await commentsApp(async () => {
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerQuestions } = await import('../src/server/questions/routes.js');
+    const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
+    const { registerComments } = await import('../src/server/comments/routes.js');
+    return appOf(registerRuns, registerQuestions(noCheck), registerQuestionForm, registerComments);
+  }, { llm: { maxConcurrency: 1 } });
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   const posts = Array.from({ length: 24 }, (_, i) => ({
     msgId: i + 1,

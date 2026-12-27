@@ -1,10 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import { setWorld } from './fixtures/bubble.js';
-import { broken, call, db, newProject, refresh, tg, walked, world } from './helpers/refreshApp.js';
+import { asks, broken, call, db, newProject, refresh, tg, walked, world } from './helpers/refreshApp.js';
 import { waitForRun } from './fixtures/bubble.js';
 import { getDb } from '../src/server/sqlite.js';
 import type { CollectionDetail, ProjectCollections } from '../src/shared/collections.js';
 import type { Project } from '../src/shared/types.js';
+import { appOf } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerCollections } = await import('../src/server/api/collections.js');
+  const { registerMerge } = await import('../src/server/combine/routes.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerCollections, registerMerge, registerRefresh);
+});
 
 /** Changing the seed channels of a project (#165): what it changes, and what it leaves. */
 

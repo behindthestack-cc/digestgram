@@ -10,6 +10,7 @@ import { fakeGateway } from './helpers/fakeGateway.js';
 import { answersOf, captureOutput, leaks, type Looked } from './helpers/privacyOracle.js';
 import { unzip } from './helpers/unzip.js';
 import { makeZip } from '../src/server/export/zip.js';
+import { wholeApp } from './helpers/wholeApp.js';
 
 /** After an analysis, a trial and an export of comments, nobody's name, username or account number is anywhere (#119, #125). */
 
@@ -57,7 +58,7 @@ let tables: Record<string, string>;
 
 beforeAll(async () => {
   output = captureOutput();
-  t = await commentsApp({ llm: { maxConcurrency: 1 } });
+  t = await commentsApp(wholeApp, { llm: { maxConcurrency: 1 } });
   gateway.install();
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   const database = path.join(t.tmp, 'db.sqlite');

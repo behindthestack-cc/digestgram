@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { call, madeOf, refresh } from './helpers/refreshApp.js';
+import { asks, call, madeOf, refresh } from './helpers/refreshApp.js';
 import { ask, walk } from './helpers/refreshWorld.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerFindingNews } = await import('../src/server/findingNews/routes.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerQuestions(noCheck), registerFindingNews, registerRefresh);
+});
 
 /** 3,500 findings on each side are compared in under 500 ms of processor time (#164). */
 

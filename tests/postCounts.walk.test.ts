@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PostRecord } from '../src/shared/types.js';
 import { good, loadPipeline, setWorld, defaultWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
+import { appOf } from './helpers/appOf.js';
 
 /** A walk stores each post's numbers, and the list of posts shows them (#84). */
 
@@ -34,8 +35,8 @@ describe('the numbers of the posts of a walk', () => {
     await waitForRun(db, runId);
     events = JSON.stringify(db.listEvents(runId));
     // Imported here, after the fakes are registered.
-    const { buildApp } = await import('../src/server/api.js');
-    const app = buildApp();
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const app = appOf(registerRuns);
     await app.ready();
     const res = await app.inject({ method: 'GET', url: `/api/runs/${runId}/posts` });
     posts = res.json().posts.sort((a: PostRecord, b: PostRecord) => a.msgId - b.msgId);

@@ -1,10 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { db, llm, madeOf, refresh, tg } from './helpers/refreshApp.js';
+import { asks, db, llm, madeOf, refresh, tg } from './helpers/refreshApp.js';
 import { ask, findings, goOn, job, lineOf, portProject, preview, remove, report, rows, telegram, walk } from './helpers/refreshWorld.js';
 import { getConfig } from '../src/server/config.js';
 import { takeoverFrom } from '../src/server/refresh/takeover.js';
 import { postsAsked } from '../src/server/questions/posts.js';
 import { parseQuestionSnapshot, recorded, type QuestionSnapshot } from '../src/server/snapshot.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerNewSelection, registerQuestions(noCheck), registerDeletion, registerRefresh);
+});
 
 /** What a refresh takes from the old collection, and what it says it can't know (#161). */
 

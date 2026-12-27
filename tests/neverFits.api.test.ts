@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import type { AnalysisView } from '../src/shared/questions.js';
 import { wholeWords } from './helpers/wholeWords.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /**
  * A reader whose every answer is cut off (#130): a question, a trial and a digest stop asking after a
@@ -42,7 +43,10 @@ const MOST_PARTS = 10;
 beforeAll(async () => {
   let llm: Pipeline['llm'];
   ({ db, llm, startRun } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerMissingParts } = await import('../src/server/questions/missingRoutes.js');
+  const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
+  app = appOf(registerQuestions(noCheck), registerMissingParts, registerTrials);
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   cfg = (await import('../src/server/config.js')).getConfig();
   setWorld(world);

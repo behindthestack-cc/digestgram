@@ -2,12 +2,16 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { combineWorld, type CombineWorld, type SeedPost } from './helpers/combineWorld.js';
 import { longestBlock } from './helpers/longestBlock.js';
 import { key } from './helpers/mergeWorld.js';
+import { appOf } from './helpers/appOf.js';
 
 /** Combining two selections of 8,000 posts each, on a file, while the server goes on answering (#160). */
 
 let w: CombineWorld;
 beforeAll(async () => {
-  w = await combineWorld();
+  w = await combineWorld(async () => {
+    const { registerCombine } = await import('../src/server/combined/routes.js');
+    return appOf(registerCombine);
+  });
 });
 afterAll(() => w.close());
 

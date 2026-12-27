@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { RunSummary } from '../src/shared/types.js';
 import { defaultWorld, loadPipeline, setWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
+import { appOf } from './helpers/appOf.js';
 
 /** A run whose writer stays cut off (#99): what the user reads, what it cost and what can still be done. */
 
@@ -10,8 +11,9 @@ let app: FastifyInstance;
 
 beforeAll(async () => {
   pipeline = await loadPipeline();
-  const { buildApp } = await import('../src/server/api.js');
-  app = buildApp();
+  const { registerRuns } = await import('../src/server/api/runs.js');
+  const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+  app = appOf(registerRuns, registerAnalyses);
   setWorld(defaultWorld);
 });
 

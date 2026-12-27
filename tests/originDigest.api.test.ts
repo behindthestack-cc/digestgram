@@ -3,12 +3,19 @@ import { combineWorld, type CombineWorld } from './helpers/combineWorld.js';
 import { unzip } from './helpers/unzip.js';
 import { digestOrigins } from '../src/server/pipeline/digestOrigins.js';
 import { digestOriginWords } from '../src/shared/originWords.js';
+import { appOf } from './helpers/appOf.js';
 
 /** How many posts of each side the digest of a combined selection had before it (#162). */
 
 let w: CombineWorld;
 beforeAll(async () => {
-  w = await combineWorld();
+  w = await combineWorld(async () => {
+    const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+    const { registerDigests } = await import('../src/server/analyses/digestRoutes.js');
+    const { registerExport } = await import('../src/server/export/routes.js');
+    const { registerCombine } = await import('../src/server/combined/routes.js');
+    return appOf(registerAnalyses, registerDigests, registerExport, registerCombine);
+  });
 });
 afterAll(() => w.close());
 

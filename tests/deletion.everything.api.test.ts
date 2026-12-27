@@ -1,7 +1,10 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { app, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
+import { app, asks, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
 import { ask, goOn, job, message, report, rows, telegram, walk } from './helpers/refreshWorld.js';
 import type { Deletion } from '../src/shared/deletion.js';
+import { wholeApp } from './helpers/wholeApp.js';
+
+asks(wholeApp);
 
 /** One of everything; each original is deleted in turn, and what stays is still there to be read (#165). */
 

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { loadPipeline, type Pipeline } from './fixtures/bubble.js';
+import { appOf } from './helpers/appOf.js';
 
 /** What the Compare page asks for: two selections of one collection, group by group (#87). */
 
@@ -39,8 +40,9 @@ let projectId: string;
 
 beforeAll(async () => {
   ({ db } = await loadPipeline());
-  const { buildApp } = await import('../src/server/api.js');
-  app = buildApp();
+  const { registerSelections } = await import('../src/server/selections/routes.js');
+  const { registerCompare } = await import('../src/server/selections/compareRoutes.js');
+  app = appOf(registerSelections, registerCompare);
   await app.ready();
   projectId = db.createProject({
     name: 'Tide pools',

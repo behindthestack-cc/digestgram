@@ -2,6 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { loadPipeline, type Pipeline } from './fixtures/bubble.js';
 import type { WalkTopic } from '../src/shared/walkTopic.js';
+import { appOf } from './helpers/appOf.js';
 
 /** The interview's offer of a walk topic of its own, for a subject clearly narrower than the bubble (#92). */
 
@@ -11,7 +12,8 @@ let reply: unknown;
 
 beforeAll(async () => {
   ({ llm } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerPlanner } = await import('../src/server/api/planner.js');
+  app = appOf(registerPlanner);
 });
 beforeEach(() => {
   vi.mocked(llm.chat).mockReset();

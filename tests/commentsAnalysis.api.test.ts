@@ -12,6 +12,7 @@ import type { CommentSpec } from './helpers/fake-comments-telegram.js';
 import { QuestionForm } from '../src/client/questions/QuestionForm.js';
 import type { QuestionFormData } from '../src/shared/questionForm.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /** A question asked of posts together with their comments (#125), over the HTTP API with a fake model. */
 
@@ -85,7 +86,20 @@ const readerCalls = () => (models.calls as Call[]).filter((c) => c.posts);
 let t: Awaited<ReturnType<typeof commentsApp>>;
 const gateway = fakeGateway();
 beforeAll(async () => {
-  t = await commentsApp({ llm: { maxConcurrency: 1 } });
+  t = await commentsApp(async () => {
+    const { registerProjects } = await import('../src/server/api/projects.js');
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerQuestions } = await import('../src/server/questions/routes.js');
+    const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
+    const { registerMissingParts } = await import('../src/server/questions/missingRoutes.js');
+    const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
+    const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
+    const { registerExport } = await import('../src/server/export/routes.js');
+    const { registerSelections } = await import('../src/server/selections/routes.js');
+    const { registerDeletion } = await import('../src/server/api/deletion.js');
+    const { registerComments } = await import('../src/server/comments/routes.js');
+    return appOf(registerProjects, registerRuns, registerQuestions(noCheck), registerFindings, registerMissingParts, registerQuestionForm, registerTrials, registerExport, registerSelections, registerDeletion, registerComments);
+  }, { llm: { maxConcurrency: 1 } });
   gateway.install();
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
 });

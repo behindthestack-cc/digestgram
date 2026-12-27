@@ -4,6 +4,7 @@ import { commentsApp } from './helpers/commentsApp.js';
 import { seedSelection } from './helpers/commentedSelection.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
 import { answersOf, captureOutput, leaks } from './helpers/privacyOracle.js';
+import { wholeApp } from './helpers/wholeApp.js';
 
 /** A selection that has both a question (#67) and comments (#69): what each does to the other. */
 
@@ -32,7 +33,7 @@ let output: ReturnType<typeof captureOutput>;
 const gateway = fakeGateway();
 beforeAll(async () => {
   output = captureOutput();
-  t = await commentsApp();
+  t = await commentsApp(wholeApp);
   gateway.install();
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
 });

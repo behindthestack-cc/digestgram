@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { loadPipeline, type Pipeline } from './fixtures/bubble.js';
 import type { Project } from '../src/shared/types.js';
+import { appOf } from './helpers/appOf.js';
 
 /** A project's walk topic: a field of its own, apart from the brief (#92). */
 
@@ -10,7 +11,8 @@ let app: FastifyInstance;
 
 beforeAll(async () => {
   ({ db } = await loadPipeline());
-  app = (await import('../src/server/api.js')).buildApp();
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  app = appOf(registerProjects);
 });
 
 const brief = { description: 'd', answers: [], keywords: [], topicStatement: 'Harbour tariffs', coverage: ['fees'], filterRules: ['Drop posts that are jokes'] };

@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ChatOptions } from '../src/server/llm.js';
 import type { Digest, PostRecord, RunSummary } from '../src/shared/types.js';
 import { channel, loadPipeline, patchedConfig, setWorld, tmp, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import { appOf } from './helpers/appOf.js';
 
 /** A digest is written from every selected post, which readers read in parts (#105). */
 
@@ -16,9 +17,11 @@ let loadConfig: typeof import('../src/server/config.js').loadConfig;
 
 beforeAll(async () => {
   ({ db, startRun, llm } = await loadPipeline());
-  const { buildApp } = await import('../src/server/api.js');
+  const { registerRuns } = await import('../src/server/api/runs.js');
+  const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+  const { registerDigests } = await import('../src/server/analyses/digestRoutes.js');
   ({ loadConfig } = await import('../src/server/config.js'));
-  app = buildApp();
+  app = appOf(registerRuns, registerAnalyses, registerDigests);
 });
 
 const call = async <T>(method: 'GET' | 'POST', url: string) => {

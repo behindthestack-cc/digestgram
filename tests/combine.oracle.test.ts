@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { combineWorld, keyOfPost, type CombineWorld, type Said } from './helpers/combineWorld.js';
 import { at, key, random, type SeedPost, type Spec } from './helpers/mergeWorld.js';
+import { appOf } from './helpers/appOf.js';
 
 /** Combined selections against plain sets of post keys (#160). */
 
@@ -13,7 +14,13 @@ beforeAll(async () => {
     requests.push(String(url));
     throw new Error('combining asks nothing outside');
   });
-  w = await combineWorld();
+  w = await combineWorld(async () => {
+    const { registerSelections } = await import('../src/server/selections/routes.js');
+    const { registerCombine } = await import('../src/server/combined/routes.js');
+    const { registerMerge } = await import('../src/server/combine/routes.js');
+    const { registerDeletion } = await import('../src/server/api/deletion.js');
+    return appOf(registerSelections, registerCombine, registerMerge, registerDeletion);
+  });
   ({ originsOfSelection } = await import('../src/server/db/combined.js'));
 });
 afterAll(() => w.close());

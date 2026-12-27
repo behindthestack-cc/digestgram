@@ -5,6 +5,7 @@ import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeli
 import type { RunSummary } from '../src/shared/types.js';
 import type { SelectionPreview } from '../src/shared/newSelection.js';
 import type { SelectionSnapshot } from '../src/server/snapshot.js';
+import { appOf } from './helpers/appOf.js';
 
 /** A new selection with other criteria or another model: what Jev is asked, what is reused, what it costs (#88). */
 
@@ -64,8 +65,11 @@ beforeAll(async () => {
   delete process.env.OPENROUTER_API_KEY;
   let startRun: Pipeline['startRun'];
   ({ db, llm, startRun } = await loadPipeline());
-  const { buildApp } = await import('../src/server/api.js');
-  app = buildApp();
+  const { registerRuns } = await import('../src/server/api/runs.js');
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+  const { registerSelections } = await import('../src/server/selections/routes.js');
+  app = appOf(registerRuns, registerNewSelection, registerAnalyses, registerSelections);
   secrets = await import('../src/server/secrets.js');
   secrets.setSecret('llm.apiKey', KEY);
 

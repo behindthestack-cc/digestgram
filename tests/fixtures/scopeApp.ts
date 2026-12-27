@@ -1,5 +1,7 @@
 // The app with a made-up collection and a fake model gateway, for the tests of the check that starts
-// by itself (#148). Import it first: it writes the config the app reads.
+// by itself (#148). Import it first: it writes the config the app reads. `scopeApp(build)` takes the app of
+// the test: `build` imports the routes it asks and returns `appOf` of them (tests/helpers/appOf.ts). The
+// functions here ask no route.
 
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -76,10 +78,10 @@ function world(mix: Mix): World {
   return { channels: { alpha: channel(`${seed}`, 'alpha', 'Alpha') }, similar: { alpha: [] }, posts: { alpha: posts } };
 }
 
-export async function scopeApp(): Promise<ScopeApp> {
+export async function scopeApp(build: () => Promise<FastifyInstance>): Promise<ScopeApp> {
   const { db, llm, startRun } = await loadPipeline();
   const { getDb } = await import('../../src/server/sqlite.js');
-  const app: FastifyInstance = (await import('../../src/server/api.js')).buildApp();
+  const app = await build();
   const secrets = await import('../../src/server/secrets.js');
   secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockResolvedValue({

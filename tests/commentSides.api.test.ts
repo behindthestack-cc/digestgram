@@ -11,6 +11,7 @@ import { parseCsv } from './helpers/parseCsv.js';
 import { unzip } from './helpers/unzip.js';
 import { reactionOf, type CountedComment } from '../src/shared/commentNumbers.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
+import { appOf, noCheck } from './helpers/appOf.js';
 
 /**
  * The side of a comment towards its post (#125) is Jev's, counted by the rules of the comment set. No
@@ -65,7 +66,18 @@ vi.mock('../src/server/llm.js', async (original) => ({
 let t: Awaited<ReturnType<typeof commentsApp>>;
 const gateway = fakeGateway();
 beforeAll(async () => {
-  t = await commentsApp({ llm: { maxConcurrency: 1 } });
+  t = await commentsApp(async () => {
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerQuestions } = await import('../src/server/questions/routes.js');
+    const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
+    const { registerMissingParts } = await import('../src/server/questions/missingRoutes.js');
+    const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
+    const { registerExport } = await import('../src/server/export/routes.js');
+    const { registerDeletion } = await import('../src/server/api/deletion.js');
+    const { registerComments } = await import('../src/server/comments/routes.js');
+    const { registerCommentJudging } = await import('../src/server/comments/judgeRoutes.js');
+    return appOf(registerRuns, registerQuestions(noCheck), registerFindings, registerMissingParts, registerTrials, registerExport, registerDeletion, registerComments, registerCommentJudging);
+  }, { llm: { maxConcurrency: 1 } });
   gateway.install();
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
 });

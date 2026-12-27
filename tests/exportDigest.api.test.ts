@@ -5,6 +5,7 @@ import type { Digest, DigestBlock, RunSummary } from '../src/shared/types.js';
 import { DIGEST_TRANSLATION_NOTE } from '../src/shared/translationNote.js';
 import { channel, loadPipeline, setWorld, waitForRun, type Pipeline } from './fixtures/bubble.js';
 import { unzip } from './helpers/unzip.js';
+import { appOf } from './helpers/appOf.js';
 
 /** A digest leaves the app as one ZIP with its HTML, its Markdown and the method note (#115). */
 
@@ -15,8 +16,10 @@ let app: FastifyInstance;
 
 beforeAll(async () => {
   ({ db, startRun, llm } = await loadPipeline());
-  const { buildApp } = await import('../src/server/api.js');
-  app = buildApp();
+  const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+  const { registerDigests } = await import('../src/server/analyses/digestRoutes.js');
+  const { registerExport } = await import('../src/server/export/routes.js');
+  app = appOf(registerAnalyses, registerDigests, registerExport);
 });
 
 const EN = 'The harbour authority said it will not raise container tariffs before April, and 4,500 workers keep their jobs.';

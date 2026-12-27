@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { combineWorld, keyOfPost, type CombineWorld } from './helpers/combineWorld.js';
 import { fakeGateway } from './helpers/fakeGateway.js';
+import { appOf } from './helpers/appOf.js';
 
 /** The origin of a post in lists: of a combined selection and of a merged collection (#162). */
 
@@ -9,7 +10,13 @@ const gateway = fakeGateway();
 
 beforeAll(async () => {
   gateway.install();
-  w = await combineWorld();
+  w = await combineWorld(async () => {
+    const { registerCollections } = await import('../src/server/api/collections.js');
+    const { registerSelections } = await import('../src/server/selections/routes.js');
+    const { registerCombine } = await import('../src/server/combined/routes.js');
+    const { registerMerge } = await import('../src/server/combine/routes.js');
+    return appOf(registerCollections, registerSelections, registerCombine, registerMerge);
+  });
 });
 afterAll(() => w.close());
 

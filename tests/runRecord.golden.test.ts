@@ -1,9 +1,12 @@
 import fs from 'node:fs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { app, broken, call, llm, madeOf, refresh, tg } from './helpers/refreshApp.js';
+import { app, asks, broken, call, llm, madeOf, refresh, tg } from './helpers/refreshApp.js';
 import { ask, ended, goOn, message, portProject, QUESTION, report, telegram, walk } from './helpers/refreshWorld.js';
 import { expectRecord, made, watchRuns } from './helpers/runRecord.js';
 import { getDb } from '../src/server/sqlite.js';
+import { wholeApp } from './helpers/wholeApp.js';
+
+asks(wholeApp);
 
 /**
  * The record of every kind of run but the digest of “Run now” (run.ledger.golden.test.ts): row and events, word for word.

@@ -1,8 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { setWorld } from './fixtures/bubble.js';
-import { asked, broken, call, llm, post, refresh, seen, settled, tg, walked, world } from './helpers/refreshApp.js';
+import { asked, asks, broken, call, llm, post, refresh, seen, settled, tg, walked, world } from './helpers/refreshApp.js';
 import { investigation, jevTexts, NEW } from './helpers/refreshInvestigation.js';
 import type { RefreshPreview, RefreshView } from '../src/shared/refresh.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerNewSelection, registerAnalyses, registerQuestions(noCheck), registerRefresh);
+});
 
 /** A failure, a cancel and a stopped server in each kind of step, then going on (#161). */
 

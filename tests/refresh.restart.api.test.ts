@@ -1,7 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
-import { asked, broken, call, db, llm, madeOf, restart, seen, settled, walked } from './helpers/refreshApp.js';
+import { asked, asks, broken, call, db, llm, madeOf, restart, seen, settled, walked } from './helpers/refreshApp.js';
 import { investigation, jevTexts, NEW } from './helpers/refreshInvestigation.js';
 import type { RefreshView } from '../src/shared/refresh.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerComments } = await import('../src/server/comments/routes.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerNewSelection, registerAnalyses, registerQuestions(noCheck), registerComments, registerRefresh);
+});
 
 /** A server that stops in each kind of step, then starts again and is told to go on (#161). */
 

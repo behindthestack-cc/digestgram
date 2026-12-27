@@ -1,6 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { broken, call, llm, madeOf, refresh, settled } from './helpers/refreshApp.js';
+import { asks, broken, call, llm, madeOf, refresh, settled } from './helpers/refreshApp.js';
 import { analysis, ask, forget, goOn, jev, job, message, preview, readers, report, rows, telegram, walk, portProject } from './helpers/refreshWorld.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerNewSelection, registerQuestions(noCheck), registerScopeChecks, registerRefresh);
+});
 
 /** What a refresh says it costs, and that nothing dearer starts without a question (#161). */
 

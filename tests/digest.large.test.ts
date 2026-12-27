@@ -4,12 +4,16 @@ import type { CombineWorld, SeedPost } from './helpers/combineWorld.js';
 import { longestBlock } from './helpers/longestBlock.js';
 import { key } from './helpers/mergeWorld.js';
 import { combineWorldInMemory, expectShortBlock } from './helpers/shortBlock.js';
+import { appOf } from './helpers/appOf.js';
 
 /** A digest of a large collection, on a file, while the server goes on answering (#166). */
 
 let w: CombineWorld;
 beforeAll(async () => {
-  w = await combineWorldInMemory();
+  w = await combineWorldInMemory(async () => {
+    const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+    return appOf(registerAnalyses);
+  });
   // A model takes its time, and the server answers others meanwhile; a fake that answers at once
   // would join the whole job to one block.
   const llm = await import('../src/server/llm.js');
