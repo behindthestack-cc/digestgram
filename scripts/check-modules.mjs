@@ -5,7 +5,7 @@ import { cruise } from 'dependency-cruiser';
 import { levels } from '../modules.mjs';
 
 const S = 'src/server/';
-const WAY = 'Use an entry point, move what both need below, or hand it in as an argument.';
+const ROUTES = '/(routes|[^/]*Routes)\\.ts$';
 const pattern = (f) => f.replaceAll('.', '\\.').replaceAll('*', '[^/]*') + (f.endsWith('/') ? '' : '$');
 const path = (files) => `^${S}(${files.map(pattern).join('|')})`;
 const modules = levels.flat();
@@ -13,41 +13,42 @@ const modules = levels.flat();
 const entriesOf = (m) => (m.entries ?? []).map((e) => (m.files.length === 1 && m.files[0].endsWith('/') ? m.files[0] + e : e));
 
 const forbidden = [];
-const rule = (name, comment, from, to) => forbidden.push({ name, severity: 'error', comment: `${comment} ${WAY}`, from, to });
+/** A rule's comment is what its message says: what is allowed, and a way out that this rule accepts. */
+const rule = (name, comment, from, to) => forbidden.push({ name, severity: 'error', comment, from, to });
 
 levels.forEach((level, i) => {
   const below = levels.slice(0, i).flat();
   for (const m of level) {
-    rule(`order-${m.name}`, `The module ${m.name} may import only itself and: ${below.map((b) => b.name).join(', ') || 'nothing of the server'}.`,
+    rule(`order-${m.name}`, `The module ${m.name} may import only itself and: ${below.map((b) => b.name).join(', ') || 'nothing of the server'}. Move what both need below, or hand it in as an argument.`,
       { path: path(m.files) }, { path: `^${S}`, pathNot: [m, ...below].map((b) => path(b.files)) });
-    const folders = m.files.filter((f) => f.endsWith('/'));
-    if (folders.length) {
-      rule(`routes-${m.name}`, `The routes of ${m.name} are for src/server/api.ts alone, which puts all routes together.`,
-        { path: `^${S}`, pathNot: [path(m.files), `^${S}api\\.ts$`] }, { path: [`^${S}(${folders.join('|')})(routes|[^/]*Routes)\\.ts$`, `^${S}(${folders.join('|')}).*/(routes|[^/]*Routes)\\.ts$`] });
-    }
+    rule(`routes-${m.name}`, `The routes of ${m.name} are for src/server/api.ts alone, which puts all routes together. Move what both need out of the file of routes, or hand it in as an argument.`,
+      { path: `^${S}`, pathNot: [path(m.files), `^${S}api\\.ts$`] }, { path: `(?=.*${ROUTES})${path(m.files)}` });
     if (m.entries) {
       // Routes are left to the rule above.
-      rule(`entry-${m.name}`, `Of ${m.name}, other modules may import only: ${entriesOf(m).join(', ') || 'nothing'} (or add the file to modules.mjs).`,
-        { path: `^${S}`, pathNot: path(m.files) }, { path: path(m.files), pathNot: [...(m.entries.length ? [path(entriesOf(m))] : []), '/(routes|[^/]*Routes)\\.ts$'] });
+      rule(`entry-${m.name}`, `Of ${m.name}, other modules may import only: ${entriesOf(m).join(', ') || 'nothing'}. Use an entry point, move what both need below, hand it in as an argument, or add the file to modules.mjs.`,
+        { path: `^${S}`, pathNot: path(m.files) }, { path: path(m.files), pathNot: [...(m.entries.length ? [path(entriesOf(m))] : []), ROUTES] });
     }
   }
 });
 
-const database = (comment, files, allowed) => rule(files.name, `${comment} (ADR 0011)`,
+const database = (comment, files, allowed) => rule(files.name, `${comment} (ADR 0011). Move what both need into src/shared/, or hand it in as an argument.`,
   { path: path(files.of) }, { pathNot: ['^src/shared/', ...allowed], dependencyTypesNot: ['core'] });
 database('The database module imports only its own files, sqlite.ts, the snapshot schemas, src/shared/ and Node, no package',
   { name: 'database-module', of: ['db/', 'db.ts'] }, [path(['db/', 'db.ts', 'sqlite.ts', 'snapshot*.ts'])]);
 database('sqlite.ts imports only config.ts, db/open.ts, db/refusal.ts, src/shared/ and Node',
   { name: 'database-sqlite', of: ['sqlite.ts'] }, [path(['config.ts', 'db/open.ts', 'db/refusal.ts'])]);
-database('snapshot*.ts and config.ts import only each other, src/shared/, Node, zod and yaml',
-  { name: 'database-formats', of: ['snapshot*.ts', 'config.ts'] }, [path(['snapshot*.ts', 'config.ts']), '^node_modules/(zod|yaml)/']);
+for (const [name, file] of [['database-snapshot', 'snapshot*.ts'], ['database-config', 'config.ts']]) {
+  database(`${file} imports only files of its own kind, src/shared/, Node, zod and yaml`, { name, of: [file] }, [path([file]), '^node_modules/(zod|yaml)/']);
+}
 
 rule('client-app', 'Only src/client/main.tsx imports App.tsx: take the state from appState.ts and the addresses from navigation/route.ts.',
   { path: '^src/client/', pathNot: '^src/client/main\\.tsx$' }, { path: '^src/client/App\\.tsx$' });
-rule('client-pages', 'Nothing outside src/client/pages/ but App.tsx imports from it.',
+rule('client-pages', 'Nothing outside src/client/pages/ but App.tsx imports from it. Move what both need out of the page.',
   { path: '^src/client/', pathNot: '^src/client/(pages/|App\\.tsx$)' }, { path: '^src/client/pages/' });
-rule('server-from-outside', 'src/shared/ and the client import nothing of the server but snapshot.ts, for the types of the stored snapshots.',
+rule('server-from-outside', 'src/shared/ and the client import nothing of the server but snapshot.ts, for the types of the stored snapshots. Move what both need into src/shared/.',
   { path: '^src/(shared|client)/' }, { path: `^${S}`, pathNot: `^${S}snapshot\\.ts$` });
+rule('snapshot-types', 'src/shared/ and the client take only types from snapshot.ts. Write `import type`, or move what both need into src/shared/.',
+  { path: '^src/(shared|client)/' }, { path: `^${S}snapshot\\.ts$`, dependencyTypesNot: ['type-only'] });
 
 const wrong = [];
 const files = fs.readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => /\.[cm]?[jt]sx?$/.test(f)).map((f) => `src/${f}`);

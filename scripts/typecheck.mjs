@@ -10,9 +10,10 @@ const codes = await Promise.all(runs.map((args) => new Promise((done) => {
   const said = [];
   child.stdout.on('data', (data) => said.push(data));
   child.stderr.on('data', (data) => said.push(data));
-  // The code is null for a run that was killed, which is red too.
-  child.on('close', (code) => {
+  child.on('close', (code, signal) => {
     process.stdout.write(Buffer.concat(said));
+    // Such a run has no code and may have said nothing.
+    if (signal) console.error(`✗ ${args.join(' ')} was stopped by ${signal}.`);
     done(code);
   });
 })));
