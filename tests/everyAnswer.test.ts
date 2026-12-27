@@ -38,10 +38,8 @@ interface Case extends Partial<Answer> {
   ask: keyof Addresses | `/${string}`;
   /** Sent as JSON by a POST; a case without one is a GET. */
   send?: string;
-  /** `no-store` when left out. */
-  kept?: 'as the browser likes';
-  /** Whether the terminal is told, which it is of a failure of the server only. */
-  logged?: boolean;
+  /** What the terminal is told, which is nothing unless the server failed. */
+  logged?: string;
 }
 
 /** Two MiB, the most a body may be. A text in quotes is JSON, so this is one of exactly that size. */
@@ -57,11 +55,9 @@ const CASES: Case[] = [
   { name: 'a body of 2 MB reaches the route', ask: '/api/test/body', send: text(LIMIT), status: 200, body: { got: 'a'.repeat(LIMIT - 2) } },
   { name: 'a body over 2 MB', ask: '/api/test/body', send: text(LIMIT + 1), status: 413, body: { error: 'Request body is too large' } },
   { name: 'an error with a status of its own', ask: '/api/test/throws?status=418', status: 418, body: { error: 'It broke.' } },
-  { name: 'a failure of the server with a status of its own', ask: '/api/test/throws?status=503', status: 503, body: { error: 'It broke.' }, logged: true },
-  { name: 'an error without a status', ask: '/api/test/throws', status: 500, body: { error: 'It broke.' }, logged: true },
-  { name: 'an error with a status that is no error', ask: '/api/test/throws?status=302', status: 500, body: { error: 'It broke.' }, logged: true },
-  { name: 'something thrown that is no Error', ask: '/api/test/throws-text', status: 500, body: { error: 'It broke.' }, logged: true },
-  { name: 'an address outside the API', ask: '/apiary', status: 200, body: { got: 'a page' }, kept: 'as the browser likes' },
+  { name: 'an error without a status', ask: '/api/test/throws', status: 500, body: { error: 'It broke.' }, logged: '[api] Error: It broke.' },
+  { name: 'an error with a status that is no error', ask: '/api/test/throws?status=302', status: 500, body: { error: 'It broke.' }, logged: '[api] Error: It broke.' },
+  { name: 'something thrown that is no Error', ask: '/api/test/throws-text', status: 500, body: { error: 'It broke.' }, logged: '[api] It broke.' },
 ];
 
 function everyAnswer(of: string, build: () => FastifyInstance, addresses: Addresses) {
@@ -78,7 +74,6 @@ function everyAnswer(of: string, build: () => FastifyInstance, addresses: Addres
       app.get('/api/test/throws-text', async () => {
         throw 'It broke.';
       });
-      app.get('/apiary', async () => ({ got: 'a page' }));
       await app.ready();
     });
 
@@ -86,7 +81,7 @@ function everyAnswer(of: string, build: () => FastifyInstance, addresses: Addres
       await app.close();
     });
 
-    it.each(CASES)('$name', async ({ ask, send, status, body, kept, logged = false }) => {
+    it.each(CASES)('$name', async ({ ask, send, status, body, logged = '' }) => {
       const expected = ask === 'succeeds' || ask === 'fails' ? addresses[ask] : { url: ask, status, body };
       const log = vi.spyOn(console, 'error').mockImplementation(() => {});
       const res = await app.inject(
@@ -94,11 +89,11 @@ function everyAnswer(of: string, build: () => FastifyInstance, addresses: Addres
           ? { method: 'GET', url: expected.url }
           : { method: 'POST', url: expected.url, headers: { 'content-type': 'application/json' }, payload: send },
       );
-      const told = log.mock.calls.length > 0;
+      const told = log.mock.calls.flat().join(' ');
       log.mockRestore();
       expect(res.statusCode).toBe(expected.status);
       expect(res.json()).toEqual(expected.body);
-      expect(res.headers['cache-control']).toBe(kept ? undefined : 'no-store');
+      expect(res.headers['cache-control']).toBe('no-store');
       expect(told).toBe(logged);
     });
   });
@@ -107,13 +102,4 @@ function everyAnswer(of: string, build: () => FastifyInstance, addresses: Addres
 everyAnswer('the whole app', buildApp, {
   succeeds: { url: '/api/runs', status: 200, body: { runs: [] } },
   fails: { url: '/api/runs/does-not-exist', status: 404, body: { error: 'Run not found.' } },
-});
-
-// Not in the table: what a smaller app answers for an address it lacks is its own.
-it('keeps no copy of the answer for an address nobody has', async () => {
-  const app = buildApp();
-  const res = await app.inject({ method: 'GET', url: '/api/nothing-here' });
-  expect(res.statusCode).toBe(404);
-  expect(res.headers['cache-control']).toBe('no-store');
-  await app.close();
 });

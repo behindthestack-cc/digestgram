@@ -3,8 +3,8 @@ import { expect, it } from 'vitest';
 import { buildApp, routesOf } from '../src/server/api.js';
 
 /**
- * Every route the whole app has. A route that is added, moved or dropped changes this list, and
- * nothing else would say that one was left out of the app (ADR 0012). The order has no effect.
+ * Every route the whole app has. A route that is added or dropped, or gets another address, changes
+ * this list, and nothing else would say that one was left out of the app (ADR 0012). The order has no effect.
  */
 const stored = fs.readFileSync(new URL('./routes.txt', import.meta.url), 'utf8').trim().split('\n');
 
