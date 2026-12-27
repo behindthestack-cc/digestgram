@@ -1,7 +1,7 @@
 // The sizes of every choice, worked out from the two sides alone, by channel and message number:
 // no merge and no request (#160).
 
-import { COMBINE_OPERATIONS, isIn, type CombineOperation, type SideState } from '../../shared/combine.js';
+import { COMBINE_OPERATIONS, isIn, type SideState } from '../../shared/combine.js';
 import type { Sizes } from '../../shared/combinePreview.js';
 import type { SidePost } from '../db/combined.js';
 

@@ -34,13 +34,15 @@ function texts(file, seen = new Map()) {
 const serverChanged = changed.some((file) => /^(src\/server|src\/shared|scripts)\//.test(file));
 // Stored files, and the helpers of the tests: a started process gets some of them by their name.
 const readByName = changed.filter((file) => file.startsWith('tests/helpers/') || !/\.([cm]?[jt]s|[jt]sx)$/.test(file));
+/** Whether a text holds the name of the file as a string or the end of one. A comment that mentions it doesn't count. */
+const names = (text, file) => ["'", '"', '`'].some((quote) => text.includes(path.basename(file) + quote));
 // Not `unzip` or `git`, which run none of our code.
 const startsNode = /\bprocess\.execPath\b|\bfork\(|['"](node|tsx)['"]/;
 const folders = /['"`](?:\.\.\/)*((?:src|scripts|tests\/[\w.-]+)(?:\/[\w.-]+)*)\/?['"`]/g;
 const namesFolderOf = (text, files) => [...text.matchAll(folders)].some(([, folder]) => files.some((file) => file.startsWith(`${folder}/`)));
 const chosen = all.filter((test) => related.has(test) || [...texts(test).values()].some((text) =>
   (serverChanged && startsNode.test(text))
-  || readByName.some((file) => text.includes(path.basename(file)))
+  || readByName.some((file) => names(text, file))
   || namesFolderOf(text, /\breaddir(Sync)?\b/.test(text) ? changed : readByName))).map((test) => path.relative('.', test)).sort();
 
 console.log(`Changed files: ${changed.length}. Test files chosen: ${chosen.length} of ${all.length}.`);

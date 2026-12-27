@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { buildApp } from '../src/server/api.js';
 import { appVersion } from '../src/server/version.js';
+import { appOf } from './helpers/appOf.js';
 
 // A throwaway database and session, so the test never touches the user's data.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-api-'));
@@ -17,11 +17,15 @@ fs.writeFileSync(
     .replace('./data/telegram.session', path.join(tmp, 'telegram.session')),
 );
 
+const { registerSetup } = await import('../src/server/api/setup.js');
+const { registerProjects } = await import('../src/server/api/projects.js');
+const { registerStartRun } = await import('../src/server/api/startRun.js');
+
 describe('HTTP API', () => {
   let app: FastifyInstance;
 
   beforeAll(async () => {
-    app = buildApp();
+    app = appOf(registerSetup, registerProjects, registerStartRun);
     await app.ready();
   });
 
