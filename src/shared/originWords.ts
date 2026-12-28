@@ -8,6 +8,7 @@ export const NOT_TOLD_WORDS = 'The models weren’t told where the posts came fr
 export const QUIETER_WORDS = 'One that covers less time has fewer posts for that reason alone.';
 
 export const SHARE_RULE_WORDS = 'The share is how many of an origin’s own posts that were read have findings. It is shown from 20 posts on.';
+export const READ_UNKNOWN_WORDS = 'How many posts of each origin were read isn’t known any more.';
 export const SEVERAL_WORDS = 'A post of several origins counts under each, so these can add up to more than the whole.';
 
 /** The places that a comparison has something of: those with a post among those asked. */
@@ -44,21 +45,21 @@ export function statementWords(origins: OriginsView, cited: readonly Counted[], 
     ...(n.findings > 0 ? [`${countWords(n.findings, 'finding')} in ${countWords(n.posts, 'post')} of ${countWords(n.channels, 'channel')}`] : []),
     ...(n.comments > 0 ? [`${countWords(n.comments, 'comment')} under ${countWords(n.underPosts, 'post')}`] : []),
   ];
-  return `${n.findings + n.comments === 0 ? 'no finding' : parts.join(' and ')}, of ${countWords(origins.read[place]!, 'post')} read`;
+  return `${n.findings + n.comments === 0 ? 'no finding' : parts.join(' and ')}${origins.read ? `, of ${countWords(origins.read[place]!, 'post')} read` : ''}`;
 }
 
 /** Beside the answer: what was asked of one origin and what has findings. */
 export function originRowWords(origins: OriginsView, findings: readonly Counted[], place: number): string {
   const asked = origins.asked[place]!;
   if (asked.posts === 0) return 'none of the posts asked';
-  const read = origins.read[place]!;
+  const read = origins.read?.[place];
   const n = originNumbers(findings, place);
-  const share = shareWords(n.posts, read);
+  const share = read === undefined ? null : shareWords(n.posts, read);
   return [
-    `${countWords(asked.posts, 'post')} asked${read < asked.posts ? `, ${formatNumber(read)} read` : ''}`,
+    `${countWords(asked.posts, 'post')} asked${read !== undefined && read < asked.posts ? `, ${formatNumber(read)} read` : ''}`,
     countWords(asked.channels, 'channel'),
     `${countWords(n.posts, 'post')} with findings`,
-    share === TOO_FEW ? share : `share ${share}`,
+    ...(share === null ? [] : [share === TOO_FEW ? share : `share ${share}`]),
     ...(n.comments > 0 ? [`${countWords(n.comments, 'comment')} with findings under ${countWords(n.underPosts, 'post')}`] : []),
     ...(origins.incomplete?.includes(place) ? ['incomplete, so some of its posts may be missing'] : []),
   ].join(' · ');

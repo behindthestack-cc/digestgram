@@ -66,8 +66,10 @@ function comments(setId: Id | undefined): Map<string, string> {
 
 export interface Loaded {
   view: AnalysisView;
-  /** The posts that were read. */
+  /** The posts that were read; empty where `unfit`. */
   read: ReaderPost[];
+  /** Which posts were read isn't known, because the stored parts no longer fit them (#210). */
+  unfit: boolean;
   snapshot: QuestionSnapshot;
   selectionId: Id;
   findings: FindingView[];
@@ -75,7 +77,8 @@ export interface Loaded {
 
 function load(id: Id, view = analysisView(id)!): Loaded {
   const { snapshot, selectionId } = snapshotOf(id);
-  return { view, read: postsRead(id, snapshot), snapshot, selectionId, findings: findingsOf(id) };
+  const read = postsRead(id, snapshot);
+  return { view, read: read ?? [], unfit: !read, snapshot, selectionId, findings: findingsOf(id) };
 }
 
 /** How many posts and channels of a side were read, for the request and for the page. */
@@ -173,6 +176,7 @@ export async function newsOf(analysisId: Id, since?: Id): Promise<NewsResult> {
     news: { now, before, earlierMarks: new Map(), view: { ...base, notCompared: why, readAgain: [], counts: [], marks: {}, only: [] } },
   });
   if (differs.length) return none(notAskedAlike(differs));
+  if (before.unfit || now.unfit) return none('Nothing is compared. The posts of one of the two no longer split into the parts that were stored for it.');
 
   const posts = await fatesOf(before.view.collectionId, now.view.collectionId);
   if (typeof posts === 'string') return none(`Nothing is compared. ${posts}`);

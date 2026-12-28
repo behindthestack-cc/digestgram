@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { record } from '../scripts/record-answers.js';
-import { ADDED_FIELDS_050, recordedAlready, takingOut } from './helpers/addedFields.js';
+import { ADDED_FIELDS_050, REFUSED, recordedAlready, takingOut } from './helpers/addedFields.js';
 import { buildFrozenDb, checksums, FROZEN_050_SQL, readTree } from './helpers/frozenDb.js';
 
 /**
@@ -31,7 +31,7 @@ describe('the answers recorded with 0.5.0', () => {
 
   it('are what the app answers on that database', { timeout: 60_000 }, async () => {
     const out = path.join(tmp, 'answers');
-    const added = takingOut(ADDED_FIELDS_050);
+    const added = takingOut(ADDED_FIELDS_050, REFUSED);
     await record(frozen.file, out, added, true);
     const got = readTree(out);
     const want = readTree(RECORDED);

@@ -166,7 +166,8 @@ describe('the record of a run', () => {
     const collections = [{ id: one.collectionId, name: 'One' }, { id: two.collectionId, name: 'Two' }];
     await run('merge', `/api/projects/${one.projectId}/merge`, { collections });
     const { cancelRun } = await import('../src/server/runs.js');
-    made.then = cancelRun;
+    // made.then runs inside the insert of the run's row, before its job is under way, where no request can arrive.
+    made.then = (runId) => queueMicrotask(() => cancelRun(runId));
     await run('merge-cancelled-at-once', `/api/projects/${one.projectId}/merge`, { collections });
   });
 
