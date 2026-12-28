@@ -102,6 +102,27 @@ const page = (state: State, steps: RefreshStepView[], there = true) => {
 const walkStep = step(1, 'done', { kind: 'walk', label: 'Walk', runId: 'run_1', result: { kind: 'collection', id: 'col_2' } });
 const buttons = (html: string) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => text(m[1]!).trim());
 
+describe('where a refresh says it starts (#172)', () => {
+  const said = (otherSeeds: RefreshPreview['otherSeeds'], choice: RefreshChoice = preview.choice) => text(plan({ otherSeeds }, choice));
+
+  it.each([
+    [{ began: 8, today: 5, notToday: 4 }, 'It starts from the 8 seed channels this collection began with, not from the project’s 5 of today.'],
+    [{ began: 1, today: 5, notToday: 0 }, 'It starts from the 1 seed channel this collection began with, not from the project’s 5 of today.'],
+    [{ began: 5, today: 5, notToday: 2 }, 'It starts from the 5 seed channels this collection began with. 2 of them aren’t among the project’s of today.'],
+    [{ began: 1, today: 1, notToday: 1 }, 'It starts from the 1 seed channel this collection began with. 1 of them isn’t among the project’s of today.'],
+  ])('with %j', (otherSeeds, sentence) => {
+    expect(said(otherSeeds)).toContain(sentence);
+  });
+
+  it('says nothing where the channels are the same or unknown, and follows the choice of channels at once', () => {
+    const other = { began: 8, today: 5, notToday: 4 };
+    expect(said(undefined)).not.toContain('It starts from');
+    // The numbers on the page are still those of “Walk again”.
+    expect(said(other, { channels: 'same', window: 'same' })).not.toContain('It starts from');
+    expect(text(plan({ otherSeeds: other, choice: { channels: 'same', window: 'same' } }, preview.choice))).toContain('It starts from the 8 seed channels');
+  });
+});
+
 describe('the page of a refresh', () => {
   it('that goes on has a way to cancel, and links what is there already', () => {
     const html = page('running', [walkStep, step(2, 'running'), step(3, 'waiting')]);
