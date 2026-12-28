@@ -16,6 +16,7 @@ import { logInToFake } from './fakeLogin.js';
 const require = createRequire(import.meta.url);
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const { TelegramClient } = require('telegram') as any;
+const { RPCMessageToError } = require('telegram/errors') as any;
 
 const slow = process.env.LIBRARY === 'slow';
 let connected = false;
@@ -52,16 +53,17 @@ async function posts({ peer, offsetId, limit }: { peer: { username: string }; of
   asked(`${offsetId === 0 ? 'posts' : 'more posts'} of ${peer.username}`);
   if (readings === Number(process.env.PAUSE_READ)) {
     console.log('TG HELD');
-    throw Object.assign(new Error('FLOOD_WAIT_0'), { errorMessage: 'FLOOD_WAIT_0' });
+    throw RPCMessageToError({ errorMessage: 'FLOOD_WAIT_0', errorCode: 420 }, {});
   }
   const holds = readings === Number(process.env.HOLD_READ);
   if (holds && offsetId === NEWEST - limit + 1) await held();
   const newest = offsetId === 0 ? NEWEST : offsetId - 1;
-  const messages = Array.from({ length: holds ? limit : TEXTS.length }, (_, i) => {
+  const count = holds ? NEWEST : TEXTS.length;
+  const messages = Array.from({ length: Math.min(count, limit) }, (_, i) => {
     const age = NEWEST - newest + i;
     return { id: newest - i, date: Math.floor(Date.now() / 1000) - 60 * (age + 1), message: TEXTS[age % TEXTS.length], views: 1000 };
   });
-  return { className: 'messages.ChannelMessages', count: NEWEST, messages };
+  return { className: 'messages.ChannelMessages', count, messages };
 }
 
 let joined = false;

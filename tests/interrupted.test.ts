@@ -376,9 +376,9 @@ describe('stopping the server (#264)', () => {
 
 const SEEDS = ['invented_quay', 'invented_pier', 'invented_mole'];
 
-/** The server with the real telegram.ts over the invented library client. */
+/** The server with the real telegram.ts over the invented library client. It may join channels, which is off by default. */
 const withLibrary = (dir: string, env: NodeJS.ProcessEnv, config: object = {}) =>
-  serve(dir, 'nowhere', { telegram: { maxRequestsPerSecond: 1000 }, ...config }, { REAL: 'telegram', ...env });
+  serve(dir, 'nowhere', { telegram: { maxRequestsPerSecond: 1000, joinPublicChannels: true }, ...config }, { REAL: 'telegram', ...env });
 
 /** What the fake library was asked, and whether it was connected to, from the moment the server began to leave it. */
 const afterLeaving = (out: string) => out.slice(out.indexOf('TG DISCONNECT')).split('\n').filter((line) => /^TG (ASKED|CONNECT)/.test(line));
