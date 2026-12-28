@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SeedChips } from '../src/client/seeds/SeedPicker.js';
 import { SeedEditor } from '../src/client/seeds/ProjectSeeds.js';
 import { SeedLine } from '../src/client/seeds/SeedLine.js';
+import { nameSeeds, type Naming } from '../src/client/seeds/nameSeeds.js';
 import { ProjectCollectionsView } from '../src/client/collections/ProjectCollections.js';
 import { earlierSeeds, isPrivateLink, searchTerm, type Seed } from '../src/shared/seeds.js';
 
@@ -83,6 +84,55 @@ describe('the line that says which channels a collection began with', () => {
 
   it('says nothing where none were recorded', () => {
     expect(renderToStaticMarkup(<SeedLine seeds={undefined} />)).toBe('');
+  });
+});
+
+describe('the lines of a list of collections (#172)', () => {
+  const channels = (...names: string[]) => names.map((n) => seed(n, n, n));
+  const said = (n: Naming | undefined) => n && `${n.named.map((s) => s.username).join(' ')} +${n.more}`;
+  const lines = (...lists: (Seed[] | undefined)[]) => nameSeeds(lists).map(said);
+
+  it('tells three apart that no single channel tells apart', () => {
+    expect(lines(channels('a', 'b', 'c', 'x', 'y'), undefined, channels('a', 'b', 'c', 'x', 'z'), channels('a', 'b', 'c', 'y', 'z'))).toEqual(['x y a +2', undefined, 'x z a +2', 'y z a +2']);
+  });
+
+  it('names the channel that the fewest of those that read alike have first', () => {
+    expect(lines(channels('a', 'b', 'c', 'd', 'x'), channels('a', 'b', 'c', 'd', 'e'))).toEqual(['x a b +2', 'e a b +2']);
+    const four = ['w', 'x', 'y', 'z'].map((n) => channels('a', 'b', 'c', n));
+    expect(lines(...four)).toEqual(['w a b +1', 'x a b +1', 'y a b +1', 'z a b +1']);
+  });
+
+  it('lets the same channels in another order read alike', () => {
+    expect(lines(channels('a', 'b', 'c', 'd'), channels('c', 'b', 'a', 'd'))).toEqual(['a b c +1', 'c b a +1']);
+    // One alone reads as before.
+    expect(lines(channels('b', 'a', 'd', 'c'))).toEqual(['b a d +1']);
+    // In another order they read no differently, although the channels differ.
+    expect(lines(channels('a', 'b', 'c', 'd'), channels('c', 'b', 'a', 'e'))).toEqual(['d a b +1', 'e a b +1']);
+  });
+
+  it('never gives two the same line unless their channels read the same', () => {
+    // A small pool, so that lists often overlap; two channels of it have one title and no username.
+    const pool = [...channels('a', 'b', 'c', 'd', 'e', 'f'), seed('t1', null, 'News'), seed('t2', null, 'News')];
+    let state = 1;
+    const below = (n: number) => (state = (state * 48271) % 2147483647) % n;
+    const some = () => [...pool].sort(() => below(3) - 1).slice(0, 1 + below(pool.length));
+    const names = (s: Seed[]) => s.map((x) => x.username ?? x.title).sort().join(' ');
+    for (let round = 0; round < 3000; round++) {
+      const start = state;
+      const lists = Array.from({ length: 2 + below(6) }, () => (below(8) ? some() : undefined));
+      const made = nameSeeds(lists);
+      made.forEach((one, i) => {
+        const list = lists[i];
+        expect(one === undefined).toBe(list === undefined);
+        if (!one || !list) return;
+        expect(one.named.length + one.more).toBe(list.length);
+        expect(one.named.every((s) => list.includes(s))).toBe(true);
+        made.slice(0, i).forEach((other, j) => {
+          if (!other || names(list) === names(lists[j]!)) return;
+          expect(`${names(one.named)} +${one.more}`, `seed ${start}, lists ${i} and ${j}`).not.toBe(`${names(other.named)} +${other.more}`);
+        });
+      });
+    }
   });
 });
 
