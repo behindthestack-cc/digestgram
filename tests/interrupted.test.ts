@@ -264,16 +264,16 @@ const CHANGE = { reasoningEffort: 'low' };
 
 describe('stopping the server (#264)', () => {
   /** A server with an event connection open, a job under way and a change just made. */
-  async function busy(disconnect: 'never' | 'fails') {
+  async function busy(disconnect: 'never' | 'slow' | 'fails', env: NodeJS.ProcessEnv = {}) {
     const dir = folder();
-    const server = await serve(dir, 'walk', {}, { DISCONNECT: disconnect });
+    const server = await serve(dir, 'walk', {}, { DISCONNECT: disconnect, ...env });
     const runId = await startStuckRun(server);
     const page = await server.follow(runId);
     await server.api('/settings', CHANGE);
     return { dir, server, runId, page };
   }
 
-  it('ends although a page is open, a job under way and Telegram never answers, and at once at a second signal', { timeout: 90_000 }, async () => {
+  it('ends although a page is open, a job under way and Telegram never answers, and at once at a later second signal', { timeout: 90_000 }, async () => {
     const waited = await busy('never');
     const first = await waited.server.stop();
     expect(first, waited.server.err()).toMatchObject({ code: 0, signal: null });
@@ -294,10 +294,19 @@ describe('stopping the server (#264)', () => {
     await hurried.page.over;
     expect(performance.now() - sent).toBeLessThan(first.ms / 2);
     await hurried.server.printed('DISCONNECTING');
+    // Later than npm passes a Ctrl-C on: somebody doesn't want to wait.
+    await new Promise((resolve) => setTimeout(resolve, 600));
     const second = await hurried.server.stop('SIGINT');
     expect(second, hurried.server.err()).toMatchObject({ code: 0, signal: null });
     expect(leftInLog(hurried.dir)).toBe(0);
     expect(second.ms).toBeLessThan(first.ms / 2);
+  });
+
+  it('waits for Telegram when one Ctrl-C arrives twice, as under npm start', { timeout: 60_000 }, async () => {
+    const { dir, server } = await busy('slow', { SIGINT_TWICE: '1' });
+    expect(await server.stop('SIGINT'), server.err()).toMatchObject({ code: 0, signal: null });
+    expect(server.out()).toMatch(/SECOND SIGINT[^]*DISCONNECTED/);
+    expect(leftInLog(dir)).toBe(0);
   });
 
   it('closes the database all the same when leaving Telegram fails', { timeout: 60_000 }, async () => {

@@ -11,6 +11,9 @@ import { startupLine } from './version.js';
 /** What the stop waits for, all of it together, before it closes the database all the same. */
 const STOP_LIMIT_MS = 5000;
 
+/** npm passes a signal on, so one Ctrl-C under `npm start` arrives twice: from the terminal and from npm. */
+const SAME_REQUEST_MS = 500;
+
 /** Nothing may run between the two, so that a job under way can't write to a closed database. */
 function exit(): never {
   try {
@@ -20,12 +23,15 @@ function exit(): never {
   }
 }
 
-/** SIGINT and SIGTERM end the server with what `leave` waits for. A second signal doesn't wait. */
+/** SIGINT and SIGTERM end the server with what `leave` waits for. A later signal doesn't wait. */
 function stopAtSignal(leave: () => Promise<unknown>[]): void {
-  let stopping = false;
+  let firstAt: number | null = null;
   const stop = async () => {
-    if (stopping) exit();
-    stopping = true;
+    if (firstAt !== null) {
+      if (performance.now() - firstAt < SAME_REQUEST_MS) return;
+      exit();
+    }
+    firstAt = performance.now();
     setTimeout(exit, STOP_LIMIT_MS);
     // A step that fails takes nothing from the others.
     await Promise.allSettled(leave());
