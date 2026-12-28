@@ -102,8 +102,10 @@ describe('the lines of a list of collections (#172)', () => {
     expect(lines(...four)).toEqual(['w a b +1', 'x a b +1', 'y a b +1', 'z a b +1']);
   });
 
-  it('lets the same channels in another order read alike', () => {
+  it('lets the same channels read alike, in another order or renamed', () => {
     expect(lines(channels('a', 'b', 'c', 'd'), channels('c', 'b', 'a', 'd'))).toEqual(['a b c +1', 'c b a +1']);
+    // A channel renamed between two walks is still the same one.
+    expect(lines(channels('a', 'b', 'c', 'd'), [...channels('a', 'b', 'c'), seed('d', 'd_new', 'D')])).toEqual(['a b c +1', 'a b c +1']);
     // One alone reads as before.
     expect(lines(channels('b', 'a', 'd', 'c'))).toEqual(['b a d +1']);
     // In another order they read no differently, although the channels differ.

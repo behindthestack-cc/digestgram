@@ -14,12 +14,16 @@ const first = (seeds: Seed[], count: number): Naming => ({ named: seeds.slice(0,
 
 export const nameAlone = (seeds: Seed[] | undefined): Naming | undefined => (seeds?.length ? first(seeds, SHOWN) : undefined);
 
-/** What a line says to a reader: the order of the names doesn't tell two lines apart. */
-const saidBy = ({ named, more }: Naming): string => JSON.stringify([named.map(seedName).sort(), more]);
+const inAnyOrder = (words: string[]): string => JSON.stringify([...words].sort());
+const names = (seeds: Seed[]): string => inAnyOrder(seeds.map(seedName));
+const ids = (seeds: Seed[]): string => inAnyOrder(seeds.map((s) => s.tgId));
 
-/** Read the same although the channels they are of don't, as far as names can say. */
+/**
+ * Two lines that read the same, in whatever order they name, although they are of other channels.
+ * Not where all the names are the same too: then no line could tell the two apart.
+ */
 const clash = (a: Naming, aAll: Seed[], b: Naming, bAll: Seed[]): boolean =>
-  saidBy(a) === saidBy(b) && saidBy(first(aAll, aAll.length)) !== saidBy(first(bAll, bAll.length));
+  a.more === b.more && names(a.named) === names(b.named) && ids(aAll) !== ids(bAll) && names(aAll) !== names(bAll);
 
 /** The lines of collections that would read alike: what the fewest of them have comes first. */
 function nameAlike(lists: Seed[][], place: Map<Seed['tgId'], number>): Naming[] {
