@@ -28,7 +28,7 @@ import { resolveOnly } from './only.js';
 import { NO_SUCH_SET } from './commentsAsked.js';
 import { readableSet } from '../db/commentEntries.js';
 import { jevGaveNoAnswer } from '../db/selectionPosts.js';
-import { chosenPosts, keptPosts } from './posts.js';
+import { cannotTellOrigins, chosenPosts, keptPosts } from './posts.js';
 import { originMaterial } from './origins.js';
 import { reconcile } from '../reconciler/reconcile.js';
 import { openRouterKey } from '../secrets.js';
@@ -315,7 +315,7 @@ export function startAnswerJob(analysisId: Id): StartAnswerResult {
   if (view.status === 'running') return refuse(BUSY, 409);
   if (view.status === 'finished' || view.answer) return refuse('Its answer is written already. For a new one, ask the question again.', 409);
   if (!anythingRead(analysisId)) return refuse('No post was read, so there is nothing to write an answer from.');
-  const gone = cannotCount(analysisId);
+  const gone = cannotCount(analysisId) ?? cannotTellOrigins(analysisId);
   if (gone) return refuse(gone);
   const project = db.getProject(view.projectId);
   if (!project) return refuse('Project not found.', 404);

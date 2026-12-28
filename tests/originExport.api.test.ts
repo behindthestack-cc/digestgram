@@ -20,7 +20,9 @@ beforeAll(async () => {
   const llm = await import('../src/server/llm.js');
   vi.mocked(llm.chat).mockImplementation((async (request: { model: string; user: string }) => {
     const body = JSON.parse(request.user.split('\n\nYour previous')[0]!);
-    const answer = Array.isArray(body.posts)
+    const answer = Array.isArray(body.posts) && body.posts.some((p: any) => p.text.startsWith('Unreadable'))
+      ? {}
+      : Array.isArray(body.posts)
       ? { findings: body.posts.map((p: any) => ({ post: p.post, quote: p.text, translation: p.text, values: {} })) }
       : body.sets
         ? { sets: body.sets.map((s: any) => ({ set: s.set, same: [] })) }
@@ -83,6 +85,28 @@ describe('the export', () => {
     expect([...file['answer.html']!.matchAll(/<li dir="(\w+)">(?=[^<]*(?:<(?!\/li)[^<]*)*? posts? read)/g)].map((m) => m[1])).toEqual(['ltr', 'ltr']);
     // Neither name starts a formula, in any line of a cell.
     for (const r of rows) for (const line of r[column('Origin')]!.split('\n')) expect(line.startsWith('=')).toBe(false);
+  });
+
+  it('has the findings and says that the number read of each origin isn’t known, where the stored parts no longer fit (#210)', async () => {
+    const project = w.project();
+    // Each fills a part of its own, and one isn't read: the question stays unfinished and has an answer.
+    const long = (start: string) => `${start}${' the pier is closed.'.repeat(400)}`;
+    const collection = w.collection(project, { posts: [{ channel: '1', msgId: 1, text: long('Readable:') }, { channel: '2', msgId: 1, text: long('Unreadable:') }] });
+    const id = (await w.combine(w.select(collection, 'a', { kept: ['1:1'] }), w.select(collection, 'b', { kept: ['2:1'] }), 'either', { names: NAMES })).id;
+    const asked = await w.call('POST', `/api/selections/${id}/analyses`, { question: 'What about the pier?', scopeCheck: false });
+    await w.waitRun(asked.body.runId);
+    w.db.getDb().prepare('UPDATE analysis_parts SET posts = posts + 1 WHERE analysis_id = ?').run(asked.body.analysisId);
+    const res = await w.app.inject({ method: 'GET', url: `/api/analyses/${asked.body.analysisId}/export` });
+    expect(res.statusCode, res.body.slice(0, 200)).toBe(200);
+    const file = unzip(res.rawPayload);
+    const note = file['answer.md']!.replace(/\\/g, '');
+    expect(note).toContain('How many posts of each origin were read isn’t known any more.');
+    expect(note).toContain('1 post asked · 1 channel · 1 post with findings');
+    expect(note).toContain('1 post asked · 1 channel · 0 posts with findings');
+    // Nor under a statement.
+    expect(note).toContain('1 finding in 1 post of 1 channel');
+    expect(note).not.toMatch(/share|0 read|too few|posts? read ·|channel, of /i);
+    expect(parseCsv(file['findings.csv']!.slice(1))).toHaveLength(2);
   });
 
   it('has no such column and says nothing of origins for an ordinary selection', async () => {

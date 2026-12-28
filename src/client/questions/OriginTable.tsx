@@ -4,7 +4,7 @@
 import React from 'react';
 import { Card, CardHeader } from '../ui';
 import { originColumnName } from '../../shared/origin';
-import { noneWords, NOT_TOLD_WORDS, originRowWords, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS } from '../../shared/originWords';
+import { noneWords, NOT_TOLD_WORDS, originRowWords, READ_UNKNOWN_WORDS, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS } from '../../shared/originWords';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import { SharedTime } from '../merge/words';
 import { RepeatLines } from '../posts/RepeatLines';
@@ -31,8 +31,9 @@ export function OriginTable({ analysis, findings }: { analysis: AnalysisView; fi
         </ul>
         {origins.none ? <p>{noneWords(origins.none)}</p> : null}
         <RepeatLines names={origins.names} repeats={origins.repeats} />
+        {origins.read ? null : <p>{READ_UNKNOWN_WORDS}</p>}
         <p className="text-[12.5px] text-muted">
-          {SHARE_RULE_WORDS}
+          {origins.read ? SHARE_RULE_WORDS : null}
           {severalIn(origins) ? ` ${SEVERAL_WORDS}` : ''}
         </p>
       </div>

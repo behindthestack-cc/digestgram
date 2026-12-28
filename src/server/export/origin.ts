@@ -2,7 +2,7 @@
 // the analysis's page has them, and what the method note says of both.
 
 import { NO_ORIGIN, originColumnName, ownNumbers, type OriginsView } from '../../shared/origin.js';
-import { noneWords, NOT_TOLD_WORDS, originRowWords, placesAsked, repeatLines, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS, statementWords } from '../../shared/originWords.js';
+import { noneWords, NOT_TOLD_WORDS, originRowWords, placesAsked, READ_UNKNOWN_WORDS, repeatLines, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS, statementWords } from '../../shared/originWords.js';
 import type { AnalysisView, FindingView } from '../../shared/questions.js';
 import { SHARED_TIME_UNKNOWN } from '../../shared/merge.js';
 import { unevenSize, unevenTime, type Notice } from '../../shared/combineWarnings.js';
@@ -47,6 +47,13 @@ const repeatBlocks = ({ names, repeats }: OriginsView): Block[] => {
   return lines.length ? [{ list: lines.map(({ name, words }): Text => (name === null ? words : [isolated(name), `: ${words}`])), dirs: inEnglish(lines) }] : [];
 };
 
+/** What explains the shares; where there are none, that it isn't known how many posts were read. */
+function shareRule(origins: OriginsView): Block[] {
+  const several = severalIn(origins) ? [SEVERAL_WORDS] : [];
+  if (!origins.read) return [{ p: READ_UNKNOWN_WORDS }, ...several.map((p): Block => ({ p, quiet: true }))];
+  return [{ p: [SHARE_RULE_WORDS, ...several].join(' '), quiet: true }];
+}
+
 /** The table beside the answer. */
 export function originSection(a: AnalysisView, findings: FindingView[]): Block[] {
   const { origins } = a;
@@ -60,7 +67,7 @@ export function originSection(a: AnalysisView, findings: FindingView[]): Block[]
     { facts: origins.names.map((name, place): [string, string] => [isolated(name), originRowWords(origins, findings, place)]) },
     ...(origins.none ? [{ p: noneWords(origins.none) }] : []),
     ...repeatBlocks(origins),
-    { p: `${SHARE_RULE_WORDS}${severalIn(origins) ? ` ${SEVERAL_WORDS}` : ''}`, quiet: true },
+    ...shareRule(origins),
   ];
 }
 
