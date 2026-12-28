@@ -240,8 +240,8 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
             mayJoin: joins < settings.maxJoinsPerRun,
             onJoined: (how) => {
               joins++;
-              const { level, words } = JOINED[how](`@${node.channel.username}`);
-              ledger.event('log', level, words);
+              const line = JOINED[how](`@${node.channel.username}`);
+              ledger.event('log', line.level, line.words);
             },
           });
           let added = 0;

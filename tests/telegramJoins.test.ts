@@ -101,6 +101,7 @@ describe('a channel that Telegram wants a membership for', () => {
   it('counts the join although the request after it fails', async () => {
     const got = await expand([wantsMembership, joined, rpc('CHANNEL_INVALID')], { joining: true });
     expect(await got.end).toEqual({ refused: expect.stringContaining('CHANNEL_INVALID') });
+    expect(got.sent).toEqual([ASK, JOIN, '(joined)', ASK]);
     expect(got.told()).toEqual(['joined']);
   });
 
@@ -119,22 +120,24 @@ describe('a channel that Telegram wants a membership for', () => {
   });
 
   it.each([
-    ['a lost connection', () => Promise.reject(new Error('Not connected'))],
-    ['a timeout', () => new Promise(() => {})],
-  ])('counts a join that got no answer: %s', async (_name, silence) => {
+    ['a lost connection', () => Promise.reject(new Error('Not connected')), 'Not connected'],
+    ['a timeout', () => new Promise(() => {}), 'Telegram did not answer in time (request).'],
+  ])('counts a join that got no answer: %s', async (_name, silence, words) => {
     vi.useFakeTimers();
     const got = await expand([wantsMembership, silence], { joining: true });
     await vi.advanceTimersByTimeAsync(31_000);
-    expect(await got.end).toEqual({ refused: expect.stringContaining('Join failed for @reef_notes') });
+    expect(await got.end).toEqual({ refused: `Join failed for @reef_notes: ${words}` });
+    expect(got.sent).toEqual([ASK, JOIN, '(joined)']);
     expect(got.told()).toEqual(['unknown']);
   });
 
   it.each([
     ['another code of Telegram’s', rpc('CHANNELS_TOO_MUCH'), 'CHANNELS_TOO_MUCH'],
-    ['a pause that is not waited out', rpc('FLOOD_WAIT_200', 420), 'slow down for 200s'],
+    ['a pause that is not waited out', rpc('FLOOD_WAIT_200', 420), 'Telegram asked us to slow down for 200s'],
   ])('counts nothing on %s', async (_name, answer, words) => {
     const got = await expand([wantsMembership, answer], { joining: true });
-    expect(await got.end).toEqual({ refused: expect.stringContaining(words) });
+    expect(await got.end).toEqual({ refused: expect.stringContaining(`Join failed for @reef_notes: ${words}`) });
+    expect(got.sent).toEqual([ASK, JOIN]);
     expect(got.told()).toEqual([]);
   });
 });

@@ -1,9 +1,25 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { interpolate, loadConfig, publicConfig } from '../src/server/config.js';
 import { normalizeDoc } from '../src/server/pipeline/writer.js';
+
+/** The config as this config.yaml gives it; afterwards the shipped one is loaded again. */
+function loadFrom(yaml: string) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-config-'));
+  const file = path.join(tmp, 'config.yaml');
+  fs.writeFileSync(file, yaml);
+  const previous = process.env.CONFIG_PATH;
+  process.env.CONFIG_PATH = file;
+  try {
+    return loadConfig();
+  } finally {
+    if (previous === undefined) delete process.env.CONFIG_PATH;
+    else process.env.CONFIG_PATH = previous;
+    loadConfig();
+  }
+}
 
 describe('interpolate', () => {
   it('substitutes variables and defaults', () => {
@@ -34,21 +50,6 @@ describe('loadConfig', () => {
 });
 
 describe('config defaults added for digest quality', () => {
-  function loadFrom(yaml: string) {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-config-'));
-    const file = path.join(tmp, 'config.yaml');
-    fs.writeFileSync(file, yaml);
-    const previous = process.env.CONFIG_PATH;
-    process.env.CONFIG_PATH = file;
-    try {
-      return loadConfig();
-    } finally {
-      if (previous === undefined) delete process.env.CONFIG_PATH;
-      else process.env.CONFIG_PATH = previous;
-      loadConfig();
-    }
-  }
-
   it('a config.yaml without the new keys loads with the code defaults', () => {
     const cfg = loadFrom('server:\n  port: 4477\n');
     expect(cfg.crawl.lookbackHours).toBe(168);
@@ -199,24 +200,11 @@ describe('normalizeDoc', () => {  it('accepts snake_case, aliases and missing fi
 });
 
 describe('telegram.joinPublicChannels (#4)', () => {
-  const read = (yaml: string) => {
-    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-join-')), 'config.yaml');
-    fs.writeFileSync(file, yaml);
-    const previous = process.env.CONFIG_PATH;
-    process.env.CONFIG_PATH = file;
-    try {
-      return loadConfig().telegram.joinPublicChannels;
-    } finally {
-      if (previous === undefined) delete process.env.CONFIG_PATH;
-      else process.env.CONFIG_PATH = previous;
-      loadConfig();
-    }
-  };
-  const says = (value: string) => read(`telegram:\n  joinPublicChannels: ${value}\n`);
+  const says = (value: string) => loadFrom(`telegram:\n  joinPublicChannels: ${value}\n`).telegram.joinPublicChannels;
 
   it('is off unless somebody switched it on, in the code and in the shipped file', () => {
-    expect(read('server:\n  port: 4477\n')).toBe(false);
-    expect(read(fs.readFileSync(path.join(process.cwd(), 'config', 'config.yaml'), 'utf8'))).toBe(false);
+    expect(loadFrom('server:\n  port: 4477\n').telegram.joinPublicChannels).toBe(false);
+    expect(loadFrom(fs.readFileSync(path.join(process.cwd(), 'config', 'config.yaml'), 'utf8')).telegram.joinPublicChannels).toBe(false);
   });
 
   it.each(['true', 'TRUE', 'Yes', 'on', 'oN', '1', '"True"', "'yes'", '"ON"', '"1"'])('is on for %s', (value) => {
@@ -228,9 +216,7 @@ describe('telegram.joinPublicChannels (#4)', () => {
   });
 
   it('is off for an empty value, also one of a variable that is not set', () => {
-    vi.stubEnv('JOIN_CHANNELS', '');
-    for (const value of ['', '~', 'null', '""', '"   "', '"${JOIN_CHANNELS}"', '${JOIN_CHANNELS}']) expect(says(value), value).toBe(false);
-    vi.unstubAllEnvs();
+    for (const value of ['', '~', 'null', '""', '"   "', '"${SOMETHING_UNSET}"', '${SOMETHING_UNSET}']) expect(says(value), value).toBe(false);
   });
 
   it('refuses the start for anything else, naming the setting and the words', () => {
