@@ -409,9 +409,10 @@ describe('the job', () => {
       status: 400,
       body: { error: "This server isn't working on this run, so there is nothing to cancel." },
     });
-    const { cancelRun } = await import('../src/server/runs.js');
-    expect(cancelRun(runId)).toBe(false);
-    expect((await writeFrom(walk.selectionId!)).status).toBe('done');
+    // A request kept for later would cancel the run once a job does it.
+    const { runJob } = await import('../src/server/runs.js');
+    runJob(runId, async (ledger) => (ledger.cancelRequested() ? ledger.cancelled() : ledger.done('Done')));
+    expect((await waitForRun(db, runId)).status).toBe('done');
   });
 
   it('can be cancelled before it began, and then asks no model', async () => {

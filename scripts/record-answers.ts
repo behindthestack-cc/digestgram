@@ -339,7 +339,7 @@ export async function record(databaseFile: string, out: string, added?: TakingOu
     const { replayWriterInput } = await import('../src/server/pipeline/replay.js');
     getDb(); // opens the copy and brings it up to date
     const app = buildApp();
-    // Odd limits make the app answer 500 and log it. The answer is recorded, so the log is noise.
+    // Up to 0.10.0 the app answers some odd limits with 500 and logs it. The answer is recorded, so the log is noise.
     const logError = console.error;
     console.error = (...args: unknown[]) => void (args[0] === '[api]' || logError(...args));
     try {
