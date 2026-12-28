@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { loadFailure } from '../api';
 import { Button, Callout, Card, CardHeader, Pill, Spinner, formatDateTime } from '../ui';
 import { useFollow } from '../runs/useFollow';
+import { NotLoaded } from '../runs/NotLoaded';
 import { refreshApi } from './api';
 import { askWords, originName } from './words';
 import type { RefreshStepView, RefreshView, StepState } from '../../shared/refresh';
@@ -29,6 +30,8 @@ const RESULT: Record<string, string> = { collection: 'collection', selection: 's
 export function RefreshPage({ id }: { id: string }) {
   const [view, setView] = useState<RefreshView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Why the refresh isn't there yet. */
+  const [failure, setFailure] = useState<Error | null>(null);
   // Goes on asking where the server doesn't answer: it may be starting again.
   const { ask } = useFollow(
     () => ({
@@ -38,13 +41,16 @@ export function RefreshPage({ id }: { id: string }) {
         setError(null);
         return v.state === 'running';
       },
-      fail: (err) => setError(loadFailure(err)),
+      fail: (err) => {
+        setFailure(err);
+        setError(loadFailure(err));
+      },
       every: 1500,
     }),
     [id],
   );
 
-  if (!view) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
+  if (!view) return failure ? <NotLoaded failure={failure} /> : <Spinner />;
   const act = async (what: () => Promise<unknown>) => {
     setError(null);
     try {

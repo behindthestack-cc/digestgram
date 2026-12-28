@@ -9,6 +9,11 @@ import { CollectionView } from '../src/client/pages/Collection.js';
 import { AfterSelection } from '../src/client/runs/AfterSelection.js';
 import { buildFrozenDb, FROZEN_040_SQL, FROZEN_050_SQL } from './helpers/frozenDb.js';
 import { mounted } from './helpers/mounted.js';
+import { stubEventSource } from './helpers/fakeEventSource.js';
+import { AnalysisPage } from '../src/client/pages/Analysis.js';
+import { CommentsPage } from '../src/client/pages/Comments.js';
+import { RefreshPage } from '../src/client/refresh/RefreshPage.js';
+import { ScopeCheckPage } from '../src/client/scopeCheck/ScopeCheckPage.js';
 import { PhaseStrip } from '../src/client/runs/PhaseStrip.js';
 import { RunPosts } from '../src/client/runs/RunPosts.js';
 import { RunLog } from '../src/client/runs/RunLog.js';
@@ -27,14 +32,7 @@ function server(answers: Record<string, () => unknown>, events: Record<string, R
     const refused = body instanceof Error;
     return new Response(JSON.stringify(refused ? { error: body.message } : body), { status: refused ? 400 : 200 });
   });
-  vi.stubGlobal('EventSource', class {
-    onmessage?: (e: { data: string }) => void;
-    constructor(url: string) {
-      const id = url.split('/')[3]!;
-      queueMicrotask(() => events[id]?.forEach((ev) => this.onmessage?.({ data: JSON.stringify(ev) })));
-    }
-    close() {}
-  });
+  stubEventSource((source) => queueMicrotask(() => source.open(events[source.runId] ?? [])));
 }
 
 const stats = () => ({
@@ -275,5 +273,80 @@ describe('a walk that an older release cancelled', () => {
       fs.rmSync(dir, { recursive: true, force: true });
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe('a page whose first request fails', () => {
+  const TRYING = 'Trying again every few seconds.';
+  /** Answers every request with a failure of this status, and counts them. */
+  const failing = (status: number) => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (address: string) => (asked.push(address), new Response('{"error":"Not now."}', { status })));
+    stubEventSource();
+    return asked;
+  };
+  const pages = {
+    run: <RunPage id="run_a" />,
+    analysis: <AnalysisPage id="ana_1" />,
+    comments: <CommentsPage id="set_1" />,
+    refresh: <RefreshPage id="ref_1" />,
+    'scope check': <ScopeCheckPage id="chk_1" />,
+  };
+
+  it.each(Object.entries(pages))('of the %s shows the error and that it goes on, and after a 404 the error alone', async (_, pageOf) => {
+    vi.useFakeTimers();
+    failing(500);
+    const broken = await mounted(pageOf);
+    expect(broken.text()).toContain('Not now.');
+    expect(broken.text()).toContain(TRYING);
+    await broken.leave();
+
+    const asked = failing(404);
+    const gone = await mounted(pageOf);
+    expect(gone.text()).toBe('Not now. It may have been deleted.');
+    const before = asked.length;
+    await gone.act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(asked).toHaveLength(before);
+    await gone.leave();
+  });
+
+  it('shows the run and its log once the server answers, although the log’s connection was closed', async () => {
+    vi.useFakeTimers();
+    let up = false;
+    let asked = 0;
+    vi.stubGlobal('fetch', async () => (asked++, new Response(up ? JSON.stringify({ run: run({ status: 'done', phase: 'done' }), channels: [], edges: [] }) : '{"error":"Starting."}', { status: up ? 200 : 502 })));
+    stubEventSource((source) => queueMicrotask(() => (up ? source.open([logged('Read the channels')]) : source.refuse())));
+    const page = await mounted(<RunPage id="run_a" />);
+    expect(page.text()).toContain(TRYING);
+
+    up = true;
+    await page.act(() => vi.advanceTimersByTimeAsync(2000));
+    await page.click('Log (1)');
+    expect(page.text()).toContain('Read the channels');
+    // It has ended, and its log is there: one more answer finds the connection open, and nothing is asked after it.
+    await page.act(() => vi.advanceTimersByTimeAsync(2000));
+    const before = asked;
+    await page.act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(asked).toBe(before);
+    await page.leave();
+  });
+});
+
+describe('the log on the page of a question that runs', () => {
+  it('goes on after its connection was closed', async () => {
+    vi.useFakeTimers();
+    const view = { id: 'ana_1', selectionId: 'sel_1', runId: 'run_1', status: 'running', createdAt: '2026-03-01T10:00:00.000Z', question: 'Which pools?', posts: 40, postsRead: 8, findings: 0,
+      unverified: 0, corrected: 0, postsWithFindings: 0, excluded: 0, excludedSince: 0, madeFrom: null, columns: [], parts: [], answer: null, costUsd: 0, reading: null, language: 'English', reader: 'test/reader' };
+    const bodies: Record<string, unknown> = { '/api/analyses/ana_1': { analysis: view }, '/api/analyses/ana_1/findings': { findings: [] }, '/api/runs/run_1': { run: run({ id: 'run_1', kind: 'question' }) } };
+    vi.stubGlobal('fetch', async (address: string) => new Response(JSON.stringify(bodies[address] ?? { error: 'Not here.' }), { status: address in bodies ? 200 : 404 }));
+    let refuse = true;
+    stubEventSource((source) => queueMicrotask(() => (refuse ? source.refuse() : source.open([logged('Read a part')]))));
+    const page = await mounted(<AnalysisPage id="ana_1" />);
+    expect(page.text()).not.toContain('Read a part');
+
+    refuse = false;
+    await page.act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(page.text()).toContain('Read a part');
+    await page.leave();
   });
 });

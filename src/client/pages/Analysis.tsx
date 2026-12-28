@@ -14,7 +14,8 @@ import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { CostRange } from '../../shared/questionForm';
 import { navigate } from '../navigation/route';
 import { useFollow } from '../runs/useFollow';
-import { listen, withEvent } from '../runs/runEvents';
+import { listen, withEvent, type Listening } from '../runs/runEvents';
+import { NotLoaded } from '../runs/NotLoaded';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import type { RunEvent, RunSummary } from '../../shared/types';
 
@@ -26,6 +27,9 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
   const [shown, setShown] = useState<{ analysis: AnalysisView; findings: FindingView[]; run: RunSummary | null } | null>(null);
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
+  /** Why the analysis isn't there yet. */
+  const [failure, setFailure] = useState<Error | null>(null);
+  const stream = useRef<Listening>(undefined);
   const [cancelling, setCancelling] = useState(false);
   const [asking, setAsking] = useState(false);
   const [readingMissing, setReadingMissing] = useState(false);
@@ -51,9 +55,14 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
         setShown({ analysis: analysisOverTable(analysis, findings), findings, run });
         setError(null);
         // Asked again while it runs, so that findings come in.
-        return analysis.status === 'running';
+        if (analysis.status !== 'running') return false;
+        stream.current?.answered();
+        return true;
       },
-      fail: (err) => setError(loadFailure(err)),
+      fail: (err) => {
+        setFailure(err);
+        setError(loadFailure(err));
+      },
       every: 2000,
       sinceAnswer: true,
     }),
@@ -65,7 +74,7 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
 
   useEffect(() => {
     if (!running || !runId) return;
-    return listen(runId, (ev) => setEvents((prev) => withEvent(prev, ev)), () => void load());
+    return (stream.current = listen(runId, (ev) => setEvents((prev) => withEvent(prev, ev)), () => void load()));
   }, [running, runId]);
 
   // The events of an earlier job of this analysis aren't those of the one that runs now.
@@ -106,7 +115,7 @@ export function AnalysisPage({ id, finding, prefix = '', stacked = false }: { id
   // Two analyses side by side are of one selection: it is said over the first of them only.
   const gap = useIncompleteInput(!stacked || prefix === 'a.' ? shown?.analysis.selectionId : null);
 
-  if (!shown) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
+  if (!shown) return failure ? <NotLoaded failure={failure} /> : <Spinner />;
 
   const cancel = async () => {
     if (!runId) return;

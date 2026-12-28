@@ -1,11 +1,13 @@
+// @vitest-environment happy-dom
 // The one line above an answer or a digest about its scope check (#148).
 
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
-import { ResultCheckView } from '../src/client/scopeCheck/ResultCheck.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ResultCheck, ResultCheckView } from '../src/client/scopeCheck/ResultCheck.js';
 import type { CheckNote, LinkedCheck } from '../src/shared/linkedCheck.js';
 import type { ScopeResult } from '../src/shared/scopeCheck.js';
+import { mounted } from './helpers/mounted.js';
 
 const group = (matching: number, posts: number) => ({ posts, asked: posts, answered: posts, matching, refused: 0, point: matching, low: matching, high: matching });
 const check = (results: ScopeResult[], over: Partial<CheckNote> = {}) =>
@@ -108,5 +110,26 @@ describe('a digest without its check', () => {
     expect(out).toContain('3 left-out posts look as if they matter; <a');
     expect(out).toContain('href="#/scope-check/chk_1?posts"');
     expect(html({ check: check(['fits', 'may_miss', 'other']) })).not.toContain('look as if');
+  });
+});
+
+describe('above a result whose check can’t be asked about', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    [500, 'The scope check couldn’t be loaded. Trying again every few seconds.'],
+    [404, 'The scope check couldn’t be loaded.'],
+  ])('says so after a %i, and only after a 500 that it goes on', async (status, line) => {
+    vi.useFakeTimers();
+    let asked = 0;
+    vi.stubGlobal('fetch', async () => (asked++, new Response('{"error":"No."}', { status })));
+    const page = await mounted(<ResultCheck of="analyses" id="ana_1" />);
+    expect(page.text()).toBe(line);
+    await page.act(() => vi.advanceTimersByTimeAsync(1500));
+    expect(asked).toBe(status === 500 ? 2 : 1);
+    await page.leave();
   });
 });

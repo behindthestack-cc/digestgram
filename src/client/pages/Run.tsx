@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Ban, BookOpen, GitBranch, ListTree, ScrollText } from 'lucide-react';
 import { api, loadFailure } from '../api';
 import { useApp } from '../appState';
@@ -28,7 +28,8 @@ import { RunResults } from '../runs/RunResults';
 import { AfterSelection } from '../runs/AfterSelection';
 import { WRITING_PHASES } from '../../shared/runPhases';
 import { useFollow } from '../runs/useFollow';
-import { listen, withEvent } from '../runs/runEvents';
+import { listen, withEvent, type Listening } from '../runs/runEvents';
+import { NotLoaded } from '../runs/NotLoaded';
 import { MergeRun } from '../merge/MergeRun';
 import { CombineRun } from '../combine/CombineRun';
 import { SelectionRunPage } from '../runs/SelectionRun';
@@ -58,6 +59,9 @@ function PageOfRun({ id }: { id: string }) {
   const [posts, setPosts] = useState<PostRecord[] | null>(null);
   const [stage, setStage] = useState<'all' | 'prefilter' | 'jev' | 'llm'>('jev');
   const [error, setError] = useState<string | null>(null);
+  /** Why the run isn't there yet. */
+  const [failure, setFailure] = useState<Error | null>(null);
+  const stream = useRef<Listening>(undefined);
   const [cancelling, setCancelling] = useState(false);
   // Apart from `error`, which the next answer about the run clears.
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -69,9 +73,14 @@ function PageOfRun({ id }: { id: string }) {
         setRun(r.run);
         setChannels(r.channels);
         setError(null);
-        return r.run.status === 'running';
+        // The log goes on, also that of a run that has ended.
+        const notListening = stream.current?.answered() ?? false;
+        return notListening || r.run.status === 'running';
       },
-      fail: (err) => setError(loadFailure(err)),
+      fail: (err) => {
+        setFailure(err);
+        setError(loadFailure(err));
+      },
       every: 2000,
       sinceAnswer: true,
     }),
@@ -79,7 +88,7 @@ function PageOfRun({ id }: { id: string }) {
   );
 
   // Its events, also of a run that has ended; their end asks how it stands.
-  useEffect(() => listen(id, (ev) => setEvents((prev) => withEvent(prev, ev)), () => void ask()), [id]);
+  useEffect(() => (stream.current = listen(id, (ev) => setEvents((prev) => withEvent(prev, ev)), () => void ask())), [id]);
 
   const made = useMadeSelection(run && run.kind === 'walk' ? run.selectionId : null, run?.status === 'running');
 
@@ -123,8 +132,7 @@ function PageOfRun({ id }: { id: string }) {
     return [...map.entries()].sort((a, b) => a[0] - b[0]);
   }, [channels]);
 
-  if (error && !run) return <Callout tone="bad">{error}</Callout>;
-  if (!run) return <Spinner />;
+  if (!run) return failure ? <NotLoaded failure={failure} /> : <Spinner />;
   const problems = (
     <>
       {error ? <Callout tone="bad">{error}</Callout> : null}
