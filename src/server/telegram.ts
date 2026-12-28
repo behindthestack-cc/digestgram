@@ -224,7 +224,8 @@ export function telegramClientOptions() {
 }
 
 /**
- * The stop of the server ends the connection for good: whoever is about to connect asks here first. A job waits for the exit, and a request of a page fails.
+ * The stop of the server ends the connection for good: whoever is about to connect asks here first.
+ * A job waits for the exit, and a request of a page fails.
  */
 async function unlessEnded(): Promise<void> {
   await heldAtStop();
