@@ -40,7 +40,15 @@ import { ScopeCheckRun } from '../scopeCheck/ScopeCheckRun';
 import { countWords } from '../../shared/words';
 import { WalkTopicFunnelNote, funnelRows } from '../walkTopic/runWords';
 
+/**
+ * The page of one run. Its state is all about that run, so another one starts it anew. The key is here
+ * and not in App.tsx, where the other pages have theirs, because no test renders `App`.
+ */
 export function RunPage({ id }: { id: string }) {
+  return <PageOfRun key={id} id={id} />;
+}
+
+function PageOfRun({ id }: { id: string }) {
   const { status } = useApp();
   const [run, setRun] = useState<RunSummary | null>(null);
   const [channels, setChannels] = useState<ChannelRecord[]>([]);
@@ -63,9 +71,6 @@ export function RunPage({ id }: { id: string }) {
       fail: (err) => setError(loadFailure(err)),
       every: 2000,
       sinceAnswer: true,
-      // The run shown here is still the one before, where the address has changed: it is asked about the
-      // new one at every beat, even if the first question about it fails.
-      goesOn: run?.status === 'running',
     }),
     [id],
   );

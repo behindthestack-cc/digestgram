@@ -1,13 +1,84 @@
+// @vitest-environment happy-dom
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RunPage } from '../src/client/pages/Run.js';
+import { mounted } from './helpers/mounted.js';
 import { PhaseStrip } from '../src/client/runs/PhaseStrip.js';
 import { RunPosts } from '../src/client/runs/RunPosts.js';
 import { RunLog } from '../src/client/runs/RunLog.js';
 import { AfterRun } from '../src/client/runs/AfterRun.js';
-import type { PostRecord, RunEvent } from '../src/shared/types.js';
+import type { ChannelRecord, PostRecord, RunEvent, RunSummary } from '../src/shared/types.js';
 import type { SelectionDetail } from '../src/shared/collections.js';
 
 /** The page of a walk's run: which steps it got through, its posts and what it says afterwards (#93). */
+
+/** A server of runs that answers what `answers` holds for an address, and an event stream that sends `events`. */
+function server(answers: Record<string, () => unknown>, events: Record<string, RunEvent[]> = {}) {
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    const answer = answers[`${init?.method ?? 'GET'} ${path}`];
+    if (!answer) throw new Error(`The fake server has no answer for ${path}`);
+    const body = await answer();
+    const refused = body instanceof Error;
+    return new Response(JSON.stringify(refused ? { error: body.message } : body), { status: refused ? 409 : 200 });
+  });
+  vi.stubGlobal('EventSource', class {
+    onmessage?: (e: { data: string }) => void;
+    constructor(url: string) {
+      const id = url.split('/')[3]!;
+      queueMicrotask(() => events[id]?.forEach((ev) => this.onmessage?.({ data: JSON.stringify(ev) })));
+    }
+    close() {}
+  });
+}
+
+const stats = () => ({
+  funnel: { channelsDiscovered: 1, channelsFetched: 1, channelsExpanded: 0, channelsGatedOut: 0, postsFetched: 13, postsAfterPrefilter: 11, postsAfterJev: 0, postsInDigest: 0 },
+  cost: { totalUsd: 0, jevCalls: 0, jevInputTokens: 0, jevCostUsd: 0, chatCalls: 0, chatInputTokens: 0, chatOutputTokens: 0 },
+  models: {},
+  depthReached: 0,
+});
+
+const run = (over: Partial<RunSummary> = {}): RunSummary =>
+  ({ id: 'run_a', projectId: 'prj_1', projectName: 'Rock pools', kind: 'walk', status: 'running', phase: 'crawl', createdAt: '2026-03-01T10:00:00.000Z',
+    error: null, selectionId: null, collectionId: 'col_1', digestId: null, stats: stats(), ...over }) as unknown as RunSummary;
+
+const channel = (over: Partial<ChannelRecord> = {}): ChannelRecord => ({
+  tgId: '-1001', username: 'invented_seed', title: 'Rock pool diary', about: null, participants: null, depth: 0, discoveredVia: null, status: 'fetched', score: null, reason: null,
+  stats: { postsFetched: 13, postsAfterPrefilter: 11, postsAfterJev: 0, meanRelevance: 0, meanSignal: 0, keptRatio: 0 }, ...over,
+});
+
+const answer = (r: RunSummary, channels: ChannelRecord[] = []) => () => ({ run: r, channels, edges: [] });
+const logged = (message: string, id = 1): RunEvent => ({ id, ts: new Date(2026, 2, 1).toISOString(), type: 'log', level: 'info', message }) as unknown as RunEvent;
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('going from one run straight to another', () => {
+  it('shows only the second, after a spinner and nothing of the first', async () => {
+    let second!: (v: unknown) => void;
+    server(
+      {
+        'GET /api/runs/run_a': answer(run({ id: 'run_a' }), [channel({ title: 'Channel of A' })]),
+        'GET /api/runs/run_b': () => new Promise((done) => (second = done)),
+      },
+      { run_a: [logged('A wrote this')] },
+    );
+    const page = await mounted(<RunPage id="run_a" />);
+    await page.act(() => [...page.box.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Log'))!.click());
+    expect(page.text()).toContain('A wrote this');
+
+    await page.show(<RunPage id="run_b" />);
+    expect(page.text()).toBe('');
+
+    await page.act(() => second({ run: run({ id: 'run_b', status: 'done', phase: 'done' }), channels: [channel({ title: 'Channel of B', score: 0.5 })], edges: [] }));
+    expect(page.text()).toContain('Channel of B');
+    expect(page.text()).toContain('Log (0)');
+    expect(page.text()).not.toContain('A wrote this');
+    await page.leave();
+  });
+});
 
 const reached = (phase: string): RunEvent => ({ type: 'phase', data: { phase } }) as unknown as RunEvent;
 const strip = (status: 'done' | 'failed' | 'running', phases: string[]) =>
