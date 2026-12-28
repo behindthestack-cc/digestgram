@@ -78,6 +78,14 @@ describe('a stream of a run’s events whose connection is closed', () => {
     expect(added).toEqual(stored.map((e) => e.id));
     // It is open: the beat need not go on for it.
     expect(stream.answered()).toBe(false);
+    // With nothing new to send, the server says nothing before its first ping.
+    sources[2]!.refuse();
+    stream.answered();
+    sources[3]!.open(stored);
+    expect(stream.answered()).toBe(true);
+    sources[3]!.ping();
+    expect(stream.answered()).toBe(false);
+    expect(sources).toHaveLength(4);
     stream();
   });
 

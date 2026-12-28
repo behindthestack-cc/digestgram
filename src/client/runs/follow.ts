@@ -34,16 +34,16 @@ export interface Following<A> {
 /**
  * Asks at every beat while the last answer shown says that it goes on, or the newest failure is younger
  * than that answer, also while a question is outstanding. A refusal (`asksAgain`) stops the clock: only
- * what is asked after it, by a button, can start it again. An answer or a failure is late, and dropped,
- * once an answer that was asked for later is shown. A newer question that is only on its way makes
- * nothing late: on a slow server nothing would be shown at all. A failure makes nothing late either.
+ * an answer to a later question, such as a button's, starts it again. An answer or a failure is late, and
+ * dropped, once an answer or a refusal that was asked for later is shown. A newer question that is only on
+ * its way makes nothing late: on a slow server nothing would be shown at all. Neither does another failure.
  */
 export function follow<A>({ read, show, fail, every, sinceAnswer = false, goesOn = false }: Followed<A>): Following<A> {
   let asked = 0;
   let shown = 0;
-  /** The number of the newest question that failed. */
+  /** The number of the newest question that failed without being refused. */
   let failedAt = 0;
-  /** A refusal came when this many questions had been asked. */
+  /** The number of the newest question that was refused. */
   let refusedAt = -1;
   let on = goesOn;
   let left = false;
@@ -57,7 +57,7 @@ export function follow<A>({ read, show, fail, every, sinceAnswer = false, goesOn
     if (run) clock ??= setInterval(() => void ask(), every);
   };
   const take = (number: number, answer: A) => {
-    if (left || number < shown) return;
+    if (left || number < shown || number < refusedAt) return;
     shown = number;
     on = show(answer);
     beat(sinceAnswer);
@@ -68,10 +68,13 @@ export function follow<A>({ read, show, fail, every, sinceAnswer = false, goesOn
       (answer) => take(number, answer),
       (err: Error) => {
         if (left || number <= shown) return;
-        failedAt = Math.max(failedAt, number);
-        if (!asksAgain(err)) refusedAt = asked;
+        const again = asksAgain(err);
+        if (again) failedAt = Math.max(failedAt, number);
+        else refusedAt = Math.max(refusedAt, number);
         beat();
-        failed(err);
+        // After a refusal the clock stands still, so the page isn't told of a failure that says it goes on.
+        // A button still is told of its own.
+        if (!again || shown > refusedAt || failed !== fail) failed(err);
       },
     );
   };

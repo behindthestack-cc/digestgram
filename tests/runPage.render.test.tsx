@@ -313,8 +313,9 @@ describe('a page whose first request fails', () => {
   it('shows the run and its log once the server answers, although the log’s connection was closed', async () => {
     vi.useFakeTimers();
     let up = false;
-    vi.stubGlobal('fetch', async () => new Response(up ? JSON.stringify({ run: run({ status: 'done', phase: 'done' }), channels: [], edges: [] }) : '{"error":"Starting."}', { status: up ? 200 : 502 }));
-    const sources = stubEventSource((source) => queueMicrotask(() => (up ? source.open([logged('Read the channels')]) : source.refuse())));
+    let asked = 0;
+    vi.stubGlobal('fetch', async () => (asked++, new Response(up ? JSON.stringify({ run: run({ status: 'done', phase: 'done' }), channels: [], edges: [] }) : '{"error":"Starting."}', { status: up ? 200 : 502 })));
+    stubEventSource((source) => queueMicrotask(() => (up ? source.open([logged('Read the channels')]) : source.refuse())));
     const page = await mounted(<RunPage id="run_a" />);
     expect(page.text()).toContain(TRYING);
 
@@ -322,10 +323,11 @@ describe('a page whose first request fails', () => {
     await page.act(() => vi.advanceTimersByTimeAsync(2000));
     await page.click('Log (1)');
     expect(page.text()).toContain('Read the channels');
-    // It has ended, and its log is there: nothing is asked any more.
-    const opened = sources.length;
+    // It has ended, and its log is there: one more answer finds the connection open, and nothing is asked after it.
+    await page.act(() => vi.advanceTimersByTimeAsync(2000));
+    const before = asked;
     await page.act(() => vi.advanceTimersByTimeAsync(10_000));
-    expect(sources).toHaveLength(opened);
+    expect(asked).toBe(before);
     await page.leave();
   });
 });

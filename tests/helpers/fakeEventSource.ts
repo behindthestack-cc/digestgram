@@ -2,6 +2,7 @@
  * The browser's `EventSource` as far as the client uses it, with nothing kinder than the real one: a
  * closed source stays closed and says nothing more, a dropped connection is tried again by the source
  * itself (`readyState` 0), and a connection begins with 2,000 stored events at most, counted from `after`.
+ * The server sends nothing at all before its first event or ping, so without an event it isn't open yet.
  */
 import { vi } from 'vitest';
 import type { RunEvent } from '../../src/shared/types.js';
@@ -23,11 +24,17 @@ export class FakeEventSource {
 
   /** The server takes the connection and sends what it has stored. */
   open(stored: RunEvent[]): void {
-    if (this.readyState === FakeEventSource.CLOSED) return;
+    const after = Number(new URL(this.url, 'http://server').searchParams.get('after') ?? 0);
+    const events = stored.filter((e) => e.id > after).slice(0, 2000);
+    if (events.length > 0) this.ping();
+    for (const ev of events) this.send(JSON.stringify(ev));
+  }
+
+  /** The first the server sends, which opens the connection: every 15 seconds it sends a ping. */
+  ping(): void {
+    if (this.readyState !== FakeEventSource.CONNECTING) return;
     this.readyState = FakeEventSource.OPEN;
     this.onopen?.();
-    const after = Number(new URL(this.url, 'http://server').searchParams.get('after') ?? 0);
-    for (const ev of stored.filter((e) => e.id > after).slice(0, 2000)) this.send(JSON.stringify(ev));
   }
 
   send(data: string): void {

@@ -180,15 +180,34 @@ describe.each([{ beat: 'a steady beat', sinceAnswer: false }, { beat: 'a beat an
     expect(questions).toHaveLength(4);
   });
 
-  it('stays stopped at a refusal when an answer comes to what was asked before it', async () => {
+  it('drops an answer to what was asked before a refusal, and takes one to what was asked after it', async () => {
     const { following, questions, shown } = server({ sinceAnswer });
-    void following.ask();
-    void following.ask();
+    for (let i = 0; i < 3; i++) void following.ask();
     await questions[1].refuse(404);
     await questions[0].answer('running');
     await wait(BEAT * 3);
-    expect(shown).toEqual(['running']);
-    expect(questions).toHaveLength(2);
+    expect(shown).toEqual([]);
+    expect(questions).toHaveLength(3);
+    await questions[2].answer('still running');
+    await wait(BEAT);
+    expect(shown).toEqual(['still running']);
+    expect(questions).toHaveLength(4);
+  });
+
+  it('tells no failure after a refusal of what was asked before it: a page would say that it tries again', async () => {
+    const { following, questions, failures } = server({ sinceAnswer });
+    const button: string[] = [];
+    void following.ask();
+    void following.ask((err) => button.push(err.message));
+    void following.ask();
+    await questions[2].refuse(404);
+    await broken(questions[0]);
+    await broken(questions[1]);
+    await wait(BEAT * 3);
+    expect(questions).toHaveLength(3);
+    expect(failures).toEqual(['refused 404']);
+    // A button waits for its own answer.
+    expect(button).toEqual(['refused 500']);
   });
 
   it('asks again after a failure of what has ended, until an answer comes', async () => {
