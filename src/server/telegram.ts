@@ -154,7 +154,10 @@ function mtprotoCode(err: Any): string {
   return String(err?.errorMessage ?? err?.message ?? 'UNKNOWN');
 }
 
-/** Run a Telegram call with throttling and bounded FLOOD_WAIT retries. */
+/**
+ * Run a Telegram call with throttling, and wait out a pause Telegram asks for (FLOOD_WAIT_n). The
+ * library is told not to wait by itself, so every pause comes here and gets one line.
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function tgCall(
   fn: () => Promise<unknown>,
@@ -168,14 +171,15 @@ export async function tgCall(
       return await withTimeout(fn(), opts.timeoutMs ?? 30_000, 'request');
     } catch (err) {
       const seconds = floodSeconds(err);
-      if (seconds === null || attempt === 3) throw err;
-      if (seconds > maxWait) {
+      if (seconds === null) throw err;
+      const again = seconds <= maxWait && attempt < 3;
+      console.warn(`[telegram] FLOOD_WAIT ${seconds}s — ${again ? 'waiting' : 'not waiting'}`);
+      if (!again) {
         throw new TelegramError(
           `Telegram asked us to slow down for ${seconds}s (limit ${maxWait}s). Lower the crawl size or raise telegram.floodWaitMaxSeconds in config.yaml.`,
           'FLOOD_WAIT',
         );
       }
-      console.warn(`[telegram] FLOOD_WAIT ${seconds}s — waiting`);
       await sleep(seconds * 1000 + 750);
     }
   }
@@ -212,6 +216,8 @@ export function telegramClientOptions() {
   return {
     connectionRetries: 4,
     requestRetries: 2,
+    // The library would sleep through a pause of up to 60 seconds and tell nobody (#139).
+    floodSleepThreshold: 0,
     autoReconnect: true,
     deviceModel: 'Digestgram',
     appVersion: appVersion(),
@@ -413,20 +419,14 @@ export async function searchChannels(query: string, limit = 20): Promise<TgChann
   return chats.map(toChannel).filter((x): x is TgChannel => x !== null);
 }
 
-/**
- * Long enough for the waiting the library does by itself: up to 60 seconds, before it asks again and
- * tells nobody. With a shorter limit such a wait looks like a lost connection.
- */
-export const WITH_ITS_OWN_WAITING_MS = 120_000;
-
-export async function resolveChannel(usernameOrLink: string, timeoutMs?: number): Promise<TgChannel> {
+export async function resolveChannel(usernameOrLink: string): Promise<TgChannel> {
   const c = await ensureClient();
   let handle = usernameOrLink.trim();
   handle = handle.replace(/^https?:\/\/(t\.me|telegram\.me)\//i, '');
   handle = handle.replace(/^@/, '').split(/[/?#]/)[0] ?? '';
   if (!handle) throw new TelegramError(`"${usernameOrLink}" is not a channel username or link.`, 'BAD_USERNAME');
   try {
-    const entity = await tgCall(() => c.getEntity(handle), { timeoutMs });
+    const entity = await tgCall(() => c.getEntity(handle));
     const ch = toChannel(entity);
     if (!ch) throw new TelegramError(`@${handle} is not a channel.`, 'NOT_A_CHANNEL');
     return ch;
@@ -593,7 +593,7 @@ export async function getReplies(
     hash: returnBigInt(0),
     ...window,
   });
-  return tgCall(() => c.invoke(request), { timeoutMs: WITH_ITS_OWN_WAITING_MS });
+  return tgCall(() => c.invoke(request));
 }
 
 export async function disconnect(): Promise<void> {

@@ -1,7 +1,7 @@
 // The adapter of the port over the MTProto client. It turns Telegram's raw answer, names and all,
 // into the app's own comments: an account number, a name or a raw object never leaves this file.
 
-import { getReplies, resolveChannel, TelegramError, WITH_ITS_OWN_WAITING_MS, type TgChannel } from '../telegram.js';
+import { getReplies, resolveChannel, TelegramError, type TgChannel } from '../telegram.js';
 import { CommentsError, type ChannelHandle, type CommentBlock, type CommentsFailure, type CommentsPort, type FetchedComment, type Sender } from './port.js';
 
 export type HashOfSender = (kind: 'user' | 'channel', id: string) => Buffer;
@@ -90,7 +90,7 @@ export function mtprotoComments(hash: HashOfSender): CommentsPort {
     async findChannel(username) {
       let channel: TgChannel;
       try {
-        channel = await resolveChannel(username, WITH_ITS_OWN_WAITING_MS);
+        channel = await resolveChannel(username);
       } catch (err) {
         throw failureOf(err);
       }
