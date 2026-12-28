@@ -13,6 +13,9 @@ import { QUESTION_TARGETS } from '../../shared/types.js';
 import { isSilent } from '../../shared/silentChannel.js';
 import { fail } from '../http/fail.js';
 
+/** The latest second a Date can hold. A later one would throw in the ranking request and cost the ranking. */
+const LAST_DATE_UNIX = 8.64e12;
+
 /** A Telegram channel candidate as the planner endpoints receive it. */
 const candidateSchema = z.object({
   tgId: z.string(),
@@ -22,7 +25,7 @@ const candidateSchema = z.object({
   verified: z.boolean().default(false),
   about: z.string().nullable().optional(),
   // Null also for a page that has been open since before it was sent.
-  lastPost: z.union([z.number(), z.literal('none'), z.null()]).default(null),
+  lastPost: z.union([z.number().int().positive().max(LAST_DATE_UNIX), z.literal('none'), z.null()]).default(null),
 });
 
 /** A channel the lookup read, as the page sends it back. Whether it is silent is never taken from the page. */

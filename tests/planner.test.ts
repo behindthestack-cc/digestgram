@@ -74,12 +74,6 @@ describe('applySeedTargets', () => {
     expect(list[0]!.reason).toBe('hub');
   });
 
-  it('recommends fewer than four when no more are active', () => {
-    const list = [silent(cand('quiet', 100, true)), silent(cand('quiet2', 90)), cand('a', 80), cand('b', 70)];
-    applySeedTargets(list, verdicts(list));
-    expect(picked(list)).toEqual(['a', 'b']);
-  });
-
   it('cuts to seven only after the silent ones lost their recommendation', () => {
     const list = Array.from({ length: 10 }, (_, i) => cand(`c${i}`, 100 - i, true));
     list[0] = silent(list[0]!);

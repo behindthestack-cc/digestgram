@@ -81,17 +81,13 @@ describe('POST /api/planner/round', () => {
     expect((await post({ lookup, rounds: [], action: 'next' })).statusCode).toBe(400);
   });
 
-  /** A German channel whose last post is a month old, and one that posted today in Russian. */
-  const withSilent = (activeDays: number) => {
-    const at = (days: number) => Math.floor(Date.now() / 1000) - days * 86400;
-    const [hub] = lookup.channels;
-    const quiet = { ...hub!, tgId: '2', username: 'quiet', excerpts: ['Das ist ein alter Beitrag über die Häfen und die Schiffe, und er ist schon sehr lange her.'], lastPost: at(30) };
-    return { ...lookup, channels: [quiet, { ...hub!, lastPost: at(activeDays) }] };
-  };
-
   it('leaves a silent channel out of both requests and of the detected language, whatever the page says of it', async () => {
-    const mixed = withSilent(0);
-    mixed.channels[0] = { ...mixed.channels[0]!, silent: false } as (typeof mixed.channels)[number];
+    const now = Math.floor(Date.now() / 1000);
+    // The hub posted today in Russian, the other channel a month ago in German.
+    const [hub] = lookup.channels;
+    const quiet = { ...hub!, tgId: '2', username: 'quiet', excerpts: ['Das ist ein alter Beitrag über die Häfen und die Schiffe, und er ist schon sehr lange her.'], lastPost: now - 30 * 86400, silent: false };
+    const mixed = { ...lookup, channels: [quiet, { ...hub!, lastPost: now }] };
+    const onlyQuiet = { ...lookup, channels: [quiet] };
     // A description without a word, so the recommendation shows whose excerpts the detector read.
     const wordless = '2026 2026 2026';
     chatMock.mockResolvedValueOnce(reply(roundJson([q('cov', 'brief.coverage')])));
@@ -99,7 +95,6 @@ describe('POST /api/planner/round', () => {
     expect(userOf(0)).not.toContain('alter Beitrag');
     expect(userOf(0)).toContain('Вышла новая модель');
     expect(userOf(0)).not.toContain('lastPost');
-    const onlyQuiet = { ...mixed, channels: [mixed.channels[0]!] };
     chatMock.mockResolvedValueOnce(reply(roundJson([q('cov', 'brief.coverage')])));
     const all = (await post({ description: wordless, lookup: onlyQuiet, rounds: [], action: 'next' })).json();
     expect(userOf(1)).toContain('alter Beitrag');

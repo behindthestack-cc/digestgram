@@ -34,12 +34,11 @@ const LookupSchema = z.object({
   factSheet: z.string().default(''),
 });
 
-/**
- * The lookup reads the largest channels it finds, this many posts each, until this many that aren't
- * silent are read, and no more than the second number in all.
- */
+/** The lookup reads the largest channels it finds, until this many that aren't silent are read. */
 export const LOOKUP_CHANNELS = 3;
+/** It reads no more channels than this, however many are silent. */
 const LOOKUP_MOST_READ = 6;
+/** How many of a channel's newest posts are read, for the excerpts and the date of the last one. */
 export const LOOKUP_POSTS = 10;
 const EXCERPT_CHARS = 300;
 

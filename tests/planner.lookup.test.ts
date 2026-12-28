@@ -135,12 +135,6 @@ describe('POST /api/planner/lookup', () => {
     expect(searchChannels).not.toHaveBeenCalled();
   });
 
-  /** The channels the lookup returned, as "name silent" or "name". */
-  const read = async () => {
-    chatMock.mockResolvedValueOnce(reply(good));
-    const body = (await post({ description })).json();
-    return (body.channels as { username: string; silent: boolean }[]).map((c) => (c.silent ? `${c.username} silent` : c.username));
-  };
   // More channels than the lookup ever reads, c1 the largest.
   const many = Array.from({ length: 8 }, (_, i) => channel(i + 1, `c${i + 1}`, 1000 - i));
 
@@ -159,7 +153,10 @@ describe('POST /api/planner/lookup', () => {
   it('reads six channels and no more when all are silent', async () => {
     searchChannels.mockResolvedValueOnce(many).mockResolvedValueOnce([]);
     quiet = Object.fromEntries(many.map((c) => [c.tgId, 30]));
-    expect(await read()).toEqual(['c1', 'c2', 'c3', 'c4', 'c5', 'c6'].map((c) => `${c} silent`));
+    chatMock.mockResolvedValueOnce(reply(good));
+    const body = (await post({ description })).json();
+    expect(body.channels.map((c: { username: string }) => c.username)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5', 'c6']);
+    expect(body.channels.every((c: { silent: boolean }) => c.silent)).toBe(true);
     expect(fetchPosts).toHaveBeenCalledTimes(6);
   });
 
@@ -280,7 +277,6 @@ describe('POST /api/planner/seeds and silent channels', () => {
       return Object.assign([{ date: NOW - ago! * 86400, text: 'p' }], { reach: 'cut' as const });
     });
   });
-  afterAll(() => searchChannels.mockImplementation(async () => channels));
 
   /** Channels c1, c2, …, c1 the largest, as the search finds them. */
   const found = (count: number) => searchChannels.mockResolvedValue(Array.from({ length: count }, (_, i) => channel(i + 1, `c${i + 1}`, 1000 - i)));
@@ -331,6 +327,14 @@ describe('POST /api/planner/seeds and silent channels', () => {
     const by = await suggest({ channels: [fromLookup('77', 'none'), fromLookup('78', null)] });
     expect(fetchPosts.mock.calls.map(([ch]) => ch.tgId)).toEqual(['1']);
     expect([by.l77!.lastPost, by.l77!.silent, by.l78!.lastPost, by.l78!.silent]).toEqual(['none', true, null, false]);
+  });
+
+  it('refuses a last post that can’t be a date', async () => {
+    for (const lastPost of [0, -1, 1e300, 'yesterday']) {
+      const payload = { topicStatement: 't', channels: [fromLookup('77', lastPost)] };
+      const res = await app.inject({ method: 'POST', url: '/api/planner/seeds', payload });
+      expect([lastPost, res.statusCode]).toEqual([lastPost, 400]);
+    }
   });
 
   it('asks for no more dates after a refused pause', async () => {
