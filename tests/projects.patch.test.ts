@@ -93,12 +93,15 @@ describe('PATCH /api/projects/:id', () => {
       ['depth not an integer', { depth: 1.5 }, 'Invalid input: expected int, received number'],
       ['lookbackHours below 1', { lookbackHours: 0 }, 'Too small: expected number to be >=1'],
       ['lookbackHours above 2160', { lookbackHours: 2161 }, 'Too big: expected number to be <=2160'],
-      ['postsPerChannel below 10', { postsPerChannel: 9 }, 'Too small: expected number to be >=10'],
-      ['postsPerChannel above 400', { postsPerChannel: 401 }, 'Too big: expected number to be <=400'],
-      ['maxChannelsTotal below 1', { maxChannelsTotal: 0 }, 'Too small: expected number to be >=1'],
-      ['maxChannelsTotal above 300', { maxChannelsTotal: 301 }, 'Too big: expected number to be <=300'],
-      ['maxSimilarPerChannel below 1', { maxSimilarPerChannel: 0 }, 'Too small: expected number to be >=1'],
-      ['maxSimilarPerChannel above 50', { maxSimilarPerChannel: 51 }, 'Too big: expected number to be <=50'],
+      ['postsPerChannel below 10', { postsPerChannel: 9 }, 'Posts per channel: from 10 to 400.'],
+      ['postsPerChannel above 400', { postsPerChannel: 401 }, 'Posts per channel: from 10 to 400.'],
+      ['postsPerChannel not an integer', { postsPerChannel: 10.5 }, 'Posts per channel: a whole number from 10 to 400.'],
+      ['maxChannelsTotal below 1', { maxChannelsTotal: 0 }, 'Max channels: from 1 to 300.'],
+      ['maxChannelsTotal above 300', { maxChannelsTotal: 301 }, 'Max channels: from 1 to 300.'],
+      ['maxChannelsTotal not an integer', { maxChannelsTotal: 10.5 }, 'Max channels: a whole number from 1 to 300.'],
+      ['maxSimilarPerChannel below 1', { maxSimilarPerChannel: 0 }, 'Similar per channel: from 1 to 50.'],
+      ['maxSimilarPerChannel above 50', { maxSimilarPerChannel: 51 }, 'Similar per channel: from 1 to 50.'],
+      ['maxSimilarPerChannel not an integer', { maxSimilarPerChannel: 10.5 }, 'Similar per channel: a whole number from 1 to 50.'],
     ])('refuses settings with %s', (_label, over, error) =>
       expectRefused((id) => patch(id, { settings: settingsWith(over) }), error));
 
