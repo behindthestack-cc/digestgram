@@ -49,9 +49,9 @@ export function materialOf({ origins }: QuestionSnapshot, read: ReaderPost[]): O
   };
 }
 
-/** The same for a stored analysis. */
+/** The same for a stored analysis. Where models are told of origins, ask `cannotTellOrigins` (posts.ts) first. */
 export const originMaterial = (analysisId: Id, snapshot: QuestionSnapshot): OriginMaterial | undefined =>
-  materialOf(snapshot, namesTold(snapshot.origins).length > 0 ? postsRead(analysisId, snapshot) : []);
+  materialOf(snapshot, namesTold(snapshot.origins).length > 0 ? postsRead(analysisId, snapshot)! : []);
 
 /** What makes the numbers of one origin smaller though nobody wrote less: a gap in it, or less time. */
 function lackingOf(selectionId: Id, names: string[]): Pick<OriginsView, 'incomplete' | 'sharedTime' | 'uneven'> {
@@ -75,16 +75,16 @@ export function originsView(analysisId: Id, snapshot: QuestionSnapshot, { comple
   const { origins } = snapshot;
   if (!origins) return undefined;
   const selectionId = selectionOfAnalysis(analysisId);
-  let read = origins.asked.map((a) => a.posts);
+  let read: number[] | undefined = origins.asked.map((a) => a.posts);
   if (!complete) {
     const done = postsRead(analysisId, snapshot);
-    read = origins.names.map((name) => done.filter((p) => p.origin?.includes(name)).length);
+    read = done ? origins.names.map((name) => done.filter((p) => p.origin?.includes(name)).length) : undefined;
   }
   const repeats = originRepeats(selectionId);
   const { of, names, hidden, asked } = origins;
   // Every post of a merged collection is of some part of it; of two sides, a post of both counts under each.
   const none = of === 'sides' ? posts - (asked[0]!.posts + asked[1]!.posts - asked[0]!.shared) : 0;
-  return { of, names, hidden, asked, read, ...(none > 0 ? { none } : {}), ...lackingOf(selectionId, names), ...(repeats ? { repeats } : {}) };
+  return { of, names, hidden, asked, ...(read ? { read } : {}), ...(none > 0 ? { none } : {}), ...lackingOf(selectionId, names), ...(repeats ? { repeats } : {}) };
 }
 
 /** For the post of a finding of a question asked of this selection, the places of its origins; undefined where there are none. */

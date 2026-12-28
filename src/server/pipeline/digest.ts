@@ -35,6 +35,7 @@ import { quotesLine } from './quotes.js';
 import { proofreadDigest } from './proofread.js';
 import { renderDigestHtml } from './renderer.js';
 import { sourcesOf } from './sources.js';
+import { heldAtStop } from '../stop.js';
 import { INTERRUPTED_MESSAGE, type RunStatsView, type RunLedger } from '../runs.js';
 
 /**
@@ -356,6 +357,7 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
   };
 
   const html = renderDigestHtml({ doc, meta, sources, language: shape.language });
+  await heldAtStop(); // storing the digest marks its analysis as finished
   const digest = db.createDigest({
     projectId: project.id,
     runId,

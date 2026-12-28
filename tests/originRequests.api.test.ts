@@ -4,7 +4,7 @@ import { appOf, noCheck } from './helpers/appOf.js';
 
 /** A question on posts with an origin (#162), with a fake model that notes what it is sent. */
 
-const models = { calls: [] as { system: string; user: string }[] };
+const models = { calls: [] as { system: string; user: string }[], writerFails: false };
 
 /** One finding of every post, the whole of it; the first two are grouped. */
 const chat = async (request: { model: string; system: string; user: string }) => {
@@ -20,7 +20,9 @@ const chat = async (request: { model: string; system: string; user: string }) =>
       ? { sets: body.sets.map((s) => ({ set: s.set, same: s.findings.slice(1).map((f) => f.finding) })) }
       : body.findings
         ? { groups: [[1, 2]] }
-        : { sections: [{ title: '', statements: [{ text: 'A.', findings: [1] }] }] };
+        : models.writerFails
+          ? {}
+          : { sections: [{ title: '', statements: [{ text: 'A.', findings: [1] }] }] };
   return { model: request.model, usage: { inputTokens: 100, outputTokens: 50, costUsd: 0.001 }, text: JSON.stringify(answer) };
 };
 
@@ -274,6 +276,28 @@ describe('beside the comparison', () => {
     ]);
     const { id } = await w.combine(w.select(merged, 'a', { kept: ['1:1'] }), w.select(merged, 'b', { kept: ['2:1'] }), 'either', { names: NAMES });
     expect(await view(await ask(id))).not.toHaveProperty('sharedTime');
+  });
+});
+
+/** As after a change to how posts are split (#210): neither can be matched to the parts the posts split into now. */
+const UNFIT = [
+  ['one part too many', "INSERT INTO analysis_parts (analysis_id, number, posts, state) SELECT analysis_id, number + 1, posts, state FROM analysis_parts WHERE analysis_id = ?"],
+  ['a part of another size', 'UPDATE analysis_parts SET posts = posts + 1 WHERE analysis_id = ?'],
+] as const;
+
+describe('an unfinished question whose stored parts no longer fit', () => {
+  it.each(UNFIT)('opens with its findings and no number read for each origin, with %s', async (_, broken) => {
+    models.writerFails = true;
+    const asked = await w.call('POST', `/api/selections/${await combined()}/analyses`, { question: 'What about the pier?', scopeCheck: false });
+    await w.waitRun(asked.body.runId);
+    models.writerFails = false;
+    const id = asked.body.analysisId as string;
+    w.db.getDb().prepare(broken).run(id);
+    const res = await w.call('GET', `/api/analyses/${id}`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.analysis).toMatchObject({ status: 'incomplete', origins: { asked: [{ posts: 3 }, { posts: 2 }] } });
+    expect(res.body.analysis.origins).not.toHaveProperty('read');
+    expect((await w.call('GET', `/api/analyses/${id}/findings`)).body.findings).toHaveLength(4);
   });
 });
 

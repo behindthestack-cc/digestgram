@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { SeedLine } from '../seeds/SeedLine';
+import { nameSeeds } from '../seeds/nameSeeds';
 import { ArrowRight, RefreshCw } from 'lucide-react';
 import { Button, Card, CardHeader, Pill, formatDateTime, formatDuration, formatNumber, formatUsd } from '../ui';
 import { RunStatus } from '../runs/RunStatus';
@@ -40,6 +41,8 @@ export function ProjectCollectionsView({
   const shown = shownCollections(data);
   const empty = data.collections.filter((c) => c.status !== 'being_made' && !shown.includes(c)).length;
   const orphans = data.digestsWithoutSelection;
+  // Of all that are listed, also those not shown yet, so that no line changes with "Show all".
+  const seedLines = new Map(nameSeeds(shown.map((c) => c.seeds)).map((naming, i) => [shown[i]!.id, naming]));
   return (
     <>
       {going.length > 0 ? (
@@ -87,7 +90,7 @@ export function ProjectCollectionsView({
                     <span className="block text-[12.5px] text-muted">
                       {countWords(c.posts, 'post')} · {countWords(c.channelCount, 'channel')} reached
                     </span>
-                    <SeedLine seeds={c.seeds} />
+                    <SeedLine naming={seedLines.get(c.id)} />
                   </span>
                   <ArrowRight className="h-4 w-4 shrink-0 text-muted" />
                 </a>

@@ -12,6 +12,7 @@ import { countWords } from '../../shared/words.js';
 import { mergeReads } from './merge.js';
 import { lowest, readForMerge, type CollectionRow, type Read } from './read.js';
 import { mergedSnapshot } from './snapshot.js';
+import { heldAtStop } from '../stop.js';
 
 export interface MergeSource {
   row: CollectionRow;
@@ -65,6 +66,7 @@ async function readAndWrite(ledger: RunLedger, projectId: Id, runId: Id, sources
   await setImmediate();
   const walks = reads.flatMap((r) => lowest(r.node));
   const id = await writeMerged({
+    mayStore: heldAtStop,
     projectId,
     runId,
     sources: reads,

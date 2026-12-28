@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { setWorld } from './fixtures/bubble.js';
-import { app, asked, asks, broken, call, db, HARBOUR, llm, madeOf, messages, post, refresh, seen, settled, textsOf, tg, walked, world } from './helpers/refreshApp.js';
+import { setWorld, waitForRun } from './fixtures/bubble.js';
+import { app, asked, asks, broken, call, db, HARBOUR, llm, madeOf, messages, newProject, post, refresh, seen, settled, textsOf, tg, walked, world } from './helpers/refreshApp.js';
 import type { RefreshPreview } from '../src/shared/refresh.js';
 import { appOf, noCheck } from './helpers/appOf.js';
 
@@ -10,7 +10,8 @@ asks(async () => {
   const { registerQuestions } = await import('../src/server/questions/routes.js');
   const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
   const { registerRefresh } = await import('../src/server/refresh/routes.js');
-  return appOf(registerProjects, registerStartRun, registerQuestions(noCheck), registerFindings, registerRefresh);
+  const { registerMerge } = await import('../src/server/combine/routes.js');
+  return appOf(registerProjects, registerStartRun, registerQuestions(noCheck), registerFindings, registerRefresh, registerMerge);
 });
 
 /** Refreshing a collection (#161), over the HTTP API with a fake Telegram and a fake model gateway. */
@@ -155,5 +156,42 @@ describe('refreshing a collection', () => {
     expect(body.lines.map((l) => l.kind)).toEqual(['walk', 'question']);
     expect(body.total.most).toBeGreaterThan(0);
     expect(body.assumed).toEqual([]);
+  });
+
+  const alpha = { tgId: '1', username: 'alpha', title: 'Alpha', participants: 1 };
+  const beta = { tgId: '2', username: 'beta', title: 'Beta', participants: 1 };
+  const gamma = { tgId: '3', username: 'gamma', title: 'Gamma', participants: 1 };
+  const setSeeds = async (projectId: string, seeds: object[]) =>
+    expect((await app.inject({ method: 'PATCH', url: `/api/projects/${projectId}`, payload: { seeds } })).statusCode).toBe(200);
+  const otherSeeds = async (collectionId: string) =>
+    (await call<RefreshPreview>('POST', `/api/collections/${collectionId}/refresh/preview`, {})).body.otherSeeds;
+
+  it('says before the start where it starts from other seed channels than the project’s of today (#172)', async () => {
+    const project = await newProject();
+    await setSeeds(project.id, [alpha, beta]);
+    const { collectionId } = await walked(project.id);
+
+    // The same channels in another order, one of them renamed since.
+    await setSeeds(project.id, [{ ...beta, username: 'beta_news', title: 'Beta News' }, alpha]);
+    expect(await otherSeeds(collectionId)).toBeUndefined();
+
+    await setSeeds(project.id, [beta]);
+    expect(await otherSeeds(collectionId)).toEqual({ began: 2, today: 1, notToday: 1 });
+    await setSeeds(project.id, [beta, gamma]);
+    expect(await otherSeeds(collectionId)).toEqual({ began: 2, today: 2, notToday: 1 });
+    // All of then are still there, and one has come.
+    await setSeeds(project.id, [alpha, beta, gamma]);
+    expect(await otherSeeds(collectionId)).toEqual({ began: 2, today: 3, notToday: 0 });
+  });
+
+  it('counts the seed channels of all walks of a merged collection', async () => {
+    const one = await walked();
+    await setSeeds(one.projectId, [beta]);
+    const two = await walked(one.projectId);
+    const merge = await call<{ runId: string }>('POST', `/api/projects/${one.projectId}/merge`, { collections: [{ id: one.collectionId, name: 'near' }, { id: two.collectionId, name: 'far' }] });
+    const run = await waitForRun(db, merge.body.runId);
+    expect(run.status, run.error ?? '').toBe('done');
+
+    expect(await otherSeeds(run.collectionId!)).toEqual({ began: 2, today: 1, notToday: 1 });
   });
 });

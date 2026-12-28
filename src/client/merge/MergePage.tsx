@@ -13,6 +13,7 @@ import type { CollectionSummary } from '../../shared/collections';
 import { mergeApi } from './api';
 import { SharedTime, coversWords } from './words';
 import { SeedLine } from '../seeds/SeedLine';
+import { nameSeeds } from '../seeds/nameSeeds';
 import { NoticeBox } from '../warnings/NoticeBox';
 import { unevenSize } from '../../shared/combineWarnings';
 
@@ -48,6 +49,7 @@ export function MergePage({ projectId }: { projectId: string }) {
 
   if (!collections) return error ? <Callout tone="bad">{error}</Callout> : <Spinner />;
 
+  const seedLines = nameSeeds(collections.map((c) => c.seeds));
   const start = async () => {
     if (!preview) return;
     setBusy(true);
@@ -86,7 +88,7 @@ export function MergePage({ projectId }: { projectId: string }) {
           <p className="px-5 py-6 text-[13px] text-muted">It takes two collections with posts, and this project has {collections.length === 0 ? 'none' : 'only one'}.</p>
         ) : (
           <div className="divide-y divide-rule">
-            {collections.map((c) => (
+            {collections.map((c, i) => (
               <label key={c.id} className="flex cursor-pointer items-start gap-3 px-5 py-3">
                 <input
                   type="checkbox"
@@ -104,7 +106,7 @@ export function MergePage({ projectId }: { projectId: string }) {
                   <span className="block text-[12.5px] text-muted">
                     {countWords(c.posts, 'post')} · {countWords(c.channelCount, 'channel')}
                   </span>
-                  <SeedLine seeds={c.seeds} />
+                  <SeedLine naming={seedLines[i]} />
                 </span>
               </label>
             ))}

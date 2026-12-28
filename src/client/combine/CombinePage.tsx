@@ -9,12 +9,26 @@ import { SharedTime } from '../merge/words';
 import { NoticeBox } from '../warnings/NoticeBox';
 import { nearlySame, unevenSize } from '../../shared/combineWarnings';
 import { SizesPicture } from './SizesPicture';
+import { nameSeeds } from '../seeds/nameSeeds';
+import { seedName } from '../../shared/seeds';
 import { combineApi } from './api';
 import { EMPTY_RESULT, EXAMPLE, OPERATIONS, operationSentence, type CombineOperation } from '../../shared/combine';
 import type { CombinePreview } from '../../shared/combinePreview';
 import type { CollectionSummary } from '../../shared/collections';
 import { MAX_SHORT_NAME } from '../../shared/merge';
 import { countWords } from '../../shared/words';
+
+/** What the groups of the list are called: with their seed channels only where two would be called the same (#172). */
+function groupLabels(collections: CollectionSummary[]): string[] {
+  const names = collections.map(collectionName);
+  return collections.map((c, i) => {
+    const same = collections.filter((_, j) => names[j] === names[i]);
+    const line = same.length > 1 ? nameSeeds(same.map((x) => x.seeds))[same.indexOf(c)] : undefined;
+    // An option group's label is text, so each name is set apart by its characters alone.
+    const channels = line ? ` · Seed channels: ${line.named.map((s) => `\u2068${seedName(s)}\u2069`).join(', ')}${line.more ? ` and ${line.more} more` : ''}` : '';
+    return `Collection: ${names[i]}${channels}`;
+  });
+}
 
 /** The same group with the two sides the other way round. */
 const swapped = (o: CombineOperation): CombineOperation => (o === 'only_first' ? 'only_second' : o === 'only_second' ? 'only_first' : o);
@@ -61,6 +75,7 @@ export function CombinePage({ first, second, group }: { first: string; second?: 
   const others = start.collections
     .map((c) => ({ collection: c, selections: c.selections.filter((s) => s.id !== first && s.status !== 'being_made') }))
     .filter((c) => c.selections.length > 0);
+  const labels = groupLabels(others.map((o) => o.collection));
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -94,8 +109,8 @@ export function CombinePage({ first, second, group }: { first: string; second?: 
               <span className="mb-1 block">The second</span>
               <Select value={second ?? ''} onChange={(e) => navigate(addressOf(first, e.target.value || undefined, group))}>
                 <option value="">Choose a selection</option>
-                {others.map(({ collection, selections }) => (
-                  <optgroup key={collection.id} label={`Collection: ${collectionName(collection)}`}>
+                {others.map(({ collection, selections }, i) => (
+                  <optgroup key={collection.id} label={labels[i]}>
                     {selections.map((s) => (
                       <option key={s.id} value={s.id}>
                         {selectionName(s)} (kept {formatNumber(s.stages.kept)}

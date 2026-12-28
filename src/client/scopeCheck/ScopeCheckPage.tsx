@@ -9,6 +9,7 @@ import { countWords } from '../../shared/words';
 import { ABOUT_ALL_POSTS, exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, shownExamples, SMALLER_WORDS, wideSentence, WONT_SETTLE_WORDS } from '../../shared/scopeCheckWords';
 import { MATCHES_FROM, SCOPE_PAGE_SIZE, type GroupView, type ScopeAskedPost, type ScopeCheckView, type ScopeGroup, type ScopePostPage } from '../../shared/scopeCheck';
 import { useFollow } from '../runs/useFollow';
+import { NotLoaded } from '../runs/NotLoaded';
 import { scopeApi } from './api';
 import { costWords, runningWords, wantsAgain } from './words';
 import { Examples } from './Examples';
@@ -343,7 +344,7 @@ export function ScopeCheckDetails({
 
 export function ScopeCheckPage({ id }: { id: string }) {
   const [check, setCheck] = useState<ScopeCheckView | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -355,7 +356,7 @@ export function ScopeCheckPage({ id }: { id: string }) {
         setFailed(null);
         return c.status === 'running';
       },
-      fail: (err) => setFailed(loadFailure(err)),
+      fail: setFailed,
       every: POLL_MS,
     }),
     [id],
@@ -364,13 +365,12 @@ export function ScopeCheckPage({ id }: { id: string }) {
   useEffect(() => {
     if (shown && window.location.hash.endsWith('?posts')) document.getElementById(POSTS_ID)?.scrollIntoView();
   }, [shown, id]);
-  if (failed && !check) return <Callout tone="bad">{failed}</Callout>;
-  if (!check) return <Spinner />;
+  if (!check) return failed ? <NotLoaded failure={failed} /> : <Spinner />;
   return (
     <ScopeCheckDetails
       check={check}
       busy={busy}
-      error={error ?? failed}
+      error={error ?? (failed ? loadFailure(failed) : null)}
       cancelling={cancelling}
       onJudged={put}
       onCancel={() => {

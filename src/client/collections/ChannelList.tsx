@@ -5,10 +5,18 @@ import { Card, CardHeader, formatNumber } from '../ui';
 import { countWords } from '../../shared/words';
 import { ChannelStatus } from './ChannelStatus';
 import type { ChannelRecord } from '../../shared/types';
+import { walkCount, type WalkState } from '../../shared/walkCounts';
 
-const NOT_READ: ChannelRecord['status'][] = ['queued', 'failed', 'skipped'];
+function postsWords(c: ChannelRecord, walk: WalkState, merged: boolean): string {
+  const count = walkCount(c, walk);
+  if (count === 'not read') return count;
+  if (merged) return countWords(c.stats.postsFetched, 'post');
+  const read = `${formatNumber(c.stats.postsFetched)} read`;
+  if (count === 'counted') return `${read}, ${formatNumber(c.stats.postsAfterJev)} passed the walk's thresholds`;
+  return `${read}; how many passed the walk's thresholds ${count === 'not counted' ? "wasn't counted" : "isn't counted yet"}`;
+}
 
-export function ChannelList({ channels, merged = false }: { channels: ChannelRecord[]; merged?: boolean }) {
+export function ChannelList({ channels, merged = false, walk }: { channels: ChannelRecord[]; merged?: boolean; walk: WalkState }) {
   const byDepth = new Map<number, ChannelRecord[]>();
   for (const c of channels) byDepth.set(c.depth, [...(byDepth.get(c.depth) ?? []), c]);
   return (
@@ -39,11 +47,7 @@ export function ChannelList({ channels, merged = false }: { channels: ChannelRec
                     <ChannelStatus status={c.status} />
                   </div>
                   <p className="text-[12.5px] text-muted">
-                    {NOT_READ.includes(c.status)
-                      ? 'not read'
-                      : merged
-                        ? countWords(c.stats.postsFetched, 'post')
-                        : `${formatNumber(c.stats.postsFetched)} read, ${formatNumber(c.stats.postsAfterJev)} passed the walk's thresholds`}
+                    {postsWords(c, walk, merged)}
                     {c.score === null ? '' : ` · channel score ${c.score.toFixed(2)}`}
                     {c.reason ? ` · ${c.reason}` : ''}
                   </p>

@@ -14,7 +14,8 @@ import { ChannelList } from '../collections/ChannelList';
 import { SelectionRow } from '../collections/SelectionRow';
 import { PostList } from '../posts/PostList';
 import { CompareChooser } from '../compare/CompareChooser';
-import type { CollectionDetail } from '../../shared/collections';
+import type { CollectionDetail, PartState } from '../../shared/collections';
+import type { WalkState } from '../../shared/walkCounts';
 import { countWords } from '../../shared/words';
 import { MadeFrom, MadeInto } from '../merge/MergedFacts';
 import { incompletePartsWords } from '../../shared/warnings';
@@ -38,6 +39,8 @@ export function CollectionPage({ id }: { id: string }) {
   };
   return <CollectionView key={collection.id} collection={collection} onRename={rename} />;
 }
+
+const WALK_OF: Record<PartState, WalkState> = { being_made: 'going', finished: 'done', incomplete: 'ended' };
 
 const orUnknown = (n: number | null) => (n === null ? 'unknown' : formatNumber(n));
 
@@ -149,7 +152,7 @@ export function CollectionView({
       </Card>
 
       <PostList scope={{ collectionId: c.id }} title="All posts" subtitle="Every post that was read, without the verdicts of any selection." />
-      <ChannelList channels={c.channels} merged={Boolean(merged)} />
+      <ChannelList channels={c.channels} merged={Boolean(merged)} walk={WALK_OF[c.status]} />
       {merged ? null : <CollectionFacts snapshot={c.snapshot} />}
       <Card>
         <CardHeader title="About this collection" />

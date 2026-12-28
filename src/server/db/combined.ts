@@ -91,6 +91,8 @@ export interface CombinedWrite {
   name: string;
   madeName: string;
   posts: [Map<string, SidePost>, Map<string, SidePost>];
+  /** Waited for before the selection is written: it never settles where nothing may be stored any more. */
+  mayStore(): Promise<void>;
 }
 
 /**
@@ -134,6 +136,7 @@ export async function writeCombined(write: CombinedWrite): Promise<{ selectionId
       });
       await setImmediate();
     }
+    await write.mayStore();
     const selectionId = inTransaction(() => {
       for (const side of write.sides) mustStillExist('selection', side);
       mustStillExist('collection', write.collectionId);

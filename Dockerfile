@@ -19,9 +19,6 @@ FROM node:26-slim
 WORKDIR /app
 ENV NODE_ENV=production
 
-# the server runs TypeScript directly (npm start = tsx src/server/main.ts)
-RUN npm install -g tsx@4.23.15 && npm cache clean --force
-
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node package.json ./
@@ -38,4 +35,6 @@ VOLUME ["/app/data"]
 
 USER node
 EXPOSE 4477
-CMD ["tsx", "src/server/main.ts"]
+# the server runs TypeScript directly, with tsx from node_modules (as npm start). Not through the tsx
+# command: it kills a server that doesn't react at once, before the server has closed its database
+CMD ["node", "--import", "tsx", "src/server/main.ts"]

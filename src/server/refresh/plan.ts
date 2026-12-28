@@ -8,6 +8,7 @@ import { analysesOf, oldRun, refreshIdsOf, selectionAsOf, type OldAnalysis } fro
 import { lineBefore } from '../db/refreshLine.js';
 import { hasJudged } from '../db/scopeJudged.js';
 import { collectionRow } from '../combine/read.js';
+import { seedsOfCollection } from '../db/seedsOfCollection.js';
 import { costOfFetch } from '../comments/cost.js';
 import { digestCheckUsd } from '../scopeCheck/ofCriteria.js';
 import { defaultsFor } from '../selections/source.js';
@@ -17,6 +18,7 @@ import { changesOf, combinationOf, fromFindingsOf } from '../../shared/madeFrom.
 import { RULE_KEYS } from '../../shared/prefilterSettings.js';
 import type { Assumed, Cost, PlanAnalysis, PlanLine, PlanSelection, RefreshChoice, RefreshOf, RefreshPreview } from '../../shared/refresh.js';
 import { settingsOfSnapshot, type SelectionSettings } from '../../shared/selectionSettings.js';
+import type { Seed } from '../../shared/seeds.js';
 import { SELECTION_FIELDS, selectionValue } from '../../shared/snapshotWords.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id } from '../../shared/types.js';
@@ -77,6 +79,14 @@ function assumedSettings(label: string, snapshot: SelectionSnapshot | null, used
     }),
     about(label),
   );
+}
+
+/** By the channels' ids alone: neither their order nor a new title or username makes others of them. */
+function otherSeeds(began: Seed[] | undefined, today: Seed[]): RefreshPreview['otherSeeds'] {
+  if (!began) return undefined;
+  const ids = new Set(today.map((s) => s.tgId));
+  const notToday = began.filter((s) => !ids.has(s.tgId)).length;
+  return notToday || began.length !== ids.size ? { began: began.length, today: ids.size, notToday } : undefined;
 }
 
 export async function planRefresh(collectionId: Id, choice: RefreshChoice): Promise<Planned> {
@@ -173,6 +183,7 @@ export async function planRefresh(collectionId: Id, choice: RefreshChoice): Prom
   }
 
   const sum = (get: (c: Cost) => number | null) => lines.reduce<number | null>((n, l) => plus(n, get(l.cost)), 0);
+  const seeds = otherSeeds(seedsOfCollection(collectionId), project.seeds);
   const going = refreshIdsOf(collectionId).some((id) => {
     const refresh = readRefresh(id);
     return refresh && ['running', 'asking'].includes(stateOf(refresh));
@@ -192,6 +203,7 @@ export async function planRefresh(collectionId: Id, choice: RefreshChoice): Prom
       missing: judged ? [...missing, NOT_JUDGED_AGAIN] : missing,
       assumed,
       blocked: going ? 'This collection is being refreshed already.' : null,
+      ...(seeds ? { otherSeeds: seeds } : {}),
       ...(row.status === 'incomplete' ? { incompleteOf: row.projectId } : {}),
     },
   };

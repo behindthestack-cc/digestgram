@@ -28,7 +28,7 @@ row   funnel.channelsFetched=2 funnel.postsFetched=9 funnel.postsAfterPrefilter=
 row   phase="jev"
 event phase info "Classifying posts with Jev" {"phase":"jev"}
 event jev info "Jev batch 1/1: 1 posts classified" {"batch":1,"total":1,"posts":1}
-event jev success "Jev kept 9 of 4 posts so far" {"kept":9,"considered":4,"costUsd":0.0002}
+event jev success "Jev kept 9 of 9 posts so far" {"kept":9,"considered":9,"costUsd":0.0002}
 row   funnel.postsAfterJev=9 cost.jevCalls=1 cost.jevInputTokens=800 cost.jevCostUsd=0.0002 cost.totalUsd=0.0002
 event channel info "Beta — fetched" {"tgId":"12","title":"Beta","username":"beta","depth":1,"status":"fetched","score":0.9,"reason":null,"stats":{"postsFetched":4,"postsAfterPrefilter":4,"postsAfterJev":4,"meanRelevance":0.92,"meanSignal":0.7999999999999999,"keptRatio":1},"participants":5000}
 row   the same

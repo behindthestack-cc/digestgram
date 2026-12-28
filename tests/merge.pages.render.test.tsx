@@ -1,6 +1,8 @@
+// @vitest-environment happy-dom
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
-import { Seen } from '../src/client/merge/MergePage.js';
+import { describe, expect, it, vi } from 'vitest';
+import { mounted } from './helpers/mounted.js';
+import { MergePage, Seen } from '../src/client/merge/MergePage.js';
 import { MadeFrom } from '../src/client/merge/MergedFacts.js';
 import { CollectionView } from '../src/client/pages/Collection.js';
 import { PostRow } from '../src/client/posts/PostRow.js';
@@ -43,6 +45,20 @@ describe('the merge page', () => {
   it('doesn’t warn where they cover the same time, and says so where a window is unknown', () => {
     expect(show({ ...preview, sharedTime: 0.9, uneven: false })).not.toContain('different times');
     expect(show({ ...preview, sharedTime: null, uneven: false })).toContain('can’t be checked');
+  });
+});
+
+describe('the collections to choose from', () => {
+  it('are told apart where they began with nearly the same channels (#172)', async () => {
+    const began = (...names: string[]) => names.map((n) => ({ tgId: n, username: n, title: n, participants: 1 }));
+    const one = (id: string, seeds: ReturnType<typeof began>) => ({ id, name: null, status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', runId: null, posts: 9, channelCount: 5, window: null, selections: [], seeds });
+    const collections = [one('col_a', began('a', 'b', 'c', 'd', 'e')), one('col_b', began('a', 'b', 'c', 'd', 'f'))];
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ collections, digestsWithoutSelection: [] })));
+    const page = await mounted(<MergePage projectId="pro_1" />);
+    expect(page.text()).toContain('Seed channels: @e, @a, @b and 2 more');
+    expect(page.text()).toContain('Seed channels: @f, @a, @b and 2 more');
+    await page.leave();
+    vi.unstubAllGlobals();
   });
 });
 

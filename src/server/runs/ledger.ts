@@ -1,6 +1,7 @@
 import { namedJob } from '../db/runChecks.js';
 import { emptyStats, getRun, updateRun } from '../db/runs.js';
 import { publish } from './events.js';
+import { serverIsStopping } from '../stop.js';
 import { formatUsd } from '../util.js';
 import type { Usage } from '../llm.js';
 import type { UsingJob } from '../../shared/deletion.js';
@@ -65,9 +66,11 @@ export function publishEnd(runId: Id, status: keyof typeof END_EVENT, message: s
   publish(runId, { ...END_EVENT[status], message, data: { digestId, stats } });
 }
 
-/** Record a cancel request for a run. */
-export function cancelRun(runId: Id): void {
+/** Takes a cancel request for a run whose job this server is doing, and says whether it did. */
+export function cancelRun(runId: Id): boolean {
+  if (!going.has(runId)) return false;
   cancelRequests.add(runId);
+  return true;
 }
 
 export interface RunLedger {
@@ -153,15 +156,19 @@ export function openRunLedger(runId: Id, around: Around = {}): OpenLedger {
     },
     cancelRequested: () => cancelRequests.has(runId),
 
+    // Once the server is stopping no run ends: the next start marks it (failRunningRuns).
     done(said, more) {
+      if (serverIsStopping()) return;
       if (more?.cost !== false) emit('cost', 'info', `Total cost ${formatUsd(stats.cost.totalUsd)}`, { cost: stats.cost });
       finish('done', said, more?.digestId ?? null);
     },
     fail(message) {
+      if (serverIsStopping()) return;
       emit('error', 'error', message);
       finish('failed', message, null, message);
     },
     cancelled() {
+      if (serverIsStopping()) return;
       finish('cancelled', 'Run cancelled');
     },
     release() {

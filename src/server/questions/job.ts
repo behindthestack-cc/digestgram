@@ -28,8 +28,9 @@ import { resolveOnly } from './only.js';
 import { NO_SUCH_SET } from './commentsAsked.js';
 import { readableSet } from '../db/commentEntries.js';
 import { jevGaveNoAnswer } from '../db/selectionPosts.js';
-import { chosenPosts, keptPosts } from './posts.js';
+import { cannotTellOrigins, chosenPosts, keptPosts } from './posts.js';
 import { originMaterial } from './origins.js';
+import type { OriginMaterial } from '../reconciler/origins.js';
 import { reconcile } from '../reconciler/reconcile.js';
 import { openRouterKey } from '../secrets.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
@@ -47,6 +48,7 @@ import type { OnlyPosts } from '../../shared/madeFrom.js';
 import { askedPostsLanguage, modelsAsked, reconcilerNow, snapshotFor } from './snapshotFor.js';
 import { asking, partsInSteps, questionTask, reconcilerSettings } from './task.js';
 import { endedEarly, partsRead, readInto, wholeParts, type Work } from './reading.js';
+import { heldAtStop } from '../stop.js';
 
 export type StartQuestionResult = { ok: true; runId: Id; analysisId: Id } | { ok: false; error: string };
 
@@ -227,9 +229,10 @@ export async function read(ledger: RunLedger, analysisId: Id, snapshot: Question
 
 /**
  * Writes the answer from what was read and ends the run. With every post read, that finishes the
- * analysis. With no finding to write from, no model is asked.
+ * analysis. With no finding to write from, no model is asked. `origins` is what it is told of them, where the
+ * caller has counted it already.
  */
-export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
+export async function write(ledger: RunLedger, analysisId: Id, origins?: OriginMaterial): Promise<void> {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
   const view = storedAnalysis(analysisId);
   if (!view) throw new Error('The selection was deleted while its answer was written.');
@@ -245,7 +248,7 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
     const written = await reconcile(
       asking(snapshot),
       findings,
-      { read: view.postsRead, ...(view.comments ? { comments: view.comments } : {}), origins: originMaterial(analysisId, snapshot) },
+      { read: view.postsRead, ...(view.comments ? { comments: view.comments } : {}), origins: origins ?? originMaterial(analysisId, snapshot) },
       { ...settings, concurrency: Math.max(1, getConfig().llm.maxConcurrency), mostOutput: await mostOutputOf(settings.model) },
       {
         cancelled: () => ledger.cancelRequested(),
@@ -270,6 +273,7 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
     if (!written.ok) return written.cancelled ? ledger.cancelled() : ledger.fail(`${ANSWER_FAILED} ${written.error}`);
     answer = written.answer;
   }
+  await heldAtStop(); // it marks the analysis as finished
   inTransaction(() => {
     saveAnswer(analysisId, {
       ...answer,
@@ -315,7 +319,7 @@ export function startAnswerJob(analysisId: Id): StartAnswerResult {
   if (view.status === 'running') return refuse(BUSY, 409);
   if (view.status === 'finished' || view.answer) return refuse('Its answer is written already. For a new one, ask the question again.', 409);
   if (!anythingRead(analysisId)) return refuse('No post was read, so there is nothing to write an answer from.');
-  const gone = cannotCount(analysisId);
+  const gone = cannotCount(analysisId) ?? cannotTellOrigins(analysisId);
   if (gone) return refuse(gone);
   const project = db.getProject(view.projectId);
   if (!project) return refuse('Project not found.', 404);

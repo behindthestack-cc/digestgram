@@ -26,4 +26,12 @@ export const fetchPosts = async (of: { tgId: string }) =>
     hasMedia: false,
     links: [],
   }));
-export const disconnect = async () => {};
+/** `DISCONNECT` asks for a Telegram that `never` answers when it is left, one that is `slow` to, or one that `fails` then. */
+export const disconnect = async () => {
+  if (!process.env.DISCONNECT) return;
+  console.log('DISCONNECTING');
+  if (process.env.DISCONNECT === 'fails') throw new Error('no connection to leave');
+  if (process.env.DISCONNECT === 'never') await new Promise(() => {});
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  console.log('DISCONNECTED');
+};

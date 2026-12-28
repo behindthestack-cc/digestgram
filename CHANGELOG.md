@@ -8,6 +8,34 @@ manual steps.
 
 ## [Unreleased]
 
+Spec: [#253](https://github.com/behindthestack-cc/digestgram/issues/253), the app says what is true.
+
+**What an existing install sees:**
+
+- **Look at your `config.yaml` once if a setting in it has nothing after the colon.** It now means its default; see "Changed". Everyone else has nothing to do: there are no new settings, and the database stays at version 6.
+- **`npm start` and the Docker image start the server another way.** Your commands stay the same; an image has to be built again, as with every version.
+
+### Changed
+
+- **An empty setting in `config.yaml` means its default**, also `""`, a variable that isn't set and a written `null`. Until now it could turn off Jev or the joining of channels, or give port 0, without a word. If you left one of the five reasoning efforts empty, nothing was sent for it; now its default is sent. Only there does a written `null` go on sending nothing ([#133](https://github.com/behindthestack-cc/digestgram/issues/133)).
+- Lists of collections name the seed channels in which similar collections differ, and the form of a refresh says when it starts from other seed channels than the project has today ([#172](https://github.com/behindthestack-cc/digestgram/issues/172)).
+- "New selection" can apply the values it shows where the old ones aren't known, with "Apply these values" ([#158](https://github.com/behindthestack-cc/digestgram/issues/158)).
+
+### Fixed
+
+- **Stopping the app ends within seconds**, also with pages open and a job under way. The job is broken off at once and marked as failed at the next start. The stop leaves one complete database file: a copy of `digestgram.sqlite` alone then holds everything ([#81](https://github.com/behindthestack-cc/digestgram/issues/81)).
+- A page whose request fails asks again by itself and says so, instead of showing the error for good. It stops when the server says that there is nothing to find. A scope check above a result and "What is new" that can't be loaded say so too, instead of showing nothing ([#218](https://github.com/behindthestack-cc/digestgram/issues/218)).
+- "What is new" no longer goes on saying "Writing" when its answer takes long to load ([#219](https://github.com/behindthestack-cc/digestgram/issues/219)).
+- The page of a run shows only that run after you go there from another one ([#217](https://github.com/behindthestack-cc/digestgram/issues/217)).
+- The log of a walk counts both numbers of "Jev kept N of M posts so far" over the whole walk ([#94](https://github.com/behindthestack-cc/digestgram/issues/94)).
+- Channels that a walk ended before judging say "not counted" instead of "0 jev" ([#103](https://github.com/behindthestack-cc/digestgram/issues/103)).
+- A cancel that comes too late is refused and the page says so, instead of being accepted and ignored ([#13](https://github.com/behindthestack-cc/digestgram/issues/13)).
+- An unfinished question whose stored parts no longer fit its posts opens again, with its findings, and says that the number of posts read of each origin isn't known. Its answer can't be written, and "What is new" can't compare it; both say why ([#210](https://github.com/behindthestack-cc/digestgram/issues/210)).
+- A number that a project's page refuses goes back to the stored value, and the page says which values are allowed ([#30](https://github.com/behindthestack-cc/digestgram/issues/30)).
+- "Suggest from the brief" says when the brief has no keywords, instead of "Telegram search found nothing" ([#102](https://github.com/behindthestack-cc/digestgram/issues/102)).
+- The start names the config file it read, also with `CONFIG_PATH` ([#95](https://github.com/behindthestack-cc/digestgram/issues/95)).
+- The API answers a `limit` that isn't a whole number from 1 with an error that says so, and the events of an unknown run with a 404 ([#80](https://github.com/behindthestack-cc/digestgram/issues/80)).
+
 ## [0.10.0] - 2026-12-27
 
 Specs: [#186](https://github.com/behindthestack-cc/digestgram/issues/186), the current schema is written down and the old conversions are deleted; [#202](https://github.com/behindthestack-cc/digestgram/issues/202), other pages keep answering while a digest starts and a question is priced; [#216](https://github.com/behindthestack-cc/digestgram/issues/216), pages show no late answers. Three more change only how the code is built: [#192](https://github.com/behindthestack-cc/digestgram/issues/192), [#211](https://github.com/behindthestack-cc/digestgram/issues/211) and [#225](https://github.com/behindthestack-cc/digestgram/issues/225).

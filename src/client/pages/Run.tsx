@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Ban, BookOpen, GitBranch, ListTree, ScrollText } from 'lucide-react';
 import { api, loadFailure } from '../api';
 import { useApp } from '../appState';
@@ -28,7 +28,8 @@ import { RunResults } from '../runs/RunResults';
 import { AfterSelection } from '../runs/AfterSelection';
 import { WRITING_PHASES } from '../../shared/runPhases';
 import { useFollow } from '../runs/useFollow';
-import { listen, withEvent } from '../runs/runEvents';
+import { listen, withEvent, type Listening } from '../runs/runEvents';
+import { NotLoaded } from '../runs/NotLoaded';
 import { MergeRun } from '../merge/MergeRun';
 import { CombineRun } from '../combine/CombineRun';
 import { SelectionRunPage } from '../runs/SelectionRun';
@@ -38,9 +39,18 @@ import { CommentsRun } from '../runs/CommentsRun';
 import { TrialRun } from '../runs/TrialRun';
 import { ScopeCheckRun } from '../scopeCheck/ScopeCheckRun';
 import { countWords } from '../../shared/words';
+import { walkCount, type WalkState } from '../../shared/walkCounts';
 import { WalkTopicFunnelNote, funnelRows } from '../walkTopic/runWords';
 
+/**
+ * The page of one run. Its state is all about that run, so another one starts it anew. The key is here
+ * and not in App.tsx, where the other pages have theirs, because no test renders `App`.
+ */
 export function RunPage({ id }: { id: string }) {
+  return <PageOfRun key={id} id={id} />;
+}
+
+function PageOfRun({ id }: { id: string }) {
   const { status } = useApp();
   const [run, setRun] = useState<RunSummary | null>(null);
   const [channels, setChannels] = useState<ChannelRecord[]>([]);
@@ -49,7 +59,12 @@ export function RunPage({ id }: { id: string }) {
   const [posts, setPosts] = useState<PostRecord[] | null>(null);
   const [stage, setStage] = useState<'all' | 'prefilter' | 'jev' | 'llm'>('jev');
   const [error, setError] = useState<string | null>(null);
+  /** Why the run isn't there yet. */
+  const [failure, setFailure] = useState<Error | null>(null);
+  const stream = useRef<Listening>(undefined);
   const [cancelling, setCancelling] = useState(false);
+  // Apart from `error`, which the next answer about the run clears.
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   const { ask } = useFollow(
     () => ({
@@ -58,20 +73,22 @@ export function RunPage({ id }: { id: string }) {
         setRun(r.run);
         setChannels(r.channels);
         setError(null);
-        return r.run.status === 'running';
+        // The log goes on, also that of a run that has ended.
+        const notListening = stream.current?.answered() ?? false;
+        return notListening || r.run.status === 'running';
       },
-      fail: (err) => setError(loadFailure(err)),
+      fail: (err) => {
+        setFailure(err);
+        setError(loadFailure(err));
+      },
       every: 2000,
       sinceAnswer: true,
-      // The run shown here is still the one before, where the address has changed: it is asked about the
-      // new one at every beat, even if the first question about it fails.
-      goesOn: run?.status === 'running',
     }),
     [id],
   );
 
   // Its events, also of a run that has ended; their end asks how it stands.
-  useEffect(() => listen(id, (ev) => setEvents((prev) => withEvent(prev, ev)), () => void ask()), [id]);
+  useEffect(() => (stream.current = listen(id, (ev) => setEvents((prev) => withEvent(prev, ev)), () => void ask())), [id]);
 
   const made = useMadeSelection(run && run.kind === 'walk' ? run.selectionId : null, run?.status === 'running');
 
@@ -95,10 +112,11 @@ export function RunPage({ id }: { id: string }) {
 
   const cancel = async () => {
     setCancelling(true);
+    setCancelError(null);
     try {
       await api.cancelRun(id);
     } catch (err) {
-      setError((err as Error).message);
+      setCancelError((err as Error).message);
     } finally {
       setCancelling(false);
     }
@@ -114,12 +132,17 @@ export function RunPage({ id }: { id: string }) {
     return [...map.entries()].sort((a, b) => a[0] - b[0]);
   }, [channels]);
 
-  if (error && !run) return <Callout tone="bad">{error}</Callout>;
-  if (!run) return <Spinner />;
+  if (!run) return failure ? <NotLoaded failure={failure} /> : <Spinner />;
+  const problems = (
+    <>
+      {error ? <Callout tone="bad">{error}</Callout> : null}
+      {cancelError && run.status === 'running' ? <Callout tone="bad">{cancelError}</Callout> : null}
+    </>
+  );
   if (run.kind === 'selection') {
     return (
       <>
-        {error ? <Callout tone="bad">{error}</Callout> : null}
+        {problems}
         <SelectionRunPage run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
@@ -128,7 +151,7 @@ export function RunPage({ id }: { id: string }) {
   if (run.kind === 'merge') {
     return (
       <>
-        {error ? <Callout tone="bad">{error}</Callout> : null}
+        {problems}
         <MergeRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
@@ -137,7 +160,7 @@ export function RunPage({ id }: { id: string }) {
   if (run.kind === 'combine') {
     return (
       <>
-        {error ? <Callout tone="bad">{error}</Callout> : null}
+        {problems}
         <CombineRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
@@ -146,7 +169,7 @@ export function RunPage({ id }: { id: string }) {
   if (run.kind === 'comments') {
     return (
       <>
-        {error ? <Callout tone="bad">{error}</Callout> : null}
+        {problems}
         <CommentsRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
@@ -155,7 +178,7 @@ export function RunPage({ id }: { id: string }) {
   if (run.kind === 'scope_check') {
     return (
       <>
-        {error ? <Callout tone="bad">{error}</Callout> : null}
+        {problems}
         <ScopeCheckRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
@@ -164,7 +187,7 @@ export function RunPage({ id }: { id: string }) {
   if (run.kind === 'trial') {
     return (
       <>
-        {error ? <Callout tone="bad">{error}</Callout> : null}
+        {problems}
         <TrialRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
@@ -173,7 +196,7 @@ export function RunPage({ id }: { id: string }) {
   if (run.kind === 'question') {
     return (
       <>
-        {error ? <Callout tone="bad">{error}</Callout> : null}
+        {problems}
         <QuestionRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
@@ -182,13 +205,14 @@ export function RunPage({ id }: { id: string }) {
   if (run.kind === 'digest') {
     return (
       <>
-        {error ? <Callout tone="bad">{error}</Callout> : null}
+        {problems}
         <DigestRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
   }
 
   const f = run.stats.funnel;
+  const walk: WalkState = run.status === 'running' ? 'going' : run.status === 'done' ? 'done' : 'ended';
   const collectionDeleted = Boolean(run.deleted?.includes('collection'));
   const selectionDeleted = Boolean(run.deleted?.includes('selection'));
   const maxPosts = Math.max(1, f.postsFetched);
@@ -220,11 +244,13 @@ export function RunPage({ id }: { id: string }) {
           <RunResults run={run} />
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {run.status === 'running' && !WRITING_PHASES.includes(run.phase) ? (
+          {run.status !== 'running' ? null : WRITING_PHASES.includes(run.phase) ? (
+            <p className="text-[13px] text-ink">It is too late to cancel.</p>
+          ) : (
             <Button variant="danger" onClick={cancel} loading={cancelling} icon={<Ban className="h-4 w-4" />}>
               Cancel
             </Button>
-          ) : null}
+          )}
           {run.digestId && !run.deleted?.includes('digest') ? (
             <Button variant="primary" onClick={() => (window.location.hash = `#/digest/${run.digestId}`)} icon={<BookOpen className="h-4 w-4" />}>
               Open digest
@@ -233,7 +259,7 @@ export function RunPage({ id }: { id: string }) {
         </div>
       </header>
 
-      {error ? <Callout tone="bad">{error}</Callout> : null}
+      {problems}
       {run.error ? <Callout tone="bad">{run.error}</Callout> : null}
 
       <PhaseStrip status={run.status} phase={run.phase} events={events} digest={digest} selected={made?.status === 'finished' && made.collection.status === 'finished'} />
@@ -331,12 +357,7 @@ export function RunPage({ id }: { id: string }) {
                           {c.participants ? <span className="text-[12px] text-muted">{formatNumber(c.participants)} subs</span> : null}
                         </div>
                         {c.reason ? <p className="mt-1 text-[12.5px] text-muted">{c.reason}</p> : null}
-                        <p className="mt-1 text-[12.5px] text-muted tabular-nums">
-                          {c.stats.postsFetched} read → {c.stats.postsAfterPrefilter} prefilter → {c.stats.postsAfterJev} jev
-                          {c.stats.postsAfterJev > 0
-                            ? ` · relevance ${c.stats.meanRelevance.toFixed(2)} · signal ${c.stats.meanSignal.toFixed(2)}`
-                            : ''}
-                        </p>
+                        <p className="mt-1 text-[12.5px] text-muted tabular-nums">{channelPosts(c, walk)}</p>
                       </div>
                       <div className="w-28 shrink-0">
                         <div className="mb-1 flex justify-between text-[11.5px] text-muted">
@@ -385,6 +406,14 @@ export function RunPage({ id }: { id: string }) {
       {tab === 'log' ? <RunLog events={events} /> : null}
     </div>
   );
+}
+
+function channelPosts(c: ChannelRecord, walk: WalkState): string {
+  const count = walkCount(c, walk);
+  if (count === 'not read') return count;
+  const jev = count === 'counted' ? `${c.stats.postsAfterJev} jev` : count;
+  const means = c.stats.postsAfterJev > 0 ? ` · relevance ${c.stats.meanRelevance.toFixed(2)} · signal ${c.stats.meanSignal.toFixed(2)}` : '';
+  return `${c.stats.postsFetched} read → ${c.stats.postsAfterPrefilter} prefilter → ${jev}${means}`;
 }
 
 function TabButton({

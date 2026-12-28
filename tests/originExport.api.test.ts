@@ -8,6 +8,7 @@ import { appOf, noCheck } from './helpers/appOf.js';
 /** The export of an analysis on posts with origins (#162): its counts are those of its own table. */
 
 let w: CombineWorld;
+let writerFails = false;
 beforeAll(async () => {
   w = await combineWorld(async () => {
     const { registerQuestions } = await import('../src/server/questions/routes.js');
@@ -20,8 +21,11 @@ beforeAll(async () => {
   const llm = await import('../src/server/llm.js');
   vi.mocked(llm.chat).mockImplementation((async (request: { model: string; user: string }) => {
     const body = JSON.parse(request.user.split('\n\nYour previous')[0]!);
-    const answer = Array.isArray(body.posts)
-      ? { findings: body.posts.map((p: any) => ({ post: p.post, quote: p.text, translation: p.text, values: {} })) }
+    const unusable = Array.isArray(body.posts) ? body.posts.some((p: any) => p.text.startsWith('Unreadable')) : writerFails && body.groups;
+    const answer = unusable
+      ? {}
+      : Array.isArray(body.posts)
+      ? { findings: body.posts.filter((p: any) => !p.text.startsWith('Empty')).map((p: any) => ({ post: p.post, quote: p.text, translation: p.text, values: {} })) }
       : body.sets
         ? { sets: body.sets.map((s: any) => ({ set: s.set, same: [] })) }
         : body.findings
@@ -83,6 +87,45 @@ describe('the export', () => {
     expect([...file['answer.html']!.matchAll(/<li dir="(\w+)">(?=[^<]*(?:<(?!\/li)[^<]*)*? posts? read)/g)].map((m) => m[1])).toEqual(['ltr', 'ltr']);
     // Neither name starts a formula, in any line of a cell.
     for (const r of rows) for (const line of r[column('Origin')]!.split('\n')) expect(line.startsWith('=')).toBe(false);
+  });
+
+  /** An unfinished question of two posts, one of each origin and the second never read, whose stored parts no longer fit; and its export. */
+  async function unfit(start: string) {
+    const project = w.project();
+    // Each fills a part of its own.
+    const long = (begin: string) => `${begin}${' the pier is closed.'.repeat(400)}`;
+    const collection = w.collection(project, { posts: [{ channel: '1', msgId: 1, text: long(start) }, { channel: '2', msgId: 1, text: long('Unreadable:') }] });
+    const id = (await w.combine(w.select(collection, 'a', { kept: ['1:1'] }), w.select(collection, 'b', { kept: ['2:1'] }), 'either', { names: NAMES })).id;
+    const asked = await w.call('POST', `/api/selections/${id}/analyses`, { question: 'What about the pier?', scopeCheck: false });
+    await w.waitRun(asked.body.runId);
+    w.db.getDb().prepare('UPDATE analysis_parts SET posts = posts + 1 WHERE analysis_id = ?').run(asked.body.analysisId);
+    const res = await w.app.inject({ method: 'GET', url: `/api/analyses/${asked.body.analysisId}/export` });
+    expect(res.statusCode, res.body.slice(0, 200)).toBe(200);
+    return unzip(res.rawPayload);
+  }
+  const UNKNOWN = 'How many posts of each origin were read isn’t known any more.';
+
+  it('has the findings and says that the number read of each origin isn’t known, where the stored parts no longer fit (#210)', async () => {
+    const file = await unfit('Readable:');
+    const note = file['answer.md']!.replace(/\\/g, '');
+    expect(note).toContain(UNKNOWN);
+    expect(note).toContain('1 post asked · 1 channel · 1 post with findings');
+    expect(note).toContain('1 post asked · 1 channel · 0 posts with findings');
+    // Nor under a statement.
+    expect(note).toContain('1 finding in 1 post of 1 channel');
+    expect(note).not.toMatch(/share|0 read|too few|posts? read ·|channel, of /i);
+    expect(parseCsv(file['findings.csv']!.slice(1))).toHaveLength(2);
+  });
+
+  it.each([
+    ['its answer isn’t written', 'Readable:', true, 'The answer isn’t written.', 1],
+    ['nothing was found to answer from', 'Empty:', false, 'no, there was nothing to write it from', 0],
+  ])('says so too where %s, and has no table of origins', async (_, start, fails, says, findings) => {
+    writerFails = fails;
+    const file = await unfit(start).finally(() => (writerFails = false));
+    for (const name of ['answer.md', 'answer.html', 'method.md']) expect(file[name]!.replace(/\\/g, ''), name).toContain(UNKNOWN);
+    expect(file['answer.md']!.replace(/\\/g, '')).toContain(says);
+    expect(parseCsv(file['findings.csv']!.slice(1))).toHaveLength(1 + findings);
   });
 
   it('has no such column and says nothing of origins for an ordinary selection', async () => {

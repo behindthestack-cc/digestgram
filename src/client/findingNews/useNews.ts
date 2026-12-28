@@ -1,9 +1,10 @@
 // What the page of a repeated analysis knows about what is new (#164): asked for again whenever the
 // findings or their exclusions change, and while an answer to what changed is being written.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, loadFailure } from '../api';
 import { follow } from '../runs/follow';
+import { useFollow } from '../runs/useFollow';
 import { newsApi, type ChangePrice, type NewsResponse } from './api';
 import { notWritten } from '../../shared/findingNews';
 import type { AnalysisView } from '../../shared/questions';
@@ -14,6 +15,8 @@ export interface News extends NewsResponse {
   error: string | null;
   onSince: (id: string) => void;
   onWrite: () => void;
+  /** There is nothing to show, because the server couldn't say; `error` has why. */
+  notLoaded?: boolean;
 }
 
 export function useNews(a: AnalysisView): News | null {
@@ -22,19 +25,33 @@ export function useNews(a: AnalysisView): News | null {
   const [price, setPrice] = useState<ChangePrice | string>();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** The answer to an earlier question must not replace that to a later one. */
-  const asked = useRef(0);
 
-  const load = useCallback(async () => {
-    const own = ++asked.current;
-    try {
-      const next = await newsApi.view(a.id, since);
-      if (own === asked.current) setShown(next);
-    } catch (err) {
-      if (own === asked.current) setError(loadFailure(err));
-    }
-  }, [a.id, since]);
-  useEffect(() => void load(), [load, a.status, a.findings, a.excluded]);
+  // By the rule of all that is followed: asked again after a failure, and no answer replaces a later one.
+  const { ask } = useFollow(
+    () => {
+      setError(null);
+      return {
+        read: () => newsApi.view(a.id, since),
+        show: (next) => {
+          setShown(next);
+          setError(null);
+          // Nothing goes on by itself: the run that writes is followed below.
+          return false;
+        },
+        fail: (err) => setError(loadFailure(err)),
+        every: 2000,
+      };
+    },
+    [a.id, since],
+  );
+  // Asked again when the analysis changed; the first question is asked above.
+  const about = `${a.status} ${a.findings} ${a.excluded}`;
+  const askedAbout = useRef(about);
+  useEffect(() => {
+    if (askedAbout.current === about) return;
+    askedAbout.current = about;
+    void ask();
+  }, [about]);
 
   const compared = shown?.news && !shown.news.notCompared ? shown.news.since.id : null;
   useEffect(() => {
@@ -59,8 +76,9 @@ export function useNews(a: AnalysisView): News | null {
     return follow({
       read: () => api.run(writingRun),
       show: ({ run }) => {
-        if (run.status !== 'running') void load();
-        // Until the news say so too: were it the run that ends it, one failed loading would leave "writing" for good.
+        if (run.status !== 'running') void ask();
+        // Until the news say that it ended: only they change what the page shows, and an answer about
+        // them that was asked for before the end may still say that it runs.
         return true;
       },
       // Asked again in a moment.
@@ -68,9 +86,12 @@ export function useNews(a: AnalysisView): News | null {
       every: 1500,
       goesOn: true,
     }).stop;
-  }, [writingRun, load]);
+  }, [writingRun]);
 
-  if (!shown || (!shown.news && shown.answers.length === 0)) return null;
+  if (!shown || (!shown.news && shown.answers.length === 0)) {
+    if (!error) return null;
+    return { news: null, answers: [], runs: null, price: undefined, writing: false, error, notLoaded: true, onSince: setSince, onWrite: () => {} };
+  }
   return {
     ...shown,
     price,
@@ -82,7 +103,7 @@ export function useNews(a: AnalysisView): News | null {
       setStarting(true);
       newsApi
         .write(a.id, compared!)
-        .then(load)
+        .then(() => ask())
         .catch((err) => setError(loadFailure(err)))
         .finally(() => setStarting(false));
     },

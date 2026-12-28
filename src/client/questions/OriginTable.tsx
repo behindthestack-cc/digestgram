@@ -4,7 +4,7 @@
 import React from 'react';
 import { Card, CardHeader } from '../ui';
 import { originColumnName } from '../../shared/origin';
-import { noneWords, NOT_TOLD_WORDS, originRowWords, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS } from '../../shared/originWords';
+import { noneWords, NOT_TOLD_WORDS, originRowWords, READ_UNKNOWN_WORDS, SEVERAL_WORDS, severalIn, SHARE_RULE_WORDS } from '../../shared/originWords';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import { SharedTime } from '../merge/words';
 import { RepeatLines } from '../posts/RepeatLines';
@@ -14,6 +14,7 @@ import { unevenSize } from '../../shared/combineWarnings';
 export function OriginTable({ analysis, findings }: { analysis: AnalysisView; findings: FindingView[] }) {
   const origins = analysis.origins;
   if (!origins) return null;
+  const rules = [...(origins.read ? [SHARE_RULE_WORDS] : []), ...(severalIn(origins) ? [SEVERAL_WORDS] : [])];
   return (
     <Card>
       <CardHeader title={originColumnName(analysis.columns)} subtitle={origins.of === 'sides' ? 'The two selections that were combined, side by side.' : 'The collections that were merged, side by side.'} />
@@ -31,10 +32,8 @@ export function OriginTable({ analysis, findings }: { analysis: AnalysisView; fi
         </ul>
         {origins.none ? <p>{noneWords(origins.none)}</p> : null}
         <RepeatLines names={origins.names} repeats={origins.repeats} />
-        <p className="text-[12.5px] text-muted">
-          {SHARE_RULE_WORDS}
-          {severalIn(origins) ? ` ${SEVERAL_WORDS}` : ''}
-        </p>
+        {origins.read ? null : <p>{READ_UNKNOWN_WORDS}</p>}
+        {rules.length > 0 ? <p className="text-[12.5px] text-muted">{rules.join(' ')}</p> : null}
       </div>
     </Card>
   );

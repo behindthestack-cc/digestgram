@@ -15,6 +15,7 @@ import { targetOf } from './preview.js';
 import { combinationRecord, keptKeys } from './record.js';
 import { unaskedSnapshot } from '../selections/unasked.js';
 import type { SideRow } from './sides.js';
+import { heldAtStop } from '../stop.js';
 
 const MADE_NAME_CHARS = 120;
 
@@ -79,6 +80,7 @@ async function combine(ledger: RunLedger, runId: Id, request: CombineRequest): P
   const combination = combinationRecord(request.operation, request.sides, request.names, posts, collectionId, kept);
   const own = shortened(madeName(combination), MADE_NAME_CHARS);
   const made = await writeCombined({
+    mayStore: heldAtStop,
     runId,
     collectionId,
     sides: [a.id, b.id],
