@@ -315,7 +315,7 @@ describe('POST /api/planner/seeds and silent channels', () => {
 
   it('takes a channel without any post for silent', async () => {
     found(1);
-    fetchPosts.mockResolvedValue(Object.assign([], { reach: 'whole' as const }));
+    fetchPosts.mockImplementation(async () => Object.assign([], { reach: 'whole' }) as unknown as ReturnType<typeof readingOf>);
     picks('c1');
     const by = await suggest();
     expect(asked()[0]!.lastPost).toBe('no posts');

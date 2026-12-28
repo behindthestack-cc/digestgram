@@ -16,7 +16,7 @@ export function isSilent(lastPost: LastPost, startUnix: number, endUnix: number)
  * The last post of a channel, from a reading of its newest posts. Without a post it is 'none' only
  * where the reading reached the channel's first one: a cut one may hold nothing but service messages.
  */
-export function lastPostOf(posts: { date: number }[] & { reach: 'whole' | 'cut' }): LastPost {
+export function lastPostOf(posts: { date: number }[] & { reach?: 'whole' | 'cut' }): LastPost {
   // A deleted message can come back as a post with the date 0.
   const newest = Math.max(0, ...posts.map((p) => p.date));
   if (newest > 0) return newest;

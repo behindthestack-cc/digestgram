@@ -92,7 +92,7 @@ const roundLookup = {
   keywords: ['ai news', 'machine learning'],
   factSheet: 'AI news channels cover model releases and research.',
   sources: [],
-  channels: [{ tgId: '1', username: 'ai_hub', title: 'AI Hub', participants: 90000, verified: false, about: null, excerpts: ['A new model was released today.'] }],
+  channels: [{ tgId: '1', username: 'ai_hub', title: 'AI Hub', participants: 90000, verified: false, about: null, excerpts: ['A new model was released today.'], lastPost: null, silent: false }],
   searchCount: 0,
   costUsd: 0,
   warnings: [],
