@@ -146,7 +146,7 @@ export interface FakeTelegram {
   setError(username: string, postId: number, error: string): void;
   /**
    * Request n (from 1, counting every request) fails: an error code, FLOOD_WAIT_n or CONNECTION. The
-   * library itself waits out up to 60 seconds and asks again.
+   * library itself waits out up to 60 seconds and asks again, unless its client says otherwise, as the app's does.
    */
   failRequest(n: number, error: string): void;
   /** Runs before each request of GetReplies is answered, with the number of those answered before. */
