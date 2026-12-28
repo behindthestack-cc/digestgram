@@ -10,7 +10,10 @@ import { buildFrozenDb, readTree } from './helpers/frozenDb.js';
 import { freePort, nodeArgs, stopProcess } from './helpers/serverProcess.js';
 import { storedStates } from './helpers/storedRows.js';
 
-/** A run that was running when the server stopped is shown as failed at the next start (#77). */
+/**
+ * A run that was running when the server stopped is shown as failed at the next start (#77). And a
+ * stop ends, and leaves all in the one database file (#264).
+ */
 
 const root = process.cwd();
 const MESSAGE = 'The server stopped during this run.';
@@ -30,11 +33,13 @@ function folder(): string {
   return dir;
 }
 
+type StopIn = 'walk' | 'writer' | 'jev' | 'nowhere';
+
 /**
- * The real server as a process on the database in `dir`, once it listens. Nothing of the developer's
- * setup is read. With `stopIn`, Telegram and the models are fakes.
+ * The real server as a process on the database in `dir`. Nothing of the developer's setup is read.
+ * With `stopIn`, Telegram and the models are fakes.
  */
-async function serve(dir: string, stopIn?: 'walk' | 'writer' | 'jev' | 'nowhere', config: object = {}) {
+async function launch(dir: string, stopIn?: StopIn, config: object = {}, env: NodeJS.ProcessEnv = {}) {
   const port = await freePort();
   const configPath = path.join(dir, `config-${port}.yaml`);
   fs.writeFileSync(
@@ -47,16 +52,24 @@ async function serve(dir: string, stopIn?: 'walk' | 'writer' | 'jev' | 'nowhere'
   );
   const child = spawn(process.execPath, nodeArgs('src/server/main.ts', stopIn ? ['preloadFakeRun.ts'] : []), {
     cwd: dir,
-    env: { PATH: process.env.PATH, HOME: dir, CONFIG_PATH: configPath, STOP_IN: stopIn, ...(stopIn ? { OPENROUTER_API_KEY: 'sk-or-invented' } : {}) },
+    env: { PATH: process.env.PATH, HOME: dir, CONFIG_PATH: configPath, STOP_IN: stopIn, ...(stopIn ? { OPENROUTER_API_KEY: 'sk-or-invented' } : {}), ...env },
   });
   children.push(child);
   let out = '';
   let err = '';
   child.stdout.on('data', (chunk) => (out += chunk));
   child.stderr.on('data', (chunk) => (err += chunk));
+  /** How the process ended: by itself with a code, or by a signal. */
+  const exit = new Promise<{ code: number | null; signal: string | null }>((resolve) => child.on('close', (code, signal) => resolve({ code, signal })));
+  return { child, port, exit, out: () => out, err: () => err };
+}
+
+/** `launch`, once the server listens. */
+async function serve(dir: string, stopIn?: StopIn, config: object = {}, env: NodeJS.ProcessEnv = {}) {
+  const { child, port, exit, out, err } = await launch(dir, stopIn, config, env);
   const printed = async (text: string) => {
-    while (!out.includes(text)) {
-      if (child.exitCode !== null) throw new Error(`The server ended.\n${out}${err}`);
+    while (!out().includes(text)) {
+      if (child.exitCode !== null) throw new Error(`The server ended.\n${out()}${err()}`);
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   };
@@ -91,7 +104,41 @@ async function serve(dir: string, stopIn?: 'walk' | 'writer' | 'jev' | 'nowhere'
     }
     return sent.split('\n\n').filter((block) => block.startsWith('data: ')).map((block) => JSON.parse(block.slice(6)));
   };
-  return { api, events, printed, out: () => out, kill: () => stopProcess(child), end: () => stopProcess(child, 'SIGTERM') };
+  /** Follows a run's events and stays connected, as an open page does. `over` settles when the server ends the connection. */
+  const follow = async (runId: string) => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/runs/${runId}/events`);
+    const reader = res.body!.getReader();
+    await reader.read();
+    const over = (async () => {
+      try {
+        while (!(await reader.read()).done);
+      } catch {
+        // cut off, which ends it too
+      }
+    })();
+    return { over };
+  };
+  /** Sends the signal and says how the process ended, and after how long. One that doesn't end fails here. */
+  const stop = async (signal: NodeJS.Signals = 'SIGTERM') => {
+    const sent = performance.now();
+    child.kill(signal);
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_resolve, reject) => {
+      // Generous: it shows that the stop ends, not how long a busy machine takes for it.
+      timer = setTimeout(() => reject(new Error(`The server didn't end after ${signal}.\n${out()}${err()}`)), 15_000);
+    });
+    try {
+      return { ...(await Promise.race([exit, late])), ms: performance.now() - sent };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  return {
+    api, events, printed, follow, stop, out, err,
+    signal: (signal: NodeJS.Signals) => child.kill(signal),
+    kill: () => stopProcess(child),
+    end: () => stopProcess(child, 'SIGTERM'),
+  };
 }
 type Server = Awaited<ReturnType<typeof serve>>;
 
@@ -207,6 +254,77 @@ describe('a selection that was being made when the server stopped (#88)', () => 
     expect(await ended(second, next.runId)).toMatchObject({ status: 'done', stats: { cost: { jevCalls: 1 }, estimate: { posts: 1, reused: 2 } } });
     expect((await second.api(`/selections/${next.selectionId}`)).selection).toMatchObject({ status: 'finished', stages: { kept: 3 } });
     await second.end();
+  });
+});
+
+/** Changes not yet in the database file: what a copy of that file alone would miss. */
+const leftInLog = (dir: string) => fs.statSync(path.join(dir, 'db.sqlite-wal'), { throwIfNoEntry: false })?.size ?? 0;
+
+const CHANGE = { reasoningEffort: 'low' };
+
+describe('stopping the server (#264)', () => {
+  /** A server with an event connection open, a job under way and a change just made. */
+  async function busy(disconnect: 'never' | 'fails') {
+    const dir = folder();
+    const server = await serve(dir, 'walk', {}, { DISCONNECT: disconnect });
+    const runId = await startStuckRun(server);
+    const page = await server.follow(runId);
+    await server.api('/settings', CHANGE);
+    return { dir, server, runId, page };
+  }
+
+  it('ends although a page is open, a job under way and Telegram never answers, and at once at a second signal', { timeout: 90_000 }, async () => {
+    const waited = await busy('never');
+    const first = await waited.server.stop();
+    expect(first, waited.server.err()).toMatchObject({ code: 0, signal: null });
+    expect(leftInLog(waited.dir)).toBe(0);
+
+    // The database file alone, as a backup would take it, and the next start on it.
+    const copy = folder();
+    fs.copyFileSync(path.join(waited.dir, 'db.sqlite'), path.join(copy, 'db.sqlite'));
+    const next = await serve(copy);
+    expect(await next.api('/settings')).toMatchObject(CHANGE);
+    expect((await next.api(`/runs/${waited.runId}`)).run).toMatchObject({ status: 'failed', error: MESSAGE });
+    await next.end();
+
+    const hurried = await busy('never');
+    const sent = performance.now();
+    hurried.server.signal('SIGTERM');
+    // The page's connection is ended without waiting for Telegram, so long before the first stop ended.
+    await hurried.page.over;
+    expect(performance.now() - sent).toBeLessThan(first.ms / 2);
+    await hurried.server.printed('DISCONNECTING');
+    const second = await hurried.server.stop('SIGINT');
+    expect(second, hurried.server.err()).toMatchObject({ code: 0, signal: null });
+    expect(leftInLog(hurried.dir)).toBe(0);
+    expect(second.ms).toBeLessThan(first.ms / 2);
+  });
+
+  it('closes the database all the same when leaving Telegram fails', { timeout: 60_000 }, async () => {
+    const { dir, server } = await busy('fails');
+    expect(await server.stop(), server.err()).toMatchObject({ code: 0, signal: null });
+    expect(leftInLog(dir)).toBe(0);
+  });
+
+  it('leaves the one file complete when nothing is open or under way', { timeout: 60_000 }, async () => {
+    const dir = folder();
+    const server = await serve(dir);
+    await server.api('/settings', CHANGE);
+    expect(await server.stop('SIGINT'), server.err()).toMatchObject({ code: 0, signal: null });
+    expect(leftInLog(dir)).toBe(0);
+  });
+
+  it('ends cleanly at a signal that comes before it listens', { timeout: 60_000 }, async () => {
+    const dir = folder();
+    const killed = await serve(dir);
+    await killed.api('/settings', CHANGE);
+    await killed.kill();
+    expect(leftInLog(dir)).toBeGreaterThan(0);
+
+    const early = await launch(dir, 'nowhere', {}, { SIGNAL_BEFORE_LISTEN: '1' });
+    expect(await early.exit, early.err()).toEqual({ code: 0, signal: null });
+    expect(leftInLog(dir)).toBe(0);
+    expect(early.out()).not.toContain('database :');
   });
 });
 
