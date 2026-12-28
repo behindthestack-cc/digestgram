@@ -2,7 +2,7 @@ import { effectiveEffort, globalEffort } from './appSettings.js';
 import { getConfig } from './config.js';
 import { moreTime, refusedRequest, whatHappened } from './failureWords.js';
 import { openRouterKey } from './secrets.js';
-import { unlessStopped } from './stop.js';
+import { heldAtStop, unlessStopped } from './stop.js';
 import { moreRoom, timeToFill, type CutOff } from './outputLimit.js';
 import { addUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 import type { LookupSource } from '../shared/planner.js';
@@ -199,6 +199,7 @@ async function postJson(url: string, body: { model: string; [key: string]: unkno
   let patienceLeft = MOST_PATIENCE_MS;
   let longer = 2000;
   for (let attempt = 1; ; ) {
+    await heldAtStop();
     /** What the endpoint's Retry-After says; null unless its refusal is one to wait out. */
     let retryAfter: number | null = null;
     const controller = new AbortController();
@@ -208,7 +209,7 @@ async function postJson(url: string, body: { model: string; [key: string]: unkno
     try {
       let res: Response | null = null;
       try {
-        res = await unlessStopped(() => fetch(url, { ...init, signal: controller.signal }));
+        res = await fetch(url, { ...init, signal: controller.signal });
       } catch (err) {
         if (controller.signal.aborted) throw timedOut(limit);
         const code = notConnected((err as Error).cause);
@@ -225,8 +226,7 @@ async function postJson(url: string, body: { model: string; [key: string]: unkno
       if (res) {
         let text: string;
         try {
-          const answered = res;
-          text = await unlessStopped(() => answered.text());
+          text = await res.text();
         } catch (err) {
           // A refusal is known by its status; an accepted request whose answer is missing is not.
           if (res.ok) throw controller.signal.aborted ? timedOut(limit) : noAnswerCame(err);
@@ -240,6 +240,7 @@ async function postJson(url: string, body: { model: string; [key: string]: unkno
       }
     } finally {
       clearTimeout(timer);
+      await heldAtStop(); // a job doesn't hear how the request ended
     }
     if (retryAfter !== null && patience) {
       if (patienceLeft <= 0) throw failure!;

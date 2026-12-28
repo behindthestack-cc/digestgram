@@ -2,10 +2,12 @@
  * An invented Telegram at the library's client, in a server process under the real src/server/telegram.ts;
  * see preloadFakeRun.ts. It prints what it is asked (`TG ASKED …`) and when it is connected to and left.
  * With "TG HELD" it says that a request waits for the server to leave. It is left as `LIBRARY` says:
- * `at-once`, and a request that waits then breaks off, or `slow`ly, and the request is still answered.
+ * `at-once`, and a request that waits then breaks off, or `slow`ly, and all requests are still answered
+ * meanwhile. The library does neither: it leaves a waiting request without an answer and refuses new ones
+ * at once, which would hide what the app still asks (telegramStop.test.ts has the library itself).
  * `HOLD_READ` holds that reading of posts, counted from 1; `HOLD_JOIN` the similar channels of that
- * channel, which then has to be joined; `HOLD_CODE` the request for a login code; `HOLD_SEARCH` the
- * channel search for that word. Any other channel search is never answered.
+ * channel, which then has to be joined; `HOLD_SEARCH` the channel search for that word. Any other
+ * channel search is never answered.
  */
 import { createRequire } from 'node:module';
 import { logInToFake } from './fakeLogin.js';
@@ -69,13 +71,8 @@ const methods: Record<string, (...args: any[]) => unknown> = {
     if (slow) await new Promise((resolve) => setTimeout(resolve, 1500));
     connected = false;
   },
-  checkAuthorization: async () => !process.env.HOLD_CODE,
+  checkAuthorization: async () => true,
   getMe: async () => ({ id: 1, username: 'owner_of_the_app', firstName: 'Owner' }),
-  async sendCode() {
-    asked('auth.SendCode');
-    await held();
-    return { phoneCodeHash: 'invented' };
-  },
   async getEntity(username: string) {
     asked('contacts.ResolveUsername');
     return channel(username);

@@ -185,9 +185,9 @@ function partStates(dir: string, runId: string) {
 
 /**
  * The model's endpoint in this process, for the real llm.ts of a server. It holds its first answer
- * until `answer` is called, and says what it was asked.
+ * until `answer` is called, and says what it was asked. With `refuses` it accepts no key.
  */
-async function fakeModelServer() {
+async function fakeModelServer({ refuses = false } = {}) {
   const asked: ('jev' | 'chat')[] = [];
   let release = () => {};
   let held = () => {};
@@ -204,6 +204,7 @@ async function fakeModelServer() {
       held();
       await released;
     }
+    if (refuses) return json(401, { error: 'no such key' });
     // The writer is refused for good, so a run that goes on ends.
     if (!questions) return json(400, { error: 'refused' });
     const answers = Object.keys(questions).map((key) => [key, key.startsWith('rel_') ? { type: 'noul', noul: 0.9 } : key.startsWith('sig_') ? { type: 'score', score: 2.4, confidence: 0.9 } : { type: 'choice', choice: 'news', confidence: 0.9 }]);
@@ -465,16 +466,20 @@ describe('a stop breaks off every job (#284)', () => {
   });
 
   it('still answers a page’s request that was sent before the signal, and stores what it stores', { timeout: 60_000 }, async () => {
+    const model = await fakeModelServer({ refuses: true });
     const dir = folder();
-    const server = await withLibrary(dir, { LIBRARY: 'slow', HOLD_CODE: '1' });
-    const answer = server.api('/setup/telegram/send-code', { phone: '+000 11111' });
-    await server.printed('TG HELD');
+    const server = await serve(dir, 'nowhere', { llm: { baseUrl: model.url } }, { REAL: 'llm', DISCONNECT: 'slow' });
+    // A key is stored before it is tried, and taken away again when it is refused.
+    const answer = server.api('/setup/openrouter', { apiKey: 'sk-or-refused' });
+    await model.holds();
     const stopped = server.stop();
-    expect(await answer).toMatchObject({ ok: true });
+    await server.printed('DISCONNECTING');
+    model.answer();
+    expect(await answer).toMatchObject({ ok: false });
     expect(await stopped, server.err()).toMatchObject({ code: 0, signal: null });
 
     const d = new DatabaseSync(path.join(dir, 'db.sqlite'), { readOnly: true });
-    expect(JSON.stringify(d.prepare('SELECT * FROM settings').all())).toContain('+000 11111');
+    expect(JSON.stringify(d.prepare('SELECT * FROM settings').all())).not.toContain('sk-or-refused');
     d.close();
   });
 });

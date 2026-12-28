@@ -7,6 +7,7 @@ import { promptById } from './questions/prompts.js';
 import { parseQuestion } from './questions/request.js';
 import { checkForRun } from './scopeCheck/attach.js';
 import { selectionReady } from './selections/ready.js';
+import { heldAtStop } from './stop.js';
 import type { Id, Project } from '../shared/types.js';
 import { DIGEST, NOTHING, choiceOf, recordedThen, type RunThen } from '../shared/thenRun.js';
 import type { RunLedger } from './runs.js';
@@ -37,6 +38,7 @@ export async function askThen(selectionId: Id, then: RunThen, ledger: RunLedger)
   const parsed = parseQuestion({ ...prompt.values, basedOn: { prompt: prompt.id } });
   if (!parsed.ok) return couldNot(parsed.error);
   const prepared = await prepareQuestion(selectionId, parsed.question);
+  await heldAtStop();
   // The wait is long enough for somebody to cancel: then no question starts.
   if (ledger.cancelRequested()) return ledger.cancelled();
   if (!prepared.ok) return couldNot(prepared.error);
