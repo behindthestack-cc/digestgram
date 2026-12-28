@@ -102,6 +102,11 @@ export interface RefreshPreview {
   /** Values the old collection didn't record, with what is used instead. */
   assumed: Assumed[];
   blocked: string | null;
+  /**
+   * Where the collection began with other seed channels than the project has today, and it is known which (#172):
+   * how many it began with, how many the project has, and how many of the former aren't among the latter.
+   */
+  otherSeeds?: { began: number; today: number; notToday: number };
   /** The project of the collection, where its walk, or a part's, didn't finish: it is warned about (#165). */
   incompleteOf?: Id;
 }

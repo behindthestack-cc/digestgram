@@ -1,6 +1,8 @@
+// @vitest-environment happy-dom
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
-import { CombineForm } from '../src/client/combine/CombinePage.js';
+import { describe, expect, it, vi } from 'vitest';
+import { mounted } from './helpers/mounted.js';
+import { CombineForm, CombinePage } from '../src/client/combine/CombinePage.js';
 import { CombinedCard } from '../src/client/combine/CombinedCard.js';
 import { PostRow } from '../src/client/posts/PostRow.js';
 import { CombineRun } from '../src/client/combine/CombineRun.js';
@@ -71,6 +73,27 @@ describe('the page where two are combined', () => {
     const group = text(renderToStaticMarkup(<CombineForm preview={preview} group="no_answer" />));
     expect(group).toContain('Without an answer in at least one');
     expect(group).not.toContain('In at least one of them');
+  });
+});
+
+describe('the list of selections to combine with', () => {
+  it('names the seed channels only where two collections are called the same (#172)', async () => {
+    const began = (...names: string[]) => names.map((n) => ({ tgId: n, username: n, title: n, participants: 1 }));
+    const one = (id: string, name: string, seeds: ReturnType<typeof began>) => ({
+      id, name, status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', runId: null, posts: 9, channelCount: 5, window: null, seeds,
+      selections: [{ id: `sel_${id}`, name, status: 'finished', stages: { kept: 3 }, createdAt: '2026-03-01T10:00:00.000Z' }],
+    });
+    const collections = [one('a', 'March walk', began('a', 'b', 'c', 'd', 'e')), one('b', 'March walk', began('a', 'b', 'c', 'd', 'f')), one('c', 'April walk', began('g'))];
+    vi.stubGlobal('fetch', async (url: string) =>
+      new Response(JSON.stringify(url.includes('/collections') ? { collections, digestsWithoutSelection: [] } : { selection: { id: 'sel_x', projectId: 'prj_1', projectName: 'Harbour', name: 'x', createdAt: '2026-03-01T10:00:00.000Z' } })));
+    const page = await mounted(<CombinePage first="sel_x" />);
+    expect([...page.box.querySelectorAll('optgroup')].map((g) => g.label)).toEqual([
+      'Collection: March walk · Seed channels: \u2068@e\u2069, \u2068@a\u2069, \u2068@b\u2069 and 2 more',
+      'Collection: March walk · Seed channels: \u2068@f\u2069, \u2068@a\u2069, \u2068@b\u2069 and 2 more',
+      'Collection: April walk',
+    ]);
+    await page.leave();
+    vi.unstubAllGlobals();
   });
 });
 
