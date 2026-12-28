@@ -83,6 +83,18 @@ describe('the offer of a walk topic', () => {
     }
   });
 
+  it('rests on the channels that aren’t silent, and on the silent ones only if all are', async () => {
+    reply = { walkTopic: null };
+    const [alpha] = lookup().channels;
+    const quiet = { ...alpha!, tgId: '2', title: 'Old news', excerpts: ['a post from long ago'], lastPost: 'none' };
+    await suggest({ lookup: { ...lookup(), channels: [quiet, alpha] } });
+    await suggest({ lookup: { ...lookup(), channels: [quiet] } });
+    const [mixed, all] = vi.mocked(llm.chat).mock.calls.map(([c]) => c.user);
+    expect(mixed).toContain('Harbour life');
+    expect(mixed).not.toContain('a post from long ago');
+    expect(all).toContain('a post from long ago');
+  });
+
   it('is not asked for without the planner', async () => {
     expect(await suggest({ lookup: lookup(null) })).toEqual({ walkTopic: null, costUsd: 0 });
     expect(llm.chat).not.toHaveBeenCalled();

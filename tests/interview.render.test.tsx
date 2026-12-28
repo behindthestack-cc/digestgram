@@ -14,8 +14,8 @@ const LOOKUP: LookupResult = {
     { url: 'https://example.com/b', title: 'Payments law', content: '' },
   ],
   channels: [
-    { tgId: '1', username: 'fintechde', title: 'Fintech DE', participants: 12000, verified: false, excerpts: ['x'] },
-    { tgId: '2', username: null, title: 'Payments Daily', participants: null, verified: false, excerpts: [] },
+    { tgId: '1', username: 'fintechde', title: 'Fintech DE', participants: 12000, verified: false, excerpts: ['x'], lastPost: null, silent: false },
+    { tgId: '2', username: null, title: 'Payments Daily', participants: null, verified: false, excerpts: [], lastPost: null, silent: false },
   ],
   searchCount: 3,
   costUsd: 0.0123,

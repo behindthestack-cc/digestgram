@@ -3,6 +3,7 @@ import { plannerEffort } from './appSettings.js';
 import { getConfig } from './config.js';
 import { chatJson, repairFor, UnusableAnswer } from './structuredChat.js';
 import { paidUsage } from './usage.js';
+import { channelsForQuestions } from '../shared/silentChannel.js';
 import { detectLanguage, isLanguageCode, LANGUAGE_CODES, LANGUAGES, matchLanguageName, type LanguageCode } from '../shared/languages.js';
 import {
   INTERVIEW_MAX_ROUNDS,
@@ -134,7 +135,7 @@ const items = (text: string): string[] => text.split(/\n|; /).map((l) => l.trim(
 
 /** The language to recommend: the description's and the lookup excerpts'. */
 function detectedLanguage(req: RoundRequest): LanguageCode {
-  return detectLanguage([req.description, ...req.lookup.channels.flatMap((c) => c.excerpts)].join('\n'));
+  return detectLanguage([req.description, ...channelsForQuestions(req.lookup.channels).flatMap((c) => c.excerpts)].join('\n'));
 }
 
 /** The language an answer names: a table code, or (for an own answer) exactly one language name. */
@@ -223,7 +224,7 @@ function languageQuestion(language: LanguageCode, model?: z.output<typeof Questi
 const lookupFacts = (req: RoundRequest) => ({
   keywords: req.lookup.keywords,
   factSheet: req.lookup.factSheet,
-  channels: req.lookup.channels.map((c) => ({ title: c.title, username: c.username, participants: c.participants, about: c.about, excerpts: c.excerpts })),
+  channels: channelsForQuestions(req.lookup.channels).map((c) => ({ title: c.title, username: c.username, participants: c.participants, about: c.about, excerpts: c.excerpts })),
 });
 
 const answersView = (rounds: RoundRecord[]) =>

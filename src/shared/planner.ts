@@ -1,4 +1,5 @@
 import type { LanguageCode } from './languages.js';
+import type { LastPost } from './silentChannel.js';
 import type { ChannelCandidate, InterviewAnswer, ProjectBrief, QuestionTarget, ReasoningEffort, Seed } from './types.js';
 
 /**
@@ -16,6 +17,9 @@ export interface LookupSource {
 /** A Telegram channel the lookup read, with excerpts of its latest posts. */
 export interface LookupChannel extends ChannelCandidate {
   excerpts: string[];
+  lastPost: LastPost;
+  /** No post within the default window, or within 7 days if that is longer. */
+  silent: boolean;
 }
 
 /** What the planner found out on its own before the first round. */
