@@ -41,13 +41,7 @@ const readingOf = (ch: { tgId: string }) =>
   );
 const fetchPosts = vi.fn(async (ch: { tgId: string }, _o: unknown) => readingOf(ch));
 const describeChannel = vi.fn(async (c: { title: string }) => ({ ...c, about: `About ${c.title}` }));
-class TelegramError extends Error {
-  constructor(message: string, readonly code: string) {
-    super(message);
-  }
-}
 vi.mock('../src/server/telegram.js', () => ({
-  TelegramError,
   status: async () => ({ hasCredentials: true, authorized: tgState.authorized, user: null, pendingAuth: false }),
   searchChannels,
   fetchPosts,
@@ -344,7 +338,7 @@ describe('POST /api/planner/seeds and silent channels', () => {
     picks();
     const read = fetchPosts.getMockImplementation()!;
     fetchPosts.mockImplementation(async (ch, o) => {
-      if (ch.tgId === '3') throw new TelegramError('slow down', 'FLOOD_WAIT');
+      if (ch.tgId === '3') throw Object.assign(new Error('slow down'), { code: 'FLOOD_WAIT' });
       return read(ch, o);
     });
     const by = await suggest();

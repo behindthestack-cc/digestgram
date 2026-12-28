@@ -301,7 +301,8 @@ export async function suggestSeeds(input: {
       lastPosts.set(ch.tgId, lastPostOf(await tg.fetchPosts(ch, { limit: LOOKUP_POSTS, sinceUnix: 0 })));
     } catch (err) {
       console.warn(`[planner] last post of ${ch.username ?? ch.title} not read:`, (err as Error).message);
-      if (err instanceof tg.TelegramError && err.code === 'FLOOD_WAIT') break;
+      // A TelegramError's code. The library's own errors have numbers there.
+      if ((err as tg.TelegramError).code === 'FLOOD_WAIT') break;
     }
   }
   const lastPostFor = (tgId: string): LastPost => lastPosts.get(tgId) ?? null;
