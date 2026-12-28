@@ -11,7 +11,7 @@
           },
           {
             "role": "user",
-            "content": "{\n \"brief\": \"Releases and research in applied AI.\",\n \"description\": \"AI and machine learning news\",\n \"channels\": [\n  {\n   \"username\": \"ai_hub\",\n   \"title\": \"AI Hub\",\n   \"subscribers\": 90000,\n   \"about\": \"About AI Hub\"\n  },\n  {\n   \"username\": \"ml_daily\",\n   \"title\": \"ML Daily\",\n   \"subscribers\": 40000,\n   \"about\": \"About ML Daily\"\n  },\n  {\n   \"username\": \"memes_ai\",\n   \"title\": \"AI Memes\",\n   \"subscribers\": 120000,\n   \"about\": \"About AI Memes\"\n  },\n  {\n   \"username\": \"papers_ru\",\n   \"title\": \"Papers\",\n   \"subscribers\": 15000,\n   \"about\": \"About Papers\"\n  },\n  {\n   \"username\": \"tiny_lab\",\n   \"title\": \"Tiny Lab\",\n   \"subscribers\": 900,\n   \"about\": \"About Tiny Lab\"\n  },\n  {\n   \"username\": \"no_name\",\n   \"title\": \"Private\",\n   \"subscribers\": 5000,\n   \"about\": \"About Private\"\n  }\n ]\n}"
+            "content": "{\n \"brief\": \"Releases and research in applied AI.\",\n \"description\": \"AI and machine learning news\",\n \"channels\": [\n  {\n   \"username\": \"ai_hub\",\n   \"title\": \"AI Hub\",\n   \"subscribers\": 90000,\n   \"about\": \"About AI Hub\",\n   \"lastPost\": \"2026-12-28, today\"\n  },\n  {\n   \"username\": \"ml_daily\",\n   \"title\": \"ML Daily\",\n   \"subscribers\": 40000,\n   \"about\": \"About ML Daily\",\n   \"lastPost\": \"2026-12-27, 1 day ago\"\n  },\n  {\n   \"username\": \"memes_ai\",\n   \"title\": \"AI Memes\",\n   \"subscribers\": 120000,\n   \"about\": \"About AI Memes\",\n   \"lastPost\": \"2026-12-28, today\"\n  },\n  {\n   \"username\": \"papers_ru\",\n   \"title\": \"Papers\",\n   \"subscribers\": 15000,\n   \"about\": \"About Papers\",\n   \"lastPost\": \"2026-12-25, 3 days ago\"\n  },\n  {\n   \"username\": \"tiny_lab\",\n   \"title\": \"Tiny Lab\",\n   \"subscribers\": 900,\n   \"about\": \"About Tiny Lab\",\n   \"lastPost\": \"2026-12-28, today\"\n  },\n  {\n   \"username\": \"no_name\",\n   \"title\": \"Private\",\n   \"subscribers\": 5000,\n   \"about\": \"About Private\",\n   \"lastPost\": \"2026-12-28, today\"\n  }\n ]\n}"
           }
         ],
         "temperature": 0.2,
@@ -34,7 +34,7 @@
           },
           {
             "role": "user",
-            "content": "{\n \"brief\": \"Releases and research in applied AI.\",\n \"description\": \"AI and machine learning news\",\n \"channels\": [\n  {\n   \"username\": \"ai_hub\",\n   \"title\": \"AI Hub\",\n   \"subscribers\": 90000,\n   \"about\": \"About AI Hub\"\n  },\n  {\n   \"username\": \"ml_daily\",\n   \"title\": \"ML Daily\",\n   \"subscribers\": 40000,\n   \"about\": \"About ML Daily\"\n  },\n  {\n   \"username\": \"memes_ai\",\n   \"title\": \"AI Memes\",\n   \"subscribers\": 120000,\n   \"about\": \"About AI Memes\"\n  },\n  {\n   \"username\": \"papers_ru\",\n   \"title\": \"Papers\",\n   \"subscribers\": 15000,\n   \"about\": \"About Papers\"\n  },\n  {\n   \"username\": \"tiny_lab\",\n   \"title\": \"Tiny Lab\",\n   \"subscribers\": 900,\n   \"about\": \"About Tiny Lab\"\n  },\n  {\n   \"username\": \"no_name\",\n   \"title\": \"Private\",\n   \"subscribers\": 5000,\n   \"about\": \"About Private\"\n  }\n ]\n}"
+            "content": "{\n \"brief\": \"Releases and research in applied AI.\",\n \"description\": \"AI and machine learning news\",\n \"channels\": [\n  {\n   \"username\": \"ai_hub\",\n   \"title\": \"AI Hub\",\n   \"subscribers\": 90000,\n   \"about\": \"About AI Hub\",\n   \"lastPost\": \"2026-12-28, today\"\n  },\n  {\n   \"username\": \"ml_daily\",\n   \"title\": \"ML Daily\",\n   \"subscribers\": 40000,\n   \"about\": \"About ML Daily\",\n   \"lastPost\": \"2026-12-27, 1 day ago\"\n  },\n  {\n   \"username\": \"memes_ai\",\n   \"title\": \"AI Memes\",\n   \"subscribers\": 120000,\n   \"about\": \"About AI Memes\",\n   \"lastPost\": \"2026-12-28, today\"\n  },\n  {\n   \"username\": \"papers_ru\",\n   \"title\": \"Papers\",\n   \"subscribers\": 15000,\n   \"about\": \"About Papers\",\n   \"lastPost\": \"2026-12-25, 3 days ago\"\n  },\n  {\n   \"username\": \"tiny_lab\",\n   \"title\": \"Tiny Lab\",\n   \"subscribers\": 900,\n   \"about\": \"About Tiny Lab\",\n   \"lastPost\": \"2026-12-28, today\"\n  },\n  {\n   \"username\": \"no_name\",\n   \"title\": \"Private\",\n   \"subscribers\": 5000,\n   \"about\": \"About Private\",\n   \"lastPost\": \"2026-12-28, today\"\n  }\n ]\n}"
           }
         ],
         "temperature": 0.2,
@@ -57,7 +57,7 @@
           },
           {
             "role": "user",
-            "content": "{\n \"brief\": \"Releases and research in applied AI.\",\n \"description\": \"AI and machine learning news\",\n \"channels\": [\n  {\n   \"username\": \"ai_hub\",\n   \"title\": \"AI Hub\",\n   \"subscribers\": 90000,\n   \"about\": \"About AI Hub\"\n  },\n  {\n   \"username\": \"ml_daily\",\n   \"title\": \"ML Daily\",\n   \"subscribers\": 40000,\n   \"about\": \"About ML Daily\"\n  },\n  {\n   \"username\": \"memes_ai\",\n   \"title\": \"AI Memes\",\n   \"subscribers\": 120000,\n   \"about\": \"About AI Memes\"\n  },\n  {\n   \"username\": \"papers_ru\",\n   \"title\": \"Papers\",\n   \"subscribers\": 15000,\n   \"about\": \"About Papers\"\n  },\n  {\n   \"username\": \"tiny_lab\",\n   \"title\": \"Tiny Lab\",\n   \"subscribers\": 900,\n   \"about\": \"About Tiny Lab\"\n  },\n  {\n   \"username\": \"no_name\",\n   \"title\": \"Private\",\n   \"subscribers\": 5000,\n   \"about\": \"About Private\"\n  }\n ]\n}"
+            "content": "{\n \"brief\": \"Releases and research in applied AI.\",\n \"description\": \"AI and machine learning news\",\n \"channels\": [\n  {\n   \"username\": \"ai_hub\",\n   \"title\": \"AI Hub\",\n   \"subscribers\": 90000,\n   \"about\": \"About AI Hub\",\n   \"lastPost\": \"2026-12-28, today\"\n  },\n  {\n   \"username\": \"ml_daily\",\n   \"title\": \"ML Daily\",\n   \"subscribers\": 40000,\n   \"about\": \"About ML Daily\",\n   \"lastPost\": \"2026-12-27, 1 day ago\"\n  },\n  {\n   \"username\": \"memes_ai\",\n   \"title\": \"AI Memes\",\n   \"subscribers\": 120000,\n   \"about\": \"About AI Memes\",\n   \"lastPost\": \"2026-12-28, today\"\n  },\n  {\n   \"username\": \"papers_ru\",\n   \"title\": \"Papers\",\n   \"subscribers\": 15000,\n   \"about\": \"About Papers\",\n   \"lastPost\": \"2026-12-25, 3 days ago\"\n  },\n  {\n   \"username\": \"tiny_lab\",\n   \"title\": \"Tiny Lab\",\n   \"subscribers\": 900,\n   \"about\": \"About Tiny Lab\",\n   \"lastPost\": \"2026-12-28, today\"\n  },\n  {\n   \"username\": \"no_name\",\n   \"title\": \"Private\",\n   \"subscribers\": 5000,\n   \"about\": \"About Private\",\n   \"lastPost\": \"2026-12-28, today\"\n  }\n ]\n}"
           }
         ],
         "temperature": 0.2,
@@ -81,7 +81,9 @@
           "verified": false,
           "about": "About AI Memes",
           "recommended": true,
-          "reason": "One of the largest channels found for these keywords."
+          "reason": "One of the largest channels found for these keywords.",
+          "lastPost": 1798459200,
+          "silent": false
         },
         {
           "tgId": "1",
@@ -91,7 +93,9 @@
           "verified": false,
           "about": "About AI Hub",
           "recommended": true,
-          "reason": "One of the largest channels found for these keywords."
+          "reason": "One of the largest channels found for these keywords.",
+          "lastPost": 1798459200,
+          "silent": false
         },
         {
           "tgId": "2",
@@ -101,7 +105,9 @@
           "verified": false,
           "about": "About ML Daily",
           "recommended": true,
-          "reason": "One of the largest channels found for these keywords."
+          "reason": "One of the largest channels found for these keywords.",
+          "lastPost": 1798372800,
+          "silent": false
         },
         {
           "tgId": "4",
@@ -111,7 +117,9 @@
           "verified": false,
           "about": "About Papers",
           "recommended": true,
-          "reason": "One of the largest channels found for these keywords."
+          "reason": "One of the largest channels found for these keywords.",
+          "lastPost": 1798200000,
+          "silent": false
         },
         {
           "tgId": "6",
@@ -121,7 +129,9 @@
           "verified": false,
           "about": "About Private",
           "recommended": false,
-          "reason": ""
+          "reason": "",
+          "lastPost": 1798459200,
+          "silent": false
         },
         {
           "tgId": "5",
@@ -131,7 +141,9 @@
           "verified": false,
           "about": "About Tiny Lab",
           "recommended": false,
-          "reason": ""
+          "reason": "",
+          "lastPost": 1798459200,
+          "silent": false
         }
       ],
       "keywordsUsed": [

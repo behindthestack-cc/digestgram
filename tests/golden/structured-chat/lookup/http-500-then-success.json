@@ -85,7 +85,9 @@
           "about": "About AI Memes",
           "excerpts": [
             "Latest post of AI Memes"
-          ]
+          ],
+          "lastPost": 1798459200,
+          "silent": false
         },
         {
           "tgId": "1",
@@ -96,7 +98,9 @@
           "about": "About AI Hub",
           "excerpts": [
             "Latest post of AI Hub"
-          ]
+          ],
+          "lastPost": 1798459200,
+          "silent": false
         },
         {
           "tgId": "2",
@@ -107,7 +111,9 @@
           "about": "About ML Daily",
           "excerpts": [
             "Latest post of ML Daily"
-          ]
+          ],
+          "lastPost": 1798372800,
+          "silent": false
         }
       ],
       "searchCount": 0,

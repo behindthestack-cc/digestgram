@@ -12,8 +12,13 @@ import type { QuestionTarget } from '../src/shared/types.js';
  * site returned or threw, and the console lines.
  */
 
+/** The day the recorded runs take place: the date of a channel's last post is part of them. */
+const NOW = vi.hoisted(() => Date.UTC(2026, 11, 28, 12));
+
 // The seed ranking's Telegram search, with a fixed set of channels.
 vi.mock('../src/server/telegram.js', () => {
+  // Days since the last post, by title: today unless named here. None is silent.
+  const quiet: Record<string, number> = { 'ML Daily': 1, Papers: 3 };
   const channel = (n: number, username: string, title: string, participants: number) => ({
     tgId: String(n),
     username,
@@ -30,7 +35,9 @@ vi.mock('../src/server/telegram.js', () => {
   return {
     searchChannels: vi.fn(async (query: string) => found[query] ?? []),
     status: vi.fn(async () => ({ hasCredentials: true, authorized: true, user: null, pendingAuth: false })),
-    fetchPosts: vi.fn(async (ch: { title: string }) => [{ text: `Latest post of ${ch.title}` }]),
+    fetchPosts: vi.fn(async (ch: { title: string }) =>
+      Object.assign([{ text: `Latest post of ${ch.title}`, date: NOW / 1000 - (quiet[ch.title] ?? 0) * 86400 }], { reach: 'cut' as const }),
+    ),
     describeChannel: vi.fn(async (ch: { title: string }) => ({ ...ch, about: `About ${ch.title}` })),
     toCandidate: (ch: { tgId: string; username: string | null; title: string; participants: number | null; verified: boolean; about: string | null }) => ({
       tgId: ch.tgId,
@@ -51,6 +58,9 @@ const { DIGEST_INSTRUCTIONS, digestTask } = await import('../src/server/pipeline
 const { writeDigest, normalizeDoc } = await import('../src/server/pipeline/writer.js');
 
 beforeEach(() => {
+  // Only the date: the repeated requests to the model wait on real timers.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
   loadConfig();
 });
 
