@@ -1,6 +1,9 @@
+// @vitest-environment happy-dom
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { NewSelectionPage } from '../src/client/pages/NewSelection.js';
+import { mounted } from './helpers/mounted.js';
 import { NewSelectionForm } from '../src/client/selection/NewSelectionForm.js';
 import { ModelSelect } from '../src/client/selection/ModelField.js';
 import { latestOnly } from '../src/client/selection/latestOnly.js';
@@ -97,6 +100,31 @@ describe('the form for a new selection', () => {
     });
     expect(old).toContain('Some old values aren’t known');
     expect(old).toContain('reconstructed');
+  });
+
+  const unknownAre = (...keys: (keyof SelectionPreview['known'])[]) =>
+    ({ ...preview, known: Object.fromEntries(Object.keys(preview.known).map((k) => [k, !keys.includes(k as never)])) as SelectionPreview['known'] });
+  const applied = 'Relevance, signal and the two switches below are applied and recorded.';
+  const alsoUnknown = 'The topic and the model are only once Jev is asked, a rule only once you change it.';
+  const BUTTON = '>Apply these values<';
+
+  it.each(['relevanceThreshold', 'minSignal', 'dropKinds'] as const)('offers to apply the values shown where %s isn’t known (#260)', (key) => {
+    expect(form(unknownAre(key), { onApply: () => {} })).toContain(BUTTON);
+  });
+
+  it('offers no button where only the topic, the model or the rules aren’t known, or Jev is off (#260)', () => {
+    expect(form(unknownAre('criteria', 'model', 'prefilter'), { onApply: () => {} })).not.toContain(BUTTON);
+    expect(form({ ...unknownAre('minSignal'), jevOff: true }, { onApply: () => {} })).not.toContain(BUTTON);
+  });
+
+  it('says after the button that the values are applied, and what isn’t yet only where it isn’t known (#260)', () => {
+    const html = form(unknownAre('minSignal'), { onApply: () => {}, applied: 'button' });
+    expect(html).toContain(applied);
+    expect(html).not.toContain(alsoUnknown);
+    expect(html).not.toContain(BUTTON);
+    for (const key of ['criteria', 'model', 'prefilter'] as const) {
+      expect(form(unknownAre('minSignal', key), { applied: 'button' })).toContain(alsoUnknown);
+    }
   });
 
   it('shows no scores when Jev was switched off', () => {
@@ -333,5 +361,35 @@ describe('the form’s fields and examples (#93)', () => {
     const html = form(preview);
     expect(html.indexOf('What to look for')).toBeLessThan(html.indexOf('Model: typesafe/jev-1.16'));
     expect(html.indexOf('Model: typesafe/jev-1.16')).toBeLessThan(html.indexOf('What a post needs to be kept'));
+  });
+});
+
+describe('“Apply these values” on the page (#260)', () => {
+  it('sends apply with the preview and with the start, and not before the click', async () => {
+    const old = {
+      ...preview,
+      start: preview.settings,
+      origins: { ...preview.origins, relevanceThreshold: 'unknown' },
+      known: { ...preview.known, relevanceThreshold: false },
+    };
+    const sent: { url: string; apply?: boolean }[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const answer = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+      if (init?.method === 'POST') sent.push({ url, apply: JSON.parse(String(init.body)).apply });
+      if (url.endsWith('/preview')) return answer({ preview: old });
+      if (url.endsWith('/selections')) return answer({ runId: 'run_9', selectionId: 'sel_9' });
+      if (url === '/api/selections/sel_1') return answer({ selection: { name: 'Old', projectId: 'prj_1', projectName: 'Rock pools', createdAt: '2026-03-01T10:00:00.000Z' } });
+      return answer({ models: [], chat: [], decisions: [] });
+    });
+    const shown = await mounted(<NewSelectionPage id="sel_1" />);
+    const pause = () => shown.act(() => new Promise((r) => setTimeout(r, 300)));
+    await pause();
+    await shown.click('Apply these values');
+    await pause();
+    await shown.click('Make this selection');
+    expect(sent.map((r) => [r.url.split('/').pop(), r.apply])).toEqual([['preview', undefined], ['preview', true], ['selections', true]]);
+    await shown.leave();
+    vi.unstubAllGlobals();
+    location.hash = '';
   });
 });

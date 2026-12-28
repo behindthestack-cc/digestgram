@@ -50,8 +50,8 @@ const unknownOne = () => {
   return readSource(id)!;
 };
 
-const make = async (from: string, settings: Parameters<typeof startSelectionJob>[1]) => {
-  const job = startSelectionJob(from, settings);
+const make = async (from: string, settings: Parameters<typeof startSelectionJob>[1], options: Parameters<typeof startSelectionJob>[2] = {}) => {
+  const job = startSelectionJob(from, settings, options);
   if (!job.ok) throw new Error(job.error);
   await waitForRun(job.runId);
   return job.selectionId;
@@ -86,6 +86,15 @@ describe('a selection whose thresholds nobody knows', () => {
     const id = await make(source.selectionId, source.start.settings);
     expect(db.listPosts(id).map((p) => p.jev)).toEqual(db.listPosts(source.selectionId).map((p) => p.jev));
     expect(db.selectionSnapshot(id)!.thresholds).toEqual(source.snapshot!.thresholds);
+  });
+
+  it('lets the posts above 0.30 in when the values shown are applied unchanged (#260)', async () => {
+    const source = unknownOne();
+    const id = await make(source.selectionId, source.start.settings, { apply: true });
+    const kept = (selection: string) => db.listPosts(selection).filter((p) => p.jev?.keep).length;
+    expect(source.start.settings.relevanceThreshold).toBe(0.3);
+    expect(kept(id)).toBeGreaterThan(kept(source.selectionId));
+    expect(db.selectionSnapshot(id)!.thresholds.relevanceThreshold).toEqual({ origin: 'recorded', recorded: 0.3 });
   });
 
   it('records the values that were applied once something is changed', async () => {
