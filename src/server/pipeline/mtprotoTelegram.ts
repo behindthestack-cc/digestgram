@@ -8,5 +8,5 @@ import type { TelegramPort } from './walk.js';
 export const mtprotoTelegram: TelegramPort = {
   resolveSeed: async (username) => tg.describeChannel(await tg.resolveChannel(username)),
   readPosts: (channel, opts) => tg.fetchPosts(channel, opts),
-  similarChannels: (channel, limit) => tg.similarChannels(channel, limit),
+  similarChannels: (channel, limit, opts) => tg.similarChannels(channel, limit, opts),
 };

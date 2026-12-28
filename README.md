@@ -425,9 +425,10 @@ from another.
 - An OpenRouter key from <https://openrouter.ai/settings/keys>
 
 > Telegram only exposes "similar channels" (`channels.getChannelRecommendations`) to user
-> accounts, and returns the full list only for channels the account has joined. That is why
-> the app logs in as you and joins public channels while walking. Non-Premium accounts get a
-> shorter list per channel.
+> accounts. That is why the app logs in as you. Telegram may ask for a membership before it
+> names a channel’s similar channels, and joining is then the way to expand that channel. The app
+> joins only with `telegram.joinPublicChannels: true`. Non-Premium accounts get a shorter list per
+> channel.
 
 ## Quick start
 
@@ -505,7 +506,8 @@ The four efforts can be changed at runtime on the **Settings** page. The app sto
 SQLite and it wins over `config/config.yaml`, so the file (comments included) is never rewritten;
 **Back to config.yaml** drops the override again.
 - `llm.writerMaxTokens` / `llm.writerTimeoutMs` — output budget and timeout for the writer. These settings decide the room of short and medium digests. A long one gets 48,000 tokens and the time to write them, or these settings where they are more, never more than the model can write
-- `telegram.maxRequestsPerSecond`, `floodWaitMaxSeconds`, `maxJoinsPerRun` — politeness
+- `telegram.maxRequestsPerSecond`, `floodWaitMaxSeconds` — politeness
+- `telegram.joinPublicChannels` — may the app join a channel to get its similar channels (off by default); `telegram.maxJoinsPerRun` — the most channels a walk joins
 
 ### Reasoning models
 
@@ -927,7 +929,8 @@ npx tsx scripts/comment-judgement.ts --in <sample.jsonl> --out <folder> [--estim
 
 - Telegram's API terms ask that data not be used to train AI models; this app only reads
   public channels to write digests for you.
-- The app joins public channels it walks (required for similar-channel data) and never posts.
-  `telegram.maxJoinsPerRun` caps that per run.
+- The app joins no channel unless `telegram.joinPublicChannels` is on, and never posts. With it on,
+  it joins a public channel only where Telegram asks for a membership to name its similar channels;
+  `telegram.maxJoinsPerRun` caps those joins per run.
 - `FLOOD_WAIT` errors are retried up to `telegram.floodWaitMaxSeconds`; beyond that the run
   stops with a clear message instead of hammering the API.

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { interpolate, loadConfig, publicConfig } from '../src/server/config.js';
 import { normalizeDoc } from '../src/server/pipeline/writer.js';
 
@@ -195,5 +195,47 @@ describe('normalizeDoc', () => {  it('accepts snake_case, aliases and missing fi
     expect(normalized.sections[0]?.blocks[1]?.postId).toBe('q1');
     expect(normalized.notable).toEqual([{ postId: 'q1', why: 'because' }]);
     expect(normalized.themes).toEqual(['one', 'two']);
+  });
+});
+
+describe('telegram.joinPublicChannels (#4)', () => {
+  const read = (yaml: string) => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bd-join-')), 'config.yaml');
+    fs.writeFileSync(file, yaml);
+    const previous = process.env.CONFIG_PATH;
+    process.env.CONFIG_PATH = file;
+    try {
+      return loadConfig().telegram.joinPublicChannels;
+    } finally {
+      if (previous === undefined) delete process.env.CONFIG_PATH;
+      else process.env.CONFIG_PATH = previous;
+      loadConfig();
+    }
+  };
+  const says = (value: string) => read(`telegram:\n  joinPublicChannels: ${value}\n`);
+
+  it('is off unless somebody switched it on, in the code and in the shipped file', () => {
+    expect(read('server:\n  port: 4477\n')).toBe(false);
+    expect(read(fs.readFileSync(path.join(process.cwd(), 'config', 'config.yaml'), 'utf8'))).toBe(false);
+  });
+
+  it.each(['true', 'TRUE', 'Yes', 'on', 'oN', '1', '"True"', "'yes'", '"ON"', '"1"'])('is on for %s', (value) => {
+    expect(says(value)).toBe(true);
+  });
+
+  it.each(['false', 'False', 'NO', 'off', 'Off', '0', '"false"', "'No'", '"OFF"', '"0"'])('is off for %s', (value) => {
+    expect(says(value)).toBe(false);
+  });
+
+  it('is off for an empty value, also one of a variable that is not set', () => {
+    vi.stubEnv('JOIN_CHANNELS', '');
+    for (const value of ['', '~', 'null', '""', '"   "', '"${JOIN_CHANNELS}"', '${JOIN_CHANNELS}']) expect(says(value), value).toBe(false);
+    vi.unstubAllEnvs();
+  });
+
+  it('refuses the start for anything else, naming the setting and the words', () => {
+    for (const value of ['maybe', '2', '[1]']) {
+      expect(() => says(value), value).toThrow(/telegram\.joinPublicChannels: use true, yes, on or 1, or false, no, off or 0/);
+    }
   });
 });

@@ -54,13 +54,17 @@
       "limit": 10
     },
     {
+      "similar": "c",
+      "limit": 10
+    },
+    {
       "read": "d",
       "limit": 50,
       "sinceOffset": -2592000
     },
     {
       "pause": 250,
-      "runRowWrites": 13
+      "runRowWrites": 14
     }
   ],
   "rowsWritten": [
@@ -410,6 +414,48 @@
           "channelsDiscovered": 3,
           "channelsFetched": 3,
           "channelsExpanded": 0,
+          "channelsGatedOut": 0,
+          "postsFetched": 6,
+          "postsAfterPrefilter": 6,
+          "postsAfterJev": 6,
+          "postsAfterLlm": 0,
+          "postsInDigest": 0
+        },
+        "cost": {
+          "jevCalls": 1,
+          "jevInputTokens": 800,
+          "jevCostUsd": 0.0002,
+          "chatCalls": 0,
+          "chatInputTokens": 0,
+          "chatOutputTokens": 0,
+          "chatCostUsd": 0,
+          "totalUsd": 0.0002
+        },
+        "depthReached": 0,
+        "startedAt": "<time>",
+        "finishedAt": null,
+        "durationMs": null,
+        "llmFilterUsed": false,
+        "models": {
+          "planner": "minimax/minimax-m4",
+          "filter": "test/filter",
+          "writer": "test/writer",
+          "jev": "typesafe/jev-1.14"
+        },
+        "lookbackHours": 720,
+        "appVersion": "<app-version>"
+      }
+    },
+    {
+      "status": "running",
+      "phase": "jev",
+      "error": null,
+      "digestId": null,
+      "stats": {
+        "funnel": {
+          "channelsDiscovered": 4,
+          "channelsFetched": 3,
+          "channelsExpanded": 1,
           "channelsGatedOut": 0,
           "postsFetched": 6,
           "postsAfterPrefilter": 6,
@@ -1553,6 +1599,11 @@
       "message": "No similar channels for A: similar channels unavailable on purpose"
     },
     {
+      "type": "log",
+      "level": "info",
+      "message": "Joined @b to get its similar channels."
+    },
+    {
       "type": "channel",
       "level": "info",
       "message": "D — queued",
@@ -1632,6 +1683,11 @@
         },
         "participants": 50000
       }
+    },
+    {
+      "type": "log",
+      "level": "warn",
+      "message": "No similar channels for C: join cap reached"
     },
     {
       "type": "phase",
