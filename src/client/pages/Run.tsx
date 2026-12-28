@@ -59,6 +59,8 @@ function PageOfRun({ id }: { id: string }) {
   const [stage, setStage] = useState<'all' | 'prefilter' | 'jev' | 'llm'>('jev');
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  // Apart from `error`, which the next answer about the run clears.
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   const { ask } = useFollow(
     () => ({
@@ -101,10 +103,11 @@ function PageOfRun({ id }: { id: string }) {
 
   const cancel = async () => {
     setCancelling(true);
+    setCancelError(null);
     try {
       await api.cancelRun(id);
     } catch (err) {
-      setError((err as Error).message);
+      setCancelError((err as Error).message);
     } finally {
       setCancelling(false);
     }
@@ -122,10 +125,16 @@ function PageOfRun({ id }: { id: string }) {
 
   if (error && !run) return <Callout tone="bad">{error}</Callout>;
   if (!run) return <Spinner />;
+  const problems = (
+    <>
+      {error ? <Callout tone="bad">{error}</Callout> : null}
+      {cancelError && run.status === 'running' ? <Callout tone="bad">{cancelError}</Callout> : null}
+    </>
+  );
   if (run.kind === 'selection') {
     return (
       <>
-        {error ? <Callout tone="bad">{error}</Callout> : null}
+        {problems}
         <SelectionRunPage run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
@@ -134,7 +143,7 @@ function PageOfRun({ id }: { id: string }) {
   if (run.kind === 'merge') {
     return (
       <>
-        {error ? <Callout tone="bad">{error}</Callout> : null}
+        {problems}
         <MergeRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
@@ -143,7 +152,7 @@ function PageOfRun({ id }: { id: string }) {
   if (run.kind === 'combine') {
     return (
       <>
-        {error ? <Callout tone="bad">{error}</Callout> : null}
+        {problems}
         <CombineRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
@@ -152,7 +161,7 @@ function PageOfRun({ id }: { id: string }) {
   if (run.kind === 'comments') {
     return (
       <>
-        {error ? <Callout tone="bad">{error}</Callout> : null}
+        {problems}
         <CommentsRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
@@ -161,7 +170,7 @@ function PageOfRun({ id }: { id: string }) {
   if (run.kind === 'scope_check') {
     return (
       <>
-        {error ? <Callout tone="bad">{error}</Callout> : null}
+        {problems}
         <ScopeCheckRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
@@ -170,7 +179,7 @@ function PageOfRun({ id }: { id: string }) {
   if (run.kind === 'trial') {
     return (
       <>
-        {error ? <Callout tone="bad">{error}</Callout> : null}
+        {problems}
         <TrialRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
@@ -179,7 +188,7 @@ function PageOfRun({ id }: { id: string }) {
   if (run.kind === 'question') {
     return (
       <>
-        {error ? <Callout tone="bad">{error}</Callout> : null}
+        {problems}
         <QuestionRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
@@ -188,7 +197,7 @@ function PageOfRun({ id }: { id: string }) {
   if (run.kind === 'digest') {
     return (
       <>
-        {error ? <Callout tone="bad">{error}</Callout> : null}
+        {problems}
         <DigestRun run={run} events={events} cancelling={cancelling} onCancel={() => void cancel()} />
       </>
     );
@@ -227,11 +236,13 @@ function PageOfRun({ id }: { id: string }) {
           <RunResults run={run} />
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {run.status === 'running' && !WRITING_PHASES.includes(run.phase) ? (
+          {run.status !== 'running' ? null : WRITING_PHASES.includes(run.phase) ? (
+            <p className="text-[13px] text-ink">It is too late to cancel.</p>
+          ) : (
             <Button variant="danger" onClick={cancel} loading={cancelling} icon={<Ban className="h-4 w-4" />}>
               Cancel
             </Button>
-          ) : null}
+          )}
           {run.digestId && !run.deleted?.includes('digest') ? (
             <Button variant="primary" onClick={() => (window.location.hash = `#/digest/${run.digestId}`)} icon={<BookOpen className="h-4 w-4" />}>
               Open digest
@@ -240,7 +251,7 @@ function PageOfRun({ id }: { id: string }) {
         </div>
       </header>
 
-      {error ? <Callout tone="bad">{error}</Callout> : null}
+      {problems}
       {run.error ? <Callout tone="bad">{run.error}</Callout> : null}
 
       <PhaseStrip status={run.status} phase={run.phase} events={events} digest={digest} selected={made?.status === 'finished' && made.collection.status === 'finished'} />

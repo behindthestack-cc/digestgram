@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RunPage } from '../src/client/pages/Run.js';
 import { CollectionView } from '../src/client/pages/Collection.js';
+import { AfterSelection } from '../src/client/runs/AfterSelection.js';
 import { buildFrozenDb, FROZEN_040_SQL, FROZEN_050_SQL } from './helpers/frozenDb.js';
 import { mounted } from './helpers/mounted.js';
 import { PhaseStrip } from '../src/client/runs/PhaseStrip.js';
@@ -58,6 +59,73 @@ const logged = (message: string, id = 1): RunEvent => ({ id, ts: new Date(2026, 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+const refusal = 'It is too late to cancel: the writer has started.';
+
+describe('a refused cancel', () => {
+  const beat = (page: Awaited<ReturnType<typeof mounted>>) => page.act(() => vi.advanceTimersByTimeAsync(2000));
+
+  it.each(['walk', 'digest'] as const)('stays on the page of a %s run until the next click', async (kind) => {
+    vi.useFakeTimers();
+    let cancels = 0;
+    server({
+      'GET /api/runs/run_a': answer(run({ kind })),
+      'POST /api/runs/run_a/cancel': () => (++cancels === 1 ? new Error(refusal) : new Promise(() => {})),
+    });
+    const page = await mounted(<RunPage id="run_a" />);
+    await page.click('Cancel');
+    await beat(page);
+    expect(page.text()).toContain(refusal);
+
+    await page.click('Cancel');
+    expect(page.text()).not.toContain(refusal);
+    await page.leave();
+  });
+
+  it('goes at the end of the run', async () => {
+    vi.useFakeTimers();
+    let ended = false;
+    server({
+      'GET /api/runs/run_a': () => answer(run(ended ? { status: 'done', phase: 'done' } : {}))(),
+      'POST /api/runs/run_a/cancel': () => new Error(refusal),
+    });
+    const page = await mounted(<RunPage id="run_a" />);
+    await page.click('Cancel');
+    ended = true;
+    await beat(page);
+    expect(page.text()).not.toContain(refusal);
+    await page.leave();
+  });
+
+  it('of the question a run started goes at the end of the question', async () => {
+    vi.useFakeTimers();
+    let ended = false;
+    server({
+      'GET /api/runs/run_q': () => answer(run({ id: 'run_q', kind: 'question', ...(ended ? { status: 'done', phase: 'done' } : {}) }))(),
+      'POST /api/runs/run_q/cancel': () => new Error(refusal),
+    });
+    const walk = run({ status: 'done', phase: 'done', stats: { ...stats(), thenRun: { choice: 'prompt', runId: 'run_q', analysisId: 'ana_1', name: 'Crabs' } } as never });
+    const selection = { id: 'sel_1', projectId: 'prj_1', status: 'finished', collection: { status: 'finished' } } as never;
+    const page = await mounted(<AfterSelection run={walk} selection={selection} />);
+    await page.click('Cancel');
+    expect(page.text()).toContain(refusal);
+
+    ended = true;
+    await beat(page);
+    expect(page.text()).not.toContain(refusal);
+    await page.leave();
+  });
+});
+
+describe('a walk whose digest is being written', () => {
+  it.each(['write', 'proofread', 'render'] as const)('says in the phase “%s”, where Cancel was, that it is too late', async (phase) => {
+    server({ 'GET /api/runs/run_a': answer(run({ phase })) });
+    const page = await mounted(<RunPage id="run_a" />);
+    expect(page.text()).toContain('It is too late to cancel.');
+    expect([...page.box.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Cancel');
+    await page.leave();
+  });
 });
 
 describe('going from one run straight to another', () => {
