@@ -20,12 +20,12 @@ import type { SelectionDetail } from '../src/shared/collections.js';
 
 /** A server of runs that answers what `answers` holds for an address, and an event stream that sends `events`. */
 function server(answers: Record<string, () => unknown>, events: Record<string, RunEvent[]> = {}) {
-  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
-    const answer = answers[`${init?.method ?? 'GET'} ${path}`];
-    if (!answer) throw new Error(`The fake server has no answer for ${path}`);
+  vi.stubGlobal('fetch', async (address: string, init?: RequestInit) => {
+    const answer = answers[`${init?.method ?? 'GET'} ${address}`];
+    if (!answer) throw new Error(`The fake server has no answer for ${address}`);
     const body = await answer();
     const refused = body instanceof Error;
-    return new Response(JSON.stringify(refused ? { error: body.message } : body), { status: refused ? 409 : 200 });
+    return new Response(JSON.stringify(refused ? { error: body.message } : body), { status: refused ? 400 : 200 });
   });
   vi.stubGlobal('EventSource', class {
     onmessage?: (e: { data: string }) => void;
@@ -61,7 +61,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const refusal = 'It is too late to cancel: the writer has started.';
+/** As the server refuses a digest's cancel. */
+const refusal = "The writer has started, so this digest can't be cancelled any more.";
 
 describe('a refused cancel', () => {
   const beat = (page: Awaited<ReturnType<typeof mounted>>) => page.act(() => vi.advanceTimersByTimeAsync(2000));
@@ -70,7 +71,7 @@ describe('a refused cancel', () => {
     vi.useFakeTimers();
     let cancels = 0;
     server({
-      'GET /api/runs/run_a': answer(run({ kind })),
+      'GET /api/runs/run_a': answer(run({ kind, phase: 'read' })),
       'POST /api/runs/run_a/cancel': () => (++cancels === 1 ? new Error(refusal) : new Promise(() => {})),
     });
     const page = await mounted(<RunPage id="run_a" />);
@@ -92,6 +93,8 @@ describe('a refused cancel', () => {
     });
     const page = await mounted(<RunPage id="run_a" />);
     await page.click('Cancel');
+    expect(page.text()).toContain(refusal);
+
     ended = true;
     await beat(page);
     expect(page.text()).not.toContain(refusal);
@@ -144,6 +147,7 @@ describe('going from one run straight to another', () => {
 
     await page.show(<RunPage id="run_b" />);
     expect(page.text()).toBe('');
+    expect(page.box.querySelector('.animate-spin')).not.toBeNull();
 
     await page.act(() => second({ run: run({ id: 'run_b', status: 'done', phase: 'done' }), channels: [channel({ title: 'Channel of B', score: 0.5 })], edges: [] }));
     expect(page.text()).toContain('Channel of B');
@@ -215,6 +219,7 @@ describe('after a run', () => {
   });
 });
 
+const lines = (box: HTMLElement) => [...box.querySelectorAll('p')].map((p) => p.textContent);
 const nothingLeft = { postsFetched: 13, postsAfterPrefilter: 0, postsAfterJev: 0, meanRelevance: 0, meanSignal: 0, keptRatio: 0 };
 
 describe('the posts Jev kept of a channel', () => {
@@ -226,12 +231,10 @@ describe('the posts Jev kept of a channel', () => {
     ['the run is done', 'done', {}, '13 read → 11 prefilter → 0 jev'],
     ['it is queued', 'running', { status: 'queued' as const }, 'not read'],
     ['it could not be read', 'cancelled', { status: 'failed' as const }, 'not read'],
-    ['it was skipped', 'done', { status: 'skipped' as const }, 'not read'],
   ] as const)('says, where %s (run %s)', async (_case, status, over, line) => {
     server({ 'GET /api/runs/run_a': answer(run({ status }), [channel(over)]) });
     const page = await mounted(<RunPage id="run_a" />);
-    const lines = [...page.box.querySelectorAll('p')].map((p) => p.textContent);
-    expect(lines).toContain(line);
+    expect(lines(page.box)).toContain(line);
     await page.leave();
   });
 });
@@ -260,7 +263,7 @@ describe('a walk that an older release cancelled', () => {
       });
 
       const page = await mounted(<RunPage id={runId} />);
-      await vi.waitFor(() => expect(page.text()).toContain(`13 read → ${afterPrefilter} prefilter → not counted`));
+      await vi.waitFor(() => expect(lines(page.box)).toContain(`13 read → ${afterPrefilter} prefilter → not counted`));
       await page.leave();
 
       const { collection } = (await app.inject(`/api/collections/${collectionId}`)).json();

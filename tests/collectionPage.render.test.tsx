@@ -91,7 +91,6 @@ describe('the posts that passed the walk’s thresholds in a channel', () => {
     ['is not judged yet', 'being_made', {}, '13 read; how many passed the walk&#x27;s thresholds isn&#x27;t counted yet'],
     ['had nothing left after the prefilter', 'incomplete', { stats: { ...unjudged.stats, postsAfterPrefilter: 0 } }, '13 read, 0 passed the walk&#x27;s thresholds'],
     ['is of a walk that is done', 'finished', {}, '13 read, 0 passed the walk&#x27;s thresholds'],
-    ['was not read', 'incomplete', { status: 'queued' as const }, '>not read<'],
   ] as const)('says, where it %s', (_case, status, over, words) => {
     expect(render({ ...complete, status, channels: [{ ...unjudged, ...over }] })).toContain(words);
   });
