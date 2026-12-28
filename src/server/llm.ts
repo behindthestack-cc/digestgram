@@ -2,6 +2,7 @@ import { effectiveEffort, globalEffort } from './appSettings.js';
 import { getConfig } from './config.js';
 import { moreTime, refusedRequest, whatHappened } from './failureWords.js';
 import { openRouterKey } from './secrets.js';
+import { heldAtStop, unlessStopped } from './stop.js';
 import { moreRoom, timeToFill, type CutOff } from './outputLimit.js';
 import { addUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 import type { LookupSource } from '../shared/planner.js';
@@ -198,6 +199,7 @@ async function postJson(url: string, body: { model: string; [key: string]: unkno
   let patienceLeft = MOST_PATIENCE_MS;
   let longer = 2000;
   for (let attempt = 1; ; ) {
+    await heldAtStop();
     /** What the endpoint's Retry-After says; null unless its refusal is one to wait out. */
     let retryAfter: number | null = null;
     const controller = new AbortController();
@@ -238,6 +240,7 @@ async function postJson(url: string, body: { model: string; [key: string]: unkno
       }
     } finally {
       clearTimeout(timer);
+      await heldAtStop(); // a job doesn't hear how the request ended
     }
     if (retryAfter !== null && patience) {
       if (patienceLeft <= 0) throw failure!;
@@ -585,7 +588,7 @@ export async function listModels(force = false): Promise<{ chat: ModelInfo[]; de
     };
     const url = `${cfg.llm.baseUrl.replace(/\/$/, '')}/models${query}`;
     assertSendable(url, auth);
-    const res = await fetch(url, { headers: auth }).catch(unreadable('OpenRouter couldn’t be reached'));
+    const res = await unlessStopped(() => fetch(url, { headers: auth })).catch(unreadable('OpenRouter couldn’t be reached'));
     if (!res.ok) throw new LlmError(`Could not list models (HTTP ${res.status}).`, res.status);
     const json = (await res.json().catch(unreadable('OpenRouter’s answer couldn’t be read'))) as { data?: any[] };
     return (json.data ?? []).map((m) => ({

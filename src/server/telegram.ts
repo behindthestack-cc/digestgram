@@ -7,6 +7,7 @@ import { getSetting, setSetting } from './db.js';
 import { countsOf } from './postCounts.js';
 import { setSecret, telegramCredentials } from './secrets.js';
 import { kindOfError, TelegramLog } from './telegramLog.js';
+import { heldAtStop, serverIsStopping, unlessStopped } from './stop.js';
 import { appVersion } from './version.js';
 import type { ChannelCandidate } from '../shared/types.js';
 import type { NewPost } from './db.js';
@@ -63,7 +64,7 @@ let lastRequestAt = 0;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Never let a Telegram call hang the UI or a run. */
+/** Never let a Telegram call hang the UI or a run. A job that the stop broke off doesn't hear its end. */
 async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   try {
@@ -75,6 +76,7 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): P
     ]);
   } finally {
     if (timer) clearTimeout(timer);
+    await heldAtStop();
   }
 }
 
@@ -174,6 +176,7 @@ export async function tgCall(
   const maxWait = opts.maxWaitSeconds ?? getConfig().telegram.floodWaitMaxSeconds;
   for (let attempt = 0; attempt < 4; attempt++) {
     if (opts.throttle !== false) await throttle();
+    await heldAtStop();
     countRequest();
     try {
       return await withTimeout(fn(), opts.timeoutMs ?? 30_000, 'request');
@@ -232,6 +235,28 @@ function friendlyAuthError(err: Any): TelegramError {
 
 // ------------------------------------------------------------------ lifecycle
 
+/**
+ * The stop of the server ends the connection for good: whatever connects asks here. A job waits for the
+ * exit, and a request of a page fails.
+ */
+async function unlessEnded(): Promise<void> {
+  await heldAtStop();
+  if (serverIsStopping()) throw new TelegramError('The server is stopping.', 'STOPPING');
+}
+
+/**
+ * The library also connects by itself, a second after a connection broke, and its `disconnect` misses one
+ * that is still being made.
+ */
+class EndingSocket extends PromisedNetSockets {
+  async connect(...to: unknown[]): Promise<void> {
+    await unlessEnded();
+    await super.connect(...to);
+    if (serverIsStopping()) await this.close();
+    await unlessEnded();
+  }
+}
+
 export function telegramClientOptions() {
   return {
     connectionRetries: 4,
@@ -239,6 +264,7 @@ export function telegramClientOptions() {
     // The library would sleep through a pause of up to 60 seconds and tell nobody (#139).
     floodSleepThreshold: 0,
     autoReconnect: true,
+    networkSocket: EndingSocket,
     deviceModel: 'Digestgram',
     appVersion: appVersion(),
     systemVersion: process.platform,
@@ -258,7 +284,7 @@ async function connectFirst(c: Any): Promise<void> {
   // the client would come back beside the new one.
   let socket: Any;
   let givenUp = false;
-  c.networkSocket = class extends PromisedNetSockets {
+  c.networkSocket = class extends EndingSocket {
     async connect(...args: unknown[]) {
       if (givenUp) throw new Error('This client was given up.');
       socket = this;
@@ -283,13 +309,20 @@ async function connectFirst(c: Any): Promise<void> {
 /** Callers that come while the first connection is under way share it. A client that has had one is kept. */
 async function connect(c: Any): Promise<void> {
   await firstConnection;
-  if (!c.connected) await unwaited(c.connect());
+  if (c.connected) return;
+  await unlessEnded();
+  await unwaited(c.connect());
 }
 
-async function ensureClient(): Promise<Any> {
+/** The client, connected. A job gets none once the server is stopping. */
+const ensureClient = (): Promise<Any> => unlessStopped(connectedClient);
+
+async function connectedClient(): Promise<Any> {
   const creds = telegramCredentials();
   if (!creds) throw new TelegramError('Telegram api_id / api_hash are not configured yet.', 'NO_CREDENTIALS');
   const key = `${creds.apiId}:${creds.apiHash}`;
+  // Not after the look at `client`: two callers at once would each make one.
+  if (!client?.connected) await unlessEnded();
   if (client && clientCredsKey === key) {
     const c = client;
     await connect(c);

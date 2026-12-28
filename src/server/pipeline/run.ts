@@ -20,6 +20,7 @@ import { recorded } from '../snapshot.js';
 import { digestReady, shapeDigest, windowEndOf, writeDigestFrom, type DigestJob } from './digest.js';
 import { NOTHING, type RunThen } from '../../shared/thenRun.js';
 import type { Id, Project } from '../../shared/types.js';
+import { heldAtStop } from '../stop.js';
 
 export interface StartRunResult {
   runId: Id;
@@ -108,6 +109,7 @@ async function execute(
     ledger.cancelled();
     return;
   }
+  await heldAtStop();
   db.finishWalk(runId);
   if (walkQuestion.own) {
     const made = await makeCriteriaSelection(runId, selectionId, plan, ledger);

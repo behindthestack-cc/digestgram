@@ -198,6 +198,14 @@ describe('the login check without a pause', () => {
 });
 
 describe('a first connection that is given up', () => {
+  it('is given up for everybody who came while it was under way', async () => {
+    fails('connect', 'HANG');
+    void telegram.status();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect((await after(telegram.searchChannels('tide'), 14_500)).error?.message).toBe('Telegram did not answer in time (connect).');
+  });
+
   /** What becomes of each socket the library opens; its own `connect` and `destroy` run here. */
   const fates = [
     ['is still being made', () => {}],

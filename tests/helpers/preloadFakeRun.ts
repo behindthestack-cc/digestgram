@@ -3,6 +3,8 @@
  * stops for good where `STOP_IN` says, `walk`, `writer` or `jev`. It then prints "STOPPED_THERE".
  * With `SIGNAL_BEFORE_LISTEN`, the server is sent SIGTERM just before it listens. With `SIGINT_TWICE`,
  * a SIGINT is followed by another, as npm passes on a Ctrl-C; it prints "SECOND SIGINT" when that arrives.
+ * `REAL` names one of the two that stays real, `telegram` or `llm`, and `LIBRARY` puts an invented
+ * client of the Telegram library under the real telegram.ts (fakeLibrary.ts).
  */
 import { registerHooks } from 'node:module';
 import net from 'node:net';
@@ -25,7 +27,7 @@ if (process.env.SIGINT_TWICE) {
   });
 }
 
-const REPLACED = ['telegram', 'llm'];
+const REPLACED = ['telegram', 'llm'].filter((name) => name !== process.env.REAL);
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -36,3 +38,5 @@ registerHooks({
     return name ? { ...found, url: new URL(`./fake-${name}.ts`, import.meta.url).href } : found;
   },
 });
+
+if (process.env.LIBRARY) await import('./fakeLibrary.js');
