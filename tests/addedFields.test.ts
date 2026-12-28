@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recordedAlready, takingOut, type AddedField } from './helpers/addedFields.js';
+import { recordedAlready, takingOut, type AddedField, type RefusedLimit } from './helpers/addedFields.js';
 
 /** The list of added fields, held against small made-up answers: it must not let anything through. */
 
@@ -33,6 +33,19 @@ describe('the added fields', () => {
   it('leave a field that is not listed, so that the comparison fails', () => {
     const body = { posts: [{ id: 1, flag: true, unlisted: 1, text: 'a' }] };
     expect(takingOut([flag]).takeOut('GET /api/runs/run_1/posts', body)).toEqual({ posts: [{ id: 1, unlisted: 1, text: 'a' }] });
+  });
+
+  it('write the old answer for a refused limit only where the app refuses it, and report one never used', () => {
+    const zero: RefusedLimit = { limit: '0', then: () => ({ status: 200, body: { posts: [] } }), why: 'made up' };
+    const unused: RefusedLimit = { ...zero, limit: 'abc' };
+    const list = takingOut([], [zero, unused]);
+    const refused = { status: 400, type: 'json', body: { error: '"limit" must be a whole number from 1.' } };
+    expect(list.asBefore('0', refused, [])).toEqual({ status: 200, type: 'json', body: { posts: [] } });
+    expect(list.asBefore('2', refused, [])).toBe(refused);
+    for (const other of [{ status: 200, body: { posts: [] } }, { status: 400, body: { error: 'Other.' } }]) {
+      expect(() => list.asBefore('0', other, [])).toThrow('limit=0');
+    }
+    expect(list.unmatched()).toEqual([unused]);
   });
 
   it('with an entry for a field the recording already has are reported', () => {

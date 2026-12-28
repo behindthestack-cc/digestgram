@@ -65,9 +65,11 @@ export function publishEnd(runId: Id, status: keyof typeof END_EVENT, message: s
   publish(runId, { ...END_EVENT[status], message, data: { digestId, stats } });
 }
 
-/** Record a cancel request for a run. */
-export function cancelRun(runId: Id): void {
+/** Takes a cancel request for a run whose job this server is doing, and says whether it did. */
+export function cancelRun(runId: Id): boolean {
+  if (!going.has(runId)) return false;
   cancelRequests.add(runId);
+  return true;
 }
 
 export interface RunLedger {

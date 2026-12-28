@@ -38,11 +38,15 @@ export function registerRuns(app: FastifyInstance): void {
       | 'prefilter'
       | 'jev'
       | 'llm';
+    // A parameter given twice arrives as a list.
+    const asked: unknown = q.limit ?? '300';
+    const limit = typeof asked === 'string' && /^\d+$/.test(asked) ? Number(asked) : 0;
+    if (limit < 1 || !Number.isSafeInteger(limit)) return fail(reply, '"limit" must be a whole number from 1.');
     return reply.send({
       posts: db.listPosts(db.selectionOfRun(id), {
         stage,
         channelTgId: q.channel,
-        limit: Number(q.limit ?? 300),
+        limit,
         analysisId: db.analysisOfRun(id),
       }),
     });
@@ -53,11 +57,11 @@ export function registerRuns(app: FastifyInstance): void {
     const run = db.getRun(id);
     if (!run) return fail(reply, 'Run not found.', 404);
     if (run.status !== 'running') return fail(reply, 'This run is no longer running.');
-    // "Run now" goes on after a late cancel request, as it always has; a digest job says that it is too late.
-    if (run.kind === 'digest' && WRITING_PHASES.includes(run.phase)) {
+    // Here and not in cancelRun: a refresh and a scope check stop their own runs in any phase.
+    if (WRITING_PHASES.includes(run.phase)) {
       return fail(reply, "The writer has started, so this digest can't be cancelled any more.");
     }
-    cancelRun(id);
+    if (!cancelRun(id)) return fail(reply, "This server isn't working on this run, so there is nothing to cancel.");
     return reply.send({ ok: true });
   });
 

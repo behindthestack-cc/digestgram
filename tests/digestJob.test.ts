@@ -389,9 +389,29 @@ describe('the job', () => {
       runId = again.body.runId;
       expect((await waitForRun(db, runId)).status).toBe('done');
       expect(answers[0]).toMatchObject({ status: 400, body: { error: expect.stringContaining('writer has started') } });
+
+      // "Run now" writes a digest too.
+      answers.length = 0;
+      runId = (await startRun(project.id)).runId;
+      expect((await waitForRun(db, runId)).status).toBe('done');
+      expect(answers[0]).toEqual({ status: 400, body: { error: "The writer has started, so this digest can't be cancelled any more." } });
     } finally {
       vi.mocked(llm.chat).mockImplementation(chat);
     }
+  });
+
+  it('is not there to cancel when this server is not doing it, and no request is left over', async () => {
+    const project = makeProject('Tau money');
+    const walk = await runNow(project.id);
+    // Stored as running, as after a stopped server.
+    const runId = db.createDigestRun({ projectId: project.id, collectionId: walk.collectionId!, selectionId: walk.selectionId!, stats: db.emptyStats() });
+    expect(await call('POST', `/api/runs/${runId}/cancel`)).toEqual({
+      status: 400,
+      body: { error: "This server isn't working on this run, so there is nothing to cancel." },
+    });
+    const { cancelRun } = await import('../src/server/runs.js');
+    expect(cancelRun(runId)).toBe(false);
+    expect((await writeFrom(walk.selectionId!)).status).toBe('done');
   });
 
   it('can be cancelled before it began, and then asks no model', async () => {

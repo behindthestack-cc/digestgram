@@ -100,11 +100,19 @@ describe('a run with more posts than the old read caps', { timeout: 120_000 }, (
     expect(writerPrompts()[0]).toBe(writerPrompt);
   });
 
-  it('still answers the posts endpoint with a page of 300', async () => {
+  it('answers the posts endpoint with a page of 300, or as many as a limit from 1 asks for', async () => {
     const { registerRuns } = await import('../src/server/api/runs.js');
     const app = appOf(registerRuns);
-    const res = await app.inject({ method: 'GET', url: `/api/runs/${runId}/posts` });
-    expect(res.json().posts).toHaveLength(300);
+    const ask = (query: string) => app.inject({ method: 'GET', url: `/api/runs/${runId}/posts${query}` });
+    const length = async (query: string) => (await ask(query)).json().posts.length;
+    expect(await length('')).toBe(300);
+    expect(await length('?limit=1')).toBe(1);
+    expect(await length('?limit=300')).toBe(300);
+    expect(await length('?limit=1000000')).toBeGreaterThan(OLD_CAP_SOURCES);
+    for (const wrong of ['0', '-1', '1.5', '1e3', 'abc', '', '9007199254740992', '1&limit=2']) {
+      const res = await ask(`?limit=${wrong}`);
+      expect([res.statusCode, res.json()], wrong).toEqual([400, { error: '"limit" must be a whole number from 1.' }]);
+    }
     await app.close();
   });
 });

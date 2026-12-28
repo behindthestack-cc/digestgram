@@ -56,6 +56,30 @@ export const ADDED_FIELDS_050: AddedField[] = [
   { answers: '/api/projects/:id/collections', at: 'collections[].seeds', why: 'a collection says which seed channels it began with (#165)' },
 ];
 
+/**
+ * A spelling of `limit` that the app answered when the recordings were made, and has refused since
+ * (#80). The recordings hold the answers of then, so the recorder writes them in place of today's refusal.
+ */
+export interface RefusedLimit {
+  /** As it stands in the url. */
+  limit: string;
+  /** What was answered then; `all` is every post of the run. */
+  then: (all: unknown[]) => { status: number; body: unknown };
+  why: string;
+}
+
+const noPosts = () => ({ status: 200, body: { posts: [] } });
+const serverError = () => ({ status: 500, body: { error: 'datatype mismatch' } });
+
+/** For both recordings. */
+export const REFUSED_LIMITS: RefusedLimit[] = [
+  { limit: '0', then: noPosts, why: 'gave no posts' },
+  { limit: '', then: noPosts, why: 'counted as 0' },
+  { limit: '-1', then: (all) => ({ status: 200, body: { posts: all } }), why: 'gave all posts' },
+  { limit: '1.5', then: serverError, why: 'broke the server' },
+  { limit: 'abc', then: serverError, why: 'broke the server' },
+];
+
 /** Whether an answer, by the url it is recorded under ('GET /api/runs/run_1?x=1'), is one of the entry's. */
 function applies(field: AddedField, url: string): boolean {
   const parts = url.replace(/^GET /, '').split('?')[0]!.split('/');
@@ -79,10 +103,24 @@ function each(body: unknown, path: string[], found: (holder: Record<string, unkn
   else if (Object.hasOwn(holder, name)) found(holder, name);
 }
 
-/** Takes the fields out of answers, and says which entries never found theirs. */
-export function takingOut(fields: AddedField[]) {
-  const matched = new Set<AddedField>();
+/**
+ * Takes the fields out of answers and puts the old answers where a limit is refused today, and says
+ * which entries of either list were never used.
+ */
+export function takingOut(fields: AddedField[], refused: RefusedLimit[] = []) {
+  const matched = new Set<AddedField | RefusedLimit>();
   return {
+    /** For the answer to a `limit`: the one of then in place of today's refusal; any other limit's as it is. */
+    asBefore<A extends { status?: number; body?: unknown }>(limit: string, answer: A, all: unknown[]): A {
+      const entry = refused.find((r) => r.limit === limit);
+      if (!entry) return answer;
+      const sentence = (answer.body as { error?: unknown } | undefined)?.error;
+      if (answer.status !== 400 || sentence !== '"limit" must be a whole number from 1.') {
+        throw new Error(`limit=${limit} is listed as refused, but was answered ${answer.status} ${JSON.stringify(answer.body).slice(0, 200)}`);
+      }
+      matched.add(entry);
+      return { ...answer, ...entry.then(all) };
+    },
     /** The body without the added fields; the given one stays as it was. */
     takeOut(url: string, body: unknown): unknown {
       const here = fields.filter((f) => applies(f, url));
@@ -96,7 +134,7 @@ export function takingOut(fields: AddedField[]) {
       }
       return copy;
     },
-    unmatched: (): AddedField[] => fields.filter((f) => !matched.has(f)),
+    unmatched: (): (AddedField | RefusedLimit)[] => [...fields, ...refused].filter((f) => !matched.has(f)),
   };
 }
 
@@ -106,6 +144,6 @@ export type TakingOut = ReturnType<typeof takingOut>;
 export function recordedAlready(fields: AddedField[], recorded: Iterable<[url: string, body: unknown]>): AddedField[] {
   const list = takingOut(fields);
   for (const [url, body] of recorded) list.takeOut(url, body);
-  const unmatched = list.unmatched();
+  const unmatched: unknown[] = list.unmatched();
   return fields.filter((f) => !unmatched.includes(f));
 }
