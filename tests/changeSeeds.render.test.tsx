@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NewProjectPage } from '../src/client/pages/NewProject.js';
-import { ProjectSeeds } from '../src/client/seeds/ProjectSeeds.js';
 import { skippedSummary } from '../src/shared/interviewAnswers.js';
 import { mounted } from './helpers/mounted.js';
 import { SeedChips } from '../src/client/seeds/SeedPicker.js';
-import { SeedEditor } from '../src/client/seeds/ProjectSeeds.js';
+import { ProjectSeeds, SeedEditor } from '../src/client/seeds/ProjectSeeds.js';
 import { SeedLine } from '../src/client/seeds/SeedLine.js';
 import { ProjectCollectionsView } from '../src/client/collections/ProjectCollections.js';
 import { earlierSeeds, isPrivateLink, searchTerm, type Seed } from '../src/shared/seeds.js';
@@ -134,6 +133,8 @@ describe('the collections of a project', () => {
 });
 
 describe('“Suggest from the brief” where the brief has no usable keyword (#260)', () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
   /** What the app asks for suggestions; everything else is answered so that the wizard can go on. */
   function server(lookupChannels: object[] = []) {
     const suggestions: unknown[] = [];
@@ -162,7 +163,6 @@ describe('“Suggest from the brief” where the brief has no usable keyword (#2
     expect(shown.suggestions).toEqual([]);
     expect(shown.text()).toContain('The brief has no keywords yet. Add some to the brief, or search by hand below.');
     await shown.leave();
-    vi.unstubAllGlobals();
   });
 
   it('asks on the project’s page with a usable keyword, and says that nothing was found', async () => {
@@ -170,7 +170,6 @@ describe('“Suggest from the brief” where the brief has no usable keyword (#2
     expect(shown.suggestions).toHaveLength(1);
     expect(shown.text()).toContain('Telegram search found nothing for these keywords.');
     await shown.leave();
-    vi.unstubAllGlobals();
   });
 
   /** The wizard up to its seed step, by the interview or past it. */
@@ -195,7 +194,6 @@ describe('“Suggest from the brief” where the brief has no usable keyword (#2
     expect(suggestions).toEqual([]);
     expect(shown.text()).toContain('The brief has no keywords yet. Add some in the step before, or search by hand below.');
     await shown.leave();
-    vi.unstubAllGlobals();
   });
 
   it('asks in the wizard without a keyword where the lookup found channels', async () => {
@@ -204,6 +202,5 @@ describe('“Suggest from the brief” where the brief has no usable keyword (#2
     const shown = await inWizard('Generate the interview');
     expect(suggestions).toMatchObject([{ keywords: [], channels: [found] }]);
     await shown.leave();
-    vi.unstubAllGlobals();
   });
 });

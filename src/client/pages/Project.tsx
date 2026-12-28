@@ -46,8 +46,9 @@ export function ProjectPage({ id }: { id: string }) {
   const [editingBrief, setEditingBrief] = useState(false);
   const [prompts, setPrompts] = useState<ListedPrompt[] | null>(null);
   const [digest, setDigest] = useState<DigestPromptView | null>(null);
-  /** The sentence about the number that was refused last, and how often each field was: a new key makes it show the stored value. */
+  /** The sentence about the number that was refused last. */
   const [refusal, setRefusal] = useState<string | null>(null);
+  /** How often each number wasn't saved: a part of its field's key, because a field made anew shows the stored value. */
   const [resets, setResets] = useState<Partial<Record<NumberSetting, number>>>({});
 
   const walkCost = useWalkTopicCost(id, `${project?.updatedAt}/${runs.length}/${runs[0]?.status}`);
@@ -120,15 +121,14 @@ export function ProjectPage({ id }: { id: string }) {
     }
   };
 
-  const saveNumber = async (setting: NumberSetting, field: HTMLInputElement) => {
-    if (field.value === field.defaultValue) return;
-    // An emptied field is no number: `Number('')` would send a 0.
-    const why = field.value === '' ? rangeSentence(setting) : await patchSettings({ [setting]: Number(field.value) });
-    if (field.value === '') {
-      setRefusal(why);
+  const saveNumber = async (setting: NumberSetting, typed: string) => {
+    if (typed === String(project?.settings[setting])) return;
+    if (typed === '') {
+      // An emptied field is no number: `Number('')` would send a 0.
+      setRefusal(rangeSentence(setting));
       setError(null);
-    }
-    if (why) setResets((all) => ({ ...all, [setting]: (all[setting] ?? 0) + 1 }));
+    } else if ((await patchSettings({ [setting]: Number(typed) })) === null) return;
+    setResets((all) => ({ ...all, [setting]: (all[setting] ?? 0) + 1 }));
   };
 
   const numberField = (setting: NumberSetting) => {
@@ -146,12 +146,12 @@ export function ProjectPage({ id }: { id: string }) {
         }
       >
         <Input
-          key={resets[setting] ?? 0}
+          key={`${project?.settings[setting]}/${resets[setting] ?? 0}`}
           type="number"
           min={min}
           max={max}
           defaultValue={project?.settings[setting]}
-          onBlur={(e) => void saveNumber(setting, e.target)}
+          onBlur={(e) => void saveNumber(setting, e.target.value)}
         />
       </Field>
     );
