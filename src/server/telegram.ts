@@ -526,25 +526,56 @@ function extractLinks(msg: Any): string[] {
 
 export type { Reach };
 
-/** Newest posts of a channel inside the lookback window. */
+/**
+ * Newest posts of a channel inside the lookback window. They are asked for in blocks of up to 100
+ * messages, each a request of its own to `tgCall`, as the library's own iterator would ask (#141).
+ */
 export async function fetchPosts(ch: TgChannel, opts: { limit: number; sinceUnix: number }): Promise<NewPost[]> {
   const c = await ensureClient();
-  const collect = async (): Promise<NewPost[]> => {
-    const posts: NewPost[] = [];
-    const atMost = Math.min(Math.max(opts.limit, 1), 400);
-    const iterator = c.iterMessages(ch.entity, { limit: atMost });
-    // Service messages count towards the limit of the request, so a reading can be cut with fewer
-    // posts than the limit (#163).
-    let messages = 0;
-    let lowest = Infinity;
-    let windowDone = false;
-    for await (const msg of iterator as AsyncIterable<Any>) {
+  const posts: NewPost[] = [];
+  const atMost = Math.min(Math.max(opts.limit, 1), 400);
+  // Service messages count towards the limit of the request, so a reading can be cut with fewer
+  // posts than the limit (#163).
+  let messages = 0;
+  let lowest = Infinity;
+  let total: number | undefined;
+  let windowDone = false;
+  let offsetId = 0;
+  let offsetDate = 0;
+  let more = true;
+  while (more && messages < atMost) {
+    const asked = Math.min(atMost - messages, 100);
+    const request = new Api.messages.GetHistory({
+      peer: ch.entity,
+      offsetId,
+      offsetDate,
+      addOffset: 0,
+      limit: asked,
+      maxId: 0,
+      minId: 0,
+      hash: returnBigInt(0),
+    });
+    const answer: Any = await tgCall(() => c.invoke(request));
+    if (answer.className === 'messages.MessagesNotModified') break;
+    total = 'count' in answer ? answer.count : answer.messages.length;
+    // A short answer is the last one, and so is an empty one.
+    more = answer.messages.length >= asked;
+    for (const msg of answer.messages as Any[]) {
+      if (messages >= atMost) break;
+      // Ids go down. One that doesn't ends the reading.
+      if (msg.id >= lowest || msg.id <= 0) {
+        more = false;
+        break;
+      }
       messages++;
-      lowest = Math.min(lowest, msg?.id ?? Infinity);
-      if (!msg || msg.action) continue; // skip service messages
+      lowest = msg.id;
+      offsetId = msg.id;
+      offsetDate = msg.date ?? 0; // a deleted message has none
+      if (msg.action) continue; // skip service messages
       const date = typeof msg.date === 'number' ? msg.date : 0;
       if (date > 0 && date < opts.sinceUnix) {
         windowDone = true;
+        more = false;
         break;
       }
       const text = (msg.message ?? '').trim();
@@ -560,16 +591,17 @@ export async function fetchPosts(ch: TgChannel, opts: { limit: number; sinceUnix
         links: extractLinks(msg),
         ...countsOf(msg, ch.entity),
       });
-      if (posts.length >= opts.limit) break;
+      if (posts.length >= opts.limit) {
+        more = false;
+        break;
+      }
     }
-    // Telegram may answer with fewer messages than there are, such as where some can't be shown in a
-    // country, and the client then takes that for the end. A channel's first message is number 1.
-    const total = (iterator as Any).total as number | undefined;
-    const firstPost = messages < atMost && posts.length < opts.limit && (lowest === 1 || total === undefined || messages >= total);
-    const reach: Reach = windowDone || firstPost ? 'whole' : 'cut';
-    return Object.assign(posts, { reach });
-  };
-  return withTimeout(collect(), 120_000, `reading posts of ${ch.username ?? ch.title}`);
+  }
+  // Telegram may answer with fewer messages than there are, such as where some can't be shown in a
+  // country, and that is taken for the end. A channel's first message is number 1.
+  const firstPost = messages < atMost && posts.length < opts.limit && (lowest === 1 || total === undefined || messages >= total);
+  const reach: Reach = windowDone || firstPost ? 'whole' : 'cut';
+  return Object.assign(posts, { reach });
 }
 
 // ------------------------------------------------------------------ comments
