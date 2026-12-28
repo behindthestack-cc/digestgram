@@ -14,6 +14,7 @@
  *
  * With --without-added-fields, the fields listed in tests/helpers/addedFields.ts are left out, as
  * the tests need it to compare with tests/recorded/, which was made before they were added.
+ * A request listed there as refused today must be refused, and its answer of then is written.
  *
  * It runs with the code of older and newer versions, whose tables differ, so it knows no table
  * and no SQL: only CONFIG_PATH and the config file, `buildApp`, `getDb` and the replay.
@@ -57,7 +58,7 @@ class Book {
     private readonly app: FastifyInstance,
     private readonly file: string,
     before?: Book,
-    private readonly added: TakingOut | undefined = before?.added,
+    readonly added: TakingOut | undefined = before?.added,
   ) {
     this.seen = new Map([...(before?.seen ?? [])].map(([text, url]) => [text, `${before!.file}: ${url}`]));
     this.written = new Map(before?.written);
@@ -87,12 +88,12 @@ class Book {
   }
 
   /** Asks the app, writes the answer down and returns its body. */
-  async get(url: string): Promise<any> {
+  async get(url: string, instead: (given: Answer) => Answer = (given) => given): Promise<any> {
     const res = await this.app.inject({ method: 'GET', url });
     const type = String(res.headers['content-type'] ?? '');
     const body = type.startsWith('application/json') ? res.json() : res.payload;
     // A page is kept line by line, so that a difference shows where it is.
-    this.add(`GET ${url}`, { status: res.statusCode, type, body: typeof body === 'string' ? body.split('\n') : body });
+    this.add(`GET ${url}`, instead({ status: res.statusCode, type, body: typeof body === 'string' ? body.split('\n') : body }));
     return body;
   }
 
@@ -105,11 +106,14 @@ class Book {
     for (let chunk = stream.read(); chunk !== null; chunk = stream.read()) sent += String(chunk);
     // Ends the handler's ping timer and its subscription.
     (res.raw.res as unknown as { req: { emit(event: string): void } }).req.emit('close');
+    // A refusal is not a stream.
+    const refusal = res.statusCode === 200 ? undefined : (JSON.parse(sent) as unknown);
     const events = sent
       .split('\n\n')
       .filter((block) => block.startsWith('data: '))
       .map((block) => JSON.parse(block.slice('data: '.length)));
-    this.add(`GET ${url}`, { status: res.statusCode, type: String(res.headers['content-type']), body: events });
+    const given: Answer = { status: res.statusCode, type: String(res.headers['content-type']), body: refusal ?? events };
+    this.add(`GET ${url}`, this.added?.asBefore(url, given) ?? given);
     return events;
   }
 
@@ -155,7 +159,9 @@ async function recordPosts(book: Book, runId: string, listedChannels: string[]):
   if (all.length === 0) return;
   await book.get(`${base}?stage=unknown`);
   const n = all.length;
-  for (const limit of ['0', '1', '-1', '', '1.5', 'abc', `${n - 1}`, `${n}`, `${n + 1}`]) await book.get(`${base}?limit=${limit}`);
+  for (const limit of ['0', '1', '-1', '', '1.5', 'abc', `${n - 1}`, `${n}`, `${n + 1}`]) {
+    await book.get(`${base}?limit=${limit}`, (given) => book.added?.asBefore(`limit=${limit}`, given, all) ?? given);
+  }
   // A post can name a channel that the run has no row for.
   const channelIds = new Set([...listedChannels, ...all.map((p) => p.channelTgId)]);
   for (const channel of [...[...channelIds].sort(), 'unknown', '']) {
@@ -333,7 +339,7 @@ export async function record(databaseFile: string, out: string, added?: TakingOu
     const { replayWriterInput } = await import('../src/server/pipeline/replay.js');
     getDb(); // opens the copy and brings it up to date
     const app = buildApp();
-    // Odd limits make the app answer 500 and log it. The answer is recorded, so the log is noise.
+    // Up to 0.10.0 the app answers some odd limits with 500 and logs it. The answer is recorded, so the log is noise.
     const logError = console.error;
     console.error = (...args: unknown[]) => void (args[0] === '[api]' || logError(...args));
     try {
@@ -359,7 +365,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exit(1);
   }
   const added = flags.includes('--without-added-fields')
-    ? import('../tests/helpers/addedFields.js').then((list) => list.takingOut(flags.includes('--parts') ? list.ADDED_FIELDS_050 : list.ADDED_FIELDS))
+    ? import('../tests/helpers/addedFields.js').then((list) => list.takingOut(flags.includes('--parts') ? list.ADDED_FIELDS_050 : list.ADDED_FIELDS, list.REFUSED))
     : Promise.resolve(undefined);
   added.then((takeOut) => record(databaseFile, out, takeOut, flags.includes('--parts'))).then(
     () => process.exit(0),

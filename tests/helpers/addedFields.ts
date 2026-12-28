@@ -56,6 +56,38 @@ export const ADDED_FIELDS_050: AddedField[] = [
   { answers: '/api/projects/:id/collections', at: 'collections[].seeds', why: 'a collection says which seed channels it began with (#165)' },
 ];
 
+/**
+ * A request that the app answered when the recordings were made, and has refused since. The
+ * recordings hold the answer of then, so the recorder writes it in place of today's refusal.
+ */
+export interface Refused {
+  /** 'limit=' as it stands in the url of a run's posts, or the whole url of another request. */
+  asked: string;
+  today: { status: number; error: string };
+  /** What was answered then; `all` is every post of the run. */
+  then: (all: unknown[]) => { status: number; type?: string; body: unknown };
+  why: string;
+}
+
+const badLimit = { status: 400, error: '"limit" must be a whole number from 1.' };
+const noPosts = () => ({ status: 200, body: { posts: [] } });
+const serverError = () => ({ status: 500, body: { error: 'datatype mismatch' } });
+
+/** For both recordings. */
+export const REFUSED: Refused[] = [
+  { asked: 'limit=0', today: badLimit, then: noPosts, why: 'gave no posts (#80)' },
+  { asked: 'limit=', today: badLimit, then: noPosts, why: 'counted as 0 (#80)' },
+  { asked: 'limit=-1', today: badLimit, then: (all) => ({ status: 200, body: { posts: all } }), why: 'gave all posts (#80)' },
+  { asked: 'limit=1.5', today: badLimit, then: serverError, why: 'broke the server (#80)' },
+  { asked: 'limit=abc', today: badLimit, then: serverError, why: 'broke the server (#80)' },
+  {
+    asked: '/api/runs/unknown/events',
+    today: { status: 404, error: 'Run not found.' },
+    then: () => ({ status: 200, type: 'text/event-stream', body: [] }),
+    why: 'an unknown run had a stream that stayed open (#218)',
+  },
+];
+
 /** Whether an answer, by the url it is recorded under ('GET /api/runs/run_1?x=1'), is one of the entry's. */
 function applies(field: AddedField, url: string): boolean {
   const parts = url.replace(/^GET /, '').split('?')[0]!.split('/');
@@ -79,10 +111,24 @@ function each(body: unknown, path: string[], found: (holder: Record<string, unkn
   else if (Object.hasOwn(holder, name)) found(holder, name);
 }
 
-/** Takes the fields out of answers, and says which entries never found theirs. */
-export function takingOut(fields: AddedField[]) {
-  const matched = new Set<AddedField>();
+/**
+ * Takes the fields out of answers and puts the old answers where a request is refused today, and says
+ * which entries of either list were never used.
+ */
+export function takingOut(fields: AddedField[], refused: Refused[] = []) {
+  const matched = new Set<AddedField | Refused>();
   return {
+    /** The answer of then in place of today's refusal of a listed request; any other answer as it is. */
+    asBefore<A extends { status?: number; type?: string; body?: unknown }>(asked: string, answer: A, all: unknown[] = []): A {
+      const entry = refused.find((r) => r.asked === asked);
+      if (!entry) return answer;
+      const error = (answer.body as { error?: unknown } | undefined)?.error;
+      if (answer.status !== entry.today.status || error !== entry.today.error) {
+        throw new Error(`${asked} is listed as refused, but was answered ${answer.status} ${JSON.stringify(answer.body).slice(0, 200)}`);
+      }
+      matched.add(entry);
+      return { ...answer, ...entry.then(all) };
+    },
     /** The body without the added fields; the given one stays as it was. */
     takeOut(url: string, body: unknown): unknown {
       const here = fields.filter((f) => applies(f, url));
@@ -96,7 +142,7 @@ export function takingOut(fields: AddedField[]) {
       }
       return copy;
     },
-    unmatched: (): AddedField[] => fields.filter((f) => !matched.has(f)),
+    unmatched: (): (AddedField | Refused)[] => [...fields, ...refused].filter((f) => !matched.has(f)),
   };
 }
 
@@ -106,6 +152,6 @@ export type TakingOut = ReturnType<typeof takingOut>;
 export function recordedAlready(fields: AddedField[], recorded: Iterable<[url: string, body: unknown]>): AddedField[] {
   const list = takingOut(fields);
   for (const [url, body] of recorded) list.takeOut(url, body);
-  const unmatched = list.unmatched();
+  const unmatched: unknown[] = list.unmatched();
   return fields.filter((f) => !unmatched.includes(f));
 }
