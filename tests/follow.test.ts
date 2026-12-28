@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../src/client/api.js';
 import { follow, type Followed } from '../src/client/runs/follow.js';
 
 const BEAT = 1000;
@@ -6,6 +7,8 @@ const BEAT = 1000;
 interface Question {
   answer: (a: string) => Promise<void>;
   lose: (why: string) => Promise<void>;
+  /** The server answers with a failure of this status. */
+  refuse: (status: number) => Promise<void>;
 }
 
 /** A server that answers when the test says so. An answer that says "done" ends what is followed. */
@@ -20,7 +23,11 @@ function server(options: Partial<Followed<string>> = {}) {
           how();
           await vi.advanceTimersByTimeAsync(0);
         };
-        questions.push({ answer: (a) => settle(() => resolve(a)), lose: (why) => settle(() => reject(new Error(why))) });
+        questions.push({
+          answer: (a) => settle(() => resolve(a)),
+          lose: (why) => settle(() => reject(new Error(why))),
+          refuse: (status) => settle(() => reject(new ApiError(`refused ${status}`, undefined, undefined, status))),
+        });
       }),
     show: (a) => (shown.push(a), a !== 'done'),
     fail: (err) => failures.push(err.message),
@@ -124,5 +131,86 @@ describe('following what runs', () => {
     await questions[0].lose('refused');
     expect(own).toEqual(['refused']);
     expect(failures).toEqual([]);
+  });
+});
+
+describe.each([{ beat: 'a steady beat', sinceAnswer: false }, { beat: 'a beat anew with every answer', sinceAnswer: true }])('asking again after a failure, with $beat', ({ sinceAnswer }) => {
+  const lost = (q: Question) => q.lose('no connection');
+  const broken = (q: Question) => q.refuse(500);
+
+  it.each([['no answer', lost], ['a 500', broken]])('asks again after %s to the first request, until it is answered', async (_, fail) => {
+    const { following, questions, shown } = server({ sinceAnswer });
+    void following.ask();
+    await fail(questions[0]);
+    await wait(BEAT);
+    expect(questions).toHaveLength(2);
+    await fail(questions[1]);
+    await wait(BEAT);
+    expect(questions).toHaveLength(3);
+    await questions[2].answer('done');
+    await wait(BEAT * 3);
+    expect(shown).toEqual(['done']);
+    expect(questions).toHaveLength(3);
+  });
+
+  it.each([404, 400])('stops at a %i before a first answer, and a click asks once', async (status) => {
+    const { following, questions, failures } = server({ sinceAnswer, goesOn: true });
+    await wait(BEAT);
+    await questions[0].refuse(status);
+    await wait(BEAT * 3);
+    expect(questions).toHaveLength(1);
+    void following.ask();
+    await questions[1].refuse(status);
+    await wait(BEAT * 3);
+    expect(questions).toHaveLength(2);
+    expect(failures).toEqual([`refused ${status}`, `refused ${status}`]);
+  });
+
+  it.each([404, 400])('stops at a %i after a first answer, until a click is answered with something that goes on', async (status) => {
+    const { following, questions } = server({ sinceAnswer });
+    void following.ask();
+    await questions[0].answer('running');
+    await wait(BEAT);
+    await questions[1].refuse(status);
+    await wait(BEAT * 3);
+    expect(questions).toHaveLength(2);
+    void following.ask();
+    await questions[2].answer('running');
+    await wait(BEAT);
+    expect(questions).toHaveLength(4);
+  });
+
+  it('stays stopped at a refusal when an answer comes to what was asked before it', async () => {
+    const { following, questions, shown } = server({ sinceAnswer });
+    void following.ask();
+    void following.ask();
+    await questions[1].refuse(404);
+    await questions[0].answer('running');
+    await wait(BEAT * 3);
+    expect(shown).toEqual(['running']);
+    expect(questions).toHaveLength(2);
+  });
+
+  it('asks again after a failure of what has ended, until an answer comes', async () => {
+    const { following, questions } = server({ sinceAnswer });
+    void following.ask();
+    await questions[0].answer('done');
+    void following.ask();
+    await broken(questions[1]);
+    await wait(BEAT);
+    expect(questions).toHaveLength(3);
+    await questions[2].answer('done');
+    await wait(BEAT * 3);
+    expect(questions).toHaveLength(3);
+  });
+
+  it('goes on after a failure that is newer than the answer shown, also if that one says it ended', async () => {
+    const { following, questions } = server({ sinceAnswer });
+    void following.ask();
+    void following.ask();
+    await lost(questions[1]);
+    await questions[0].answer('done');
+    await wait(BEAT);
+    expect(questions).toHaveLength(3);
   });
 });

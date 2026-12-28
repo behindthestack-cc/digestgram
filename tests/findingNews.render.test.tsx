@@ -1,7 +1,11 @@
+// @vitest-environment happy-dom
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NewsSection, Written } from '../src/client/findingNews/NewsSection.js';
-import type { News } from '../src/client/findingNews/useNews.js';
+import { useNews, type News } from '../src/client/findingNews/useNews.js';
+import { mounted } from './helpers/mounted.js';
+import type { NewsResponse } from '../src/client/findingNews/api.js';
+import type { AnalysisView } from '../src/shared/questions.js';
 import { NewsLine } from '../src/client/findingNews/NewsLine.js';
 import { Findings } from '../src/client/questions/Findings.js';
 import { readDaysWords, countedWords, markWords, newsHeadline, notAskedAlike, notWritten, type NewsGroup, type NewsView } from '../src/shared/findingNews.js';
@@ -165,5 +169,93 @@ describe('what is new, on the page', () => {
     expect(html).toContain('It names no finding.');
     expect(html).toContain('A &lt;b&gt;claim&lt;/b&gt;.');
     expect(html).not.toContain('href="#/analysis/old/2"');
+  });
+});
+
+describe('asking what is new, on a page that stays', () => {
+  const beforeAnyAnswer = 'Whether there is anything new couldn’t be loaded.';
+  const about = (status: 'running' | 'done' | null, over: Partial<NewsView> = {}): NewsResponse => ({
+    news: view(over),
+    answers: [],
+    runs: status ? { id: 'run_w', status, error: null, costUsd: 0 } : null,
+  });
+  const nothing: NewsResponse = { news: null, answers: [], runs: null };
+  const analysis = (id: string, findings = 1) => ({ id, status: 'finished', findings, excluded: 0 }) as unknown as AnalysisView;
+
+  function Page({ a }: { a: AnalysisView }) {
+    const news = useNews(a);
+    return news ? <NewsSection analysisId={a.id} language="English" news={news} /> : null;
+  }
+
+  /** A server whose answers about what is new wait until the test gives them; the others come at once. */
+  function server() {
+    const asked: { address: string; answer: (body: NewsResponse, status?: number) => void }[] = [];
+    vi.stubGlobal('fetch', (address: string) => {
+      const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+      if (/\/news\/answer/.test(address)) return Promise.resolve(json({ costUsd: 0.01, costHighUsd: 0.03, used: { new: 0, gone: 1 } }));
+      if (address.startsWith('/api/runs/')) return Promise.resolve(json({ run: { status: 'running' } }));
+      return new Promise<Response>((done) => asked.push({ address, answer: (body, status) => done(json(status ? { error: 'The server is starting.' } : body, status)) }));
+    });
+    return asked;
+  }
+  const writing = (page: Awaited<ReturnType<typeof mounted>>) => [...page.box.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Writing');
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the older of two late answers while the newer is on its way, never after it, and "Writing" ends', async () => {
+    const asked = server();
+    const page = await mounted(<Page a={analysis('a', 1)} />);
+    await page.show(<Page a={analysis('a', 2)} />);
+    await page.act(() => asked[0]!.answer(about('running')));
+    expect(writing(page)).toBe(true);
+    await page.act(() => asked[1]!.answer(about('done')));
+    expect(writing(page)).toBe(false);
+    await page.show(<Page a={analysis('a', 3)} />);
+    await page.show(<Page a={analysis('a', 4)} />);
+    await page.act(() => asked[3]!.answer(about('done')));
+    await page.act(() => asked[2]!.answer(about('running')));
+    expect(writing(page)).toBe(false);
+    await page.leave();
+  });
+
+  it('drops an answer about the analysis that the page showed before', async () => {
+    const asked = server();
+    const page = await mounted(<Page a={analysis('a')} />);
+    await page.show(<Page a={analysis('b')} />);
+    await page.act(() => asked[1]!.answer(about(null)));
+    await page.act(() => asked[0]!.answer(about(null, { notCompared: 'The old analysis says this.' })));
+    expect(page.text()).toContain('Compared with');
+    expect(page.text()).not.toContain('The old analysis says this.');
+    await page.leave();
+  });
+
+  it('says that it couldn’t be loaded, asks again and clears the error, also where there was never anything new', async () => {
+    const asked = server();
+    const page = await mounted(<Page a={analysis('a', 1)} />);
+    await page.act(() => asked[0]!.answer(nothing));
+    expect(page.text()).toBe('');
+    await page.show(<Page a={analysis('a', 2)} />);
+    await page.act(() => asked[1]!.answer(nothing, 500));
+    expect(page.text()).toContain(beforeAnyAnswer);
+    expect(page.text()).toContain('The server is starting.');
+    await page.act(() => vi.advanceTimersByTimeAsync(2000));
+    await page.act(() => asked[2]!.answer(about(null)));
+    expect(page.text()).toContain('Compared with');
+    expect(page.text()).not.toContain('The server is starting.');
+    await page.leave();
+  });
+
+  it('says so after a 404 too, and asks no more', async () => {
+    const asked = server();
+    const page = await mounted(<Page a={analysis('a')} />);
+    await page.act(() => asked[0]!.answer(nothing, 404));
+    expect(page.text()).toContain(beforeAnyAnswer);
+    await page.act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(asked).toHaveLength(1);
+    await page.leave();
   });
 });

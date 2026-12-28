@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { listen, withEvent } from '../src/client/runs/runEvents.js';
 import type { RunEvent } from '../src/shared/types.js';
+import { stubEventSource } from './helpers/fakeEventSource.js';
 
 const event = (id: number, type: RunEvent['type'], message: string): RunEvent =>
   ({ id, ts: 1_766_561_841_000, type, level: type === 'error' ? 'error' : 'info', message });
@@ -50,5 +51,66 @@ describe('the stream of a run’s events', () => {
     stop();
     expect(sources[0].open).toBe(false);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('a stream of a run’s events whose connection is closed', () => {
+  /** What the server has stored of the run: more than one connection begins with. */
+  const stored = Array.from({ length: 2500 }, (_, i) => event(i + 1, 'log', `Line ${i + 1}`));
+  const listening = () => {
+    const sources = stubEventSource();
+    const added: number[] = [];
+    const stream = listen('r1', (e) => added.push(e.id), () => {});
+    return { sources, added, stream };
+  };
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it('is listened to again, when an answer about the run comes, after the last event received', () => {
+    const { sources, added, stream } = listening();
+    sources[0]!.refuse();
+    expect(stream.answered()).toBe(true);
+    expect(sources.map((s) => s.url)).toEqual(['/api/runs/r1/events', '/api/runs/r1/events']);
+    sources[1]!.open(stored);
+    sources[1]!.refuse();
+    stream.answered();
+    expect(sources[2]!.url).toBe('/api/runs/r1/events?after=2000');
+    sources[2]!.open(stored);
+    expect(added).toEqual(stored.map((e) => e.id));
+    // It is open: the beat need not go on for it.
+    expect(stream.answered()).toBe(false);
+    stream();
+  });
+
+  it('is left alone while it reconnects by itself, and the beat goes on until it is open', () => {
+    const { sources, stream } = listening();
+    sources[0]!.open(stored);
+    sources[0]!.drop();
+    expect(stream.answered()).toBe(true);
+    expect(sources).toHaveLength(1);
+    stream();
+  });
+
+  it('asks about the run when a connection that was open is closed, so that an ended run’s log goes on', () => {
+    const sources = stubEventSource();
+    let asked = 0;
+    const stream = listen('r1', () => {}, () => asked++);
+    // Never open: the beat that opened it goes on, and asking here would ask without a pause.
+    sources[0]!.refuse();
+    expect(asked).toBe(0);
+    stream.answered();
+    sources[1]!.open(stored.slice(0, 1));
+    sources[1]!.drop();
+    expect(asked).toBe(0);
+    sources[1]!.refuse();
+    expect(asked).toBe(1);
+    stream();
+  });
+
+  it('is not opened again after the page was left', () => {
+    const { sources, stream } = listening();
+    sources[0]!.refuse();
+    stream();
+    expect(stream.answered()).toBe(false);
+    expect(sources).toHaveLength(1);
   });
 });

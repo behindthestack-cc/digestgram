@@ -10,6 +10,8 @@ import { scopeWarning } from '../../shared/warnings';
 import { costSentence, DIGEST_CHECK_CAN_TELL, DIGEST_CHECK_UNREAD, OWN_WRITER, toReadWords } from '../../shared/checkWords';
 import type { LinkedCheck } from '../../shared/linkedCheck';
 import { useFollow } from '../runs/useFollow';
+import { asksAgain } from '../runs/follow';
+import { TRYING } from '../runs/NotLoaded';
 import { scopeApi } from './api';
 import { youWords } from '../../shared/scopeJudgeWords';
 
@@ -123,10 +125,13 @@ export function ResultCheck({ of, id, onlyCommented }: { of: Of; id: string; onl
   const [linked, setLinked] = useState<LinkedCheck | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Why it isn't known what the check says. */
+  const [failure, setFailure] = useState<Error | null>(null);
   const { ask } = useFollow(
     () => {
       // What is shown is about another result: it goes before the first question.
       setLinked(null);
+      setFailure(null);
       return {
         read: () => scopeApi.linked(of, id),
         show: (r) => {
@@ -134,13 +139,20 @@ export function ResultCheck({ of, id, onlyCommented }: { of: Of; id: string; onl
           return r.known && !r.why && (!r.check || r.check.status === 'running');
         },
         // A check that can't be read leaves the result as it is.
-        fail: () => {},
+        fail: setFailure,
         every: POLL_MS,
       };
     },
     [of, id],
   );
-  if (!linked) return null;
+  if (!linked) {
+    if (!failure) return null;
+    return (
+      <p role="status" className="text-[13px] text-muted">
+        The scope check couldn’t be loaded.{asksAgain(failure) ? ` ${TRYING}` : ''}
+      </p>
+    );
+  }
   const start = () => {
     setBusy(true);
     setError(null);
