@@ -425,9 +425,10 @@ from another.
 - An OpenRouter key from <https://openrouter.ai/settings/keys>
 
 > Telegram only exposes "similar channels" (`channels.getChannelRecommendations`) to user
-> accounts, and returns the full list only for channels the account has joined. That is why
-> the app logs in as you and joins public channels while walking. Non-Premium accounts get a
-> shorter list per channel.
+> accounts. That is why the app logs in as you. Telegram may ask for a membership before it
+> names a channel’s similar channels, and joining is then the way to expand that channel. The app
+> joins only with `telegram.joinPublicChannels: true`. Non-Premium accounts get a shorter list per
+> channel.
 
 ## Quick start
 
@@ -505,7 +506,8 @@ The four efforts can be changed at runtime on the **Settings** page. The app sto
 SQLite and it wins over `config/config.yaml`, so the file (comments included) is never rewritten;
 **Back to config.yaml** drops the override again.
 - `llm.writerMaxTokens` / `llm.writerTimeoutMs` — output budget and timeout for the writer. These settings decide the room of short and medium digests. A long one gets 48,000 tokens and the time to write them, or these settings where they are more, never more than the model can write
-- `telegram.maxRequestsPerSecond`, `floodWaitMaxSeconds`, `maxJoinsPerRun` — politeness
+- `telegram.maxRequestsPerSecond`, `floodWaitMaxSeconds` — politeness
+- `telegram.joinPublicChannels` — may the app join a channel to get its similar channels (off by default); `telegram.maxJoinsPerRun` — the most channels a walk joins
 
 ### Reasoning models
 
@@ -524,7 +526,8 @@ to 32,000 tokens; a reader's part and the findings to be grouped are halved inst
 selection are kept, so the digest can be written again without walking.
 
 The planner asks for **4–7 seed hubs**; if the model returns fewer, unranked candidates are
-topped up by size (channels it explicitly rejected are never promoted).
+topped up by size (channels it explicitly rejected are never promoted). A silent channel is never
+preselected, and neither is one beyond the 14 whose last post is looked up, so there can be fewer than four.
 
 ## Cost
 
@@ -737,7 +740,7 @@ Delete the backup when you no longer need the way back; the app never does. The 
 
 The new-project wizard runs a multi-round interview, modelled on a grilling session, before any channel is read. It ends in a brief you edit and confirm.
 
-**The lookup.** Before the first round the planner looks the bubble up on its own: one planner call with web search through OpenRouter (the Exa engine, at most 5 results per search) returns Telegram search keywords and a short fact sheet, then Telegram is searched with those keywords and the three largest channels found are read, their last ten posts each, without joining the channels and truncated. Only the description goes to the web search. The wizard shows what the lookup found (sources, channels, number of searches) with its cost. If Telegram is not connected, that part is skipped with a note; if the web search fails the lookup goes on without it, and if the model is unreachable a static first round asks the digest language, the coverage and the filter rules. Switch the web search off with `llm.plannerWebSearch: false`.
+**The lookup.** Before the first round the planner looks the bubble up on its own: one planner call with web search through OpenRouter (the Exa engine, at most 5 results per search) returns Telegram search keywords and a short fact sheet, then Telegram is searched with those keywords and the largest channels found are read, their last ten posts each, without joining the channels and truncated. Silent channels are passed over: the lookup reads on until it has three that aren't silent, and reads at most six in all. A channel is silent if it has no post in the last 7 days, or within `crawl.lookbackHours` if that is longer. Only the description goes to the web search. The wizard shows what the lookup found (sources, channels, number of searches) with its cost. If Telegram is not connected, that part is skipped with a note; if the web search fails the lookup goes on without it, and if the model is unreachable a static first round asks the digest language, the coverage and the filter rules. Switch the web search off with `llm.plannerWebSearch: false`.
 
 **Rounds.** Each round asks up to five questions whose prerequisites are settled, in the language of your description. The first question is always the digest language. Every question has a prefilled **recommended answer**, an **own answer** option (on choice, multi-choice and text questions) and **Doesn't matter**, which takes the recommendation and tells the planner not to follow the question up. Every round ends with an "Anything else?" box, the **round note**, which the next round reads. "Good enough, build the brief" is visible from the first round and takes the open round's recommendations as its answers; the interview stops after four rounds at most. Answered rounds collapse. If a round call fails, the wizard offers Retry and keeps "Good enough". "Skip, I'll write the brief myself" skips the planner and starts from a summary with your description as the topic statement and the digest language detected from it.
 
@@ -927,7 +930,8 @@ npx tsx scripts/comment-judgement.ts --in <sample.jsonl> --out <folder> [--estim
 
 - Telegram's API terms ask that data not be used to train AI models; this app only reads
   public channels to write digests for you.
-- The app joins public channels it walks (required for similar-channel data) and never posts.
-  `telegram.maxJoinsPerRun` caps that per run.
+- The app joins no channel unless `telegram.joinPublicChannels` is on, and never posts. With it on,
+  it joins a public channel only where Telegram asks for a membership to name its similar channels;
+  `telegram.maxJoinsPerRun` caps those joins per run.
 - `FLOOD_WAIT` errors are retried up to `telegram.floodWaitMaxSeconds`; beyond that the run
   stops with a clear message instead of hammering the API.

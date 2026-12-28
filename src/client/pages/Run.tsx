@@ -292,7 +292,7 @@ function PageOfRun({ id }: { id: string }) {
               <MiniStat label="expanded" value={f.channelsExpanded} />
               <MiniStat label="gated out" value={f.channelsGatedOut} />
               <MiniStat label="depth reached" value={run.stats.depthReached} />
-              <MiniStat label="join cap" value={status?.config.telegram.maxJoinsPerRun ?? '—'} />
+              <MiniStat label="join cap" value={status ? (status.config.telegram.joinPublicChannels ? status.config.telegram.maxJoinsPerRun : 'off') : '—'} />
             </div>
           </Card>
           <Card>

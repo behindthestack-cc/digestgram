@@ -115,7 +115,7 @@ export function collectionFields({ walkTopic, seeds, window, walk, joinCap, gate
       { label: 'Most channels', value: walk.maxChannelsTotal },
       { label: 'Walk: relevance threshold', help: 'The score a post needed to count for its channel when the walk decided where to go.', value: walkThresholds.relevanceThreshold },
       { label: 'Walk: signal threshold', value: walkThresholds.minSignal },
-      { label: 'Join cap', help: 'The most channels the walk may expand.', value: joinCap },
+      { label: 'Join cap', help: 'The most channels the walk may join.', value: joinCap },
       { label: 'Gate: posts a channel needs', value: gate.expandMinKeptPosts },
       { label: 'Gate: channel score needed', value: gate.expandMinChannelScore },
       { label: 'Gate: posts the score is measured on', value: gate.gateSamplePosts },

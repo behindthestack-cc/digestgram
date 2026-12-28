@@ -3,7 +3,7 @@ import { Prefilter, type PrefilterRules } from '../filter/prefilter.js';
 import { judgeLevel, type GateChannel, type GateConfig, type GateResult } from './expansionGate.js';
 import { postKey } from './digestCorpus.js';
 import type { WalkLedger } from './walkLedger.js';
-import type { TgChannel } from '../telegram.js';
+import type { TgChannel, Joined } from '../telegram.js';
 import type { ClassifyOptions, JevInput, JevOutcome } from '../filter/jev.js';
 import { errorMessage } from '../util.js';
 import { isWithoutAnswer } from '../../shared/verdicts.js';
@@ -28,7 +28,7 @@ export interface TelegramPort {
   /** Resolve a seed's username, then describe the channel. */
   resolveSeed(username: string): Promise<TgChannel>;
   readPosts(channel: TgChannel, opts: { limit: number; sinceUnix: number }): Promise<db.NewPost[]>;
-  similarChannels(channel: TgChannel, limit: number): Promise<TgChannel[]>;
+  similarChannels(channel: TgChannel, limit: number, opts?: { mayJoin: boolean; onJoined: (how: Joined) => void }): Promise<TgChannel[]>;
 }
 
 /** What the walk asks of Jev: the classifier's input, callbacks and the part of its outcome the walk reads. */
@@ -49,7 +49,7 @@ export interface WalkSettings {
   postsPerChannel: number;
   maxSimilarPerChannel: number;
   maxChannelsTotal: number;
-  /** How many channels the walk may expand. */
+  /** How many channels the walk may join. */
   maxJoinsPerRun: number;
   gate: GateConfig;
   prefilter: PrefilterRules;
@@ -68,6 +68,13 @@ export interface WalkDeps {
 export interface WalkResult {
   outcome: 'ended' | 'cancelled';
 }
+
+/** The run's line for each join that counts. */
+const JOINED: Record<Joined, (name: string) => { level: 'info' | 'warn'; words: string }> = {
+  joined: (name) => ({ level: 'info', words: `Joined ${name} to get its similar channels.` }),
+  asked: (name) => ({ level: 'info', words: `Asked to join ${name}. Its admins have to approve it.` }),
+  unknown: (name) => ({ level: 'warn', words: `May have joined ${name}: Telegram didn't answer the request.` }),
+};
 
 interface Node {
   channel: TgChannel;
@@ -231,15 +238,15 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
           ledger.expansionRefused(node, item, 'no public username');
           continue;
         }
-        if (joins >= settings.maxJoinsPerRun) {
-          ledger.expansionRefused(node, item, 'join cap reached');
-          continue;
-        }
-
         try {
-          const similar = await telegram.similarChannels(node.channel, settings.maxSimilarPerChannel);
-          // Counts every successful similar-channels request, not every real join (issue #4).
-          joins++;
+          const similar = await telegram.similarChannels(node.channel, settings.maxSimilarPerChannel, {
+            mayJoin: joins < settings.maxJoinsPerRun,
+            onJoined: (how) => {
+              joins++;
+              const line = JOINED[how](`@${node.channel.username}`);
+              ledger.event('log', line.level, line.words);
+            },
+          });
           let added = 0;
           for (const candidate of similar) {
             db.addEdge(collectionId, node.channel.tgId, candidate.tgId);

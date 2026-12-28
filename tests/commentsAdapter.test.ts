@@ -96,7 +96,7 @@ describe('the adapter of the comments', () => {
     expect(block.count).toBe(4);
   });
 
-  it.each([1, 2])('waits as long as Telegram says, also when the library does the waiting (request %i)', async (request) => {
+  it.each([1, 2])('waits as long as Telegram says (request %i)', async (request) => {
     const fake = createFakeTelegram();
     fake.failRequest(request, 'FLOOD_WAIT_55');
     // Not the date: the limiter remembers when it last asked, also for the next test.
@@ -112,7 +112,7 @@ describe('the adapter of the comments', () => {
       const imports = fs.readFileSync(path.join(folder, file), 'utf8').matchAll(/import ([^;]*?) from '\.\.\/telegram\.js'/g);
       return [...imports].flatMap(([, names]) => names!.replace(/[{}]/g, '').split(',').map((name) => name.trim()));
     });
-    expect(taken.sort()).toEqual(['TelegramError', 'WITH_ITS_OWN_WAITING_MS', 'getReplies', 'resolveChannel', 'status', 'type TgChannel']);
+    expect(taken.sort()).toEqual(['TelegramError', 'getReplies', 'resolveChannel', 'status', 'type TgChannel']);
   });
 
   it.each([

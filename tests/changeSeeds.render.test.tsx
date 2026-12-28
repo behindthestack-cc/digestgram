@@ -20,7 +20,7 @@ const nothing = () => undefined;
 
 const editor = (props: Partial<Parameters<typeof SeedEditor>[0]> = {}) =>
   renderToStaticMarkup(
-    <SeedEditor saved={saved} earlier={[]} ready hasWalkTopic={false} description="d" topic={{ topicStatement: 't', coverage: [] }} keywords={[]} saving={false} error={null} onSave={nothing} onCancel={nothing} {...props} />,
+    <SeedEditor saved={saved} earlier={[]} ready hasWalkTopic={false} description="d" topic={{ topicStatement: 't', coverage: [] }} keywords={[]} lookbackHours={168} saving={false} error={null} onSave={nothing} onCancel={nothing} {...props} />,
   );
 
 describe('the editor of a project’s seed channels', () => {
@@ -203,7 +203,7 @@ describe('“Suggest from the brief” where the brief has no usable keyword (#2
   const onProjectPage = async (keywords: string[]) => {
     const suggestions = server();
     const shown = await mounted(
-      <ProjectSeeds saved={saved} earlier={[]} ready hasWalkTopic={false} description="d" topic={{ topicStatement: 't', coverage: [] }} keywords={keywords} save={async () => null} />,
+      <ProjectSeeds saved={saved} earlier={[]} ready hasWalkTopic={false} description="d" topic={{ topicStatement: 't', coverage: [] }} keywords={keywords} lookbackHours={168} save={async () => null} />,
     );
     await shown.click('Change seed channels');
     await shown.click('Suggest from the brief');
@@ -249,8 +249,8 @@ describe('“Suggest from the brief” where the brief has no usable keyword (#2
   });
 
   it('asks in the wizard without a keyword where the lookup found channels', async () => {
-    const found = { tgId: '5', username: 'tides', title: 'Tides', participants: 5, verified: false, excerpts: [] };
-    const suggestions = server([found]);
+    const found = { tgId: '5', username: 'tides', title: 'Tides', participants: 5, verified: false, excerpts: [], lastPost: 1000 };
+    const suggestions = server([{ ...found, silent: true }]);
     const shown = await inWizard('Generate the interview');
     expect(suggestions).toMatchObject([{ keywords: [], channels: [found] }]);
     await shown.leave();

@@ -81,6 +81,29 @@ describe('POST /api/planner/round', () => {
     expect((await post({ lookup, rounds: [], action: 'next' })).statusCode).toBe(400);
   });
 
+  it('leaves a silent channel out of both requests and of the detected language, whatever the page says of it', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    // The hub posted today in Russian, the other channel a month ago in German.
+    const [hub] = lookup.channels;
+    const quiet = { ...hub!, tgId: '2', username: 'quiet', excerpts: ['Das ist ein alter Beitrag über die Häfen und die Schiffe, und er ist schon sehr lange her.'], lastPost: now - 30 * 86400, silent: false };
+    const mixed = { ...lookup, channels: [quiet, { ...hub!, lastPost: now }] };
+    const onlyQuiet = { ...lookup, channels: [quiet] };
+    // A description without a word, so the recommendation shows whose excerpts the detector read.
+    const wordless = '2026 2026 2026';
+    chatMock.mockResolvedValueOnce(reply(roundJson([q('cov', 'brief.coverage')])));
+    const body = (await post({ description: wordless, lookup: mixed, rounds: [], action: 'next' })).json();
+    expect(userOf(0)).not.toContain('alter Beitrag');
+    expect(userOf(0)).toContain('Вышла новая модель');
+    expect(userOf(0)).not.toContain('lastPost');
+    chatMock.mockResolvedValueOnce(reply(roundJson([q('cov', 'brief.coverage')])));
+    const all = (await post({ description: wordless, lookup: onlyQuiet, rounds: [], action: 'next' })).json();
+    expect(userOf(1)).toContain('alter Beitrag');
+    expect([body.questions[0].recommended, all.questions[0].recommended]).toEqual(['ru', 'de']);
+    chatMock.mockResolvedValueOnce(reply(summaryJson()));
+    await post({ description, lookup: mixed, rounds: [], action: 'good_enough' });
+    expect(userOf(2)).not.toContain('alter Beitrag');
+  });
+
   it('round 1: the digest language is first, recommended by the detector, at most five questions', async () => {
     const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => q(id, 'brief.coverage'));
     chatMock.mockResolvedValueOnce(reply(roundJson(six)));

@@ -2,13 +2,19 @@
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { getConfig } from '../config.js';
 import { InterviewRequestError, runInterviewRound, EditedSummarySchema } from '../interview.js';
 import { lookupBubble, suggestSeeds } from '../planner.js';
 import { interviewAnswerSchema, seedSchema } from '../projects.js';
 import { writeSample } from '../sample.js';
+import { lookbackHoursSchema } from '../pipeline/lookback.js';
 import { suggestWalkTopic } from '../walkTopicSuggestion.js';
 import { QUESTION_TARGETS } from '../../shared/types.js';
+import { isSilent } from '../../shared/silentChannel.js';
 import { fail } from '../http/fail.js';
+
+/** The latest second a Date can hold. A later one would throw in the ranking request and cost the ranking. */
+const LAST_DATE_UNIX = 8.64e12;
 
 /** A Telegram channel candidate as the planner endpoints receive it. */
 const candidateSchema = z.object({
@@ -18,6 +24,14 @@ const candidateSchema = z.object({
   participants: z.number().nullable(),
   verified: z.boolean().default(false),
   about: z.string().nullable().optional(),
+  // Null also for a page that has been open since before it was sent.
+  lastPost: z.union([z.number().int().positive().max(LAST_DATE_UNIX), z.literal('none'), z.null()]).default(null),
+});
+
+/** A channel the lookup read, as the page sends it back. Whether it is silent is never taken from the page. */
+const lookupChannelSchema = candidateSchema.extend({ excerpts: z.array(z.string()).default([]) }).transform((c) => {
+  const now = Math.floor(Date.now() / 1000);
+  return { ...c, silent: isSilent(c.lastPost, now - getConfig().crawl.lookbackHours * 3600, now) };
 });
 
 export function registerPlanner(app: FastifyInstance): void {
@@ -36,7 +50,7 @@ export function registerPlanner(app: FastifyInstance): void {
     keywords: z.array(z.string()).default([]),
     factSheet: z.string().default(''),
     sources: z.array(z.object({ url: z.string(), title: z.string(), content: z.string() })).default([]),
-    channels: z.array(candidateSchema.extend({ excerpts: z.array(z.string()).default([]) })).default([]),
+    channels: z.array(lookupChannelSchema).default([]),
     searchCount: z.number().default(0),
     costUsd: z.number().default(0),
     warnings: z.array(z.string()).default([]),
@@ -99,6 +113,7 @@ export function registerPlanner(app: FastifyInstance): void {
         channels: z.array(candidateSchema).optional(),
         keywords: z.array(z.string()).default([]),
         limit: z.number().int().min(1).max(40).optional(),
+        lookbackHours: lookbackHoursSchema.optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) return fail(reply, 'Invalid seed request.');

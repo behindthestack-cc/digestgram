@@ -24,13 +24,14 @@ telegram:
   apiId: "${TELEGRAM_API_ID}"
   apiHash: "${TELEGRAM_API_HASH}"
   phone: "${TELEGRAM_PHONE}"
-  # channels.getChannelRecommendations only returns the full list for channels the
-  # account has joined, so public channels are joined on demand when we walk them.
-  joinPublicChannels: true
+  # Telegram may ask for a membership before it names a channel's similar channels; joining is then
+  # the way to expand that channel. Off by default: your account stays a member of what it joins.
+  # true, yes, on, 1 switch it on; false, no, off, 0 switch it off, and empty means the default, off.
+  joinPublicChannels: false
   # Politeness / flood protection
   maxRequestsPerSecond: 1
   floodWaitMaxSeconds: 120
-  # Hard ceiling of joins per run, to stay unobtrusive on your account
+  # The most channels a walk may join, to stay unobtrusive on your account. Only joins count; 0 joins none.
   maxJoinsPerRun: 40
 
 crawl:

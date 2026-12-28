@@ -207,8 +207,9 @@ export function walkScenarios(): { scenario: WalkScenario; beforeStart?: 'fetch-
   const w7 = worldOf(['a', 'b', 'c', 'd', 'e'], { a: ['b', 'c', 'd', 'e'] });
   add({ name: 'channel-cap', world: w7, seeds: [seedOf(w7, 'a')], depth: 1, maxChannelsTotal: 3 });
 
-  // 8. The join cap: a fails (not counted), b expands, c is refused.
+  // 8. The join cap: a fails (nothing is joined), b is joined and expands, c needs a join and is refused.
   const w8 = worldOf(['a', 'b', 'c', 'd'], { a: ['d'], b: ['d'], c: ['d'] });
+  w8.needsJoin = ['b', 'c'];
   add(
     { name: 'join-cap', world: w8, seeds: ['a', 'b', 'c'].map((u) => seedOf(w8, u)), depth: 1, config: [['maxJoinsPerRun: 40', 'maxJoinsPerRun: 1']] },
     'similar-throws-a',

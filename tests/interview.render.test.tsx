@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AnsweredRounds, DescribeStep, RoundBusy, InterviewSummaryEditor, LookupPanel, OpenRound, RoundFailure } from '../src/client/Interview.js';
 import { recordCorrection, skippedSummary, initialDraft, setOwnAnswer, doesntMatter, recordRound } from '../src/shared/interviewAnswers.js';
 import type { LookupResult, RoundQuestion } from '../src/shared/planner.js';
@@ -14,8 +14,8 @@ const LOOKUP: LookupResult = {
     { url: 'https://example.com/b', title: 'Payments law', content: '' },
   ],
   channels: [
-    { tgId: '1', username: 'fintechde', title: 'Fintech DE', participants: 12000, verified: false, excerpts: ['x'] },
-    { tgId: '2', username: null, title: 'Payments Daily', participants: null, verified: false, excerpts: [] },
+    { tgId: '1', username: 'fintechde', title: 'Fintech DE', participants: 12000, verified: false, excerpts: ['x'], lastPost: null, silent: false },
+    { tgId: '2', username: null, title: 'Payments Daily', participants: null, verified: false, excerpts: [], lastPost: null, silent: false },
   ],
   searchCount: 3,
   costUsd: 0.0123,
@@ -64,6 +64,25 @@ const openRound = (props: Partial<Parameters<typeof OpenRound>[0]> = {}) =>
   );
 
 describe('lookup panel', () => {
+  it('says behind each channel read when it last posted, and marks a silent one and one without posts', () => {
+    const at = (year: number, month: number, day: number) => new Date(year, month - 1, day, 12).getTime() / 1000;
+    const channel = (tgId: string, lastPost: number | 'none' | null, silent: boolean) =>
+      ({ ...LOOKUP.channels[0]!, tgId, title: `Channel ${tgId}`, lastPost, silent });
+    vi.useFakeTimers({ now: new Date(2026, 11, 28, 12) });
+    const html = renderToStaticMarkup(
+      <LookupPanel lookup={{ ...LOOKUP, channels: [channel('a', at(2026, 12, 25), false), channel('s', at(2026, 12, 3), true), channel('u', null, false), channel('n', 'none', true)] }} spendUsd={0} />,
+    );
+    vi.useRealTimers();
+    const rows = html.match(/<li.*?<\/li>/g)!.filter((r) => r.includes('Channel '));
+    expect(rows.map((r) => r.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim())).toEqual([
+      'Channel a @fintechde 12,000 subs last post 3 days ago',
+      'Channel s @fintechde 12,000 subs silent since 3 December',
+      'Channel u @fintechde 12,000 subs last post not known',
+      'Channel n @fintechde 12,000 subs no posts',
+    ]);
+    // Only the silent one and the one without posts are marked.
+    expect(rows.map((r) => r.includes('rounded-full'))).toEqual([false, true, false, true]);
+  });
   it('shows sources, channels read, search count, cost and the running planner spend', () => {
     const html = renderToStaticMarkup(<LookupPanel lookup={LOOKUP} spendUsd={0.0456} />);
     expect(html).toContain('What I looked up');

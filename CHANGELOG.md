@@ -8,21 +8,47 @@ manual steps.
 
 ## [Unreleased]
 
-Spec: [#253](https://github.com/behindthestack-cc/digestgram/issues/253), the app says what is true.
+Specs: [#253](https://github.com/behindthestack-cc/digestgram/issues/253), the app says what is true; [#254](https://github.com/behindthestack-cc/digestgram/issues/254), find and read Telegram channels reliably.
 
 **What an existing install sees:**
 
-- **Look at your `config.yaml` once if a setting in it has nothing after the colon.** It now means its default; see "Changed". Everyone else has nothing to do: there are no new settings, and the database stays at version 6.
+- **The app joins no channel any more unless you switch that on;** see "Breaking".
+- **Look at your `config.yaml` once if a setting in it has nothing after the colon.** It now means its default; see "Changed".
+- **Walks take longer.** Reading posts now keeps to `telegram.maxRequestsPerSecond`, as every other request does. With the default settings that is about one minute more for 80 channels, and up to about five minutes in all with 400 posts per channel. These are calculated, not measured.
+- **Walks may read more channels**, so Jev may be asked about more posts, which costs more. The join limit counts only joins now, so a walk no longer ends early at 40 expanded channels, and channels with a collectible name are found. `crawl.maxChannelsTotal` still ends every walk. Refreshing an older collection can reach further than the walk it repeats, and "Changes" then shows those channels as new.
+- "Suggest from the brief" takes up to about 14 seconds longer, because it looks when the channels last posted.
 - **`npm start` and the Docker image start the server another way.** Your commands stay the same; an image has to be built again, as with every version.
+- There are no new settings. The database stays at version 6 and nothing is converted.
+
+### Breaking
+
+- **Joining channels is off by default** ([#4](https://github.com/behindthestack-cc/digestgram/issues/4)). Telegram sometimes wants your account to be a member before it names a channel's similar channels, and until now the app joined such a channel by itself. Now it is still read, but not expanded, and the run's log says why. This concerns you if your `config/config.yaml` has no `telegram.joinPublicChannels`, or if you use the file that comes with the app. Where your own file says `true`, nothing changes.
+  1. To go on joining, set `telegram.joinPublicChannels: true` in `config/config.yaml` and start the app again.
+  2. If your file has another word there, check it. `off` and `no` now mean off; until now they switched joining **on**, as any text did. true, yes, on and 1 switch it on; false, no, off and 0 switch it off, and an empty value means the default, off. With anything else the app doesn't start and names these words.
+
+  Everyone else has nothing to do for this.
+
+### Added
+
+- The interview's lookup and "Suggest from the brief" show when each channel last posted. Silent channels are marked and not preselected, and the page says how many there are; you can still choose them. A channel is silent without a post in the last 7 days, or in the project's lookback if that is longer; the lookup goes by `crawl.lookbackHours` ([#59](https://github.com/behindthestack-cc/digestgram/issues/59)).
+- The run's log names each channel that the app joined, asked to join or may have joined.
 
 ### Changed
 
-- **An empty setting in `config.yaml` means its default**, also `""`, a variable that isn't set and a written `null`. Until now it could turn off Jev or the joining of channels, or give port 0, without a word. If you left one of the five reasoning efforts empty, nothing was sent for it; now its default is sent. Only there does a written `null` go on sending nothing ([#133](https://github.com/behindthestack-cc/digestgram/issues/133)).
+- **An empty setting in `config.yaml` means its default**, also `""`, a variable that isn't set and a written `null`. Until now it could turn off Jev or give port 0, without a word. If you left one of the five reasoning efforts empty, nothing was sent for it; now its default is sent. Only there does a written `null` go on sending nothing ([#133](https://github.com/behindthestack-cc/digestgram/issues/133)).
 - Lists of collections name the seed channels in which similar collections differ, and the form of a refresh says when it starts from other seed channels than the project has today ([#172](https://github.com/behindthestack-cc/digestgram/issues/172)).
 - "New selection" can apply the values it shows where the old ones aren't known, with "Apply these values" ([#158](https://github.com/behindthestack-cc/digestgram/issues/158)).
+- `telegram.maxJoinsPerRun` counts joins. Until now it counted every expanded channel, also where nothing was joined. With the limit reached, a walk goes on, and only a channel that needs a join isn't expanded ([#4](https://github.com/behindthestack-cc/digestgram/issues/4)).
+- The interview's lookup goes on past silent channels, up to six in all, and its questions rest on the channels that still post ([#59](https://github.com/behindthestack-cc/digestgram/issues/59)).
+- The page of a run shows "off" as its join cap while joining is off.
+- The server's output has one line for each pause Telegram asks for, also for one that the app doesn't wait out.
 
 ### Fixed
 
+- Reading posts keeps to the speed limit that protects your account; a walk and a fetch of comments at the same time share it ([#141](https://github.com/behindthestack-cc/digestgram/issues/141)).
+- A pause that Telegram asks for is waited out up to `telegram.floodWaitMaxSeconds`. One of 31 to 60 seconds was taken for a lost connection, and the channel's posts were missing ([#139](https://github.com/behindthestack-cc/digestgram/issues/139)).
+- During such a pause the app no longer shows you as logged out, and one while connecting no longer blocks the login until a restart. The steps of the login wait up to 20 seconds and otherwise say how long Telegram asked for ([#139](https://github.com/behindthestack-cc/digestgram/issues/139)).
+- Channels with four letters in their name can be found, as seeds and for their comments, and so can channels with a collectible name. For a name that nobody holds the app says "No public channel named @x." ([#140](https://github.com/behindthestack-cc/digestgram/issues/140)).
 - **Stopping the app ends within seconds**, also with pages open and a job under way. The job is broken off at once and marked as failed at the next start. The stop leaves one complete database file: a copy of `digestgram.sqlite` alone then holds everything ([#81](https://github.com/behindthestack-cc/digestgram/issues/81)).
 - A page whose request fails asks again by itself and says so, instead of showing the error for good. It stops when the server says that there is nothing to find. A scope check above a result and "What is new" that can't be loaded say so too, instead of showing nothing ([#218](https://github.com/behindthestack-cc/digestgram/issues/218)).
 - "What is new" no longer goes on saying "Writing" when its answer takes long to load ([#219](https://github.com/behindthestack-cc/digestgram/issues/219)).

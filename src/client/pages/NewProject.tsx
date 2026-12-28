@@ -227,6 +227,7 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
         keywords: summary?.keywords ?? [],
         coverage: topic?.coverage,
         channels: lookup?.channels,
+        lookbackHours: settings.lookbackHours,
       },
       true,
       'The brief has no keywords yet. Add some in the step before, or search by hand below.',

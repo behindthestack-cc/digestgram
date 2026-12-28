@@ -5,6 +5,7 @@ import { chatJson, repairFor, UnusableAnswer } from './structuredChat.js';
 import { paidUsage } from './usage.js';
 import { truncate } from './util.js';
 import * as tg from './telegram.js';
+import { isSilent, lastPostOf, type LastPost } from '../shared/silentChannel.js';
 import type { ChannelCandidate } from '../shared/types.js';
 import { usableKeywords } from '../shared/seeds.js';
 import type { LookupChannel, LookupResult } from '../shared/planner.js';
@@ -34,8 +35,11 @@ const LookupSchema = z.object({
   factSheet: z.string().default(''),
 });
 
-/** The lookup reads this many of the largest channels it finds, this many posts each. */
+/** The lookup reads the largest channels it finds, until this many that aren't silent are read. */
 export const LOOKUP_CHANNELS = 3;
+/** It reads no more channels than this, however many are silent. */
+const LOOKUP_MOST_READ = 6;
+/** How many of a channel's newest posts are read, for the excerpts and the date of the last one. */
 export const LOOKUP_POSTS = 10;
 const EXCERPT_CHARS = 300;
 
@@ -51,7 +55,7 @@ function descriptionKeywords(description: string): string[] {
 /**
  * What the planner finds out on its own before the first round: one planner call with web search
  * (keywords and a fact sheet), then the largest channels those keywords find on Telegram and
- * their latest posts, read without joining.
+ * their latest posts, read without joining. Silent channels don't count towards the three (#59).
  */
 export async function lookupBubble(description: string): Promise<LookupResult> {
   const cfg = getConfig();
@@ -149,14 +153,20 @@ async function readChannels(keywords: string[], warnings: string[]): Promise<Loo
   const largest = [...byId.values()]
     .filter((c) => c.username)
     .sort((a, b) => (b.participants ?? 0) - (a.participants ?? 0))
-    .slice(0, LOOKUP_CHANNELS);
+    .slice(0, LOOKUP_MOST_READ);
   const out: LookupChannel[] = [];
+  const endUnix = Math.floor(Date.now() / 1000);
+  const startUnix = endUnix - getConfig().crawl.lookbackHours * 3600;
   for (const ch of largest) {
+    // One that isn't known counts too: it isn't silent.
+    if (out.filter((c) => !c.silent).length >= LOOKUP_CHANNELS) break;
     let excerpts: string[] = [];
+    let lastPost: LastPost = null;
     let about = ch.about;
     try {
       const posts = await tg.fetchPosts(ch, { limit: LOOKUP_POSTS, sinceUnix: 0 });
       excerpts = posts.map((p) => truncate(p.text, EXCERPT_CHARS)).filter(Boolean);
+      lastPost = lastPostOf(posts);
     } catch (err) {
       console.warn(`[planner] lookup read of ${ch.username} failed:`, (err as Error).message);
       warnings.push(`Could not read the posts of @${ch.username}.`);
@@ -167,13 +177,23 @@ async function readChannels(keywords: string[], warnings: string[]): Promise<Loo
     } catch {
       /* keep the channel without one */
     }
-    out.push({ ...tg.toCandidate(ch), about, excerpts });
+    out.push({ ...tg.toCandidate(ch), about, excerpts, lastPost, silent: isSilent(lastPost, startUnix, endUnix) });
   }
   return out;
 }
 
+/** A channel's last post as the ranking model reads it. It isn't told today's date, so the days are counted here. */
+function lastPostText(lastPost: LastPost, nowUnix: number): string | null {
+  if (lastPost === null) return null;
+  if (lastPost === 'none') return 'no posts';
+  const day = (unix: number) => Math.floor(unix / 86400);
+  const ago = day(nowUnix) - day(lastPost);
+  const date = new Date(lastPost * 1000).toISOString().slice(0, 10);
+  return `${date}, ${ago <= 0 ? 'today' : ago === 1 ? '1 day ago' : `${ago} days ago`}`;
+}
+
 export interface SeedSuggestion {
-  candidates: (ChannelCandidate & { recommended: boolean; reason: string })[];
+  candidates: (ChannelCandidate & { recommended: boolean; reason: string; lastPost: LastPost; silent: boolean })[];
   keywordsUsed: string[];
   model: string | null;
 }
@@ -186,16 +206,22 @@ export interface SeedSuggestion {
 /** How many seeds "Suggest" should hand over: enough hubs to start from, not a whole list. */
 export const SEED_TARGET_MIN = 4;
 export const SEED_TARGET_MAX = 7;
+/** Only this many candidates are described and asked when they last posted: each costs requests. */
+const SEED_DESCRIBED = 14;
 
 /**
  * Keep the model's picks inside the 4-7 window. A model that recommends a single channel
  * (measured in a live run) gives a walk with almost no breadth, so unranked candidates are
- * topped up by size; channels the model explicitly rejected are never promoted.
+ * topped up by size; channels the model explicitly rejected are never promoted. A silent channel,
+ * and one beyond those described, is never recommended, so there can be fewer than four (#59).
  */
 export function applySeedTargets(
-  candidates: { username: string | null; participants: number | null; recommended: boolean; reason: string }[],
+  candidates: { username: string | null; participants: number | null; recommended: boolean; reason: string; silent?: boolean }[],
   reasons: Map<string, { recommended: boolean; reason: string }>,
 ): void {
+  const eligible = candidates.slice(0, SEED_DESCRIBED).filter((c) => !c.silent);
+  for (const c of candidates) if (!eligible.includes(c)) c.recommended = false;
+
   const recommended = candidates.filter((c) => c.recommended);
   for (const extra of recommended.slice(SEED_TARGET_MAX)) {
     extra.recommended = false;
@@ -208,7 +234,7 @@ export function applySeedTargets(
       .filter((c) => c.username && reasons.has(c.username.toLowerCase()) && !c.recommended)
       .map((c) => c.username!.toLowerCase()),
   );
-  const unranked = candidates
+  const unranked = eligible
     .filter((c) => !c.recommended && c.username && !rejected.has(c.username.toLowerCase()))
     .sort((a, b) => (b.participants ?? 0) - (a.participants ?? 0));
 
@@ -225,7 +251,9 @@ export async function suggestSeeds(input: {
   /** Ranked coverage; added to the ranking request only when there is some. */
   coverage?: string[];
   /** Channels the lookup already found: reused before Telegram is searched again. */
-  channels?: ChannelCandidate[];
+  channels?: (ChannelCandidate & { lastPost?: LastPost })[];
+  /** The window that says which channels are silent; without it the default one. */
+  lookbackHours?: number;
   keywords: string[];
   limit?: number;
 }): Promise<SeedSuggestion> {
@@ -233,8 +261,10 @@ export async function suggestSeeds(input: {
   const keywords = usableKeywords(input.keywords);
   const byId = new Map<string, tg.TgChannel>();
   const reused = new Set<string>();
+  const lastPosts = new Map<string, LastPost>();
   for (const found of input.channels ?? []) {
     reused.add(found.tgId);
+    lastPosts.set(found.tgId, found.lastPost ?? null);
     byId.set(found.tgId, { ...found, about: found.about ?? null, entity: null });
   }
   for (const keyword of keywords) {
@@ -251,7 +281,7 @@ export async function suggestSeeds(input: {
   let candidates = [...byId.values()].slice(0, limit);
 
   // Channel descriptions make the ranking far better; cap the extra requests.
-  const describeBudget = Math.min(candidates.length, 14);
+  const describeBudget = Math.min(candidates.length, SEED_DESCRIBED);
   for (let i = 0; i < describeBudget; i++) {
     const ch = candidates[i] as tg.TgChannel;
     if (reused.has(ch.tgId)) continue; // a lookup channel: already described, nothing to resolve
@@ -261,6 +291,23 @@ export async function suggestSeeds(input: {
       /* keep the candidate as-is */
     }
   }
+
+  // When they last posted. What the lookup read isn't asked about again, and after a pause that was
+  // refused nothing more is.
+  for (let i = 0; i < describeBudget; i++) {
+    const ch = candidates[i] as tg.TgChannel;
+    if (reused.has(ch.tgId)) continue;
+    try {
+      lastPosts.set(ch.tgId, lastPostOf(await tg.fetchPosts(ch, { limit: LOOKUP_POSTS, sinceUnix: 0 })));
+    } catch (err) {
+      console.warn(`[planner] last post of ${ch.username ?? ch.title} not read:`, (err as Error).message);
+      // A TelegramError's code. The library's own errors have numbers there.
+      if ((err as tg.TelegramError).code === 'FLOOD_WAIT') break;
+    }
+  }
+  const lastPostFor = (tgId: string): LastPost => lastPosts.get(tgId) ?? null;
+  const nowUnix = Math.floor(Date.now() / 1000);
+  const startUnix = nowUnix - (input.lookbackHours ?? cfg.crawl.lookbackHours) * 3600;
 
   let model: string | null = null;
   const reasons = new Map<string, { recommended: boolean; reason: string }>();
@@ -284,6 +331,7 @@ export async function suggestSeeds(input: {
               title: c.title,
               subscribers: c.participants,
               about: c.about ? truncate(c.about, 300) : null,
+              lastPost: lastPostText(lastPostFor(c.tgId), nowUnix),
             })),
           },
           null,
@@ -312,6 +360,8 @@ export async function suggestSeeds(input: {
       ...tg.toCandidate(c),
       recommended: verdict?.recommended ?? false,
       reason: verdict?.reason ?? '',
+      lastPost: lastPostFor(c.tgId),
+      silent: isSilent(lastPostFor(c.tgId), startUnix, nowUnix),
     };
   });
 

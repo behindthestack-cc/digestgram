@@ -152,7 +152,7 @@ async function startRun(server: Server, seeds = ['invented_quay'], thenRun = 'di
     name: 'Harbour walls',
     brief: { description: 'Who lives on harbour walls', answers: [], keywords: [], topicStatement: 'Life on harbour walls', exclusions: [] },
     seeds: seeds.map((username, i) => ({ tgId: String(i + 1), username, title: username, participants: 1000 })),
-    settings: { depth: 1, lookbackHours: 24, postsPerChannel: 10, maxChannelsTotal: 10, maxSimilarPerChannel: 5, language: 'en' },
+    settings: { depth: 1, lookbackHours: 24, postsPerChannel: 300, maxChannelsTotal: 10, maxSimilarPerChannel: 5, language: 'en' },
   });
   // A project made over the API runs nothing on its selection unless asked (#114).
   return (await server.api(`/projects/${project.id}/runs`, { thenRun })).runId;
@@ -376,9 +376,9 @@ describe('stopping the server (#264)', () => {
 
 const SEEDS = ['invented_quay', 'invented_pier', 'invented_mole'];
 
-/** The server with the real telegram.ts over the invented library client. */
+/** The server with the real telegram.ts over the invented library client. It may join channels, which is off by default. */
 const withLibrary = (dir: string, env: NodeJS.ProcessEnv, config: object = {}) =>
-  serve(dir, 'nowhere', { telegram: { maxRequestsPerSecond: 1000 }, ...config }, { REAL: 'telegram', ...env });
+  serve(dir, 'nowhere', { telegram: { maxRequestsPerSecond: 1000, joinPublicChannels: true }, ...config }, { REAL: 'telegram', ...env });
 
 /** What the fake library was asked, and whether it was connected to, from the moment the server began to leave it. */
 const afterLeaving = (out: string) => out.slice(out.indexOf('TG DISCONNECT')).split('\n').filter((line) => /^TG (ASKED|CONNECT)/.test(line));
@@ -397,6 +397,8 @@ describe('a stop breaks off every job (#284)', () => {
   it.each([
     // The request that waits is answered while Telegram is being left, and the library asks on.
     ['is slow to be left', { LIBRARY: 'slow', HOLD_READ: '2' }, false],
+    // The pause is over while Telegram is still being left.
+    ['has just asked for a pause', { LIBRARY: 'slow', PAUSE_READ: '2' }, false],
     // The request breaks off with the connection, and a page holds the stop up.
     ['is left at once while a request of a page stays open', { LIBRARY: 'at-once', HOLD_READ: '2' }, true],
     // Joining changes the user's account.

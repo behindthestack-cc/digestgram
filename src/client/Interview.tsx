@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, Loader2, RotateCcw, Sparkles } from 'lucide-react';
 import { Button, Callout, Card, CardHeader, Field, Input, Pill, SectionTitle, Textarea, formatNumber, formatUsd } from './ui';
+import { LastPostWords } from './LastPostWords';
 import { LANGUAGES, isLanguageCode } from '../shared/languages';
 import { SETTINGS_INFO } from './settingsCopy';
 import { summaryBrief, chooseOption, initialDraft, setOwnAnswer, toggleDoesntMatter, type AnswerDraft } from '../shared/interviewAnswers';
@@ -58,10 +59,13 @@ export function LookupPanel({ lookup, spendUsd }: { lookup: LookupResult; spendU
             <SectionTitle>Channels read</SectionTitle>
             <ul className="space-y-1 text-[13px]">
               {lookup.channels.map((c) => (
-                <li key={c.tgId}>
+                <li key={c.tgId} className="break-words">
                   <span className="font-medium text-ink">{c.title}</span>
                   {c.username ? <span className="ml-1.5 font-mono text-[12px] text-muted">@{c.username}</span> : null}
                   {c.participants ? <span className="ml-1.5 text-[12px] text-muted">{formatNumber(c.participants)} subs</span> : null}
+                  <span className="ml-1.5">
+                    <LastPostWords lastPost={c.lastPost} silent={c.silent} />
+                  </span>
                 </li>
               ))}
             </ul>

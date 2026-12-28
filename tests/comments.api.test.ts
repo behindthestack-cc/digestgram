@@ -358,10 +358,10 @@ describe('a post whose comments are not read', () => {
     expect([`freed${next}/1`, `taken${next}/1`, `harbour${next}/1`].map(at)).toEqual(['channel_gone', 'channel_gone', 'read']);
   });
 
-  it('goes on after a channel whose name the library takes for none, and does not call it gone', async () => {
+  it('reads a channel with a name of four letters like any other', async () => {
     const { selectionId, postId } = await selection([{ msgId: 1, comments: 1, thread: { size: 1 } }], [{ username: 'quay', tgId: '8100', posts: [{ msgId: 1, comments: 2, thread: { size: 2 } }] }]);
     const { set } = await t.fetchComments(selectionId);
-    expect([postOf(set, postId('quay/1')).state, postOf(set, postId(`harbour${next}/1`)).state]).toEqual(['error', 'read']);
+    expect([postOf(set, postId('quay/1')).state, postOf(set, postId(`harbour${next}/1`)).state]).toEqual(['read', 'read']);
   });
 
   it('says closed, not without comments, when that happens after a page was read', async () => {
@@ -380,18 +380,8 @@ describe('a post whose comments are not read', () => {
     const { run, set } = await t.fetchComments(selectionId);
     expect(run.status).toBe('done');
     expect(set.posts[0].read).toBe(2);
-    // Finding the channel and the block. The library asks for the block again by itself, which nobody but Telegram sees.
-    expect([run.stats.comments.requests, t.fake.requests().length - before]).toEqual([2, 3]);
-  });
-
-  it('counts what it asks again after a waiting time that is too long for the library', async () => {
-    const { selectionId } = await selection([{ msgId: 1, comments: 2, thread: { size: 2 } }]);
-    const before = t.fake.requests().length;
-    t.fake.failRequest(before + 2, 'FLOOD_WAIT_61');
-    const real = globalThis.setTimeout;
-    vi.stubGlobal('setTimeout', (fn: () => void, ms = 0) => real(fn, ms === 61_750 ? 0 : ms));
-    const { run } = await t.fetchComments(selectionId).finally(() => vi.unstubAllGlobals());
-    expect([run.status, run.stats.comments.requests, t.fake.requests().length - before]).toEqual(['done', 3, 3]);
+    // Finding the channel, the block, and the block again after the wait.
+    expect([run.stats.comments.requests, t.fake.requests().length - before]).toEqual([3, 3]);
   });
 
   it('keeps what was read when the job is cancelled', async () => {

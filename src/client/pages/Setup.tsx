@@ -288,15 +288,21 @@ export function SetupPage() {
             }
           />
           <div className="space-y-5 p-5">
-            {status.telegram.authorized && status.telegram.user ? (
+            {status.telegram.authorized ? (
               <div className="space-y-4">
                 <Callout tone="ok" title="Connected">
-                  Logged in as{' '}
-                  <strong>
-                    {status.telegram.user.firstName ?? 'account'}
-                    {status.telegram.user.username ? ` (@${status.telegram.user.username})` : ''}
-                  </strong>
-                  {status.telegram.user.premium ? ' · Premium' : ' · standard account'}.
+                  {status.telegram.user ? (
+                    <>
+                      Logged in as{' '}
+                      <strong>
+                        {status.telegram.user.firstName ?? 'account'}
+                        {status.telegram.user.username ? ` (@${status.telegram.user.username})` : ''}
+                      </strong>
+                      {status.telegram.user.premium ? ' · Premium' : ' · standard account'}.
+                    </>
+                  ) : (
+                    'Logged in.'
+                  )}
                 </Callout>
                 <div className="flex gap-2">
                   <Button variant="primary" onClick={() => setStep(2)} icon={<ArrowRight className="h-4 w-4" />}>

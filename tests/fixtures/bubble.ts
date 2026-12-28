@@ -53,6 +53,8 @@ export type WorldChannel = ReturnType<typeof channel>;
 export interface World {
   channels: Record<string, WorldChannel>;
   similar: Record<string, string[]>;
+  /** Channels that Telegram wants a membership for before it names their similar channels. */
+  needsJoin?: string[];
   posts: Record<string, ({ text: string; views: number } & Partial<PostCounts>)[]>;
 }
 
@@ -118,9 +120,13 @@ vi.mock('../../src/server/telegram.js', () => ({
     return ch;
   }),
   describeChannel: vi.fn(async (ch: unknown) => ch),
-  similarChannels: vi.fn(async (ch: { username: string }, limit: number) =>
-    (world.similar[ch.username] ?? []).slice(0, limit).map((u) => world.channels[u] as WorldChannel),
-  ),
+  similarChannels: vi.fn(async (ch: { username: string }, limit: number, opts?: { mayJoin: boolean; onJoined: (how: 'joined') => void }) => {
+    if (world.needsJoin?.includes(ch.username)) {
+      if (!opts?.mayJoin) throw new Error('join cap reached');
+      opts.onJoined('joined');
+    }
+    return (world.similar[ch.username] ?? []).slice(0, limit).map((u) => world.channels[u] as WorldChannel);
+  }),
   fetchPosts: vi.fn(async (ch: { tgId: string; username: string }, opts: { limit: number }) =>
     (world.posts[ch.username] ?? []).slice(0, opts.limit).map((p, i) => ({
       channelTgId: ch.tgId,

@@ -146,7 +146,7 @@ export interface FakeTelegram {
   setError(username: string, postId: number, error: string): void;
   /**
    * Request n (from 1, counting every request) fails: an error code, FLOOD_WAIT_n or CONNECTION. The
-   * library itself waits out up to 60 seconds and asks again.
+   * library itself waits out up to 60 seconds and asks again, unless its client says otherwise, as the app's does.
    */
   failRequest(n: number, error: string): void;
   /** Runs before each request of GetReplies is answered, with the number of those answered before. */
@@ -438,6 +438,8 @@ export function createFakeTelegram(): FakeTelegram {
   }
 
   async function answer(request: any) {
+    // The login check is no part of what is asked about comments: not logged, not counted.
+    if (request.className === 'updates.GetState') return new Api.updates.State({ pts: 1, qts: 1, date: 1, seq: 1, unreadCount: 0 });
     if (request.className === 'messages.GetReplies') return getReplies(request);
     log.push({ name: request.className, ...(request.username ? { username: request.username } : {}) });
     const code = failing.get(log.length);
@@ -550,7 +552,6 @@ export function createFakeTelegram(): FakeTelegram {
         },
         disconnect: async () => {},
         // The login is the user's own and no part of what is asked about comments.
-        checkAuthorization: async () => true,
         getMe: async () => ({ id: bigInt(1), username: 'owner_of_the_app', firstName: 'Owner', premium: false }),
       };
       const before = Object.entries(methods).map(([name]) => [name, Object.getOwnPropertyDescriptor(proto, name)] as const);
