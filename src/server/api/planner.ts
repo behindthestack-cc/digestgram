@@ -7,6 +7,7 @@ import { InterviewRequestError, runInterviewRound, EditedSummarySchema } from '.
 import { lookupBubble, suggestSeeds } from '../planner.js';
 import { interviewAnswerSchema, seedSchema } from '../projects.js';
 import { writeSample } from '../sample.js';
+import { lookbackHoursSchema } from '../pipeline/lookback.js';
 import { suggestWalkTopic } from '../walkTopicSuggestion.js';
 import { QUESTION_TARGETS } from '../../shared/types.js';
 import { isSilent } from '../../shared/silentChannel.js';
@@ -109,6 +110,7 @@ export function registerPlanner(app: FastifyInstance): void {
         channels: z.array(candidateSchema).optional(),
         keywords: z.array(z.string()).default([]),
         limit: z.number().int().min(1).max(40).optional(),
+        lookbackHours: lookbackHoursSchema.optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) return fail(reply, 'Invalid seed request.');

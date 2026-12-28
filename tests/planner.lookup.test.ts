@@ -41,7 +41,13 @@ const readingOf = (ch: { tgId: string }) =>
   );
 const fetchPosts = vi.fn(async (ch: { tgId: string }, _o: unknown) => readingOf(ch));
 const describeChannel = vi.fn(async (c: { title: string }) => ({ ...c, about: `About ${c.title}` }));
+class TelegramError extends Error {
+  constructor(message: string, readonly code: string) {
+    super(message);
+  }
+}
 vi.mock('../src/server/telegram.js', () => ({
+  TelegramError,
   status: async () => ({ hasCredentials: true, authorized: tgState.authorized, user: null, pendingAuth: false }),
   searchChannels,
   fetchPosts,
@@ -247,5 +253,113 @@ describe('POST /api/planner/seeds with lookup channels', () => {
     // (the ranking call is rejected above; the request it got is what matters)
     expect(chatMock.mock.calls[0]![0].user).toContain('"about": "x"');
     await app.close();
+  });
+});
+
+describe('POST /api/planner/seeds and silent channels', () => {
+  let app: FastifyInstance;
+  beforeAll(async () => {
+    loadConfig();
+    app = appOf(registerPlanner);
+    await app.ready();
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+    return app.close();
+  });
+
+  /** The days since each channel's last post, by its id; null: it can't be read. One not named posted today. */
+  let days: Record<string, number | null> = {};
+  beforeEach(() => {
+    // The model is told calendar days, which would move at midnight.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW * 1000);
+    chatMock.mockReset();
+    searchChannels.mockReset();
+    searchChannels.mockResolvedValue([]);
+    describeChannel.mockClear();
+    days = {};
+    fetchPosts.mockReset();
+    fetchPosts.mockImplementation(async (ch) => {
+      const ago = days[ch.tgId] === undefined ? 0 : days[ch.tgId];
+      if (ago === null) throw new Error('private');
+      return Object.assign([{ date: NOW - ago! * 86400, text: 'p' }], { reach: 'cut' as const });
+    });
+  });
+  afterAll(() => searchChannels.mockImplementation(async () => channels));
+
+  /** Channels c1, c2, …, c1 the largest, as the search finds them. */
+  const found = (count: number) => searchChannels.mockResolvedValue(Array.from({ length: count }, (_, i) => channel(i + 1, `c${i + 1}`, 1000 - i)));
+  const picks = (...names: string[]) =>
+    chatMock.mockResolvedValue(reply(JSON.stringify({ picks: names.map((username) => ({ username, recommended: true, reason: `${username} is a hub` })) })));
+  type Suggested = { username: string; lastPost: unknown; silent: boolean; recommended: boolean; reason: string };
+  const suggest = async (extra: object = {}) => {
+    const res = await app.inject({ method: 'POST', url: '/api/planner/seeds', payload: { description, topicStatement: 't', keywords: ['ai news'], ...extra } });
+    return Object.fromEntries((res.json().candidates as Suggested[]).map((c) => [c.username, c]));
+  };
+  const recommended = (by: Record<string, Suggested>) => Object.values(by).filter((c) => c.recommended).map((c) => c.username).sort();
+  const asked = () => JSON.parse(chatMock.mock.calls[0]![0].user as string).channels as { username: string; lastPost: string | null }[];
+  const onDay = (ago: number) => new Date((NOW - ago * 86400) * 1000).toISOString().slice(0, 10);
+  const fromLookup = (tgId: string, lastPost: unknown, extra: object = {}) => ({ tgId, username: `l${tgId}`, title: 'L', participants: 5000, verified: false, about: 'x', lastPost, ...extra });
+
+  it('tells the model when each channel last posted, and recommends no silent one, also where the model picked it', async () => {
+    found(5);
+    days = { 1: 30, 3: null, 4: 1, 5: 8 };
+    picks('c1', 'c2');
+    const by = await suggest();
+    expect(asked().map((c) => c.lastPost)).toEqual([`${onDay(30)}, 30 days ago`, `${onDay(0)}, today`, null, `${onDay(1)}, 1 day ago`, `${onDay(8)}, 8 days ago`]);
+    expect(recommended(by)).toEqual(['c2', 'c3', 'c4']); // fewer than four are active or not known
+    expect(by.c1).toMatchObject({ silent: true, lastPost: NOW - 30 * 86400, reason: 'c1 is a hub' });
+    expect(by.c3).toMatchObject({ silent: false, lastPost: null });
+  });
+
+  it('takes a channel without any post for silent', async () => {
+    found(1);
+    fetchPosts.mockResolvedValue(Object.assign([], { reach: 'whole' as const }));
+    picks('c1');
+    const by = await suggest();
+    expect(asked()[0]!.lastPost).toBe('no posts');
+    expect(by.c1).toMatchObject({ silent: true, lastPost: 'none', recommended: false });
+  });
+
+  it('asks only about the 14 it describes, and recommends none beyond them', async () => {
+    found(16);
+    picks('c15');
+    const by = await suggest();
+    expect(fetchPosts).toHaveBeenCalledTimes(14);
+    expect(by.c15).toMatchObject({ recommended: false, lastPost: null });
+    expect(recommended(by)).toEqual(['c1', 'c2', 'c3', 'c4']);
+  });
+
+  it('doesn’t ask again about a channel the lookup read, also where its date isn’t known', async () => {
+    found(1);
+    picks();
+    const by = await suggest({ channels: [fromLookup('77', 'none'), fromLookup('78', null)] });
+    expect(fetchPosts.mock.calls.map(([ch]) => ch.tgId)).toEqual(['1']);
+    expect([by.l77!.lastPost, by.l77!.silent, by.l78!.lastPost, by.l78!.silent]).toEqual(['none', true, null, false]);
+  });
+
+  it('asks for no more dates after a refused pause', async () => {
+    found(5);
+    picks();
+    const read = fetchPosts.getMockImplementation()!;
+    fetchPosts.mockImplementation(async (ch, o) => {
+      if (ch.tgId === '3') throw new TelegramError('slow down', 'FLOOD_WAIT');
+      return read(ch, o);
+    });
+    const by = await suggest();
+    expect(fetchPosts).toHaveBeenCalledTimes(3);
+    expect(['c1', 'c2', 'c3', 'c4', 'c5'].map((c) => by[c]!.lastPost)).toEqual([NOW, NOW, null, null, null]);
+  });
+
+  it('judges by the window of the request, and never by what the page says is silent', async () => {
+    found(1);
+    days = { 1: 20 };
+    picks('c1');
+    const channelsSent = [fromLookup('77', NOW - 20 * 86400, { silent: false })];
+    const byDefault = await suggest({ channels: channelsSent });
+    expect([byDefault.c1!.silent, byDefault.l77!.silent]).toEqual([true, true]);
+    const month = await suggest({ channels: channelsSent, lookbackHours: 720 });
+    expect([month.c1!.silent, month.l77!.silent]).toEqual([false, false]);
   });
 });

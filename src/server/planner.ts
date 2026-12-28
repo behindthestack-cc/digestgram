@@ -182,8 +182,18 @@ async function readChannels(keywords: string[], warnings: string[]): Promise<Loo
   return out;
 }
 
+/** A channel's last post as the ranking model reads it. It isn't told today's date, so the days are counted here. */
+function lastPostText(lastPost: LastPost, nowUnix: number): string | null {
+  if (lastPost === null) return null;
+  if (lastPost === 'none') return 'no posts';
+  const day = (unix: number) => Math.floor(unix / 86400);
+  const ago = day(nowUnix) - day(lastPost);
+  const date = new Date(lastPost * 1000).toISOString().slice(0, 10);
+  return `${date}, ${ago <= 0 ? 'today' : ago === 1 ? '1 day ago' : `${ago} days ago`}`;
+}
+
 export interface SeedSuggestion {
-  candidates: (ChannelCandidate & { recommended: boolean; reason: string })[];
+  candidates: (ChannelCandidate & { recommended: boolean; reason: string; lastPost: LastPost; silent: boolean })[];
   keywordsUsed: string[];
   model: string | null;
 }
@@ -241,7 +251,9 @@ export async function suggestSeeds(input: {
   /** Ranked coverage; added to the ranking request only when there is some. */
   coverage?: string[];
   /** Channels the lookup already found: reused before Telegram is searched again. */
-  channels?: ChannelCandidate[];
+  channels?: (ChannelCandidate & { lastPost?: LastPost })[];
+  /** The window that says which channels are silent; without it the default one. */
+  lookbackHours?: number;
   keywords: string[];
   limit?: number;
 }): Promise<SeedSuggestion> {
@@ -249,8 +261,10 @@ export async function suggestSeeds(input: {
   const keywords = [...new Set(input.keywords.map((k) => k.trim()).filter((k) => k.length >= 2))].slice(0, 6);
   const byId = new Map<string, tg.TgChannel>();
   const reused = new Set<string>();
+  const lastPosts = new Map<string, LastPost>();
   for (const found of input.channels ?? []) {
     reused.add(found.tgId);
+    lastPosts.set(found.tgId, found.lastPost ?? null);
     byId.set(found.tgId, { ...found, about: found.about ?? null, entity: null });
   }
   for (const keyword of keywords) {
@@ -278,6 +292,22 @@ export async function suggestSeeds(input: {
     }
   }
 
+  // When they last posted. What the lookup read isn't asked about again, and after a pause that was
+  // refused nothing more is.
+  for (let i = 0; i < describeBudget; i++) {
+    const ch = candidates[i] as tg.TgChannel;
+    if (reused.has(ch.tgId)) continue;
+    try {
+      lastPosts.set(ch.tgId, lastPostOf(await tg.fetchPosts(ch, { limit: LOOKUP_POSTS, sinceUnix: 0 })));
+    } catch (err) {
+      console.warn(`[planner] last post of ${ch.username ?? ch.title} not read:`, (err as Error).message);
+      if (err instanceof tg.TelegramError && err.code === 'FLOOD_WAIT') break;
+    }
+  }
+  const lastPostFor = (tgId: string): LastPost => lastPosts.get(tgId) ?? null;
+  const nowUnix = Math.floor(Date.now() / 1000);
+  const startUnix = nowUnix - (input.lookbackHours ?? cfg.crawl.lookbackHours) * 3600;
+
   let model: string | null = null;
   const reasons = new Map<string, { recommended: boolean; reason: string }>();
   if (candidates.length > 0) {
@@ -300,6 +330,7 @@ export async function suggestSeeds(input: {
               title: c.title,
               subscribers: c.participants,
               about: c.about ? truncate(c.about, 300) : null,
+              lastPost: lastPostText(lastPostFor(c.tgId), nowUnix),
             })),
           },
           null,
@@ -328,6 +359,8 @@ export async function suggestSeeds(input: {
       ...tg.toCandidate(c),
       recommended: verdict?.recommended ?? false,
       reason: verdict?.reason ?? '',
+      lastPost: lastPostFor(c.tgId),
+      silent: isSilent(lastPostFor(c.tgId), startUnix, nowUnix),
     };
   });
 
