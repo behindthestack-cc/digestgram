@@ -22,6 +22,8 @@ const { StringSession } = require('telegram/sessions') as any;
 const { computeCheck } = require('telegram/Password') as any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { returnBigInt } = require('telegram/Helpers') as any;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const { PromisedNetSockets } = require('telegram/extensions') as any;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -30,6 +32,8 @@ export class TelegramError extends Error {
   constructor(
     message: string,
     readonly code: string = 'TELEGRAM_ERROR',
+    /** For a pause: how long Telegram asked for. */
+    readonly seconds?: number,
   ) {
     super(message);
     this.name = 'TelegramError';
@@ -161,9 +165,9 @@ function mtprotoCode(err: Any): string {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function tgCall(
   fn: () => Promise<unknown>,
-  opts: { throttle?: boolean; timeoutMs?: number } = {},
+  opts: { throttle?: boolean; timeoutMs?: number; maxWaitSeconds?: number } = {},
 ): Promise<any> {
-  const maxWait = getConfig().telegram.floodWaitMaxSeconds;
+  const maxWait = opts.maxWaitSeconds ?? getConfig().telegram.floodWaitMaxSeconds;
   for (let attempt = 0; attempt < 4; attempt++) {
     if (opts.throttle !== false) await throttle();
     countRequest();
@@ -178,6 +182,7 @@ export async function tgCall(
         throw new TelegramError(
           `Telegram asked us to slow down for ${seconds}s (limit ${maxWait}s). Lower the crawl size or raise telegram.floodWaitMaxSeconds in config.yaml.`,
           'FLOOD_WAIT',
+          seconds,
         );
       }
       await sleep(seconds * 1000 + 750);
@@ -203,9 +208,9 @@ function friendlyAuthError(err: Any): TelegramError {
     PHONE_NUMBER_FLOOD: 'Too many login attempts for this number. Wait a while before trying again.',
     AUTH_RESTART: 'Telegram asked to restart the login. Try again.',
   };
-  if (code.startsWith('FLOOD_WAIT')) {
-    const seconds = floodSeconds(err) ?? 0;
-    return new TelegramError(`Telegram rate-limited this action for ${seconds}s. Try again in a bit.`, 'FLOOD_WAIT');
+  const seconds = floodSeconds(err);
+  if (seconds !== null) {
+    return new TelegramError(`Telegram rate-limited this action for ${seconds}s. Try again in a bit.`, 'FLOOD_WAIT', seconds);
   }
   return new TelegramError(map[code] ?? `Telegram error: ${code}`, code);
 }
@@ -226,13 +231,54 @@ export function telegramClientOptions() {
   };
 }
 
+/** The first connection of `client`: under way, or completed. */
+let firstConnection: Promise<void> = Promise.resolve();
+
+/**
+ * A first connection that fails or hangs can leave the socket standing while the library lets every
+ * request wait for ever. So that client is given up, and the next call makes a new one.
+ */
+async function connectFirst(c: Any): Promise<void> {
+  // The library's `destroy` misses a socket that is still being made and one it is about to make again:
+  // the client would come back beside the new one.
+  let socket: Any;
+  let givenUp = false;
+  c.networkSocket = class extends PromisedNetSockets {
+    async connect(...args: unknown[]) {
+      if (givenUp) throw new Error('This client was given up.');
+      socket = this;
+      return super.connect(...args);
+    }
+  };
+  try {
+    const done = await withTimeout(c.connect(), 15_000, 'connect');
+    if (!done) throw new TelegramError('Telegram did not answer in time (connect).', 'TIMEOUT');
+  } catch (err) {
+    givenUp = true;
+    void socket?.close();
+    void c.destroy().catch(() => {});
+    if (client === c) {
+      client = null;
+      clientCredsKey = '';
+    }
+    throw err;
+  }
+}
+
+/** Callers that come while the first connection is under way share it. A client that has had one is kept. */
+async function connect(c: Any): Promise<void> {
+  await firstConnection;
+  if (!c.connected) await c.connect();
+}
+
 async function ensureClient(): Promise<Any> {
   const creds = telegramCredentials();
   if (!creds) throw new TelegramError('Telegram api_id / api_hash are not configured yet.', 'NO_CREDENTIALS');
   const key = `${creds.apiId}:${creds.apiHash}`;
   if (client && clientCredsKey === key) {
-    if (!client.connected) await client.connect();
-    return client;
+    const c = client;
+    await connect(c);
+    return c;
   }
   if (client) {
     try {
@@ -249,14 +295,52 @@ async function ensureClient(): Promise<Any> {
   );
   client.onError = async (err: unknown) => console.warn(`[telegram] ${kindOfError(err)}`);
   clientCredsKey = key;
-  await withTimeout(client.connect(), 15_000, 'connect');
+  const c = client;
+  firstConnection = connectFirst(c);
+  await firstConnection;
   saveSession();
-  return client;
+  return c;
 }
 
 export function hasSessionFile(): boolean {
   return wasLoggedIn() && loadSession() !== '';
 }
+
+/** Seconds a login step waits for one pause. */
+const LOGIN_MAX_WAIT_SECONDS = 20;
+
+function logRefusedPause(seconds: number): void {
+  console.warn(`[telegram] FLOOD_WAIT ${seconds}s — not waiting`);
+}
+
+/**
+ * Whether Telegram knows this key. The library’s own check turns every error into "no", a
+ * pause too, so the request is sent here, and not through `tgCall`: a check doesn't wait. A pause and a
+ * missing answer are thrown; every other error means not logged in, and clears nothing.
+ */
+async function isLoggedIn(c: Any): Promise<boolean> {
+  try {
+    await withTimeout(c.invoke(new Api.updates.GetState()), 8000, 'authorization check');
+    return true;
+  } catch (err) {
+    if (floodSeconds(err) !== null || (err instanceof TelegramError && err.code === 'TIMEOUT')) throw err;
+    return false;
+  }
+}
+
+/** A pause met before a login step's own request is refused like any other. */
+async function refusePause<T>(what: Promise<T>): Promise<T> {
+  try {
+    return await what;
+  } catch (err) {
+    const seconds = floodSeconds(err);
+    if (seconds === null) throw err;
+    logRefusedPause(seconds);
+    throw friendlyAuthError(err);
+  }
+}
+
+const loginClient = () => refusePause(withTimeout(ensureClient(), 10_000, 'connect'));
 
 export async function status(): Promise<{
   hasCredentials: boolean;
@@ -272,7 +356,7 @@ export async function status(): Promise<{
   }
   try {
     const c = await withTimeout(ensureClient(), 8000, 'connect');
-    const ok = Boolean(await withTimeout(c.checkAuthorization(), 8000, 'authorization check'));
+    const ok = await isLoggedIn(c);
     if (ok) {
       const me: Any = await withTimeout(c.getMe(), 8000, 'profile');
       cachedUser = {
@@ -286,6 +370,12 @@ export async function status(): Promise<{
     }
     return { hasCredentials: true, authorized: ok, user: cachedUser, pendingAuth: pendingAuth !== null };
   } catch (err) {
+    const seconds = floodSeconds(err);
+    if (seconds !== null) {
+      // The stored login stays: a pause says nothing about it.
+      logRefusedPause(seconds);
+      return { hasCredentials: true, authorized: true, user: cachedUser, pendingAuth: pendingAuth !== null };
+    }
     console.warn('[telegram] status check failed:', mtprotoCode(err));
     if (mtprotoCode(err) === 'AUTH_KEY_UNREGISTERED') clearSession();
     return { hasCredentials: true, authorized: false, user: null, pendingAuth: pendingAuth !== null };
@@ -297,14 +387,15 @@ export async function status(): Promise<{
 export async function sendCode(phone: string): Promise<{ isCodeViaApp: boolean }> {
   const creds = telegramCredentials();
   if (!creds) throw new TelegramError('Configure api_id and api_hash first.', 'NO_CREDENTIALS');
-  const c = await withTimeout(ensureClient(), 10_000, 'connect');
-  if (await withTimeout(c.checkAuthorization(), 8000, 'authorization check')) {
+  const c = await loginClient();
+  if (await refusePause(isLoggedIn(c))) {
     throw new TelegramError('Already logged in.', 'ALREADY_AUTHORIZED');
   }
   try {
     const res = await tgCall(() => c.sendCode({ apiId: creds.apiId, apiHash: creds.apiHash }, phone), {
       throttle: false,
       timeoutMs: 20_000,
+      maxWaitSeconds: LOGIN_MAX_WAIT_SECONDS,
     });
     pendingAuth = { phone, phoneCodeHash: res.phoneCodeHash };
     setSecret('telegram.phone', phone);
@@ -317,7 +408,7 @@ export async function sendCode(phone: string): Promise<{ isCodeViaApp: boolean }
 
 export async function verifyCode(code: string): Promise<{ needsPassword: boolean; hint: string | null }> {
   if (!pendingAuth) throw new TelegramError('Request a login code first.', 'NO_PENDING_AUTH');
-  const c = await withTimeout(ensureClient(), 10_000, 'connect');
+  const c = await loginClient();
   try {
     await tgCall(
       () =>
@@ -328,7 +419,7 @@ export async function verifyCode(code: string): Promise<{ needsPassword: boolean
             phoneCode: code.trim(),
           }),
         ),
-      { throttle: false, timeoutMs: 20_000 },
+      { throttle: false, timeoutMs: 20_000, maxWaitSeconds: LOGIN_MAX_WAIT_SECONDS },
     );
     pendingAuth = null;
     markLoggedIn(true);
@@ -337,7 +428,9 @@ export async function verifyCode(code: string): Promise<{ needsPassword: boolean
     return { needsPassword: false, hint: null };
   } catch (err) {
     if (mtprotoCode(err) === 'SESSION_PASSWORD_NEEDED') {
-      const pwd = await tgCall(() => c.invoke(new Api.account.GetPassword()), { throttle: false, timeoutMs: 20_000 });
+      const pwd = await askPassword(c).catch((hintErr) => {
+        throw friendlyAuthError(hintErr);
+      });
       return { needsPassword: true, hint: pwd?.hint ?? null };
     }
     if (mtprotoCode(err) === 'AUTH_KEY_UNREGISTERED') clearSession();
@@ -345,16 +438,24 @@ export async function verifyCode(code: string): Promise<{ needsPassword: boolean
   }
 }
 
+const askPassword = (c: Any) =>
+  tgCall(() => c.invoke(new Api.account.GetPassword()), {
+    throttle: false,
+    timeoutMs: 20_000,
+    maxWaitSeconds: LOGIN_MAX_WAIT_SECONDS,
+  });
+
 export async function verifyPassword(password: string): Promise<void> {
-  const c = await withTimeout(ensureClient(), 10_000, 'connect');
+  const c = await loginClient();
   try {
-    const pwd = await tgCall(() => c.invoke(new Api.account.GetPassword()), { throttle: false, timeoutMs: 20_000 });
+    const pwd = await askPassword(c);
     // computeCheck is async: it derives the SRP answer, it does not return it synchronously.
     const check = await computeCheck(pwd, password);
     if (!check) throw new TelegramError('Could not compute the password proof for this account.', 'SRP_FAILED');
     await tgCall(() => c.invoke(new Api.auth.CheckPassword({ password: check })), {
       throttle: false,
       timeoutMs: 20_000,
+      maxWaitSeconds: LOGIN_MAX_WAIT_SECONDS,
     });
     pendingAuth = null;
     markLoggedIn(true);
@@ -372,9 +473,10 @@ export async function verifyPassword(password: string): Promise<void> {
 export async function logout(): Promise<void> {
   try {
     if (client) {
-      if (!client.connected) await client.connect();
-      await client.invoke(new Api.auth.LogOut());
-      await client.disconnect();
+      const c = client;
+      await withTimeout(connect(c), 15_000, 'connect');
+      await tgCall(() => c.invoke(new Api.auth.LogOut()), { throttle: false, timeoutMs: 30_000, maxWaitSeconds: 60 });
+      await c.disconnect();
     }
   } catch (err) {
     console.warn('[telegram] logout failed:', mtprotoCode(err));
