@@ -158,9 +158,13 @@ function mtprotoCode(err: Any): string {
   return String(err?.errorMessage ?? err?.message ?? 'UNKNOWN');
 }
 
+function logPause(seconds: number, waiting: boolean): void {
+  console.warn(`[telegram] FLOOD_WAIT ${seconds}s — ${waiting ? 'waiting' : 'not waiting'}`);
+}
+
 /**
  * Run a Telegram call with throttling, and wait out a pause Telegram asks for (FLOOD_WAIT_n). The
- * library is told not to wait by itself, so every pause comes here and gets one line.
+ * library is told not to wait by itself, so every pause comes here, or to `unwaited`, and gets one line.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function tgCall(
@@ -177,7 +181,7 @@ export async function tgCall(
       const seconds = floodSeconds(err);
       if (seconds === null) throw err;
       const again = seconds <= maxWait && attempt < 3;
-      console.warn(`[telegram] FLOOD_WAIT ${seconds}s — ${again ? 'waiting' : 'not waiting'}`);
+      logPause(seconds, again);
       if (!again) {
         throw new TelegramError(
           `Telegram asked us to slow down for ${seconds}s (limit ${maxWait}s). Lower the crawl size or raise telegram.floodWaitMaxSeconds in config.yaml.`,
@@ -189,6 +193,17 @@ export async function tgCall(
     }
   }
   throw new TelegramError('Telegram call failed after retries');
+}
+
+/** For a request that doesn't go through `tgCall`: a pause gets its line, and is thrown. */
+async function unwaited<T>(request: Promise<T>): Promise<T> {
+  try {
+    return await request;
+  } catch (err) {
+    const seconds = floodSeconds(err);
+    if (seconds !== null) logPause(seconds, false);
+    throw err;
+  }
 }
 
 function friendlyAuthError(err: Any): TelegramError {
@@ -251,7 +266,7 @@ async function connectFirst(c: Any): Promise<void> {
     }
   };
   try {
-    const done = await withTimeout(c.connect(), 15_000, 'connect');
+    const done = await withTimeout(unwaited(c.connect()), 15_000, 'connect');
     if (!done) throw new TelegramError('Telegram did not answer in time (connect).', 'TIMEOUT');
   } catch (err) {
     givenUp = true;
@@ -268,7 +283,7 @@ async function connectFirst(c: Any): Promise<void> {
 /** Callers that come while the first connection is under way share it. A client that has had one is kept. */
 async function connect(c: Any): Promise<void> {
   await firstConnection;
-  if (!c.connected) await c.connect();
+  if (!c.connected) await unwaited(c.connect());
 }
 
 async function ensureClient(): Promise<Any> {
@@ -309,10 +324,6 @@ export function hasSessionFile(): boolean {
 /** Seconds a login step waits for one pause. */
 const LOGIN_MAX_WAIT_SECONDS = 20;
 
-function logRefusedPause(seconds: number): void {
-  console.warn(`[telegram] FLOOD_WAIT ${seconds}s — not waiting`);
-}
-
 /**
  * Whether Telegram knows this key. The library’s own check turns every error into "no", a
  * pause too, so the request is sent here, and not through `tgCall`: a check doesn't wait. A pause and a
@@ -320,7 +331,7 @@ function logRefusedPause(seconds: number): void {
  */
 async function isLoggedIn(c: Any): Promise<boolean> {
   try {
-    await withTimeout(c.invoke(new Api.updates.GetState()), 8000, 'authorization check');
+    await withTimeout(unwaited(c.invoke(new Api.updates.GetState())), 8000, 'authorization check');
     return true;
   } catch (err) {
     if (floodSeconds(err) !== null || (err instanceof TelegramError && err.code === 'TIMEOUT')) throw err;
@@ -333,10 +344,7 @@ async function refusePause<T>(what: Promise<T>): Promise<T> {
   try {
     return await what;
   } catch (err) {
-    const seconds = floodSeconds(err);
-    if (seconds === null) throw err;
-    logRefusedPause(seconds);
-    throw friendlyAuthError(err);
+    throw floodSeconds(err) === null ? err : friendlyAuthError(err);
   }
 }
 
@@ -358,7 +366,7 @@ export async function status(): Promise<{
     const c = await withTimeout(ensureClient(), 8000, 'connect');
     const ok = await isLoggedIn(c);
     if (ok) {
-      const me: Any = await withTimeout(c.getMe(), 8000, 'profile');
+      const me: Any = await withTimeout(unwaited(c.getMe()), 8000, 'profile');
       cachedUser = {
         id: String(me.id),
         username: me.username ?? null,
@@ -370,10 +378,8 @@ export async function status(): Promise<{
     }
     return { hasCredentials: true, authorized: ok, user: cachedUser, pendingAuth: pendingAuth !== null };
   } catch (err) {
-    const seconds = floodSeconds(err);
-    if (seconds !== null) {
+    if (floodSeconds(err) !== null) {
       // The stored login stays: a pause says nothing about it.
-      logRefusedPause(seconds);
       return { hasCredentials: true, authorized: true, user: cachedUser, pendingAuth: pendingAuth !== null };
     }
     console.warn('[telegram] status check failed:', mtprotoCode(err));

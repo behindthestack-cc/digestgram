@@ -21,12 +21,14 @@ Spec: [#254](https://github.com/behindthestack-cc/digestgram/issues/254), find a
 ### Breaking
 
 - **Joining channels is off by default** ([#4](https://github.com/behindthestack-cc/digestgram/issues/4)). Telegram sometimes wants your account to be a member before it names a channel's similar channels, and until now the app joined such a channel by itself. Now it is still read, but not expanded, and the run's log says why. This concerns you if your `config/config.yaml` has no `telegram.joinPublicChannels`, or if you use the file that comes with the app. Where your own file says `true`, nothing changes.
-  1. To go on joining, set `telegram.joinPublicChannels: true` in `config/config.yaml` and start the app again. Everyone else has nothing to do.
-  2. `off` and `no` now mean off. Until now they switched joining **on**, as any text did. true, yes, on and 1 switch it on, false, no, off, 0 and an empty value switch it off. With anything else the app doesn't start and names these words.
+  1. To go on joining, set `telegram.joinPublicChannels: true` in `config/config.yaml` and start the app again.
+  2. If your file has another word there, check it. `off` and `no` now mean off; until now they switched joining **on**, as any text did. true, yes, on and 1 switch it on; false, no, off, 0 and an empty value switch it off. With anything else the app doesn't start and names these words.
+
+  Everyone else has nothing to do.
 
 ### Added
 
-- The interview's lookup and "Suggest from the brief" show when each channel last posted. Silent channels are marked and not preselected, and the page says how many there are; you can still choose them. A channel is silent without a post in the last 7 days, or in the project's lookback if that is longer ([#59](https://github.com/behindthestack-cc/digestgram/issues/59)).
+- The interview's lookup and "Suggest from the brief" show when each channel last posted. Silent channels are marked and not preselected, and the page says how many there are; you can still choose them. A channel is silent without a post in the last 7 days, or in the project's lookback if that is longer; the lookup goes by `crawl.lookbackHours` ([#59](https://github.com/behindthestack-cc/digestgram/issues/59)).
 - The run's log names each channel that the app joined, asked to join or may have joined.
 
 ### Changed

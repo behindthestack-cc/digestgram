@@ -357,7 +357,7 @@ A channel the project names as a starting point of the walk.
 _Avoid_: root, start channel
 
 **Silent channel**:
-A channel without a post in the project's time window, or in the 7 days before the window's end if the window is shorter. A channel without any post is silent too. One whose last post couldn't be read is not: it is **not known**.
+A channel without a post in the window, or in the 7 days before the window's end if the window is shorter. The window is the project's lookback; for the lookup, which comes before the project, it is the default one. A channel without any post is silent too. One whose last post couldn't be read is not: it is **not known**.
 _Avoid_: inactive channel, dead channel
 
 **Walk**:

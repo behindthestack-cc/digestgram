@@ -148,13 +148,26 @@ describe('the login check during a pause', () => {
   });
 });
 
-describe('two login checks at once', () => {
-  it('both say logged in when the connection meets a pause', async () => {
+describe('a pause while connecting gets one line', () => {
+  it('for two login checks at once, which both say logged in', async () => {
     fails('connect', 'FLOOD_WAIT_5');
 
     const both = await after(Promise.all([telegram.status(), telegram.status()]));
 
     expect(both.value).toMatchObject([{ authorized: true }, { authorized: true }]);
+    expect(lines()).toEqual([pauseLine(5)]);
+  });
+
+  it.each([
+    ['the first time', false],
+    ['again', true],
+  ])('for a request about channels, connecting %s', async (_when, before) => {
+    await known(before);
+    linkUp = false;
+    fails('connect', 'FLOOD_WAIT_5');
+
+    expect((await after(telegram.searchChannels('tide'))).error?.message).toContain('A wait of 5 seconds is required');
+    expect(lines()).toEqual([pauseLine(5)]);
   });
 });
 
@@ -186,7 +199,7 @@ describe('the login check without a pause', () => {
 
 describe('a first connection that is given up', () => {
   /** What becomes of each socket the library opens; its own `connect` and `destroy` run here. */
-  const lines = [
+  const fates = [
     ['is still being made', () => {}],
     [
       'is lost again and again',
@@ -197,7 +210,7 @@ describe('a first connection that is given up', () => {
     ],
   ] as const;
 
-  it.each(lines)('is closed for good while its socket %s', async (_which, happens) => {
+  it.each(fates)('is closed for good while its socket %s', async (_which, happens) => {
     vi.mocked(TelegramClient.prototype.connect).mockRestore();
     vi.mocked(TelegramClient.prototype.disconnect).mockRestore();
     const sockets: net.Socket[] = [];
