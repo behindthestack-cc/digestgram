@@ -526,7 +526,8 @@ to 32,000 tokens; a reader's part and the findings to be grouped are halved inst
 selection are kept, so the digest can be written again without walking.
 
 The planner asks for **4–7 seed hubs**; if the model returns fewer, unranked candidates are
-topped up by size (channels it explicitly rejected are never promoted).
+topped up by size (channels it explicitly rejected are never promoted). A silent channel is never
+preselected, and neither is one beyond the 14 whose last post is looked up, so there can be fewer than four.
 
 ## Cost
 
