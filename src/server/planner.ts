@@ -185,16 +185,22 @@ export interface SeedSuggestion {
 /** How many seeds "Suggest" should hand over: enough hubs to start from, not a whole list. */
 export const SEED_TARGET_MIN = 4;
 export const SEED_TARGET_MAX = 7;
+/** Only this many candidates are described and asked when they last posted: each costs requests. */
+const SEED_DESCRIBED = 14;
 
 /**
  * Keep the model's picks inside the 4-7 window. A model that recommends a single channel
  * (measured in a live run) gives a walk with almost no breadth, so unranked candidates are
- * topped up by size; channels the model explicitly rejected are never promoted.
+ * topped up by size; channels the model explicitly rejected are never promoted. A silent channel,
+ * and one beyond those described, is never recommended, so there can be fewer than four (#59).
  */
 export function applySeedTargets(
-  candidates: { username: string | null; participants: number | null; recommended: boolean; reason: string }[],
+  candidates: { username: string | null; participants: number | null; recommended: boolean; reason: string; silent?: boolean }[],
   reasons: Map<string, { recommended: boolean; reason: string }>,
 ): void {
+  const eligible = candidates.slice(0, SEED_DESCRIBED).filter((c) => !c.silent);
+  for (const c of candidates) if (!eligible.includes(c)) c.recommended = false;
+
   const recommended = candidates.filter((c) => c.recommended);
   for (const extra of recommended.slice(SEED_TARGET_MAX)) {
     extra.recommended = false;
@@ -207,7 +213,7 @@ export function applySeedTargets(
       .filter((c) => c.username && reasons.has(c.username.toLowerCase()) && !c.recommended)
       .map((c) => c.username!.toLowerCase()),
   );
-  const unranked = candidates
+  const unranked = eligible
     .filter((c) => !c.recommended && c.username && !rejected.has(c.username.toLowerCase()))
     .sort((a, b) => (b.participants ?? 0) - (a.participants ?? 0));
 
@@ -250,7 +256,7 @@ export async function suggestSeeds(input: {
   let candidates = [...byId.values()].slice(0, limit);
 
   // Channel descriptions make the ranking far better; cap the extra requests.
-  const describeBudget = Math.min(candidates.length, 14);
+  const describeBudget = Math.min(candidates.length, SEED_DESCRIBED);
   for (let i = 0; i < describeBudget; i++) {
     const ch = candidates[i] as tg.TgChannel;
     if (reused.has(ch.tgId)) continue; // a lookup channel: already described, nothing to resolve
