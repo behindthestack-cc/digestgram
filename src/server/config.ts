@@ -227,22 +227,24 @@ const NULL_MEANS_NOTHING = [
  */
 function withoutEmpty(text: string): unknown {
   const doc = YAML.parseDocument(text);
+  // An alias of a single value becomes a copy of it: it is judged where it stands, and no alias is
+  // left that points at a value taken out.
+  YAML.visit(doc, {
+    Alias: (_key, alias) => {
+      const target = alias.resolve(doc);
+      return YAML.isScalar(target) ? (target.clone() as YAML.Scalar) : undefined;
+    },
+  });
+  const isEmpty = (value: unknown, at: string): boolean => {
+    if (value === null) return true; // `{ port, host: x }`: a key without even a colon
+    if (!YAML.isScalar(value)) return false;
+    if (value.value === null) return value.source === '' || !NULL_MEANS_NOTHING.includes(at);
+    return typeof value.value === 'string' && value.value.trim() === '';
+  };
   const clear = (node: unknown, at: string): void => {
     if (!YAML.isMap(node)) return;
-    for (const pair of node.items) {
-      pair.value ??= new YAML.Scalar(undefined); // `{ port, host: x }`: a key without even a colon
-      const { key, value } = pair;
-      const here = at + String(key);
-      if (YAML.isScalar(value)) {
-        const written = value.value === null && value.source !== '';
-        const empty =
-          value.value === null
-            ? !(written && NULL_MEANS_NOTHING.includes(here))
-            : typeof value.value === 'string' && value.value.trim() === '';
-        // Kept as a node without a value: an alias elsewhere in the file may point at it.
-        if (empty) value.value = undefined;
-      } else clear(value, `${here}.`);
-    }
+    node.items = node.items.filter(({ key, value }) => !isEmpty(value, at + String(key)));
+    for (const { key, value } of node.items) clear(value, `${at}${String(key)}.`);
   };
   clear(doc.contents, '');
   return doc.toJS() ?? {};

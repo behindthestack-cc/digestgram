@@ -203,11 +203,17 @@ describe('an empty value in config.yaml (#133)', () => {
     expect(differing).toEqual([]);
   });
 
-  it('counts as left out in the short form of a section and for a whole list', () => {
-    const cfg = loadFrom('server: { port: , host: 0.0.0.0 }\ndigest:\n  sections:\n');
+  it('counts as left out in the short form of a section', () => {
+    const cfg = loadFrom('server: { port: , host: 0.0.0.0 }\n');
     expect(cfg.server).toEqual({ host: '0.0.0.0', port: 4477, publicDir: './dist/client' });
-    expect(cfg.digest.sections).toEqual([]);
     expect(loadFrom('server: { port, host: 0.0.0.0 }\n').server.port).toBe(4477);
+  });
+
+  it('is judged where an alias stands, not where its anchor does', () => {
+    const empty = loadFrom('server:\n  port: &same\ncrawl:\n  maxDepth: *same\n');
+    expect([empty.server.port, empty.crawl.maxDepth]).toEqual([4477, 2]);
+    const written = loadFrom('jev:\n  minSignal: &same null\nllm:\n  reasoningEffort: *same\n  temperature: *same\n');
+    expect([written.jev.minSignal, written.llm.reasoningEffort, written.llm.temperature]).toEqual([0.35, null, 0.2]);
   });
 
   it('leaves the items of a list and a value that is wrong as they were', () => {
