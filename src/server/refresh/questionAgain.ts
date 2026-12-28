@@ -32,6 +32,7 @@ import { scopePrices } from '../scopeCheck/prices.js';
 import { switchedOff } from '../scopeCheck/switches.js';
 import { scopeValues } from '../scopeCheck/values.js';
 import { recorded, type QuestionSnapshot } from '../snapshot.js';
+import { heldAtStop } from '../stop.js';
 import { appVersion } from '../version.js';
 import type { Cost } from '../../shared/refresh.js';
 import { valueOf } from '../../shared/snapshotValue.js';
@@ -180,6 +181,7 @@ export async function beginQuestion(chain: Chain, step: StoredStep, spec: SpecOf
   let work: Awaited<ReturnType<typeof workOf>>;
   do {
     work = await workOf(chain, step, spec, snapshot, selectionId, from.posts);
+    await heldAtStop();
     const goneWhilePriced = gone();
     if (goneWhilePriced) return goneWhilePriced;
     // The findings of an analysis that was deleted meanwhile can't be taken over, and nobody would read its posts.

@@ -48,6 +48,7 @@ import type { OnlyPosts } from '../../shared/madeFrom.js';
 import { askedPostsLanguage, modelsAsked, reconcilerNow, snapshotFor } from './snapshotFor.js';
 import { asking, partsInSteps, questionTask, reconcilerSettings } from './task.js';
 import { endedEarly, partsRead, readInto, wholeParts, type Work } from './reading.js';
+import { heldAtStop } from '../stop.js';
 
 export type StartQuestionResult = { ok: true; runId: Id; analysisId: Id } | { ok: false; error: string };
 
@@ -272,6 +273,7 @@ export async function write(ledger: RunLedger, analysisId: Id, origins?: OriginM
     if (!written.ok) return written.cancelled ? ledger.cancelled() : ledger.fail(`${ANSWER_FAILED} ${written.error}`);
     answer = written.answer;
   }
+  await heldAtStop(); // it marks the analysis as finished
   inTransaction(() => {
     saveAnswer(analysisId, {
       ...answer,

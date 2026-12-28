@@ -16,6 +16,7 @@ import { questionFromBrief, type ReaderQuestion } from '../filter/secondReader.j
 import type { FilterBrief } from '../filter/brief.js';
 import { openRouterKey } from '../secrets.js';
 import { priceOf, type Price } from '../selections/estimate.js';
+import { heldAtStop } from '../stop.js';
 import { appVersion } from '../version.js';
 import type { valueOf } from '../../shared/snapshotValue.js';
 import { countWords } from '../../shared/words.js';
@@ -122,6 +123,7 @@ async function link(runId: Id, selectionId: Id): Promise<void> {
   if (!byItself) return none(NOT_BY_ITSELF);
   if (!openRouterKey()) return none(NO_KEY);
   const price = await readerPrice(selectionId, values);
+  await heldAtStop();
   if (!wantsCheck(runId)) return;
   // Another digest of the selection can have started one in between.
   use(runId, existing()?.id ?? start(selectionId, criteria, values, price, true));

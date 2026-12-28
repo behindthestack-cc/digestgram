@@ -7,6 +7,7 @@ import { buildApp } from './api.js';
 import * as tg from './telegram.js';
 import { failInterruptedRuns } from './atStart.js';
 import { startupLine } from './version.js';
+import { stopServer } from './stop.js';
 
 /** What the stop waits for, all of it together, before it closes the database all the same. */
 const STOP_LIMIT_MS = 5000;
@@ -32,6 +33,7 @@ function stopAtSignal(leave: () => Promise<unknown>[]): void {
       exit();
     }
     firstAt = performance.now();
+    stopServer(); // before anything else: from here on no job goes on and no run ends
     setTimeout(exit, STOP_LIMIT_MS);
     // A step that fails takes nothing from the others.
     await Promise.allSettled(leave());

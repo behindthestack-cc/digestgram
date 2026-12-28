@@ -13,6 +13,7 @@ import { writerRoom } from '../pipeline/digestLimits.js';
 import { runJob } from '../runs.js';
 import { checkForDigest, digestCheckUsd } from '../scopeCheck/ofCriteria.js';
 import { recorded, type AnalysisSnapshot } from '../snapshot.js';
+import { heldAtStop } from '../stop.js';
 import { appVersion } from '../version.js';
 import { DEFAULT_LENGTH, DIGEST_LENGTHS, type DigestLength } from '../../shared/digestLength.js';
 import type { Assumed } from '../../shared/refresh.js';
@@ -145,6 +146,7 @@ export async function beginDigest(chain: Chain, step: StoredStep, spec: SpecOf<'
 
   const cost = range(survivors);
   const check = await digestCheckUsd(selectionId);
+  await heldAtStop();
   const asking = gate(step, { nowUsd: plus(cost.costUsd, check), nowHighUsd: plus(cost.costHighUsd, check) });
   if (asking) return asking;
 

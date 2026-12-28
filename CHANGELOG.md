@@ -23,7 +23,7 @@ Spec: [#253](https://github.com/behindthestack-cc/digestgram/issues/253), the ap
 
 ### Fixed
 
-- **Stopping the app ends within seconds**, also with pages open and a job under way, and leaves one complete database file: a copy of `digestgram.sqlite` alone then holds everything ([#81](https://github.com/behindthestack-cc/digestgram/issues/81)).
+- **Stopping the app ends within seconds**, also with pages open and a job under way. The job is broken off at once and marked as failed at the next start. The stop leaves one complete database file: a copy of `digestgram.sqlite` alone then holds everything ([#81](https://github.com/behindthestack-cc/digestgram/issues/81)).
 - A page whose request fails asks again by itself and says so, instead of showing the error for good. It stops when the server says that there is nothing to find. A scope check above a result and "What is new" that can't be loaded say so too, instead of showing nothing ([#218](https://github.com/behindthestack-cc/digestgram/issues/218)).
 - "What is new" no longer goes on saying "Writing" when its answer takes long to load ([#219](https://github.com/behindthestack-cc/digestgram/issues/219)).
 - The page of a run shows only that run after you go there from another one ([#217](https://github.com/behindthestack-cc/digestgram/issues/217)).

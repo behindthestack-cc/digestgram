@@ -15,6 +15,7 @@ import type { Id } from '../../shared/types.js';
 import type { Plan } from './plan.js';
 import { requestSettings } from './question.js';
 import type { Source } from './source.js';
+import { heldAtStop } from '../stop.js';
 
 /** Dollars per million tokens. */
 export interface Price {
@@ -45,6 +46,7 @@ export async function priceOf(model: string, kind: 'chat' | 'decisions'): Promis
     return null;
   } finally {
     clearTimeout(timer);
+    await heldAtStop(); // the wait for the list has its own time limit
   }
 }
 

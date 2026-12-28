@@ -1,6 +1,7 @@
 // What the list of models says of the room a model has for its answer.
 
 import { listModels } from '../llm.js';
+import { heldAtStop } from '../stop.js';
 
 const LIST_WAIT_MS = 5_000;
 
@@ -17,5 +18,6 @@ export async function mostOutputOf(model: string): Promise<number | undefined> {
     return undefined;
   } finally {
     clearTimeout(timer);
+    await heldAtStop(); // the wait for the list has its own time limit
   }
 }

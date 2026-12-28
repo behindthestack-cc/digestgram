@@ -19,12 +19,14 @@ export interface MergedWrite {
   status: 'finished' | 'incomplete';
   snapshot: string;
   readAt: string;
+  /** Waited for before the collection is written: it never settles where nothing may be stored any more. */
+  mayStore(): Promise<void>;
 }
 
 /** Every node of the sources' trees, a part's own parts after it. */
 const allNodes = (nodes: Node[]): Node[] => nodes.flatMap((n) => [n, ...allNodes(n.parts)]);
 
-export async function writeMerged({ projectId, runId, sources, merged, status, snapshot, readAt }: MergedWrite): Promise<Id> {
+export async function writeMerged({ projectId, runId, sources, merged, status, snapshot, readAt, mayStore }: MergedWrite): Promise<Id> {
   const nodes = allNodes(sources.map((s) => s.node));
   const number = new Map(nodes.map((n, i) => [n, i]));
   const suffix = runId.replace(/\W/g, '');
@@ -45,6 +47,7 @@ export async function writeMerged({ projectId, runId, sources, merged, status, s
       );
       await setImmediate();
     }
+    await mayStore();
     return inTransaction(() => {
       for (const source of sources) mustStillExist('collection', source.node.sourceId);
       const id = newId('col');

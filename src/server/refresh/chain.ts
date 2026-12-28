@@ -9,6 +9,7 @@ import type { RefreshState } from '../../shared/refresh.js';
 import type { Id, RunSummary } from '../../shared/types.js';
 import { beginStep, completeStep, completeWalk } from './steps.js';
 import type { StoredPlan, StoredStep } from './types.js';
+import { asJob, heldAtStop } from '../stop.js';
 
 export type Refresh = NonNullable<ReturnType<typeof load>>;
 
@@ -66,7 +67,7 @@ const whenEnded = (runId: Id): Promise<RunSummary | null> =>
 export function drive(id: Id): void {
   if (driving.has(id)) return;
   driving.add(id);
-  void loop(id)
+  void asJob(() => loop(id))
     .catch((err) => console.error(`[refresh ${id}] crashed:`, errorMessage(err)))
     .finally(() => {
       driving.delete(id);
@@ -82,6 +83,7 @@ async function loop(id: Id): Promise<void> {
     const step = refresh.steps[at];
     if (!step || step.state !== 'waiting') return;
     const save = () => saveStep(id, at + 1, step);
+    await heldAtStop(); // no next step begins
     if (cancelled.has(id)) {
       step.state = 'cancelled';
       return save();
@@ -108,6 +110,8 @@ async function loop(id: Id): Promise<void> {
       step.state = 'failed';
       step.error = errorMessage(err);
     }
+    // What the stop broke off stays under way: the next start says so.
+    await heldAtStop();
     // The project, and with it the refresh, may have been deleted meanwhile.
     if (!load(id)) return;
     save();
