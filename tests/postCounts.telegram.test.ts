@@ -19,6 +19,8 @@ const withoutGroup = channel();
 const withGroup = channel({ hasLink: true });
 const post = (over: object = {}) =>
   new Api.Message({ id: 1, peerId: new Api.PeerChannel({ channelId: bigInt(5) }), date: 1, message: 'x', post: true, ...over });
+const service = (id: number, date = 50) =>
+  new Api.MessageService({ id, peerId: new Api.PeerChannel({ channelId: bigInt(5) }), date, action: new Api.MessageActionPinMessage(), post: true });
 const replies = (n: number, comments = true) => new Api.MessageReplies({ comments, replies: n, repliesPts: 1 });
 const reactions = (...results: [object, number][]) =>
   new Api.MessageReactions({
@@ -138,7 +140,6 @@ describe('how far a reading of a channel reached (#163)', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  const service = (id: number) => new Api.MessageService({ id, peerId: new Api.PeerChannel({ channelId: bigInt(5) }), date: 50, action: new Api.MessageActionPinMessage(), post: true });
   const answer = (count: number, ...messages: object[]) => new Api.messages.ChannelMessages({ pts: 1, count, messages, topics: [], chats: [withoutGroup], users: [] });
 
   /** `has`: how many messages Telegram says the channel has. */
@@ -242,11 +243,12 @@ describe('reading a channel block by block (#141)', () => {
     return asked;
   }
   const channelToRead = { tgId: '5', username: 'tide_notes', title: 'Tide notes', participants: 1, verified: false, about: null, entity: withoutGroup };
-  async function read(limit: number, alongside = false) {
+  async function read(limit: number, { sinceUnix = 0, alongside = false } = {}) {
     const { fetchPosts, getReplies } = await import('../src/server/telegram.js');
-    const reading = fetchPosts(channelToRead, { limit, sinceUnix: 0 });
+    const reading = fetchPosts(channelToRead, { limit, sinceUnix });
     const comments = alongside ? getReplies(channelToRead, 1, { offsetId: 0, addOffset: 0, limit: 100 }) : undefined;
-    await vi.advanceTimersByTimeAsync(120_000);
+    // Room for a request per message, so that one too many is counted and doesn't hang the test.
+    await vi.advanceTimersByTimeAsync(600_000);
     await comments;
     return reading;
   }
@@ -255,7 +257,7 @@ describe('reading a channel block by block (#141)', () => {
 
   it('asks for 400 posts in four requests of 100, a second apart, also with comments fetched in between', async () => {
     const asked = telegram(500);
-    const got = await read(400, true);
+    const got = await read(400, { alongside: true });
     expect(got.map((p) => p.msgId)).toEqual(down(500, 101));
     expect(asked.filter((a) => a.name === 'messages.GetHistory').map((a) => a.limit)).toEqual([100, 100, 100, 100]);
     expect(asked.map((a) => a.name).indexOf('messages.GetReplies')).toBeLessThan(4);
@@ -277,6 +279,25 @@ describe('reading a channel block by block (#141)', () => {
       [0, 0],
       [has - 99, 1000 + has - 99],
     ]);
+  });
+
+  it('asks on from a service message that ends a block', async () => {
+    const asked = telegram(500, (request) => (request === 1 ? [...posts(500, 99), service(401, 1401)] : undefined));
+    const got = await read(300);
+    expect(got.map((p) => p.msgId)).toEqual([...down(500, 402), ...down(400, 201)]);
+    expect(asked.map((a) => [a.offsetId, a.offsetDate])).toEqual([[0, 0], [401, 1401], [301, 1301]]);
+  });
+
+  it.each([
+    { where: 'in the middle of a block', oldest: 351, requests: 2 },
+    { where: 'at the last message of a block', oldest: 302, requests: 2 },
+    // Only the next block shows that the window has ended.
+    { where: 'between two blocks', oldest: 301, requests: 3 },
+  ])('asks no further once the window has ended $where', async ({ oldest, requests }) => {
+    const asked = telegram(500);
+    const got = await read(400, { sinceUnix: 1000 + oldest });
+    expect(got.map((p) => p.msgId)).toEqual(down(500, oldest));
+    expect(asked).toHaveLength(requests);
   });
 
   it('waits out a pause at the second block and misses no post', async () => {
