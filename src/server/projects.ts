@@ -7,6 +7,7 @@ import { lookbackHoursSchema } from './pipeline/lookback.js';
 import { ownInstructions } from './pipeline/digestPrompt.js';
 import { scopeSettingsSchema } from './scopeCheck/projectSettings.js';
 import { walkTopicToSave } from '../shared/walkTopic.js';
+import { NUMBER_SETTINGS, rangeSentence, type NumberSetting } from '../shared/projectLimits.js';
 import { createProject, getProject, updateProject } from './db/projects.js';
 
 // ------------------------------------------------------------------ schema
@@ -28,6 +29,11 @@ export const seedSchema = z.object({
   title: z.string(),
   participants: z.number().nullable().default(null),
 });
+
+const typedNumber = (setting: NumberSetting) => {
+  const { min, max } = NUMBER_SETTINGS[setting];
+  return z.number().int(rangeSentence(setting, true)).min(min, rangeSentence(setting)).max(max, rangeSentence(setting));
+};
 
 /** The walk topic as a body sends it: null and an empty one both mean none. */
 const walkTopicSchema = z
@@ -57,9 +63,9 @@ const createSchema = z.object({
   settings: z.object({
     depth: z.number().int().min(0).max(4),
     lookbackHours: lookbackHoursSchema,
-    postsPerChannel: z.number().int().min(10).max(400),
-    maxChannelsTotal: z.number().int().min(1).max(300),
-    maxSimilarPerChannel: z.number().int().min(1).max(50),
+    postsPerChannel: typedNumber('postsPerChannel'),
+    maxChannelsTotal: typedNumber('maxChannelsTotal'),
+    maxSimilarPerChannel: typedNumber('maxSimilarPerChannel'),
     language: z.string().default('auto'),
     reasoningEffort: z.enum(['minimal', 'low', 'medium', 'high']).optional(),
     thenRun: z.string().min(1).max(80).optional(),
