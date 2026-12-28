@@ -58,7 +58,9 @@ beforeAll(async () => {
   const { registerRuns } = await import('../src/server/api/runs.js');
   const { registerQuestions } = await import('../src/server/questions/routes.js');
   const { registerDeletion } = await import('../src/server/api/deletion.js');
-  app = appOf(registerRuns, registerQuestions(noCheck), registerDeletion);
+  const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
+  const { registerCombine } = await import('../src/server/combined/routes.js');
+  app = appOf(registerRuns, registerQuestions(noCheck), registerFindings, registerCombine, registerDeletion);
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
@@ -106,13 +108,13 @@ const COLUMNS = [
   { name: 'Who', description: 'who says it', type: 'text' },
 ];
 
-async function start() {
-  const res = await call<{ runId: string; analysisId: string; error?: string }>('POST', `/api/selections/${selectionId}/analyses`, { question: 'Who is for the wall?', columns: COLUMNS });
+async function start(selection = selectionId, more: object = {}) {
+  const res = await call<{ runId: string; analysisId: string; error?: string }>('POST', `/api/selections/${selection}/analyses`, { question: 'Who is for the wall?', columns: COLUMNS, ...more });
   expect(res.status, JSON.stringify(res.body)).toBe(202);
   return res.body;
 }
-async function ask() {
-  const res = await start();
+async function ask(selection?: string, more?: object) {
+  const res = await start(selection, more);
   return { ...res, run: await waitForRun(db, res.runId) };
 }
 const writeAnswer = (id: string) => call<{ runId: string; error?: string }>('POST', `/api/analyses/${id}/answer`);
@@ -344,6 +346,73 @@ function countedFromTable(analysisId: string, values: string[]) {
     perDay: days.map((day) => ({ day, ...tally(rows.filter((r) => new Date(Number(r.date) * 1000).toISOString().startsWith(day))) })),
   };
 }
+
+describe('writing the answer where the stored parts no longer fit the posts (#210)', () => {
+  const REFUSAL = 'The posts of this selection no longer split into the parts that were stored for this question, so its answer can’t be written.';
+  const UNFIT = [
+    ['one part too many', 'INSERT INTO analysis_parts (analysis_id, number, posts, state) SELECT analysis_id, 99, posts, state FROM analysis_parts WHERE analysis_id = ? AND number = 1'],
+    ['a part of another size', 'UPDATE analysis_parts SET posts = posts + 1 WHERE analysis_id = ? AND number = 1'],
+  ] as const;
+  let combined = '';
+  beforeAll(async () => {
+    const second = (await waitForRun(db, (await startRun(projectId)).runId)).selectionId!;
+    const res = await call<{ runId: string }>('POST', '/api/combine', { first: selectionId, second, operation: 'either', names: ['North', 'South'] });
+    combined = (await waitForRun(db, res.body.runId)).selectionId!;
+  });
+
+  /** One without an answer, to write it, and one with an answer over a part of the posts, to write it again. */
+  async function unfit(broken: string, selection: string, more: object = {}) {
+    reconciler = () => 'broken';
+    const without = (await ask(selection, more)).analysisId;
+    reconciler = goodReconciler;
+    reader = (req) => (req.posts[0].channel === 'Beta' ? 'broken' : goodReader(req));
+    const answered = (await ask(selection, more)).analysisId;
+    reader = goodReader;
+    for (const id of [without, answered]) db.getDb().prepare(broken).run(id);
+    readerCalls = [];
+    reconcilerCalls = [];
+    return { without, answered };
+  }
+  const runs = () => db.getDb().prepare('SELECT COUNT(*) AS n FROM runs').get()!.n;
+
+  it.each(UNFIT)('is refused before a run is made where the models would be told of origins, with %s', async (_, broken) => {
+    const { without, answered } = await unfit(broken, combined);
+    const before = runs();
+    for (const url of [`/api/analyses/${without}/answer`, `/api/analyses/${answered}/rewrite`]) {
+      const res = await call<{ error: string }>('POST', url);
+      expect([res.status, res.body.error], url).toEqual([400, REFUSAL]);
+    }
+    expect((await call('GET', `/api/analyses/${answered}/rewrite`))).toEqual({ status: 200, body: { costUsd: null, costHighUsd: null } });
+    expect(runs()).toBe(before);
+    expect([readerCalls, reconcilerCalls]).toEqual([[], []]);
+  });
+
+  it.each(UNFIT)('is done again for a finished question, which read every post, with %s', async (_, broken) => {
+    const { analysisId } = await ask(combined);
+    const [first] = writes(reconcilerCalls);
+    expect(first!.origins).toBeDefined();
+    db.getDb().prepare(broken).run(analysisId);
+    reconcilerCalls = [];
+    const res = await call<{ runId: string }>('POST', `/api/analyses/${analysisId}/rewrite`);
+    expect(res.status, JSON.stringify(res.body)).toBe(202);
+    const run = await waitForRun(db, res.body.runId);
+    expect(run.status, run.error ?? '').toBe('done');
+    expect(writes(reconcilerCalls).map((r) => r.origins)).toEqual([first!.origins]);
+  });
+
+  it.each(UNFIT)('is done as before with hidden origins and without origins, with %s', async (_, broken) => {
+    for (const [selection, more] of [[combined, { hideOrigin: true }], [selectionId, {}]] as const) {
+      const { without, answered } = await unfit(broken, selection, more);
+      for (const url of [`/api/analyses/${without}/answer`, `/api/analyses/${answered}/rewrite`]) {
+        const res = await call<{ runId: string }>('POST', url);
+        expect(res.status, JSON.stringify(res.body)).toBe(202);
+        const run = await waitForRun(db, res.body.runId);
+        expect(run.status, run.error ?? '').toBe('done');
+      }
+      expect(reconcilerCalls.length).toBeGreaterThan(0);
+    }
+  });
+});
 
 describe('the counts the reconciler gets', () => {
   it.each([1, 2, 3, 4, 5])('are those of the stored table, also after exclusions (table %i)', async (seed) => {

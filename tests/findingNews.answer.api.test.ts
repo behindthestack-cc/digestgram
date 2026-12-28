@@ -119,6 +119,20 @@ describe('the written answer to what changed', () => {
     expect(analysis.answer).toBeTruthy();
   });
 
+  it('is not priced or written where the stored parts of one of the two no longer fit, and no model is asked (#210)', async () => {
+    const { first, second } = await chain(changes);
+    getDb().prepare("UPDATE analyses SET status = 'unfinished' WHERE id = ?").run(first);
+    getDb().prepare('UPDATE analysis_parts SET posts = posts + 1 WHERE analysis_id = ?').run(first);
+    const page = await call<{ news: NewsView }>('GET', `/api/analyses/${second}/news`);
+    expect(page.status, JSON.stringify(page.body)).toBe(200);
+    expect(page.body.news.notCompared).toContain('Nothing is compared.');
+    for (const method of ['GET', 'POST'] as const) {
+      const res = await call<{ error: string }>(method, `/api/analyses/${second}/news/answer`, method === 'POST' ? {} : undefined);
+      expect([res.status, res.body.error]).toEqual([400, page.body.news.notCompared]);
+    }
+    expect(sent).toEqual([]);
+  });
+
   it('keeps the answer when the older analysis is deleted, and says so, and counts exclusions made since', async () => {
     const { first, second } = await chain(changes);
     await writeIt(second);

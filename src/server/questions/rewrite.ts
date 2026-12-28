@@ -11,6 +11,7 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id } from '../../shared/types.js';
 import { answerCost, pricesOf } from './estimate.js';
 import { originMaterial } from './origins.js';
+import { cannotTellOrigins } from './posts.js';
 import { BUSY, NO_KEY, toWriteWith, write } from './job.js';
 
 /** What writing the answer again costs, by the reconciler's requests for the findings that are sent. */
@@ -19,6 +20,8 @@ export async function rewriteCost(
 ): Promise<{ ok: true; costUsd: number | null; costHighUsd: number | null } | { ok: false }> {
   const view = storedAnalysis(madeFromId);
   if (!view || !db.getProject(view.projectId)) return { ok: false };
+  // The price is reckoned with the numbers the request would have.
+  if (cannotTellOrigins(madeFromId)) return { ok: true, costUsd: null, costHighUsd: null };
   const { snapshot } = toWriteWith(madeFromId);
   const { reconciler } = await pricesOf({ reconciler: valueOf(snapshot.models.reconciler) });
   const { low, high } = answerCost(snapshot, evidenceOf(madeFromId), view.postsRead, reconciler, originMaterial(madeFromId, snapshot));
@@ -33,13 +36,15 @@ export function startRewriteJob(madeFromId: Id): StartRewriteResult {
   if (!view) return refuse('Analysis not found.', 404);
   if (view.status === 'running') return refuse(BUSY, 409);
   if (!view.answer) return refuse('It has no answer yet. Write the answer first.', 409);
-  const gone = cannotCount(madeFromId);
+  const gone = cannotCount(madeFromId) ?? cannotTellOrigins(madeFromId);
   if (gone) return refuse(gone);
   const project = db.getProject(view.projectId);
   if (!project) return refuse('Project not found.', 404);
   if (evidenceOf(madeFromId).length > 0 && !openRouterKey()) return refuse(NO_KEY);
 
   const { snapshot, stats } = toWriteWith(madeFromId);
+  // Counted of the original: the copy of a finished one isn't finished yet, so parts that no longer fit would leave it unknown.
+  const origins = originMaterial(madeFromId, snapshot);
   const { runId, analysisId } = createRewriteRun({
     madeFromId,
     projectId: view.projectId,
@@ -49,6 +54,6 @@ export function startRewriteJob(madeFromId: Id): StartRewriteResult {
     snapshot,
     missing: view.reading?.error ?? (view.reading?.status === 'cancelled' ? 'The question was cancelled before their turn came.' : null),
   });
-  runJob(runId, (ledger) => write(ledger, analysisId));
+  runJob(runId, (ledger) => write(ledger, analysisId, origins));
   return { ok: true, runId, analysisId };
 }

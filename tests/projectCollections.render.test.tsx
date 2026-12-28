@@ -104,3 +104,14 @@ describe('a merged collection with an incomplete part (#162)', () => {
     expect(merged('finished')).not.toContain('incomplete');
   });
 });
+
+describe('collections that began with nearly the same channels (#172)', () => {
+  const began = (...names: string[]) => names.map((n) => ({ tgId: n, username: n, title: n, participants: 1 }));
+
+  it('are told apart by what they differ in', () => {
+    const two = [{ ...collection('col_e', 9), seeds: began('a', 'b', 'c', 'd', 'e') }, { ...collection('col_f', 9), seeds: began('a', 'b', 'c', 'd', 'f') }];
+    const page = renderToStaticMarkup(<ProjectCollectionsView runs={[]} data={{ collections: two, digestsWithoutSelection: [] }} />).replace(/<[^>]+>/g, '');
+    expect(page).toContain('Seed channels: @e, @a, @b and 2 more');
+    expect(page).toContain('Seed channels: @f, @a, @b and 2 more');
+  });
+});
