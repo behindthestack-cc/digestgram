@@ -301,7 +301,7 @@ function logRefusedPause(seconds: number): void {
 }
 
 /**
- * Whether Telegram knows this key. The library's `checkAuthorization` turns every error into "no", a
+ * Whether Telegram knows this key. The library’s own check turns every error into "no", a
  * pause too, so the request is sent here, and not through `tgCall`: a check doesn't wait. A pause and a
  * missing answer are thrown; every other error means not logged in, and clears nothing.
  */
