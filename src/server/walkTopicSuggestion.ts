@@ -8,6 +8,7 @@ import { chatJson, repairFor } from './structuredChat.js';
 import { paidUsage } from './usage.js';
 import { LANGUAGES, type LanguageCode } from '../shared/languages.js';
 import { cleaned } from '../shared/brief.js';
+import { channelsForQuestions } from '../shared/silentChannel.js';
 import { walkTopicToSave, type WalkTopic, type WalkTopicSuggestion } from '../shared/walkTopic.js';
 import type { InterviewSummary, LookupResult } from '../shared/planner.js';
 
@@ -40,7 +41,7 @@ export async function suggestWalkTopic(req: {
     {
       description: req.description,
       factSheet: req.lookup.factSheet,
-      channels: req.lookup.channels.map((c) => ({ title: c.title, about: c.about, excerpts: c.excerpts })),
+      channels: channelsForQuestions(req.lookup.channels).map((c) => ({ title: c.title, about: c.about, excerpts: c.excerpts })),
       digest: { topicStatement: req.summary.topicStatement, coverage: req.summary.coverage },
     },
     null,

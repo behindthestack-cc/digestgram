@@ -81,6 +81,34 @@ describe('POST /api/planner/round', () => {
     expect((await post({ lookup, rounds: [], action: 'next' })).statusCode).toBe(400);
   });
 
+  /** A German channel whose last post is a month old, and one that posted today in Russian. */
+  const withSilent = (activeDays: number) => {
+    const at = (days: number) => Math.floor(Date.now() / 1000) - days * 86400;
+    const [hub] = lookup.channels;
+    const quiet = { ...hub!, tgId: '2', username: 'quiet', excerpts: ['Das ist ein alter Beitrag über die Häfen und die Schiffe, und er ist schon sehr lange her.'], lastPost: at(30) };
+    return { ...lookup, channels: [quiet, { ...hub!, lastPost: at(activeDays) }] };
+  };
+
+  it('leaves a silent channel out of both requests and of the detected language, whatever the page says of it', async () => {
+    const mixed = withSilent(0);
+    mixed.channels[0] = { ...mixed.channels[0]!, silent: false } as (typeof mixed.channels)[number];
+    // German alone would be detected, so the recommendation shows what the detector read.
+    const german = 'Kanäle über die Häfen und die Schiffe, und was dort mit ihnen geschieht';
+    chatMock.mockResolvedValueOnce(reply(roundJson([q('cov', 'brief.coverage')])));
+    const body = (await post({ description: german, lookup: mixed, rounds: [], action: 'next' })).json();
+    expect(userOf(0)).not.toContain('alter Beitrag');
+    expect(userOf(0)).toContain('Вышла новая модель');
+    expect(userOf(0)).not.toContain('lastPost');
+    const onlyQuiet = { ...mixed, channels: [mixed.channels[0]!] };
+    chatMock.mockResolvedValueOnce(reply(roundJson([q('cov', 'brief.coverage')])));
+    const all = (await post({ description: german, lookup: onlyQuiet, rounds: [], action: 'next' })).json();
+    expect(userOf(1)).toContain('alter Beitrag');
+    expect([body.questions[0].recommended, all.questions[0].recommended]).toEqual(['ru', 'de']);
+    chatMock.mockResolvedValueOnce(reply(summaryJson()));
+    await post({ description, lookup: mixed, rounds: [], action: 'good_enough' });
+    expect(userOf(2)).not.toContain('alter Beitrag');
+  });
+
   it('round 1: the digest language is first, recommended by the detector, at most five questions', async () => {
     const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => q(id, 'brief.coverage'));
     chatMock.mockResolvedValueOnce(reply(roundJson(six)));

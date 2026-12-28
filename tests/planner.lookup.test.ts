@@ -31,9 +31,15 @@ const channel = (n: number, username: string | null, participants: number) => ({
 const channels = [channel(1, 'small', 100), channel(2, 'big', 9000), channel(3, 'mid', 500), channel(4, 'huge', 50000), channel(5, null, 99999)];
 const tgState = { authorized: true };
 const searchChannels = vi.fn(async (_q: string) => channels);
-const fetchPosts = vi.fn(async (ch: { tgId: string }, _o: unknown) =>
-  Array.from({ length: 10 }, (_, i) => ({ text: `post ${i} of ${ch.tgId} ` + 'x'.repeat(2000) })),
-);
+const NOW = Math.floor(Date.now() / 1000);
+/** The days since each channel's last post, by its id; one not named posted today. */
+let quiet: Record<string, number> = {};
+const readingOf = (ch: { tgId: string }) =>
+  Object.assign(
+    Array.from({ length: 10 }, (_, i) => ({ date: NOW - (quiet[ch.tgId] ?? 0) * 86400 - i, text: `post ${i} of ${ch.tgId} ` + 'x'.repeat(2000) })),
+    { reach: 'cut' as const },
+  );
+const fetchPosts = vi.fn(async (ch: { tgId: string }, _o: unknown) => readingOf(ch));
 const describeChannel = vi.fn(async (c: { title: string }) => ({ ...c, about: `About ${c.title}` }));
 vi.mock('../src/server/telegram.js', () => ({
   status: async () => ({ hasCredentials: true, authorized: tgState.authorized, user: null, pendingAuth: false }),
@@ -72,7 +78,9 @@ describe('POST /api/planner/lookup', () => {
   beforeEach(() => {
     chatMock.mockReset();
     searchChannels.mockClear();
-    fetchPosts.mockClear();
+    fetchPosts.mockReset();
+    fetchPosts.mockImplementation(async (ch) => readingOf(ch));
+    quiet = {};
     tgState.authorized = true;
     getConfig().llm.plannerWebSearch = true;
   });
@@ -125,6 +133,43 @@ describe('POST /api/planner/lookup', () => {
     expect(body.channels).toEqual([]);
     expect(body.warnings.join(' ')).toMatch(/Telegram is not connected/);
     expect(searchChannels).not.toHaveBeenCalled();
+  });
+
+  /** The channels the lookup returned, as "name silent" or "name". */
+  const read = async () => {
+    chatMock.mockResolvedValueOnce(reply(good));
+    const body = (await post({ description })).json();
+    return (body.channels as { username: string; silent: boolean }[]).map((c) => (c.silent ? `${c.username} silent` : c.username));
+  };
+  // More channels than the lookup ever reads, c1 the largest.
+  const many = Array.from({ length: 8 }, (_, i) => channel(i + 1, `c${i + 1}`, 1000 - i));
+
+  it('goes on past a silent channel among the three largest, and says when each last posted', async () => {
+    quiet = { 4: 30 };
+    chatMock.mockResolvedValueOnce(reply(good));
+    const body = (await post({ description })).json();
+    expect(body.channels.map((c: { username: string; lastPost: number; silent: boolean }) => [c.username, c.lastPost, c.silent])).toEqual([
+      ['huge', NOW - 30 * 86400, true],
+      ['big', NOW, false],
+      ['mid', NOW, false],
+      ['small', NOW, false],
+    ]);
+  });
+
+  it('reads six channels and no more when all are silent', async () => {
+    searchChannels.mockResolvedValueOnce(many).mockResolvedValueOnce([]);
+    quiet = Object.fromEntries(many.map((c) => [c.tgId, 30]));
+    expect(await read()).toEqual(['c1', 'c2', 'c3', 'c4', 'c5', 'c6'].map((c) => `${c} silent`));
+    expect(fetchPosts).toHaveBeenCalledTimes(6);
+  });
+
+  it('counts a channel it couldn’t read among the three, its last post not known', async () => {
+    searchChannels.mockResolvedValueOnce(many).mockResolvedValueOnce([]);
+    fetchPosts.mockRejectedValueOnce(new Error('private'));
+    chatMock.mockResolvedValueOnce(reply(good));
+    const body = (await post({ description })).json();
+    expect(body.channels.map((c: { username: string }) => c.username)).toEqual(['c1', 'c2', 'c3']);
+    expect(body.channels[0]).toMatchObject({ lastPost: null, silent: false });
   });
 
   it('fills each read channel\'s description, so seed ranking sees it', async () => {

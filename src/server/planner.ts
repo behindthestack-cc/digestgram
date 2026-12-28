@@ -5,6 +5,7 @@ import { chatJson, repairFor, UnusableAnswer } from './structuredChat.js';
 import { paidUsage } from './usage.js';
 import { truncate } from './util.js';
 import * as tg from './telegram.js';
+import { isSilent, lastPostOf, type LastPost } from '../shared/silentChannel.js';
 import type { ChannelCandidate } from '../shared/types.js';
 import type { LookupChannel, LookupResult } from '../shared/planner.js';
 
@@ -33,8 +34,12 @@ const LookupSchema = z.object({
   factSheet: z.string().default(''),
 });
 
-/** The lookup reads this many of the largest channels it finds, this many posts each. */
+/**
+ * The lookup reads the largest channels it finds, this many posts each, until this many that aren't
+ * silent are read, and no more than the second number in all.
+ */
 export const LOOKUP_CHANNELS = 3;
+const LOOKUP_MOST_READ = 6;
 export const LOOKUP_POSTS = 10;
 const EXCERPT_CHARS = 300;
 
@@ -50,7 +55,7 @@ function descriptionKeywords(description: string): string[] {
 /**
  * What the planner finds out on its own before the first round: one planner call with web search
  * (keywords and a fact sheet), then the largest channels those keywords find on Telegram and
- * their latest posts, read without joining.
+ * their latest posts, read without joining. Silent channels don't count towards the three (#59).
  */
 export async function lookupBubble(description: string): Promise<LookupResult> {
   const cfg = getConfig();
@@ -148,14 +153,20 @@ async function readChannels(keywords: string[], warnings: string[]): Promise<Loo
   const largest = [...byId.values()]
     .filter((c) => c.username)
     .sort((a, b) => (b.participants ?? 0) - (a.participants ?? 0))
-    .slice(0, LOOKUP_CHANNELS);
+    .slice(0, LOOKUP_MOST_READ);
   const out: LookupChannel[] = [];
+  const endUnix = Math.floor(Date.now() / 1000);
+  const startUnix = endUnix - getConfig().crawl.lookbackHours * 3600;
   for (const ch of largest) {
+    // One that isn't known counts too: it isn't silent.
+    if (out.filter((c) => !c.silent).length >= LOOKUP_CHANNELS) break;
     let excerpts: string[] = [];
+    let lastPost: LastPost = null;
     let about = ch.about;
     try {
       const posts = await tg.fetchPosts(ch, { limit: LOOKUP_POSTS, sinceUnix: 0 });
       excerpts = posts.map((p) => truncate(p.text, EXCERPT_CHARS)).filter(Boolean);
+      lastPost = lastPostOf(posts);
     } catch (err) {
       console.warn(`[planner] lookup read of ${ch.username} failed:`, (err as Error).message);
       warnings.push(`Could not read the posts of @${ch.username}.`);
@@ -166,7 +177,7 @@ async function readChannels(keywords: string[], warnings: string[]): Promise<Loo
     } catch {
       /* keep the channel without one */
     }
-    out.push({ ...tg.toCandidate(ch), about, excerpts });
+    out.push({ ...tg.toCandidate(ch), about, excerpts, lastPost, silent: isSilent(lastPost, startUnix, endUnix) });
   }
   return out;
 }
