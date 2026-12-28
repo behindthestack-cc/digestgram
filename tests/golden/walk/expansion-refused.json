@@ -1515,10 +1515,10 @@
     {
       "type": "jev",
       "level": "success",
-      "message": "Jev kept 5 of 5 posts so far",
+      "message": "Jev kept 5 of 8 posts so far",
       "data": {
         "kept": 5,
-        "considered": 5,
+        "considered": 8,
         "costUsd": 0.0004
       }
     },

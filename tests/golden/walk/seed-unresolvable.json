@@ -1354,10 +1354,10 @@
     {
       "type": "jev",
       "level": "success",
-      "message": "Jev kept 4 of 2 posts so far",
+      "message": "Jev kept 4 of 4 posts so far",
       "data": {
         "kept": 4,
-        "considered": 2,
+        "considered": 4,
         "costUsd": 0.0004
       }
     },
