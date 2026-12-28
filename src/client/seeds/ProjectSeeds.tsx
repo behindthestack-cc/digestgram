@@ -20,18 +20,20 @@ interface EditorProps {
   /** What channels are suggested for. */
   topic: WalkTopic;
   keywords: string[];
+  /** The project's lookback: which suggested channels count as silent goes by it. */
+  lookbackHours: number;
   saving: boolean;
   error: string | null;
   onSave: (seeds: Seed[]) => void;
   onCancel: () => void;
 }
 
-export function SeedEditor({ saved, earlier, ready, hasWalkTopic, description, topic, keywords, saving, error, onSave, onCancel }: EditorProps) {
+export function SeedEditor({ saved, earlier, ready, hasWalkTopic, description, topic, keywords, lookbackHours, saving, error, onSave, onCancel }: EditorProps) {
   const picker = useSeedPicker(saved.map((s) => ({ ...s, verified: false })));
   const chosen = [...picker.selected.values()].map(({ tgId, username, title, participants }) => ({ tgId, username, title, participants }));
   const offered = earlier.filter((s) => !picker.selected.has(s.tgId)).slice(0, EARLIER_SHOWN);
   const suggest = () =>
-    void picker.suggest({ description, topicStatement: topic.topicStatement || description, keywords, coverage: topic.coverage }, false);
+    void picker.suggest({ description, topicStatement: topic.topicStatement || description, keywords, coverage: topic.coverage, lookbackHours }, false);
 
   return (
     <div className="space-y-3 rounded-md border border-rule p-3">

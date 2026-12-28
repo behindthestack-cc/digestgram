@@ -15,7 +15,7 @@ const nothing = () => undefined;
 
 const editor = (props: Partial<Parameters<typeof SeedEditor>[0]> = {}) =>
   renderToStaticMarkup(
-    <SeedEditor saved={saved} earlier={[]} ready hasWalkTopic={false} description="d" topic={{ topicStatement: 't', coverage: [] }} keywords={[]} saving={false} error={null} onSave={nothing} onCancel={nothing} {...props} />,
+    <SeedEditor saved={saved} earlier={[]} ready hasWalkTopic={false} description="d" topic={{ topicStatement: 't', coverage: [] }} keywords={[]} lookbackHours={168} saving={false} error={null} onSave={nothing} onCancel={nothing} {...props} />,
   );
 
 describe('the editor of a project’s seed channels', () => {

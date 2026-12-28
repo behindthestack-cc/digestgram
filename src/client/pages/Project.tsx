@@ -229,6 +229,7 @@ export function ProjectPage({ id }: { id: string }) {
             description={project.brief.description}
             topic={project.walkTopic ?? { topicStatement: project.brief.topicStatement, coverage: project.brief.coverage ?? [] }}
             keywords={project.brief.keywords}
+            lookbackHours={project.settings.lookbackHours}
             save={saveSeeds}
           />
         }
