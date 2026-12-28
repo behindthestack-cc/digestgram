@@ -303,7 +303,7 @@ The model that looks a bubble up, interviews the user, and drafts the brief and 
 _Avoid_: wizard (that is the UI), assistant
 
 **Lookup**:
-What the planner finds out on its own before the first round: a fact sheet from a web search, and recent posts of the largest channels its keywords find on Telegram.
+What the planner finds out on its own before the first round: a fact sheet from a web search, and recent posts of the largest channels its keywords find on Telegram. It goes on past silent channels, and the questions rest on those only if all the channels it read are silent.
 _Avoid_: research, context
 
 **Interview**:
@@ -355,6 +355,10 @@ _Avoid_: graph, network
 **Seed**:
 A channel the project names as a starting point of the walk.
 _Avoid_: root, start channel
+
+**Silent channel**:
+A channel without a post in the project's time window, or in the 7 days before the window's end if the window is shorter. A channel without any post is silent too. One whose last post couldn't be read is not: it is **not known**.
+_Avoid_: inactive channel, dead channel
 
 **Walk**:
 A run's breadth-first reading of the bubble, level by level, from the seeds down to the project's depth.
@@ -413,11 +417,11 @@ A channel that passed the expansion gate and whose similar channels the walk fet
 _Avoid_: joined (requesting similar channels does not always join the channel)
 
 **Join cap**:
-The most channels a run may expand. Despite its name it counts expansions, not the channels actually joined (see issue #4).
+The most channels a walk may join to get their similar channels. It counts joins, not expanded channels: a channel that needs no membership, or that the account is a member of already, doesn't count. A request to join that waits for approval counts, and so does one Telegram never answered. While joining is off, nothing is joined and the cap has no effect.
 _Avoid_: join limit
 
 **Expansion refused**:
-A channel that passed the expansion gate but that the walk could not or would not expand, such as one with no public username, one met after the join cap was reached, or one whose similar channels could not be fetched.
+A channel that passed the expansion gate but that the walk could not or would not expand, such as one with no public username, one that needs a membership while joining is off or the join cap is reached, or one whose similar channels could not be fetched.
 _Avoid_: gated out, held back
 
 ### The writer's input
