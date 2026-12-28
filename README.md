@@ -781,7 +781,7 @@ src/server/
   <module>/routes.ts, <module>/*Routes.ts   the routes of a module lie beside the data they show: selections, analyses, questions, scopeCheck, export, combined, combine, changes, findingNews, comments, refresh
   db.ts                   the database module's front; the queries are in db/, one file per part; the module imports nothing above it (ADR 0011)
   config.ts, secrets.ts   YAML + env, secret resolution
-  sqlite.ts               the SQLite connection: getDb and the read-only one for the scripts
+  sqlite.ts               the SQLite connection: getDb, the read-only one for the scripts, and closing it when the server stops
   db/open.ts, db/convert.ts  opening the database (version check, the refusals and their messages) and converting it (backup, all or nothing)
   db/schema.ts            every table and index, what a new database is made from
   db/conversions.ts       the list of conversions, from version 6 on; empty for now
@@ -843,7 +843,7 @@ src/shared/               types and rules that the server and the pages use alik
 src/client/               React UI (setup wizard, project wizard, live run, digest reader); AppVersion.tsx is the navigation sidebar's version footer, DigestVersion.tsx the digest sidebar's version row. Only main.tsx imports App.tsx, and nothing outside pages/ but App.tsx imports from pages/
   navigation/route.ts     the addresses: Route, parseHash, navigate
   appState.ts             the app's state that pages and parts read: useApp
-  runs/follow.ts          asks again how a run, a refresh, a scope check or a comment set stands, and never lets a late answer replace a newer one
+  runs/follow.ts          asks again how a run, a question, a refresh, a scope check or a comment set stands, also after a failure, and never lets a late answer replace a newer one
 CHANGELOG.md              what changed in each release (Keep a Changelog)
 docs/agents/releasing.md  the release procedure for agents
 tests/                    unit tests + a full pipeline integration test with mocks
