@@ -15,6 +15,12 @@ export function registerRuns(app: FastifyInstance): void {
     return { channels: db.listChannels(collectionId), edges: db.listEdges(collectionId) };
   };
 
+  /** The open event connections. They are taken over from the app, so closing it would wait for them without end. */
+  const streams = new Set<FastifyReply['raw']>();
+  app.addHook('preClose', async () => {
+    for (const stream of streams) stream.end();
+  });
+
   app.get('/api/runs', async (req, reply) => {
     const projectId = (req.query as { projectId?: string }).projectId;
     return reply.send({ runs: db.listRuns(projectId) });
@@ -85,7 +91,9 @@ export function registerRuns(app: FastifyInstance): void {
     const ping = setInterval(() => {
       if (!reply.raw.writableEnded) reply.raw.write(': ping\n\n');
     }, 15000);
+    streams.add(reply.raw);
     req.raw.on('close', () => {
+      streams.delete(reply.raw);
       clearInterval(ping);
       unsubscribe();
     });

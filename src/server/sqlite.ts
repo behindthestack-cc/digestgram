@@ -5,13 +5,26 @@ import { DatabaseRefusal } from './db/refusal.js';
 import type { Id } from '../shared/types.js';
 
 let db: DatabaseSync | null = null;
+let closedForGood = false;
 
 const configuredFile = (): string => absolutePath(getConfig().storage.dbPath);
 
 /** The configured database, brought up to this app's version. Throws `DatabaseRefusal`. */
 export function getDb(): DatabaseSync {
+  if (closedForGood) throw new Error('The database is closed: the server is stopping.');
   db ??= openUpToDate(configuredFile());
   return db;
+}
+
+/**
+ * Close the database for the stop of the server; `getDb` doesn't open it again. The last connection
+ * to close moves the write-ahead log into the file. Synchronous, so that a caller can exit with
+ * nothing running in between.
+ */
+export function closeDbForGood(): void {
+  closedForGood = true;
+  db?.close();
+  db = null;
 }
 
 /**

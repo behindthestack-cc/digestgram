@@ -717,7 +717,7 @@ With Docker, run the middle line in a throwaway container, as for the way back.
 
 ### Copying the database
 
-Copy it while Digestgram is stopped, together with its `-wal` file if there is one, or use `.backup` in `sqlite3`. **A text dump is no backup here**: `sqlite3`'s `.dump` leaves out the version number of the database, and Digestgram refuses to open what you restore from it. A database restored from a dump also has lost the protection against old versions, even after its version is set by hand, so an older version (0.3.x) isn't stopped from writing into it.
+Copy it while Digestgram is stopped. After an ordinary stop (Ctrl+C or `docker stop`) `digestgram.sqlite` alone is complete. If the app crashed or was killed, copy its `-wal` file too, or use `.backup` in `sqlite3`. **A text dump is no backup here**: `sqlite3`'s `.dump` leaves out the version number of the database, and Digestgram refuses to open what you restore from it. A database restored from a dump also has lost the protection against old versions, even after its version is set by hand, so an older version (0.3.x) isn't stopped from writing into it.
 
 ## Your data
 
