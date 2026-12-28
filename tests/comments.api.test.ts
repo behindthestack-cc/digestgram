@@ -358,10 +358,10 @@ describe('a post whose comments are not read', () => {
     expect([`freed${next}/1`, `taken${next}/1`, `harbour${next}/1`].map(at)).toEqual(['channel_gone', 'channel_gone', 'read']);
   });
 
-  it('goes on after a channel whose name the library takes for none, and does not call it gone', async () => {
+  it('reads a channel with a name of four letters like any other', async () => {
     const { selectionId, postId } = await selection([{ msgId: 1, comments: 1, thread: { size: 1 } }], [{ username: 'quay', tgId: '8100', posts: [{ msgId: 1, comments: 2, thread: { size: 2 } }] }]);
     const { set } = await t.fetchComments(selectionId);
-    expect([postOf(set, postId('quay/1')).state, postOf(set, postId(`harbour${next}/1`)).state]).toEqual(['error', 'read']);
+    expect([postOf(set, postId('quay/1')).state, postOf(set, postId(`harbour${next}/1`)).state]).toEqual(['read', 'read']);
   });
 
   it('says closed, not without comments, when that happens after a page was read', async () => {

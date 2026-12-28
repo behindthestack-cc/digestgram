@@ -45,7 +45,6 @@ beforeAll(async () => {
     const { registerComments } = await import('../src/server/comments/routes.js');
     return appOf(registerRuns, registerQuestions(noCheck), registerQuestionForm, registerComments);
   }, { llm: { maxConcurrency: 1 } });
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   const posts = Array.from({ length: 24 }, (_, i) => ({
     msgId: i + 1,
     comments: 3,
@@ -57,6 +56,8 @@ beforeAll(async () => {
     { username: 'tern', tgId: '502', posts: posts.slice(12) },
   ]));
   await t.fetchComments(selectionId);
+  // Only now: with a key, the fetch has its comments judged at OpenRouter.
+  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
 });
 afterAll(async () => {
   await t.close();

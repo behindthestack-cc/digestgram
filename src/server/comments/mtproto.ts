@@ -21,10 +21,6 @@ const CODES: Record<string, CommentsFailure> = {
   BAD_USERNAME: 'not_found',
 };
 
-/** What the library says, without a code: nobody holds this public name, or it takes it for none (four letters). */
-const NOBODY_HOLDS_IT = /^No user has /;
-const NOT_A_NAME = /^Cannot find any entity /;
-
 /**
  * An error becomes one of our kinds, by the library's code. One without a code is taken as a
  * connection that was lost, and one with a code that has no kind here as 'other'.
@@ -33,8 +29,6 @@ function failureOf(err: any): CommentsError {
   const code: unknown = err instanceof TelegramError ? err.code : err?.errorMessage;
   if (typeof err?.seconds === 'number' || code === 'FLOOD_WAIT' || (typeof code === 'string' && code.startsWith('FLOOD_WAIT'))) return new CommentsError('flood');
   if (typeof code !== 'string' || code === 'TIMEOUT' || code === 'NO_CREDENTIALS') return new CommentsError(code === 'NO_CREDENTIALS' ? 'login' : 'connection');
-  if (NOBODY_HOLDS_IT.test(code)) return new CommentsError('not_found');
-  if (NOT_A_NAME.test(code)) return new CommentsError('other');
   if (LOGIN.includes(code)) return new CommentsError('login');
   if (Object.hasOwn(CODES, code)) return new CommentsError(CODES[code]!);
   // The words of an error that isn't the library's end up as the code of a TelegramError.
