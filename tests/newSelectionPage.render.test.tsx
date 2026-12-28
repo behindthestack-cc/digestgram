@@ -103,7 +103,7 @@ describe('the form for a new selection', () => {
   });
 
   const unknownAre = (...keys: (keyof SelectionPreview['known'])[]) =>
-    ({ ...preview, known: Object.fromEntries(Object.keys(preview.known).map((k) => [k, !keys.includes(k as never)])) as SelectionPreview['known'] });
+    ({ ...preview, known: Object.fromEntries(Object.keys(preview.known).map((k) => [k, !keys.includes(k as never)])) as unknown as SelectionPreview['known'] });
   const applied = 'Relevance, signal and the two switches below are applied and recorded.';
   const alsoUnknown = 'The topic and the model are only once Jev is asked, a rule only once you change it.';
   const BUTTON = '>Apply these values<';
