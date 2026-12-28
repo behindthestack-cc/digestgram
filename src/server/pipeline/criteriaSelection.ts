@@ -10,6 +10,7 @@ import { SWITCHABLE_KINDS, type SelectionSettings } from '../../shared/selection
 import type { Id } from '../../shared/types.js';
 import type { RunPlan } from './runPlan.js';
 import type { WalkLedger } from './walkLedger.js';
+import { heldAtStop } from '../stop.js';
 
 /**
  * Makes the selection with the criteria from the walk's one, and points the run at it. Returns its id,
@@ -39,6 +40,7 @@ export async function makeCriteriaSelection(runId: Id, walkSelectionId: Id, plan
   if (made.outcome === 'cancelled') ledger.cancelled();
   else if (made.outcome === 'failed') ledger.fail(made.why);
   else {
+    await heldAtStop();
     db.finishSelection(selectionId);
     return selectionId;
   }

@@ -2,6 +2,7 @@ import { effectiveEffort, globalEffort } from './appSettings.js';
 import { getConfig } from './config.js';
 import { moreTime, refusedRequest, whatHappened } from './failureWords.js';
 import { openRouterKey } from './secrets.js';
+import { unlessStopped } from './stop.js';
 import { moreRoom, timeToFill, type CutOff } from './outputLimit.js';
 import { addUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 import type { LookupSource } from '../shared/planner.js';
@@ -207,7 +208,7 @@ async function postJson(url: string, body: { model: string; [key: string]: unkno
     try {
       let res: Response | null = null;
       try {
-        res = await fetch(url, { ...init, signal: controller.signal });
+        res = await unlessStopped(() => fetch(url, { ...init, signal: controller.signal }));
       } catch (err) {
         if (controller.signal.aborted) throw timedOut(limit);
         const code = notConnected((err as Error).cause);
@@ -224,7 +225,8 @@ async function postJson(url: string, body: { model: string; [key: string]: unkno
       if (res) {
         let text: string;
         try {
-          text = await res.text();
+          const answered = res;
+          text = await unlessStopped(() => answered.text());
         } catch (err) {
           // A refusal is known by its status; an accepted request whose answer is missing is not.
           if (res.ok) throw controller.signal.aborted ? timedOut(limit) : noAnswerCame(err);
@@ -585,7 +587,7 @@ export async function listModels(force = false): Promise<{ chat: ModelInfo[]; de
     };
     const url = `${cfg.llm.baseUrl.replace(/\/$/, '')}/models${query}`;
     assertSendable(url, auth);
-    const res = await fetch(url, { headers: auth }).catch(unreadable('OpenRouter couldn’t be reached'));
+    const res = await unlessStopped(() => fetch(url, { headers: auth })).catch(unreadable('OpenRouter couldn’t be reached'));
     if (!res.ok) throw new LlmError(`Could not list models (HTTP ${res.status}).`, res.status);
     const json = (await res.json().catch(unreadable('OpenRouter’s answer couldn’t be read'))) as { data?: any[] };
     return (json.data ?? []).map((m) => ({

@@ -36,6 +36,7 @@ import { reusingClassify } from './reuse.js';
 import { OTHER_CHANNEL, readSameChannels } from './sameChannels.js';
 import { counterpart, gate, nothingKept, type Begun, type Chain } from './step.js';
 import type { SpecOf, StoredStep } from './types.js';
+import { heldAtStop } from '../stop.js';
 
 /** The collection the chain ends with, or has made so far. */
 const collectionMade = (steps: StoredStep[]): Id | null => steps.filter((s) => s.result?.kind === 'collection').at(-1)?.result?.id ?? null;
@@ -137,6 +138,7 @@ async function beginWalk(chain: Chain, step: StoredStep, spec: SpecOf<'walk'>): 
       ? await readSameChannels(spec.channels.list, spec.channels.edges, plan.walk, { ...deps, telegram: mtprotoTelegram })
       : await walkBubble(plan.seeds, plan.walk, { ...deps, telegram: telegramFor(plan.seeds, step) });
     if (walked.outcome === 'cancelled') return ledger.cancelled();
+    await heldAtStop();
     db.finishWalk(runId);
     if (own) {
       const made = await makeCriteriaSelection(runId, selectionId, plan, ledger);

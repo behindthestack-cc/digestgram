@@ -20,6 +20,7 @@ import { mtprotoComments } from './mtproto.js';
 import { CommentsError, type ChannelHandle, type CommentsPort } from './port.js';
 import { readPost } from './read.js';
 import { Cancelled, FATAL, stateOfFailure } from './stops.js';
+import { heldAtStop } from '../stop.js';
 
 const STILL_BEING_MADE = 'This selection is still being made. Fetch its comments when that is done.';
 
@@ -86,6 +87,7 @@ async function fetchInto(ledger: RunLedger, setId: Id, collectionId: Id, kept: s
     if (!why) console.error(`[comments] the fetch stopped on ${err instanceof Error ? err.constructor.name : typeof err}`);
     return ledger.fail(why ?? 'The fetch stopped because of an error in Digestgram. What was read stays.');
   }
+  await heldAtStop();
   sets.finishCommentSet(setId);
   // Only a fetch that ran to its end is judged by itself; the page of the set offers the others.
   // Without a key or with Jev off the form has said so, and the page of the set says it again.

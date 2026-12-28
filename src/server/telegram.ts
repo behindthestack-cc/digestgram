@@ -7,6 +7,7 @@ import { getSetting, setSetting } from './db.js';
 import { countsOf } from './postCounts.js';
 import { setSecret, telegramCredentials } from './secrets.js';
 import { kindOfError, TelegramLog } from './telegramLog.js';
+import { heldAtStop, serverIsStopping, unlessStopped } from './stop.js';
 import { appVersion } from './version.js';
 import type { ChannelCandidate } from '../shared/types.js';
 import type { NewPost } from './db.js';
@@ -163,9 +164,11 @@ export async function tgCall(
   const maxWait = getConfig().telegram.floodWaitMaxSeconds;
   for (let attempt = 0; attempt < 4; attempt++) {
     if (opts.throttle !== false) await throttle();
-    countRequest();
     try {
-      return await withTimeout(fn(), opts.timeoutMs ?? 30_000, 'request');
+      return await unlessStopped(() => {
+        countRequest();
+        return withTimeout(fn(), opts.timeoutMs ?? 30_000, 'request');
+      });
     } catch (err) {
       const seconds = floodSeconds(err);
       if (seconds === null || attempt === 3) throw err;
@@ -220,12 +223,22 @@ export function telegramClientOptions() {
   };
 }
 
+/**
+ * The stop of the server ends the connection for good: whoever is about to connect asks here first. A job waits for the exit, and a request of a page fails.
+ */
+async function unlessEnded(): Promise<void> {
+  await heldAtStop();
+  if (serverIsStopping()) throw new TelegramError('The server is stopping.', 'STOPPING');
+}
+
 async function ensureClient(): Promise<Any> {
   const creds = telegramCredentials();
   if (!creds) throw new TelegramError('Telegram api_id / api_hash are not configured yet.', 'NO_CREDENTIALS');
   const key = `${creds.apiId}:${creds.apiHash}`;
+  if (client && clientCredsKey === key && client.connected) return client;
+  await unlessEnded();
   if (client && clientCredsKey === key) {
-    if (!client.connected) await client.connect();
+    await client.connect();
     return client;
   }
   if (client) {
@@ -366,7 +379,10 @@ export async function verifyPassword(password: string): Promise<void> {
 export async function logout(): Promise<void> {
   try {
     if (client) {
-      if (!client.connected) await client.connect();
+      if (!client.connected) {
+        await unlessEnded();
+        await client.connect();
+      }
       await client.invoke(new Api.auth.LogOut());
       await client.disconnect();
     }
@@ -539,6 +555,7 @@ export async function fetchPosts(ch: TgChannel, opts: { limit: number; sinceUnix
     let lowest = Infinity;
     let windowDone = false;
     for await (const msg of iterator as AsyncIterable<Any>) {
+      await heldAtStop(); // before the library asks for its next block
       messages++;
       lowest = Math.min(lowest, msg?.id ?? Infinity);
       if (!msg || msg.action) continue; // skip service messages
@@ -569,7 +586,7 @@ export async function fetchPosts(ch: TgChannel, opts: { limit: number; sinceUnix
     const reach: Reach = windowDone || firstPost ? 'whole' : 'cut';
     return Object.assign(posts, { reach });
   };
-  return withTimeout(collect(), 120_000, `reading posts of ${ch.username ?? ch.title}`);
+  return unlessStopped(() => withTimeout(collect(), 120_000, `reading posts of ${ch.username ?? ch.title}`));
 }
 
 // ------------------------------------------------------------------ comments

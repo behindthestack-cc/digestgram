@@ -7,7 +7,7 @@
 //            ADR 0012 says which and why.
 export const levels = [
   [
-    { name: 'base', files: ['util.ts', 'version.ts'] },
+    { name: 'base', files: ['util.ts', 'version.ts', 'stop.ts'] },
     { name: 'database', files: ['db/', 'db.ts', 'sqlite.ts', 'config.ts', 'snapshot*.ts'] },
   ],
   [{ name: 'settings', files: ['secrets.ts', 'appSettings.ts'] }],

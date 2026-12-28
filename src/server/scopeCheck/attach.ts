@@ -14,6 +14,7 @@ import { warm } from './facts.js';
 import { noteOf } from './linked.js';
 import { scopePrices } from './prices.js';
 import { switchedOff } from './switches.js';
+import { asJob, heldAtStop } from '../stop.js';
 
 const OFF_ONCE = 'The check was switched off for this question.';
 export const OFF = { app: 'The check is switched off in the app.', project: 'The check is switched off for this project.' };
@@ -23,7 +24,7 @@ const NOT_STARTED = 'The check couldn’t be started.';
 /** Has `link` find or start the check of a run: whatever goes wrong with it is said there, and only there. */
 export function beside(runId: Id, link: () => Promise<void>): void {
   insertRunCheck(runId);
-  link().catch((err) => {
+  asJob(link).catch((err) => {
     console.error(`[run ${runId}] its scope check:`, errorMessage(err));
     setRunCheck(runId, { why: NOT_STARTED });
   });
@@ -46,6 +47,7 @@ async function link(runId: Id, selectionId: Id, { question, columns, cited, off,
   // Only by hand: the check looks at the posts, which such a question isn't about.
   if (aboutComments) return none(NONE_FOR_COMMENTS);
   const [prices] = await Promise.all([scopePrices(selectionId), warm(selectionId)]);
+  await heldAtStop();
   if (!wantsCheck(runId)) return;
   const started = startScopeCheck(selectionId, request, ...prices, true);
   if (started.ok) use(runId, started.checkId);

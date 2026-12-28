@@ -17,6 +17,7 @@ import { isChanged, nameFor, type JudgedPost } from './judge.js';
 import { planSelection, type Plan } from './plan.js';
 import { selectionReady } from './ready.js';
 import { readSource, type Source } from './source.js';
+import { heldAtStop } from '../stop.js';
 
 /** How many posts are written before the server gets to answer other requests. */
 const BATCH = 500;
@@ -167,6 +168,7 @@ async function makeSelection(ledger: RunLedger, selectionId: Id, settings: Selec
     stats.funnel.postsAfterPrefilter = made.counts.afterPrefilter;
     stats.funnel.postsAfterJev = made.counts.kept;
   });
+  await heldAtStop();
   db.finishSelection(selectionId);
   ledger.done(selectionReady(ledger.stats));
 }
