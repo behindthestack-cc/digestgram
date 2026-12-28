@@ -2,6 +2,8 @@
 # Digestgram — configuration
 # Secrets are read from environment variables (see .env.example) or
 # entered in the setup wizard; everything else is tuned here.
+# A setting left empty (nothing after the colon, "", or an unset variable) means its default, and so
+# does `null`. Only at the five ...Effort settings does a written `null` or `~` send nothing instead.
 # ------------------------------------------------------------------
 
 server:
