@@ -92,16 +92,16 @@ describe('POST /api/planner/round', () => {
   it('leaves a silent channel out of both requests and of the detected language, whatever the page says of it', async () => {
     const mixed = withSilent(0);
     mixed.channels[0] = { ...mixed.channels[0]!, silent: false } as (typeof mixed.channels)[number];
-    // German alone would be detected, so the recommendation shows what the detector read.
-    const german = 'Kanäle über die Häfen und die Schiffe, und was dort mit ihnen geschieht';
+    // A description without a word, so the recommendation shows whose excerpts the detector read.
+    const wordless = '2026 2026 2026';
     chatMock.mockResolvedValueOnce(reply(roundJson([q('cov', 'brief.coverage')])));
-    const body = (await post({ description: german, lookup: mixed, rounds: [], action: 'next' })).json();
+    const body = (await post({ description: wordless, lookup: mixed, rounds: [], action: 'next' })).json();
     expect(userOf(0)).not.toContain('alter Beitrag');
     expect(userOf(0)).toContain('Вышла новая модель');
     expect(userOf(0)).not.toContain('lastPost');
     const onlyQuiet = { ...mixed, channels: [mixed.channels[0]!] };
     chatMock.mockResolvedValueOnce(reply(roundJson([q('cov', 'brief.coverage')])));
-    const all = (await post({ description: german, lookup: onlyQuiet, rounds: [], action: 'next' })).json();
+    const all = (await post({ description: wordless, lookup: onlyQuiet, rounds: [], action: 'next' })).json();
     expect(userOf(1)).toContain('alter Beitrag');
     expect([body.questions[0].recommended, all.questions[0].recommended]).toEqual(['ru', 'de']);
     chatMock.mockResolvedValueOnce(reply(summaryJson()));
