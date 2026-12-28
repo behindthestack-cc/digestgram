@@ -8,6 +8,8 @@ manual steps.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-28
+
 Specs: [#253](https://github.com/behindthestack-cc/digestgram/issues/253), the app says what is true; [#254](https://github.com/behindthestack-cc/digestgram/issues/254), find and read Telegram channels reliably.
 
 **What an existing install sees:**
@@ -328,7 +330,8 @@ Spec: [#32](https://github.com/behindthestack-cc/digestgram/issues/32), semantic
 
 Initial prototype.
 
-[Unreleased]: https://github.com/behindthestack-cc/digestgram/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/behindthestack-cc/digestgram/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.7.0...v0.8.0
