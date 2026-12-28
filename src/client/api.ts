@@ -30,10 +30,13 @@ import type { TrialView } from '../shared/trials';
 import type { ColumnSuggestion, CostRange, QuestionBody, QuestionEstimate, QuestionFormData } from '../shared/questionForm';
 import type { PostFilter, PostPage, PostScope } from '../shared/postPages';
 import type { LookupChannel, LookupResult, RoundRequest, RoundResponse, SampleRequest, SampleResponse } from '../shared/planner';
+import type { LastPost } from '../shared/silentChannel';
 
 export interface SeedCandidate extends ChannelCandidate {
   recommended: boolean;
   reason: string;
+  lastPost: LastPost;
+  silent: boolean;
 }
 
 /** A failed call. `costUsd` is what it still cost: a model answered unusably, and the answer was paid for. */
@@ -137,6 +140,7 @@ export const api = {
     keywords: string[];
     coverage?: string[];
     channels?: LookupChannel[];
+    lookbackHours: number;
     limit?: number;
   }) =>
     post<{ candidates: SeedCandidate[]; keywordsUsed: string[]; model: string | null }>('/api/planner/seeds', input),

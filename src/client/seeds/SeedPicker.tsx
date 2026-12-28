@@ -2,14 +2,15 @@
 
 import React, { useState } from 'react';
 import { Check, Search, Sparkles, Star, X } from 'lucide-react';
-import { api } from '../api';
+import { api, type SeedCandidate } from '../api';
 import { Button, Callout, InfoTip, Input, Pill, SectionTitle, formatNumber } from '../ui';
 import { SETTINGS_INFO } from '../settingsCopy';
+import { LastPostWords } from '../LastPostWords';
 import { isPrivateLink, searchTerm, seedName } from '../../shared/seeds';
 import type { LookupChannel } from '../../shared/planner';
 import type { ChannelCandidate } from '../../shared/types';
 
-type Suggestion = ChannelCandidate & { recommended?: boolean; reason?: string };
+type Suggestion = ChannelCandidate & Partial<Pick<SeedCandidate, 'recommended' | 'reason' | 'lastPost' | 'silent'>>;
 
 export interface SuggestInput {
   description: string;
@@ -17,6 +18,8 @@ export interface SuggestInput {
   keywords: string[];
   coverage?: string[];
   channels?: LookupChannel[];
+  /** The time window of the walk: what counts as silent goes by it. */
+  lookbackHours: number;
 }
 
 export function useSeedPicker(initial: ChannelCandidate[] = []) {
@@ -47,14 +50,19 @@ export function useSeedPicker(initial: ChannelCandidate[] = []) {
         setNote('Telegram search found nothing for these keywords. Try the manual search below.');
         return;
       }
-      if (!select) return;
+      const silent = res.candidates.filter((c) => c.silent).length;
+      if (!select) {
+        if (silent) setNote(`${silent} of these channels ${silent === 1 ? 'is' : 'are'} silent.`);
+        return;
+      }
+      const passedOver = silent ? ` ${silent} silent channel${silent === 1 ? ' wasn’t' : 's weren’t'} preselected.` : '';
       // The planner returns 4-7 hubs; select all of them, keeping anything already picked.
       const recommended = res.candidates.filter((c) => c.recommended);
       if (recommended.length) {
         setSelected((prev) => new Map([...prev, ...recommended.map((c) => [c.tgId, c] as const)]));
-        setNote(`Selected ${recommended.length} suggested hub${recommended.length === 1 ? '' : 's'} — add or remove freely.`);
+        setNote(`Selected ${recommended.length} suggested hub${recommended.length === 1 ? '' : 's'} — add or remove freely.${passedOver}`);
       } else {
-        setNote('No clear hubs among these results. Pick the seeds yourself or search manually.');
+        setNote(`No clear hubs among these results. Pick the seeds yourself or search manually.${passedOver}`);
       }
     } catch (err) {
       setNote((err as Error).message);
@@ -173,7 +181,7 @@ function ChannelRow({
   selected,
   onToggle,
 }: {
-  channel: ChannelCandidate & { recommended?: boolean; reason?: string };
+  channel: Suggestion;
   selected: boolean;
   onToggle: () => void;
 }) {
@@ -194,7 +202,7 @@ function ChannelRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-2">
-          <span className="text-[14px] font-medium text-ink">{channel.title}</span>
+          <span className="min-w-0 text-[14px] font-medium break-words text-ink">{channel.title}</span>
           {channel.username ? <span className="font-mono text-[12px] text-muted">@{channel.username}</span> : null}
           {channel.verified ? <Pill tone="ok">verified</Pill> : null}
           {channel.recommended ? (
@@ -202,6 +210,7 @@ function ChannelRow({
               <Star className="h-3 w-3" /> suggested
             </Pill>
           ) : null}
+          {channel.lastPost !== undefined ? <LastPostWords lastPost={channel.lastPost} silent={channel.silent ?? false} /> : null}
         </span>
         {channel.about ? <span className="mt-1 line-clamp-2 block text-[12.5px] text-muted">{channel.about}</span> : null}
         {channel.reason ? <span className="mt-1 block text-[12.5px] text-accent">{channel.reason}</span> : null}
