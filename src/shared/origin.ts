@@ -52,9 +52,9 @@ export interface OriginsView {
   names: string[];
   /** Whether the models were told nothing of them. */
   hidden: boolean;
-  /** What was asked of each origin, and how many of those posts were read. */
+  /** What was asked of each origin, and how many of those posts were read; `read` is absent where that isn't known (#210). */
   asked: OriginAsked[];
-  read: number[];
+  read?: number[];
   /** Posts asked that are of none; absent where there are none. */
   none?: number;
   /** The places of those that are incomplete: posts of them may be missing. */
