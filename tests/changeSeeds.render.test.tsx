@@ -249,8 +249,8 @@ describe('“Suggest from the brief” where the brief has no usable keyword (#2
   });
 
   it('asks in the wizard without a keyword where the lookup found channels', async () => {
-    const found = { tgId: '5', username: 'tides', title: 'Tides', participants: 5, verified: false, excerpts: [] };
-    const suggestions = server([found]);
+    const found = { tgId: '5', username: 'tides', title: 'Tides', participants: 5, verified: false, excerpts: [], lastPost: 1000 };
+    const suggestions = server([{ ...found, silent: true }]);
     const shown = await inWizard('Generate the interview');
     expect(suggestions).toMatchObject([{ keywords: [], channels: [found] }]);
     await shown.leave();

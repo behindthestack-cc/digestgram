@@ -26,7 +26,7 @@ Specs: [#253](https://github.com/behindthestack-cc/digestgram/issues/253), the a
   1. To go on joining, set `telegram.joinPublicChannels: true` in `config/config.yaml` and start the app again.
   2. If your file has another word there, check it. `off` and `no` now mean off; until now they switched joining **on**, as any text did. true, yes, on and 1 switch it on; false, no, off and 0 switch it off, and an empty value means the default, off. With anything else the app doesn't start and names these words.
 
-  Everyone else has nothing to do.
+  Everyone else has nothing to do for this.
 
 ### Added
 

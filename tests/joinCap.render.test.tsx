@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppContext } from '../src/client/appState.js';
 import { RunPage } from '../src/client/pages/Run.js';
+import { stubEventSource } from './helpers/fakeEventSource.js';
 import { mounted } from './helpers/mounted.js';
 
 /** The page of a walk's run names its join cap by today's config: "off" while nothing is joined (#4). */
@@ -20,7 +21,7 @@ const run = {
 afterEach(() => vi.unstubAllGlobals());
 
 async function joinCapShown(joinPublicChannels: boolean) {
-  vi.stubGlobal('EventSource', class { addEventListener() {} close() {} });
+  stubEventSource();
   vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ run, channels: [], edges: [] })));
   const status = { config: { telegram: { joinPublicChannels, maxJoinsPerRun: 40 } } };
   const page = await mounted(
