@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from '../src/client/api.js';
 import { AppContext, type AppState } from '../src/client/appState.js';
 import { NewProjectPage } from '../src/client/pages/NewProject.js';
 import { SeedEditor } from '../src/client/seeds/ProjectSeeds.js';
@@ -76,11 +77,8 @@ type Page = Awaited<ReturnType<typeof mounted>>;
 
 const row = (page: Page, username: string) => [...page.box.querySelectorAll('button')].find((b) => b.textContent!.includes(`@${username}`) && b.textContent!.includes('subs'))!;
 const chosen = (page: Page) => [...page.box.querySelectorAll('button[aria-label^="Remove "]')].map((b) => b.getAttribute('aria-label')!.slice('Remove '.length));
-/** The words behind "Suggest from the brief". */
-const note = (page: Page) => [...page.box.querySelectorAll('form ~ div > div')].map((d) => d.textContent!).find((t) => /hub|silent/.test(t)) ?? null;
-
-const NONE = 'no clear hubs';
-const NO_HUBS = 'No clear hubs among these results. Pick the seeds yourself or search manually.';
+/** The whole note, whatever it says: a failed request shows there too. */
+const note = (page: Page) => page.box.querySelector('form ~ div.bg-warn-soft')?.textContent ?? null;
 
 describe('“Suggest from the brief” in the wizard', () => {
   it('selects the recommended channels, not the silent ones, and says when each last posted', async () => {
@@ -103,12 +101,19 @@ describe('“Suggest from the brief” in the wizard', () => {
     ['no silent channel', [active], 'Selected 1 suggested hub — add or remove freely.'],
     ['one silent channel', [active, quiet], 'Selected 1 suggested hub — add or remove freely. 1 silent channel wasn’t preselected.'],
     ['two silent channels', [active, quiet, empty], 'Selected 1 suggested hub — add or remove freely. 2 silent channels weren’t preselected.'],
-    [NONE, [quiet, empty], `${NO_HUBS} 2 silent channels weren’t preselected.`],
+    ['no clear hubs', [quiet, empty], 'No clear hubs among these results. Pick the seeds yourself or search manually. 2 silent channels weren’t preselected.'],
   ])('counts behind its note: %s', async (_, found, words) => {
     candidates = found;
     const page = await wizard();
     await page.click('Suggest from the brief');
     expect(note(page)).toBe(words);
+  });
+
+  it('sends the lookup’s channels with their last post, but not whether they are silent', async () => {
+    candidates = [];
+    const read = { tgId: 'r', username: 'read', title: 'Read', participants: 5, verified: false, excerpts: ['x'], lastPost: 1000 };
+    await api.suggestSeeds({ description: 'd', topicStatement: 't', keywords: [], channels: [{ ...read, silent: true }], lookbackHours: 720 });
+    expect(asked[0]!.channels).toEqual([read]);
   });
 
   it('says nothing about the last post of a channel searched for by hand', async () => {

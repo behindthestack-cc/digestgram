@@ -20,7 +20,7 @@ interface EditorProps {
   /** What channels are suggested for. */
   topic: WalkTopic;
   keywords: string[];
-  /** The project's time window. */
+  /** The project's lookback: which suggested channels count as silent goes by it. */
   lookbackHours: number;
   saving: boolean;
   error: string | null;

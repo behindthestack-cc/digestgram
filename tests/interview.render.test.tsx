@@ -73,7 +73,7 @@ describe('lookup panel', () => {
       <LookupPanel lookup={{ ...LOOKUP, channels: [channel('a', at(2026, 12, 25), false), channel('s', at(2026, 12, 3), true), channel('u', null, false), channel('n', 'none', true)] }} spendUsd={0} />,
     );
     vi.useRealTimers();
-    const rows = html.match(/<li(?:(?!<\/li>).)*Channel [asun](?:(?!<\/li>).)*<\/li>/g)!;
+    const rows = html.match(/<li.*?<\/li>/g)!.filter((r) => r.includes('Channel '));
     expect(rows.map((r) => r.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim())).toEqual([
       'Channel a @fintechde 12,000 subs last post 3 days ago',
       'Channel s @fintechde 12,000 subs silent since 3 December',

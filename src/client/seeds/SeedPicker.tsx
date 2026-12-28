@@ -18,7 +18,7 @@ export interface SuggestInput {
   keywords: string[];
   coverage?: string[];
   channels?: LookupChannel[];
-  /** The time window of the walk: what counts as silent goes by it. */
+  /** The lookback of the walk: what counts as silent goes by it. */
   lookbackHours: number;
 }
 

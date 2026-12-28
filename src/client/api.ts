@@ -134,7 +134,7 @@ export const api = {
   walkTopicSuggestion: (input: { description: string; lookup: LookupResult; summary: InterviewSummary }) =>
     post<WalkTopicSuggestion>('/api/planner/walk-topic', input),
   walkTopicCost: (projectId: Id) => request<{ cost: WalkTopicCost | null }>(`/api/projects/${projectId}/walk-topic-cost`),
-  suggestSeeds: (input: {
+  suggestSeeds: ({ channels, ...input }: {
     description: string;
     topicStatement: string;
     keywords: string[];
@@ -143,7 +143,11 @@ export const api = {
     lookbackHours: number;
     limit?: number;
   }) =>
-    post<{ candidates: SeedCandidate[]; keywordsUsed: string[]; model: string | null }>('/api/planner/seeds', input),
+    post<{ candidates: SeedCandidate[]; keywordsUsed: string[]; model: string | null }>('/api/planner/seeds', {
+      ...input,
+      // The server works out which are silent: the lookup judged by the default window, not by this one.
+      channels: channels?.map(({ silent: _, ...c }) => c),
+    }),
 
   // projects
   projects: () => request<{ projects: ProjectSummary[] }>('/api/projects'),

@@ -59,7 +59,8 @@ describe('lastPostWords', () => {
     ['23:50 seen one minute before midnight', at(2026, 12, 27, 23, 50), false, at(2026, 12, 27, 23, 59), 'last post today'],
     ['23:50 seen one minute after midnight', at(2026, 12, 27, 23, 50), false, at(2026, 12, 28, 0, 1), 'last post yesterday'],
     ['31 December seen on 1 January', at(2026, 12, 31), false, at(2027, 1, 1), 'last post yesterday'],
-    ['silent since 31 December, seen on 1 January', at(2026, 12, 31), true, at(2027, 1, 1), 'silent since December 2026'],
+    ['silent since 31 December, seen in January', at(2026, 12, 31), true, at(2027, 1, 10), 'silent since December 2026'],
+    ['a post of tomorrow, by a clock that runs behind', at(2026, 12, 29, 0, 1), false, at(2026, 12, 28, 23, 59), 'last post today'],
   ])('%s', (_, lastPost, silent, now, words) => {
     expect(lastPostWords(lastPost, silent, now)).toBe(words);
   });
