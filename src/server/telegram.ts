@@ -22,6 +22,8 @@ const { StringSession } = require('telegram/sessions') as any;
 const { computeCheck } = require('telegram/Password') as any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { returnBigInt } = require('telegram/Helpers') as any;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const { PromisedNetSockets } = require('telegram/extensions') as any;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -229,34 +231,44 @@ export function telegramClientOptions() {
   };
 }
 
-/** The clients whose first connection was completed, and the connections under way. */
-const connected = new WeakSet<object>();
-const connecting = new WeakMap<object, Promise<void>>();
+/** The first connection of `client`: under way, or completed. */
+let firstConnection: Promise<void> = Promise.resolve();
 
 /**
- * Connect, with a limit; callers that come while it is under way share it. A first connection that
- * fails or hangs may leave the socket standing while the library lets every request wait for ever, so
- * that client is given up and the next call makes a new one.
+ * A first connection that fails or hangs can leave the socket standing while the library lets every
+ * request wait for ever. So that client is given up, and the next call makes a new one.
  */
-function connect(c: Any): Promise<void> {
-  let pending = connecting.get(c);
-  if (!pending) {
-    pending = withTimeout(c.connect(), 15_000, 'connect')
-      .then(
-        (done) => void (done && connected.add(c)),
-        (err) => {
-          if (!connected.has(c) && client === c) {
-            client = null;
-            clientCredsKey = '';
-            void c.destroy().catch(() => {});
-          }
-          throw err;
-        },
-      )
-      .finally(() => connecting.delete(c));
-    connecting.set(c, pending);
+async function connectFirst(c: Any): Promise<void> {
+  // The library's `destroy` misses a socket that is still being made and one it is about to make again:
+  // the client would come back beside the new one.
+  let socket: Any;
+  let givenUp = false;
+  c.networkSocket = class extends PromisedNetSockets {
+    async connect(...args: unknown[]) {
+      if (givenUp) throw new Error('This client was given up.');
+      socket = this;
+      return super.connect(...args);
+    }
+  };
+  try {
+    const done = await withTimeout(c.connect(), 15_000, 'connect');
+    if (!done) throw new TelegramError('Telegram did not answer in time (connect).', 'TIMEOUT');
+  } catch (err) {
+    givenUp = true;
+    void socket?.close();
+    void c.destroy().catch(() => {});
+    if (client === c) {
+      client = null;
+      clientCredsKey = '';
+    }
+    throw err;
   }
-  return pending;
+}
+
+/** Callers that come while the first connection is under way share it. A client that has had one is kept. */
+async function connect(c: Any): Promise<void> {
+  await firstConnection;
+  if (!c.connected) await c.connect();
 }
 
 async function ensureClient(): Promise<Any> {
@@ -265,7 +277,7 @@ async function ensureClient(): Promise<Any> {
   const key = `${creds.apiId}:${creds.apiHash}`;
   if (client && clientCredsKey === key) {
     const c = client;
-    if (connecting.has(c) || !c.connected) await connect(c);
+    await connect(c);
     return c;
   }
   if (client) {
@@ -284,7 +296,8 @@ async function ensureClient(): Promise<Any> {
   client.onError = async (err: unknown) => console.warn(`[telegram] ${kindOfError(err)}`);
   clientCredsKey = key;
   const c = client;
-  await connect(c);
+  firstConnection = connectFirst(c);
+  await firstConnection;
   saveSession();
   return c;
 }
@@ -316,9 +329,9 @@ async function isLoggedIn(c: Any): Promise<boolean> {
 }
 
 /** A pause met before a login step's own request is refused like any other. */
-async function loginCheck<T>(what: () => Promise<T>): Promise<T> {
+async function refusePause<T>(what: Promise<T>): Promise<T> {
   try {
-    return await what();
+    return await what;
   } catch (err) {
     const seconds = floodSeconds(err);
     if (seconds === null) throw err;
@@ -327,7 +340,7 @@ async function loginCheck<T>(what: () => Promise<T>): Promise<T> {
   }
 }
 
-const loginClient = () => loginCheck(() => withTimeout(ensureClient(), 10_000, 'connect'));
+const loginClient = () => refusePause(withTimeout(ensureClient(), 10_000, 'connect'));
 
 export async function status(): Promise<{
   hasCredentials: boolean;
@@ -375,7 +388,7 @@ export async function sendCode(phone: string): Promise<{ isCodeViaApp: boolean }
   const creds = telegramCredentials();
   if (!creds) throw new TelegramError('Configure api_id and api_hash first.', 'NO_CREDENTIALS');
   const c = await loginClient();
-  if (await loginCheck(() => isLoggedIn(c))) {
+  if (await refusePause(isLoggedIn(c))) {
     throw new TelegramError('Already logged in.', 'ALREADY_AUTHORIZED');
   }
   try {
@@ -459,8 +472,9 @@ export async function verifyPassword(password: string): Promise<void> {
 
 export async function logout(): Promise<void> {
   try {
-    if (client || hasSessionFile()) {
-      const c = await ensureClient();
+    if (client) {
+      const c = client;
+      await withTimeout(connect(c), 15_000, 'connect');
       await tgCall(() => c.invoke(new Api.auth.LogOut()), { throttle: false, timeoutMs: 30_000, maxWaitSeconds: 60 });
       await c.disconnect();
     }

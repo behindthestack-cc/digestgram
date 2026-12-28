@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import bigInt from 'big-integer';
@@ -58,25 +59,29 @@ beforeEach(async () => {
   linkUp = true;
 
   const proto = TelegramClient.prototype;
-  // As the library's: after a first connect that failed, the socket may stand while every request waits for ever.
+  // As in telegram/client/TelegramClient.js, `connect`: the session is loaded, the socket stands, and only when
+  // Telegram has answered GetConfig is `_connectedDeferred` resolved. client/users.js, `invoke`, waits for that
+  // before every request, so after a first connect that failed there `connected` is true and nothing is answered.
   vi.spyOn(proto, 'connect').mockImplementation(async function (this: any) {
     const down = next.connect?.[0] === 'DOWN';
     if (down) next.connect!.shift();
     linkUp = !down;
-    this._sender = { userDisconnected: false, isConnected: () => linkUp };
-    // Without this the app would save an empty session over the stored one.
+    const sender = { userDisconnected: false, isConnected: () => linkUp && !sender.userDisconnected };
+    this._sender = sender;
     await this.session.load();
     if (down) return false;
     await outcome('connect', true);
     this._connectedDeferred.resolve();
     return true;
   });
-  vi.spyOn(proto, 'disconnect').mockResolvedValue(undefined);
-  vi.spyOn(proto, 'destroy').mockResolvedValue(undefined);
+  vi.spyOn(proto, 'disconnect').mockImplementation(async function (this: any) {
+    this._sender.userDisconnected = true;
+  });
   vi.spyOn(proto, 'getMe').mockImplementation(() =>
     outcome('getMe', { id: bigInt(1), username: OWNER.username, firstName: OWNER.firstName, premium: false }),
   );
   vi.spyOn(proto, 'invoke').mockImplementation(async function (this: any, ...args: unknown[]) {
+    if (this._sender.userDisconnected) throw new Error('Cannot send requests while disconnected. Please reconnect.');
     await this._connectedDeferred.promise;
     const name = (args[0] as { className: string }).className;
     sent.push(name);
@@ -179,6 +184,39 @@ describe('the login check without a pause', () => {
   });
 });
 
+describe('a first connection that is given up', () => {
+  /** What becomes of each socket the library opens; its own `connect` and `destroy` run here. */
+  const lines = [
+    ['is still being made', () => {}],
+    [
+      'is lost again and again',
+      (socket: net.Socket, made: () => void) => {
+        made();
+        setTimeout(() => socket.destroy(), 300);
+      },
+    ],
+  ] as const;
+
+  it.each(lines)('is closed for good while its socket %s', async (_which, happens) => {
+    vi.mocked(TelegramClient.prototype.connect).mockRestore();
+    vi.mocked(TelegramClient.prototype.disconnect).mockRestore();
+    const sockets: net.Socket[] = [];
+    vi.spyOn(net.Socket.prototype, 'connect').mockImplementation(function (this: net.Socket, ...args: unknown[]) {
+      sockets.push(this);
+      happens(this, args[2] as () => void);
+      return this;
+    });
+
+    expect(await status()).toMatchObject({ authorized: false });
+    const before = sockets.length;
+    expect(before).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    expect(sockets).toHaveLength(before);
+    expect(sockets.every((socket) => socket.destroyed)).toBe(true);
+  });
+});
+
 /** A code is asked for by somebody whose key Telegram doesn't know. */
 async function codeSent() {
   fails('updates.GetState', 'AUTH_KEY_UNREGISTERED');
@@ -223,6 +261,20 @@ describe('a pause at a login step', () => {
     expect((await after<unknown>(run(), 1000)).error?.message).toBe(sentence(45));
     expect(sent.filter((name) => name === request)).toHaveLength(1);
   });
+
+  it.each([
+    ['verifyCode', () => telegram.verifyCode('12345')],
+    ['verifyPassword', () => telegram.verifyPassword('pw')],
+  ] as const)('while connecting again is refused, and the login under way goes on: %s', async (_step, run) => {
+    await codeSent();
+    linkUp = false;
+    fails('connect', 'FLOOD_WAIT_5');
+
+    expect((await after<unknown>(run(), 1000)).error?.message).toBe(sentence(5));
+    expect((await after<unknown>(run())).error).toBeUndefined();
+    // The key of this login is in the client: another one could not go on with the code.
+    expect(new Set(TelegramClient.prototype.connect.mock.contexts).size).toBe(1);
+  });
 });
 
 describe('sendCode and its login check', () => {
@@ -233,15 +285,6 @@ describe('sendCode and its login check', () => {
     expect(sent).not.toContain('auth.SendCode');
     expect(lines()).toContain(pauseLine(5));
     expect(stored()).toBe(true);
-  });
-
-  it.each(['connect', 'verifyCode', 'verifyPassword'])('a pause while connecting reads the same: %s', async (step) => {
-    if (step !== 'connect') await codeSent();
-    linkUp = false;
-    fails('connect', 'FLOOD_WAIT_45');
-    const call = step === 'verifyPassword' ? telegram.verifyPassword('pw') : step === 'verifyCode' ? telegram.verifyCode('1') : telegram.sendCode('+49');
-
-    expect((await after<unknown>(call, 1000)).error?.message).toBe(sentence(45));
   });
 
   it('asks for no code when somebody is logged in', async () => {
