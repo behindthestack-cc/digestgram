@@ -1,13 +1,161 @@
+// @vitest-environment happy-dom
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RunPage } from '../src/client/pages/Run.js';
+import { CollectionView } from '../src/client/pages/Collection.js';
+import { AfterSelection } from '../src/client/runs/AfterSelection.js';
+import { buildFrozenDb, FROZEN_040_SQL, FROZEN_050_SQL } from './helpers/frozenDb.js';
+import { mounted } from './helpers/mounted.js';
 import { PhaseStrip } from '../src/client/runs/PhaseStrip.js';
 import { RunPosts } from '../src/client/runs/RunPosts.js';
 import { RunLog } from '../src/client/runs/RunLog.js';
 import { AfterRun } from '../src/client/runs/AfterRun.js';
-import type { PostRecord, RunEvent } from '../src/shared/types.js';
+import type { ChannelRecord, PostRecord, RunEvent, RunSummary } from '../src/shared/types.js';
 import type { SelectionDetail } from '../src/shared/collections.js';
 
 /** The page of a walk's run: which steps it got through, its posts and what it says afterwards (#93). */
+
+/** A server of runs that answers what `answers` holds for an address, and an event stream that sends `events`. */
+function server(answers: Record<string, () => unknown>, events: Record<string, RunEvent[]> = {}) {
+  vi.stubGlobal('fetch', async (address: string, init?: RequestInit) => {
+    const answer = answers[`${init?.method ?? 'GET'} ${address}`];
+    if (!answer) throw new Error(`The fake server has no answer for ${address}`);
+    const body = await answer();
+    const refused = body instanceof Error;
+    return new Response(JSON.stringify(refused ? { error: body.message } : body), { status: refused ? 400 : 200 });
+  });
+  vi.stubGlobal('EventSource', class {
+    onmessage?: (e: { data: string }) => void;
+    constructor(url: string) {
+      const id = url.split('/')[3]!;
+      queueMicrotask(() => events[id]?.forEach((ev) => this.onmessage?.({ data: JSON.stringify(ev) })));
+    }
+    close() {}
+  });
+}
+
+const stats = () => ({
+  funnel: { channelsDiscovered: 1, channelsFetched: 1, channelsExpanded: 0, channelsGatedOut: 0, postsFetched: 13, postsAfterPrefilter: 11, postsAfterJev: 0, postsInDigest: 0 },
+  cost: { totalUsd: 0, jevCalls: 0, jevInputTokens: 0, jevCostUsd: 0, chatCalls: 0, chatInputTokens: 0, chatOutputTokens: 0 },
+  models: {},
+  depthReached: 0,
+});
+
+const run = (over: Partial<RunSummary> = {}): RunSummary =>
+  ({ id: 'run_a', projectId: 'prj_1', projectName: 'Rock pools', kind: 'walk', status: 'running', phase: 'crawl', createdAt: '2026-03-01T10:00:00.000Z',
+    error: null, selectionId: null, collectionId: 'col_1', digestId: null, stats: stats(), ...over }) as unknown as RunSummary;
+
+const channel = (over: Partial<ChannelRecord> = {}): ChannelRecord => ({
+  tgId: '-1001', username: 'invented_seed', title: 'Rock pool diary', about: null, participants: null, depth: 0, discoveredVia: null, status: 'fetched', score: null, reason: null,
+  stats: { postsFetched: 13, postsAfterPrefilter: 11, postsAfterJev: 0, meanRelevance: 0, meanSignal: 0, keptRatio: 0 }, ...over,
+});
+
+const answer = (r: RunSummary, channels: ChannelRecord[] = []) => () => ({ run: r, channels, edges: [] });
+const logged = (message: string, id = 1): RunEvent => ({ id, ts: new Date(2026, 2, 1).toISOString(), type: 'log', level: 'info', message }) as unknown as RunEvent;
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+/** As the server refuses a digest's cancel. */
+const refusal = "The writer has started, so this digest can't be cancelled any more.";
+
+describe('a refused cancel', () => {
+  const beat = (page: Awaited<ReturnType<typeof mounted>>) => page.act(() => vi.advanceTimersByTimeAsync(2000));
+
+  it.each(['walk', 'digest'] as const)('stays on the page of a %s run until the next click', async (kind) => {
+    vi.useFakeTimers();
+    let cancels = 0;
+    server({
+      'GET /api/runs/run_a': answer(run({ kind, phase: 'read' })),
+      'POST /api/runs/run_a/cancel': () => (++cancels === 1 ? new Error(refusal) : new Promise(() => {})),
+    });
+    const page = await mounted(<RunPage id="run_a" />);
+    await page.click('Cancel');
+    await beat(page);
+    expect(page.text()).toContain(refusal);
+
+    await page.click('Cancel');
+    expect(page.text()).not.toContain(refusal);
+    await page.leave();
+  });
+
+  it('goes at the end of the run', async () => {
+    vi.useFakeTimers();
+    let ended = false;
+    server({
+      'GET /api/runs/run_a': () => answer(run(ended ? { status: 'done', phase: 'done' } : {}))(),
+      'POST /api/runs/run_a/cancel': () => new Error(refusal),
+    });
+    const page = await mounted(<RunPage id="run_a" />);
+    await page.click('Cancel');
+    expect(page.text()).toContain(refusal);
+
+    ended = true;
+    await beat(page);
+    expect(page.text()).not.toContain(refusal);
+    await page.leave();
+  });
+
+  it('of the question a run started goes at the end of the question', async () => {
+    vi.useFakeTimers();
+    let ended = false;
+    server({
+      'GET /api/runs/run_q': () => answer(run({ id: 'run_q', kind: 'question', ...(ended ? { status: 'done', phase: 'done' } : {}) }))(),
+      'POST /api/runs/run_q/cancel': () => new Error(refusal),
+    });
+    const walk = run({ status: 'done', phase: 'done', stats: { ...stats(), thenRun: { choice: 'prompt', runId: 'run_q', analysisId: 'ana_1', name: 'Crabs' } } as never });
+    const selection = { id: 'sel_1', projectId: 'prj_1', status: 'finished', collection: { status: 'finished' } } as never;
+    const page = await mounted(<AfterSelection run={walk} selection={selection} />);
+    await page.click('Cancel');
+    expect(page.text()).toContain(refusal);
+
+    ended = true;
+    await beat(page);
+    expect(page.text()).not.toContain(refusal);
+    await page.leave();
+  });
+});
+
+describe('a walk whose digest is being written', () => {
+  it('says, where Cancel was, that it is too late', async () => {
+    server({ 'GET /api/runs/run_a': answer(run({ phase: 'write' })) });
+    const page = await mounted(<RunPage id="run_a" />);
+    expect(page.text()).toContain('It is too late to cancel.');
+    expect([...page.box.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Cancel');
+    await page.leave();
+  });
+});
+
+describe('going from one run straight to another', () => {
+  it('shows only the second, after a spinner and nothing of the first', async () => {
+    let second!: (v: unknown) => void;
+    server(
+      {
+        'GET /api/runs/run_a': answer(run({ id: 'run_a' }), [channel({ title: 'Channel of A' })]),
+        'GET /api/runs/run_b': () => new Promise((done) => (second = done)),
+      },
+      { run_a: [logged('A wrote this')] },
+    );
+    const page = await mounted(<RunPage id="run_a" />);
+    await page.act(() => [...page.box.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Log'))!.click());
+    expect(page.text()).toContain('A wrote this');
+
+    await page.show(<RunPage id="run_b" />);
+    expect(page.text()).toBe('');
+    expect(page.box.querySelector('.animate-spin')).not.toBeNull();
+
+    await page.act(() => second({ run: run({ id: 'run_b', status: 'done', phase: 'done' }), channels: [channel({ title: 'Channel of B', score: 0.5 })], edges: [] }));
+    expect(page.text()).toContain('Channel of B');
+    expect(page.text()).toContain('Log (0)');
+    expect(page.text()).not.toContain('A wrote this');
+    await page.leave();
+  });
+});
 
 const reached = (phase: string): RunEvent => ({ type: 'phase', data: { phase } }) as unknown as RunEvent;
 const strip = (status: 'done' | 'failed' | 'running', phases: string[]) =>
@@ -68,5 +216,64 @@ describe('after a run', () => {
     expect(html).toContain('The collection is incomplete');
     expect(html).toContain('href="#/selection/sel_1/new/looser"');
     expect(html).toContain('href="#/project/prj_1"');
+  });
+});
+
+const lines = (box: HTMLElement) => [...box.querySelectorAll('p')].map((p) => p.textContent);
+const nothingLeft = { postsFetched: 13, postsAfterPrefilter: 0, postsAfterJev: 0, meanRelevance: 0, meanSignal: 0, keptRatio: 0 };
+
+describe('the posts Jev kept of a channel', () => {
+  it.each([
+    ['it was judged and kept nothing', 'cancelled', { score: 0 }, '13 read → 11 prefilter → 0 jev'],
+    ['the walk ended before judging it', 'cancelled', {}, '13 read → 11 prefilter → not counted'],
+    ['the walk still goes on', 'running', {}, '13 read → 11 prefilter → not counted yet'],
+    ['the prefilter left nothing to ask about', 'cancelled', { stats: nothingLeft }, '13 read → 0 prefilter → 0 jev'],
+    ['the run is done', 'done', {}, '13 read → 11 prefilter → 0 jev'],
+    ['it is queued', 'running', { status: 'queued' as const }, 'not read'],
+    ['it could not be read', 'cancelled', { status: 'failed' as const }, 'not read'],
+  ] as const)('says, where %s (run %s)', async (_case, status, over, line) => {
+    server({ 'GET /api/runs/run_a': answer(run({ status }), [channel(over)]) });
+    const page = await mounted(<RunPage id="run_a" />);
+    expect(lines(page.box)).toContain(line);
+    await page.leave();
+  });
+});
+
+describe('a walk that an older release cancelled', () => {
+  it.each([
+    ['0.4.0', FROZEN_040_SQL, 'run_mtr0fc00jj6a96y4', 'col_mtr0fc00jg4g278k', 11],
+    ['0.5.0', FROZEN_050_SQL, 'run_mxa6m5c0ouma4svy', 'col_mxa6m5c03qcrc293', 8],
+  ])('says that Jev’s posts weren’t counted, with the data of %s', async (_release, sql, runId, collectionId, afterPrefilter) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-old-walk-'));
+    const frozen = buildFrozenDb(dir, sql);
+    fs.writeFileSync(path.join(dir, 'config.yaml'), `storage:\n  dbPath: ${frozen.file}\n`);
+    vi.stubEnv('CONFIG_PATH', path.join(dir, 'config.yaml'));
+    // The app holds one database, so each release gets it anew.
+    vi.resetModules();
+    const { appOf } = await import('./helpers/appOf.js');
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerCollections } = await import('../src/server/api/collections.js');
+    const { getDb } = await import('../src/server/sqlite.js');
+    const app = appOf(registerRuns, registerCollections);
+    try {
+      server({});
+      vi.stubGlobal('fetch', async (url: string) => {
+        const res = await app.inject(url);
+        return new Response(res.body, { status: res.statusCode });
+      });
+
+      const page = await mounted(<RunPage id={runId} />);
+      await vi.waitFor(() => expect(lines(page.box)).toContain(`13 read → ${afterPrefilter} prefilter → not counted`));
+      await page.leave();
+
+      const { collection } = (await app.inject(`/api/collections/${collectionId}`)).json();
+      expect(renderToStaticMarkup(<CollectionView collection={collection} />)).toContain('13 read; how many passed the walk&#x27;s thresholds wasn&#x27;t counted');
+    } finally {
+      await app.close();
+      getDb().close();
+      frozen.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+      vi.unstubAllEnvs();
+    }
   });
 });

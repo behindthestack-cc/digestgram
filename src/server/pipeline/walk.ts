@@ -83,6 +83,8 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
   const prefilter = new Prefilter(settings.prefilter);
 
   let joins = 0;
+  /** Posts so far that Jev was asked about, on all levels. */
+  let asked = 0;
   /** Posts so far that Jev was asked about and gave no answer for. */
   let withoutAnswer = 0;
   /** Channels whose posts have been read. */
@@ -172,6 +174,7 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
           ledger.event('jev', 'warn', `Jev batch ${batch}/${total} failed: ${error}`, { batch, total }),
       });
       ledger.chargeJev(outcome.calls, outcome.usage);
+      asked += jevInputs.length;
 
       let jevKept = 0;
       for (const input of jevInputs) {
@@ -190,9 +193,9 @@ export async function walkBubble(seeds: WalkSeed[], settings: WalkSettings, deps
       ledger.survived(jevKept);
       // A post without an answer isn't a drop, so the message names them apart.
       const unanswered = withoutAnswer > 0 ? `, ${withoutAnswer} without an answer` : '';
-      ledger.event('jev', 'success', `Jev kept ${stats.funnel.postsAfterJev} of ${jevInputs.length} posts so far${unanswered}`, {
+      ledger.event('jev', 'success', `Jev kept ${stats.funnel.postsAfterJev} of ${asked} posts so far${unanswered}`, {
         kept: stats.funnel.postsAfterJev,
-        considered: jevInputs.length,
+        considered: asked,
         costUsd: stats.cost.jevCostUsd,
         ...(withoutAnswer > 0 ? { withoutAnswer } : {}),
       });

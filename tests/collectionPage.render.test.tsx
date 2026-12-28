@@ -81,6 +81,21 @@ describe('the numbers of a collection', () => {
   });
 });
 
+describe('the posts that passed the walk’s thresholds in a channel', () => {
+  const unjudged = { ...complete.channels[1]!, tgId: '-1009', title: 'Unjudged', status: 'fetched' as const, score: null, reason: null,
+    stats: { ...complete.channels[1]!.stats, postsFetched: 13, postsAfterPrefilter: 11, postsAfterJev: 0 } };
+
+  it.each([
+    ['was judged and kept nothing', 'incomplete', { score: 0 }, '13 read, 0 passed the walk&#x27;s thresholds'],
+    ['was never judged by a walk that ended', 'incomplete', {}, '13 read; how many passed the walk&#x27;s thresholds wasn&#x27;t counted'],
+    ['is not judged yet', 'being_made', {}, '13 read; how many passed the walk&#x27;s thresholds isn&#x27;t counted yet'],
+    ['had nothing left after the prefilter', 'incomplete', { stats: { ...unjudged.stats, postsAfterPrefilter: 0 } }, '13 read, 0 passed the walk&#x27;s thresholds'],
+    ['is of a walk that is done', 'finished', {}, '13 read, 0 passed the walk&#x27;s thresholds'],
+  ] as const)('says, where it %s', (_case, status, over, words) => {
+    expect(render({ ...complete, status, channels: [{ ...unjudged, ...over }] })).toContain(words);
+  });
+});
+
 describe('an incomplete collection', () => {
   it('says so and that it holds what was read', () => {
     const html = render({ ...complete, status: 'incomplete' });

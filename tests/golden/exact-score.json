@@ -326,10 +326,10 @@
     {
       "type": "jev",
       "level": "success",
-      "message": "Jev kept 3 of 1 posts so far",
+      "message": "Jev kept 3 of 3 posts so far",
       "data": {
         "kept": 3,
-        "considered": 1,
+        "considered": 3,
         "costUsd": 0.0004
       }
     },

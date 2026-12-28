@@ -93,7 +93,7 @@ function Question({ then }: { then: RunThen }) {
   };
   return (
     <>
-      {error ? <Callout tone="bad">{error}</Callout> : null}
+      {error && run?.status === 'running' ? <Callout tone="bad">{error}</Callout> : null}
       <AskedQuestion then={then} run={run} cancelling={cancelling} onCancel={() => void cancel()} />
     </>
   );
