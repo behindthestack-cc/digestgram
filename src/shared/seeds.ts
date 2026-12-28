@@ -27,3 +27,7 @@ export function searchTerm(typed: string): string {
   const link = /^(?:https?:\/\/)?(?:t|telegram)\.me\/(?:s\/)?([^/?#]+)/i.exec(text);
   return link?.[1] ?? text.replace(/^@/, '');
 }
+
+/** The keywords that Telegram is searched for: trimmed, 2 characters or more, each once, the first six. */
+export const usableKeywords = (keywords: string[]): string[] =>
+  [...new Set(keywords.map((k) => k.trim()).filter((k) => k.length >= 2))].slice(0, 6);

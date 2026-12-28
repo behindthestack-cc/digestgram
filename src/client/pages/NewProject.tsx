@@ -229,6 +229,7 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
         channels: lookup?.channels,
       },
       true,
+      'The brief has no keywords yet. Add some in the step before, or search by hand below.',
     );
   };
 
