@@ -85,6 +85,8 @@ export function originNote(a: AnalysisView): Block[] {
           : 'The readers were told the origins of each post, and the writer the counts for each.'
       }`,
     },
+    // Without a written answer the file has no table beside it to say so.
+    ...(origins.read ? [] : [{ p: READ_UNKNOWN_WORDS }]),
     ...repeatBlocks(origins),
   ];
 }

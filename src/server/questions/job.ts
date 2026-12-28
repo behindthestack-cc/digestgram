@@ -30,6 +30,7 @@ import { readableSet } from '../db/commentEntries.js';
 import { jevGaveNoAnswer } from '../db/selectionPosts.js';
 import { cannotTellOrigins, chosenPosts, keptPosts } from './posts.js';
 import { originMaterial } from './origins.js';
+import type { OriginMaterial } from '../reconciler/origins.js';
 import { reconcile } from '../reconciler/reconcile.js';
 import { openRouterKey } from '../secrets.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
@@ -227,9 +228,10 @@ export async function read(ledger: RunLedger, analysisId: Id, snapshot: Question
 
 /**
  * Writes the answer from what was read and ends the run. With every post read, that finishes the
- * analysis. With no finding to write from, no model is asked.
+ * analysis. With no finding to write from, no model is asked. `origins` is what it is told of them, where the
+ * caller has counted it already.
  */
-export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
+export async function write(ledger: RunLedger, analysisId: Id, origins?: OriginMaterial): Promise<void> {
   const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
   const view = storedAnalysis(analysisId);
   if (!view) throw new Error('The selection was deleted while its answer was written.');
@@ -245,7 +247,7 @@ export async function write(ledger: RunLedger, analysisId: Id): Promise<void> {
     const written = await reconcile(
       asking(snapshot),
       findings,
-      { read: view.postsRead, ...(view.comments ? { comments: view.comments } : {}), origins: originMaterial(analysisId, snapshot) },
+      { read: view.postsRead, ...(view.comments ? { comments: view.comments } : {}), origins: origins ?? originMaterial(analysisId, snapshot) },
       { ...settings, concurrency: Math.max(1, getConfig().llm.maxConcurrency), mostOutput: await mostOutputOf(settings.model) },
       {
         cancelled: () => ledger.cancelRequested(),

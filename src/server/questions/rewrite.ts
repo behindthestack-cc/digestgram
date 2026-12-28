@@ -43,6 +43,8 @@ export function startRewriteJob(madeFromId: Id): StartRewriteResult {
   if (evidenceOf(madeFromId).length > 0 && !openRouterKey()) return refuse(NO_KEY);
 
   const { snapshot, stats } = toWriteWith(madeFromId);
+  // Counted of the original: the copy of a finished one isn't finished yet, so parts that no longer fit would leave it unknown.
+  const origins = originMaterial(madeFromId, snapshot);
   const { runId, analysisId } = createRewriteRun({
     madeFromId,
     projectId: view.projectId,
@@ -52,6 +54,6 @@ export function startRewriteJob(madeFromId: Id): StartRewriteResult {
     snapshot,
     missing: view.reading?.error ?? (view.reading?.status === 'cancelled' ? 'The question was cancelled before their turn came.' : null),
   });
-  runJob(runId, (ledger) => write(ledger, analysisId));
+  runJob(runId, (ledger) => write(ledger, analysisId, origins));
   return { ok: true, runId, analysisId };
 }

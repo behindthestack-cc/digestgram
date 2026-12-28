@@ -387,6 +387,19 @@ describe('writing the answer where the stored parts no longer fit the posts (#21
     expect([readerCalls, reconcilerCalls]).toEqual([[], []]);
   });
 
+  it.each(UNFIT)('is done again for a finished question, which read every post, with %s', async (_, broken) => {
+    const { analysisId } = await ask(combined);
+    const [first] = writes(reconcilerCalls);
+    expect(first!.origins).toBeDefined();
+    db.getDb().prepare(broken).run(analysisId);
+    reconcilerCalls = [];
+    const res = await call<{ runId: string }>('POST', `/api/analyses/${analysisId}/rewrite`);
+    expect(res.status, JSON.stringify(res.body)).toBe(202);
+    const run = await waitForRun(db, res.body.runId);
+    expect(run.status, run.error ?? '').toBe('done');
+    expect(writes(reconcilerCalls).map((r) => r.origins)).toEqual([first!.origins]);
+  });
+
   it.each(UNFIT)('is done as before with hidden origins and without origins, with %s', async (_, broken) => {
     for (const [selection, more] of [[combined, { hideOrigin: true }], [selectionId, {}]] as const) {
       const { without, answered } = await unfit(broken, selection, more);
