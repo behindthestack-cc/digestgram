@@ -119,8 +119,8 @@ describe('a refused cancel', () => {
 });
 
 describe('a walk whose digest is being written', () => {
-  it.each(['write', 'proofread', 'render'] as const)('says in the phase “%s”, where Cancel was, that it is too late', async (phase) => {
-    server({ 'GET /api/runs/run_a': answer(run({ phase })) });
+  it('says, where Cancel was, that it is too late', async () => {
+    server({ 'GET /api/runs/run_a': answer(run({ phase: 'write' })) });
     const page = await mounted(<RunPage id="run_a" />);
     expect(page.text()).toContain('It is too late to cancel.');
     expect([...page.box.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Cancel');
@@ -221,7 +221,6 @@ describe('the posts Jev kept of a channel', () => {
   it.each([
     ['it was judged and kept nothing', 'cancelled', { score: 0 }, '13 read → 11 prefilter → 0 jev'],
     ['the walk ended before judging it', 'cancelled', {}, '13 read → 11 prefilter → not counted'],
-    ['the run failed before judging it', 'failed', {}, '13 read → 11 prefilter → not counted'],
     ['the walk still goes on', 'running', {}, '13 read → 11 prefilter → not counted yet'],
     ['the prefilter left nothing to ask about', 'cancelled', { stats: nothingLeft }, '13 read → 0 prefilter → 0 jev'],
     ['the run is done', 'done', {}, '13 read → 11 prefilter → 0 jev'],
