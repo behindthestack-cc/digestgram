@@ -19,6 +19,12 @@ export interface MemoryChannel {
   readFails?: boolean;
   /** Requesting this channel's similar channels throws. */
   similarFails?: boolean;
+  /**
+   * Telegram wants a membership for this channel's similar channels, and this is what becomes of the
+   * request to join: `asked` and `unknown` refuse the channel. `failsAfter` is a join whose second
+   * request fails.
+   */
+  needsJoin?: 'joined' | 'asked' | 'unknown' | 'failsAfter';
 }
 
 /** The channels: channel key -> channel. The key is also the channel's `tgId`. */
@@ -89,12 +95,17 @@ export function createMemoryBubble(channels: MemoryBubbleChannels): MemoryBubble
         }),
       );
     },
-    async similarChannels(channel, limit) {
+    async similarChannels(channel, limit, opts) {
       const call: PortCall = { call: 'similarChannels', channel: keyOf(channel), limit };
       bubble.calls.push(call);
       bubble.onCall?.(call);
       const spec = channels[keyOf(channel)];
       if (spec?.similarFails) throw new Error(`Cannot list similar channels of ${keyOf(channel)}`);
+      if (spec?.needsJoin) {
+        if (!opts?.mayJoin) throw new Error('join cap reached');
+        opts.onJoined(spec.needsJoin === 'failsAfter' ? 'joined' : spec.needsJoin);
+        if (spec.needsJoin !== 'joined') throw new Error(`Refused ${keyOf(channel)}`);
+      }
       return (spec?.similar ?? []).slice(0, limit).map(channelOf);
     },
   };

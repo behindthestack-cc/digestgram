@@ -37,6 +37,19 @@ const optString = z
     return text === '' ? undefined : text;
   });
 
+/** A switch that is off unless somebody switched it on: any text used to count as true (#4). An empty value is off. */
+const joinSwitch = z.preprocess(
+  (v) => {
+    if (v === null) return false;
+    if (typeof v !== 'string' && typeof v !== 'number') return v;
+    const word = String(v).trim().toLowerCase();
+    if (['true', 'yes', 'on', '1'].includes(word)) return true;
+    if (['', 'false', 'no', 'off', '0'].includes(word)) return false;
+    return v;
+  },
+  z.boolean({ error: 'use true, yes, on or 1, or false, no, off or 0' }),
+);
+
 const schema = z.object({
   server: z
     .object({
@@ -56,7 +69,7 @@ const schema = z.object({
       apiId: optString,
       apiHash: optString,
       phone: optString,
-      joinPublicChannels: z.coerce.boolean().default(true),
+      joinPublicChannels: joinSwitch.default(false),
       maxRequestsPerSecond: num(1),
       floodWaitMaxSeconds: num(120),
       maxJoinsPerRun: num(40),

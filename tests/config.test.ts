@@ -5,6 +5,22 @@ import { describe, expect, it } from 'vitest';
 import { interpolate, loadConfig, publicConfig } from '../src/server/config.js';
 import { normalizeDoc } from '../src/server/pipeline/writer.js';
 
+/** The config as this config.yaml gives it; afterwards the shipped one is loaded again. */
+function loadFrom(yaml: string) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-config-'));
+  const file = path.join(tmp, 'config.yaml');
+  fs.writeFileSync(file, yaml);
+  const previous = process.env.CONFIG_PATH;
+  process.env.CONFIG_PATH = file;
+  try {
+    return loadConfig();
+  } finally {
+    if (previous === undefined) delete process.env.CONFIG_PATH;
+    else process.env.CONFIG_PATH = previous;
+    loadConfig();
+  }
+}
+
 describe('interpolate', () => {
   it('substitutes variables and defaults', () => {
     const env = { A: 'value', EMPTY: '' };
@@ -34,21 +50,6 @@ describe('loadConfig', () => {
 });
 
 describe('config defaults added for digest quality', () => {
-  function loadFrom(yaml: string) {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-config-'));
-    const file = path.join(tmp, 'config.yaml');
-    fs.writeFileSync(file, yaml);
-    const previous = process.env.CONFIG_PATH;
-    process.env.CONFIG_PATH = file;
-    try {
-      return loadConfig();
-    } finally {
-      if (previous === undefined) delete process.env.CONFIG_PATH;
-      else process.env.CONFIG_PATH = previous;
-      loadConfig();
-    }
-  }
-
   it('a config.yaml without the new keys loads with the code defaults', () => {
     const cfg = loadFrom('server:\n  port: 4477\n');
     expect(cfg.crawl.lookbackHours).toBe(168);
@@ -195,5 +196,32 @@ describe('normalizeDoc', () => {  it('accepts snake_case, aliases and missing fi
     expect(normalized.sections[0]?.blocks[1]?.postId).toBe('q1');
     expect(normalized.notable).toEqual([{ postId: 'q1', why: 'because' }]);
     expect(normalized.themes).toEqual(['one', 'two']);
+  });
+});
+
+describe('telegram.joinPublicChannels (#4)', () => {
+  const says = (value: string) => loadFrom(`telegram:\n  joinPublicChannels: ${value}\n`).telegram.joinPublicChannels;
+
+  it('is off unless somebody switched it on, in the code and in the shipped file', () => {
+    expect(loadFrom('server:\n  port: 4477\n').telegram.joinPublicChannels).toBe(false);
+    expect(loadFrom(fs.readFileSync(path.join(process.cwd(), 'config', 'config.yaml'), 'utf8')).telegram.joinPublicChannels).toBe(false);
+  });
+
+  it.each(['true', 'TRUE', 'Yes', 'on', 'oN', '1', '"True"', "'yes'", '"ON"', '"1"'])('is on for %s', (value) => {
+    expect(says(value)).toBe(true);
+  });
+
+  it.each(['false', 'False', 'NO', 'off', 'Off', '0', '"false"', "'No'", '"OFF"', '"0"'])('is off for %s', (value) => {
+    expect(says(value)).toBe(false);
+  });
+
+  it('is off for an empty value, also one of a variable that is not set', () => {
+    for (const value of ['', '~', 'null', '""', '"   "', '"${SOMETHING_UNSET}"', '${SOMETHING_UNSET}']) expect(says(value), value).toBe(false);
+  });
+
+  it('refuses the start for anything else, naming the setting and the words', () => {
+    for (const value of ['maybe', '2', '[1]']) {
+      expect(() => says(value), value).toThrow(/telegram\.joinPublicChannels: use true, yes, on or 1, or false, no, off or 0/);
+    }
   });
 });

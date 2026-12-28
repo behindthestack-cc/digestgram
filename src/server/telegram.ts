@@ -455,25 +455,41 @@ export async function describeChannel(ch: TgChannel): Promise<TgChannel> {
   }
 }
 
-export async function joinChannel(ch: TgChannel): Promise<void> {
+/** What became of a request to join that counts: joined, waiting for the admins, or not answered. */
+export type Joined = 'joined' | 'asked' | 'unknown';
+
+/** A timeout, a lost connection, an error that carries no code of Telegram's: the request may have been carried out. */
+function unanswered(err: Any): boolean {
+  return err instanceof TelegramError ? err.code === 'TIMEOUT' : typeof err?.errorMessage !== 'string';
+}
+
+export async function joinChannel(ch: TgChannel, onJoined: (how: Joined) => void): Promise<void> {
   const c = await ensureClient();
   try {
     await tgCall(() => c.invoke(new Api.channels.JoinChannel({ channel: ch.entity })));
   } catch (err) {
     const code = mtprotoCode(err);
     if (code === 'USER_ALREADY_PARTICIPANT' || code === 'CHANNEL_ALREADY_JOINED') return;
+    if (code === 'INVITE_REQUEST_SENT') onJoined('asked');
+    else if (unanswered(err)) onJoined('unknown');
     if (code === 'CHANNEL_PRIVATE' || code === 'INVITE_REQUEST_SENT') {
       throw new TelegramError(`Cannot join @${ch.username ?? ch.title} (${code}).`, code);
     }
     throw new TelegramError(`Join failed for @${ch.username ?? ch.title}: ${code}`, code);
   }
+  onJoined('joined');
 }
 
 /**
- * Telegram's own "similar channels" list. Only user accounts may call this, and the
- * full list is returned only for channels the account has joined.
+ * Telegram's own "similar channels" list. Only user accounts may call this. Telegram may ask for a
+ * membership, and joining is then the way to expand that channel: it happens only with
+ * `telegram.joinPublicChannels` on and a caller that passes `opts` and allows it.
  */
-export async function similarChannels(ch: TgChannel, limit: number): Promise<TgChannel[]> {
+export async function similarChannels(
+  ch: TgChannel,
+  limit: number,
+  opts?: { mayJoin: boolean; onJoined: (how: Joined) => void },
+): Promise<TgChannel[]> {
   const c = await ensureClient();
   const cfg = getConfig();
   const invoke = () => tgCall(() => c.invoke(new Api.channels.GetChannelRecommendations({ channel: ch.entity })));
@@ -482,8 +498,9 @@ export async function similarChannels(ch: TgChannel, limit: number): Promise<TgC
     res = await invoke();
   } catch (err) {
     const code = mtprotoCode(err);
-    if (code === 'CHANNEL_PRIVATE' && cfg.telegram.joinPublicChannels && ch.username) {
-      await joinChannel(ch);
+    if (code === 'CHANNEL_PRIVATE' && cfg.telegram.joinPublicChannels && ch.username && opts) {
+      if (!opts.mayJoin) throw new TelegramError('join cap reached', code);
+      await joinChannel(ch, opts.onJoined);
       res = await invoke();
     } else if (code === 'CHANNEL_PRIVATE') {
       throw new TelegramError(

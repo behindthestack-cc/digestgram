@@ -190,38 +190,93 @@ describe('walkBubble on an in-memory bubble', () => {
   });
 
   describe('7. expansion refused', () => {
+    const joinLines = (runId: string) =>
+      db
+        .listEvents(runId)
+        .filter((e) => e.message.includes('join') || e.message.includes('Join'))
+        .filter((e) => !e.message.startsWith('No similar channels'))
+        .map((e) => [e.level, e.message]);
+
     it('for each of the three reasons in one level, and the walk carries on', async () => {
+      const joining = (key: string) => ({ ...lively(key, ['z']), needsJoin: 'joined' as const });
       const w = await walk(
         {
           s: lively('s', ['n', 'j', 'k', 'l', 'm']),
           n: { ...lively('n', ['z']), username: null },
-          j: lively('j', ['z']),
+          j: joining('j'),
           k: { ...lively('k', ['z']), similarFails: true },
-          l: lively('l', ['z']),
-          m: lively('m', ['z']),
+          l: joining('l'),
+          m: joining('m'),
           z: lively('z'),
         },
-        { settings: { depth: 2, maxJoinsPerRun: 3 } },
+        { settings: { depth: 2, maxJoinsPerRun: 2 } },
       );
-      // Level 1 is n, j, k, l, m. s and j use two joins; k's request throws and does not count; l uses the third; m is refused.
+      // Level 1 is n, j, k, l, m. j and l use the two joins; k's request throws and counts none; m is refused.
       expect(w.channels.get('n')?.reason).toBe('no public username');
       expect(w.status('j')).toBe('expanded');
       expect(w.channels.get('k')?.reason).toContain('Cannot list similar channels of k');
       expect(w.status('l')).toBe('expanded');
       expect(w.channels.get('m')?.reason).toBe('join cap reached');
-      expect(w.expansions()).toEqual(['s', 'j', 'k', 'l']);
+      expect(w.expansions()).toEqual(['s', 'j', 'k', 'l', 'm']);
       expect(w.reads()).toContain('z');
     });
 
-    it('for the join cap, counting every successful request', async () => {
+    it('for the join cap, counting joins only, and the walk goes on', async () => {
       const w = await walk(
-        { s: lively('s', ['p', 'q']), p: lively('p', ['z']), q: lively('q', ['z']), z: lively('z') },
-        { settings: { depth: 2, maxJoinsPerRun: 2 } },
+        {
+          s: lively('s', ['p', 'q', 'r']),
+          p: { ...lively('p', ['z']), needsJoin: 'joined' },
+          q: { ...lively('q', ['z']), needsJoin: 'joined' },
+          r: lively('r', ['y']),
+          y: lively('y'),
+          z: lively('z'),
+        },
+        { settings: { depth: 2, maxJoinsPerRun: 1 } },
       );
       expect(w.status('p')).toBe('expanded');
       expect(w.channels.get('q')?.reason).toBe('join cap reached');
-      expect(w.expansions()).toEqual(['s', 'p']);
-      expect(w.reads()).toEqual(['s', 'p', 'q', 'z']);
+      expect(w.status('r')).toBe('expanded');
+      expect(w.reads()).toEqual(['s', 'p', 'q', 'r', 'z', 'y']);
+    });
+
+    it('for no channel that needs no join, however many are expanded', async () => {
+      const w = await walk(
+        { s: lively('s', ['p', 'q', 'r']), p: lively('p'), q: lively('q'), r: lively('r') },
+        { settings: { depth: 2, maxJoinsPerRun: 1 } },
+      );
+      expect(['s', 'p', 'q', 'r'].map(w.status)).toEqual(Array(4).fill('expanded'));
+      expect(joinLines(w.runId)).toEqual([]);
+    });
+
+    it('for every channel that needs a join, with a limit of 0', async () => {
+      const w = await walk(
+        { s: lively('s', ['p', 'q']), p: { ...lively('p'), needsJoin: 'joined' }, q: lively('q') },
+        { settings: { depth: 2, maxJoinsPerRun: 0 } },
+      );
+      expect(w.status('s')).toBe('expanded');
+      expect(w.channels.get('p')?.reason).toBe('join cap reached');
+      expect(w.status('q')).toBe('expanded');
+      expect(joinLines(w.runId)).toEqual([]);
+    });
+
+    it('for the join cap after a join whose second request failed, and after every other join that counts', async () => {
+      const needing = (key: string, needsJoin: 'failsAfter' | 'asked' | 'unknown' | 'joined') => ({ ...lively(key), needsJoin });
+      const w = await walk(
+        {
+          s: lively('s', ['p', 'q', 'r', 't']),
+          p: needing('p', 'failsAfter'),
+          q: needing('q', 'asked'),
+          r: needing('r', 'unknown'),
+          t: needing('t', 'joined'),
+        },
+        { settings: { depth: 2, maxJoinsPerRun: 3 } },
+      );
+      expect(w.channels.get('t')?.reason).toBe('join cap reached');
+      expect(joinLines(w.runId)).toEqual([
+        ['info', 'Joined @p to get its similar channels.'],
+        ['info', 'Asked to join @q. Its admins have to approve it.'],
+        ['warn', "May have joined @r: Telegram didn't answer the request."],
+      ]);
     });
 
     it('for a throwing similar-channels request, and the walk carries on', async () => {
