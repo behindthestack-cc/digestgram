@@ -389,7 +389,8 @@ function toChannel(entity: Any): TgChannel | null {
   if (!entity || entity.className !== 'Channel') return null;
   return {
     tgId: String(entity.id),
-    username: entity.username ?? null,
+    // For a collectible name Telegram leaves `username` empty and lists it in `usernames`.
+    username: entity.username ?? entity.usernames?.find((u: Any) => u.active)?.username ?? null,
     title: entity.title ?? 'Untitled channel',
     participants: typeof entity.participantsCount === 'number' ? entity.participantsCount : null,
     verified: Boolean(entity.verified),
@@ -426,14 +427,17 @@ export async function resolveChannel(usernameOrLink: string): Promise<TgChannel>
   handle = handle.replace(/^@/, '').split(/[/?#]/)[0] ?? '';
   if (!handle) throw new TelegramError(`"${usernameOrLink}" is not a channel username or link.`, 'BAD_USERNAME');
   try {
-    const entity = await tgCall(() => c.getEntity(handle));
-    const ch = toChannel(entity);
+    // Asked directly: the library takes a name of under five letters for none and never asks (#140).
+    const request = new Api.contacts.ResolveUsername({ username: handle.toLowerCase() });
+    const res: Any = await tgCall(() => c.invoke(request));
+    // `peer` says who holds the name; `chats` can hold others beside it, and a person is in none.
+    const ch = toChannel(res.chats.find((chat: Any) => String(chat.id) === String(res.peer.channelId)));
     if (!ch) throw new TelegramError(`@${handle} is not a channel.`, 'NOT_A_CHANNEL');
     return ch;
   } catch (err) {
     if (err instanceof TelegramError) throw err;
     const code = mtprotoCode(err);
-    if (code === 'USERNAME_NOT_OCCUPIED') throw new TelegramError(`No public channel named @${handle}.`, code);
+    if (code === 'USERNAME_NOT_OCCUPIED' || code === 'USERNAME_INVALID') throw new TelegramError(`No public channel named @${handle}.`, code);
     if (code === 'CHANNEL_PRIVATE') throw new TelegramError(`@${handle} is private; this account cannot read it.`, code);
     throw new TelegramError(`Could not resolve @${handle}: ${code}`, code);
   }
