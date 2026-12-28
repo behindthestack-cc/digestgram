@@ -37,6 +37,7 @@
     "dictionary-en": "^4.0.0",
     "dictionary-es": "^4.0.0",
     "dictionary-ru": "^3.0.0",
+    "happy-dom": "^21.0.4",
     "nspell": "^2.1.5",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
