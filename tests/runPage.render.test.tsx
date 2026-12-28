@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RunPage } from '../src/client/pages/Run.js';
+import { CollectionView } from '../src/client/pages/Collection.js';
+import { buildFrozenDb, FROZEN_040_SQL, FROZEN_050_SQL } from './helpers/frozenDb.js';
 import { mounted } from './helpers/mounted.js';
 import { PhaseStrip } from '../src/client/runs/PhaseStrip.js';
 import { RunPosts } from '../src/client/runs/RunPosts.js';
@@ -139,5 +144,66 @@ describe('after a run', () => {
     expect(html).toContain('The collection is incomplete');
     expect(html).toContain('href="#/selection/sel_1/new/looser"');
     expect(html).toContain('href="#/project/prj_1"');
+  });
+});
+
+const nothingLeft = { postsFetched: 13, postsAfterPrefilter: 0, postsAfterJev: 0, meanRelevance: 0, meanSignal: 0, keptRatio: 0 };
+
+describe('the posts Jev kept of a channel', () => {
+  it.each([
+    ['it was judged and kept nothing', 'cancelled', { score: 0 }, '13 read → 11 prefilter → 0 jev'],
+    ['the walk ended before judging it', 'cancelled', {}, '13 read → 11 prefilter → not counted'],
+    ['the run failed before judging it', 'failed', {}, '13 read → 11 prefilter → not counted'],
+    ['the walk still goes on', 'running', {}, '13 read → 11 prefilter → not counted yet'],
+    ['the prefilter left nothing to ask about', 'cancelled', { stats: nothingLeft }, '13 read → 0 prefilter → 0 jev'],
+    ['the run is done', 'done', {}, '13 read → 11 prefilter → 0 jev'],
+    ['it is queued', 'running', { status: 'queued' as const }, 'not read'],
+    ['it could not be read', 'cancelled', { status: 'failed' as const }, 'not read'],
+    ['it was skipped', 'done', { status: 'skipped' as const }, 'not read'],
+  ] as const)('says, where %s (run %s)', async (_case, status, over, line) => {
+    server({ 'GET /api/runs/run_a': answer(run({ status }), [channel(over)]) });
+    const page = await mounted(<RunPage id="run_a" />);
+    const lines = [...page.box.querySelectorAll('p')].map((p) => p.textContent);
+    expect(lines).toContain(line);
+    await page.leave();
+  });
+});
+
+describe('a walk that an older release cancelled', () => {
+  it.each([
+    ['0.4.0', FROZEN_040_SQL, 'run_mtr0fc00jj6a96y4', 'col_mtr0fc00jg4g278k', 11],
+    ['0.5.0', FROZEN_050_SQL, 'run_mxa6m5c0ouma4svy', 'col_mxa6m5c03qcrc293', 8],
+  ])('says that Jev’s posts weren’t counted, with the data of %s', async (_release, sql, runId, collectionId, afterPrefilter) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-old-walk-'));
+    const frozen = buildFrozenDb(dir, sql);
+    fs.writeFileSync(path.join(dir, 'config.yaml'), `storage:\n  dbPath: ${frozen.file}\n`);
+    vi.stubEnv('CONFIG_PATH', path.join(dir, 'config.yaml'));
+    // The app holds one database, so each release gets it anew.
+    vi.resetModules();
+    const { appOf } = await import('./helpers/appOf.js');
+    const { registerRuns } = await import('../src/server/api/runs.js');
+    const { registerCollections } = await import('../src/server/api/collections.js');
+    const { getDb } = await import('../src/server/sqlite.js');
+    const app = appOf(registerRuns, registerCollections);
+    try {
+      server({});
+      vi.stubGlobal('fetch', async (url: string) => {
+        const res = await app.inject(url);
+        return new Response(res.body, { status: res.statusCode });
+      });
+
+      const page = await mounted(<RunPage id={runId} />);
+      await vi.waitFor(() => expect(page.text()).toContain(`13 read → ${afterPrefilter} prefilter → not counted`));
+      await page.leave();
+
+      const { collection } = (await app.inject(`/api/collections/${collectionId}`)).json();
+      expect(renderToStaticMarkup(<CollectionView collection={collection} />)).toContain('13 read; how many passed the walk&#x27;s thresholds wasn&#x27;t counted');
+    } finally {
+      await app.close();
+      getDb().close();
+      frozen.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+      vi.unstubAllEnvs();
+    }
   });
 });

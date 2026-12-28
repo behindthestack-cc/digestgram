@@ -38,6 +38,7 @@ import { CommentsRun } from '../runs/CommentsRun';
 import { TrialRun } from '../runs/TrialRun';
 import { ScopeCheckRun } from '../scopeCheck/ScopeCheckRun';
 import { countWords } from '../../shared/words';
+import { walkCount, type WalkState } from '../../shared/walkCounts';
 import { WalkTopicFunnelNote, funnelRows } from '../walkTopic/runWords';
 
 /**
@@ -194,6 +195,7 @@ function PageOfRun({ id }: { id: string }) {
   }
 
   const f = run.stats.funnel;
+  const walk: WalkState = run.status === 'running' ? 'going' : run.status === 'done' ? 'done' : 'ended';
   const collectionDeleted = Boolean(run.deleted?.includes('collection'));
   const selectionDeleted = Boolean(run.deleted?.includes('selection'));
   const maxPosts = Math.max(1, f.postsFetched);
@@ -336,12 +338,7 @@ function PageOfRun({ id }: { id: string }) {
                           {c.participants ? <span className="text-[12px] text-muted">{formatNumber(c.participants)} subs</span> : null}
                         </div>
                         {c.reason ? <p className="mt-1 text-[12.5px] text-muted">{c.reason}</p> : null}
-                        <p className="mt-1 text-[12.5px] text-muted tabular-nums">
-                          {c.stats.postsFetched} read → {c.stats.postsAfterPrefilter} prefilter → {c.stats.postsAfterJev} jev
-                          {c.stats.postsAfterJev > 0
-                            ? ` · relevance ${c.stats.meanRelevance.toFixed(2)} · signal ${c.stats.meanSignal.toFixed(2)}`
-                            : ''}
-                        </p>
+                        <p className="mt-1 text-[12.5px] text-muted tabular-nums">{channelPosts(c, walk)}</p>
                       </div>
                       <div className="w-28 shrink-0">
                         <div className="mb-1 flex justify-between text-[11.5px] text-muted">
@@ -390,6 +387,14 @@ function PageOfRun({ id }: { id: string }) {
       {tab === 'log' ? <RunLog events={events} /> : null}
     </div>
   );
+}
+
+function channelPosts(c: ChannelRecord, walk: WalkState): string {
+  const count = walkCount(c, walk);
+  if (count === 'not read') return count;
+  const jev = count === 'counted' ? `${c.stats.postsAfterJev} jev` : count;
+  const means = c.stats.postsAfterJev > 0 ? ` · relevance ${c.stats.meanRelevance.toFixed(2)} · signal ${c.stats.meanSignal.toFixed(2)}` : '';
+  return `${c.stats.postsFetched} read → ${c.stats.postsAfterPrefilter} prefilter → ${jev}${means}`;
 }
 
 function TabButton({
