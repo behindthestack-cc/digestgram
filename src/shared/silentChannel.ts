@@ -28,3 +28,22 @@ export function channelsForQuestions<T extends { silent: boolean }>(channels: T[
   const active = channels.filter((c) => !c.silent);
   return active.length ? active : channels;
 }
+
+/** The calendar day of a moment on the reader's clock, counted so that two of them can be subtracted. */
+const calendarDay = (at: Date) => Date.UTC(at.getFullYear(), at.getMonth(), at.getDate()) / 86_400_000;
+
+/** How the pages say when a channel last posted. `now` is in unix seconds, like the post. */
+export function lastPostWords(lastPost: LastPost, silent: boolean, now: number): string {
+  if (lastPost === null) return 'last post not known';
+  if (lastPost === 'none') return 'no posts';
+  const then = new Date(lastPost * 1000);
+  const today = new Date(now * 1000);
+  if (silent) {
+    const month = then.toLocaleDateString('en-GB', { month: 'long' });
+    return then.getFullYear() === today.getFullYear() ? `silent since ${then.getDate()} ${month}` : `silent since ${month} ${then.getFullYear()}`;
+  }
+  // A clock that runs behind Telegram's would otherwise count a fresh post as one of the future.
+  const days = Math.max(0, calendarDay(today) - calendarDay(then));
+  if (days === 0) return 'last post today';
+  return days === 1 ? 'last post yesterday' : `last post ${days} days ago`;
+}
