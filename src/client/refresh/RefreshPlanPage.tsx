@@ -53,6 +53,14 @@ export function RefreshPlanPage({ id }: { id: string }) {
   return <RefreshPlan id={id} preview={preview} choice={choice} onChoice={setChoice} busy={busy} error={error} onStart={() => void start()} />;
 }
 
+/** Which seed channels it walks from, where the project has others today (#172). */
+function startsFrom({ began, today, notToday }: NonNullable<RefreshPreview['otherSeeds']>): string {
+  const start = `It starts from the ${countWords(began, 'seed channel')} this collection began with`;
+  return began === today
+    ? `${start}. ${formatNumber(notToday)} of them ${notToday === 1 ? 'isn’t' : 'aren’t'} among the project’s of today.`
+    : `${start}, not from the project’s ${formatNumber(today)} of today.`;
+}
+
 export function RefreshPlan({ id, preview, choice, onChoice, busy, error, onStart }: {
   id: string;
   preview: RefreshPreview;
@@ -85,6 +93,7 @@ export function RefreshPlan({ id, preview, choice, onChoice, busy, error, onStar
           The same again with the settings of then, in a new collection. It holds the posts from {formatDateTime(new Date(preview.window.fromMs).toISOString())} to now, of each
           channel at most the newest {formatNumber(preview.window.perChannel)}. The old collection stays as it is; you can merge the two afterwards.
         </p>
+        {choice.channels === 'again' && preview.otherSeeds ? <p className="mt-2 text-[13px] text-ink">{startsFrom(preview.otherSeeds)}</p> : null}
       </header>
 
       <Card>

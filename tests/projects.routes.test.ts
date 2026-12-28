@@ -147,16 +147,19 @@ describe('project routes', () => {
         await refused(withSettings({ lookbackHours: 2161 }), 'Too big: expected number to be <=2160');
       });
       it('postsPerChannel out of range', async () => {
-        await refused(withSettings({ postsPerChannel: 9 }), 'Too small: expected number to be >=10');
-        await refused(withSettings({ postsPerChannel: 401 }), 'Too big: expected number to be <=400');
+        await refused(withSettings({ postsPerChannel: 9 }), 'Posts per channel: from 10 to 400.');
+        await refused(withSettings({ postsPerChannel: 401 }), 'Posts per channel: from 10 to 400.');
+        await refused(withSettings({ postsPerChannel: 10.5 }), 'Posts per channel: a whole number from 10 to 400.');
       });
       it('maxChannelsTotal out of range', async () => {
-        await refused(withSettings({ maxChannelsTotal: 0 }), 'Too small: expected number to be >=1');
-        await refused(withSettings({ maxChannelsTotal: 301 }), 'Too big: expected number to be <=300');
+        await refused(withSettings({ maxChannelsTotal: 0 }), 'Max channels: from 1 to 300.');
+        await refused(withSettings({ maxChannelsTotal: 301 }), 'Max channels: from 1 to 300.');
+        await refused(withSettings({ maxChannelsTotal: 1.5 }), 'Max channels: a whole number from 1 to 300.');
       });
       it('maxSimilarPerChannel out of range', async () => {
-        await refused(withSettings({ maxSimilarPerChannel: 0 }), 'Too small: expected number to be >=1');
-        await refused(withSettings({ maxSimilarPerChannel: 51 }), 'Too big: expected number to be <=50');
+        await refused(withSettings({ maxSimilarPerChannel: 0 }), 'Similar per channel: from 1 to 50.');
+        await refused(withSettings({ maxSimilarPerChannel: 51 }), 'Similar per channel: from 1 to 50.');
+        await refused(withSettings({ maxSimilarPerChannel: 1.5 }), 'Similar per channel: a whole number from 1 to 50.');
       });
       it('a non-integer settings value', async () => {
         await refused(withSettings({ depth: 1.5 }), 'Invalid input: expected int, received number');

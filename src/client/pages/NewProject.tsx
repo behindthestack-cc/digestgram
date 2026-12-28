@@ -26,6 +26,7 @@ import { WalkTopicLater } from '../walkTopic/WalkTopicLater';
 import { WalkTopicOffer } from '../walkTopic/WalkTopicOffer';
 import { useWalkTopicOffer } from '../walkTopic/useWalkTopicOffer';
 import { walkTopicToSave } from '../../shared/walkTopic';
+import { NUMBER_SETTINGS } from '../../shared/projectLimits';
 import { scopeApi } from '../scopeCheck/api';
 import { SeedsFromCheck } from '../scopeCheck/SeedsFromCheck';
 import type { SeedWithMatches } from '../../shared/wayOut';
@@ -229,6 +230,7 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
         lookbackHours: settings.lookbackHours,
       },
       true,
+      'The brief has no keywords yet. Add some in the step before, or search by hand below.',
     );
   };
 
@@ -482,29 +484,29 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <Field label="Posts per channel" info={SETTINGS_INFO.postsPerChannel}>
+                <Field label={NUMBER_SETTINGS.postsPerChannel.label} info={SETTINGS_INFO.postsPerChannel}>
                   <Input
                     type="number"
-                    min={10}
-                    max={400}
+                    min={NUMBER_SETTINGS.postsPerChannel.min}
+                    max={NUMBER_SETTINGS.postsPerChannel.max}
                     value={settings.postsPerChannel}
                     onChange={(e) => setSettings((s) => ({ ...s, postsPerChannel: Number(e.target.value) }))}
                   />
                 </Field>
-                <Field label="Similar per channel" info={SETTINGS_INFO.maxSimilarPerChannel}>
+                <Field label={NUMBER_SETTINGS.maxSimilarPerChannel.label} info={SETTINGS_INFO.maxSimilarPerChannel}>
                   <Input
                     type="number"
-                    min={1}
-                    max={50}
+                    min={NUMBER_SETTINGS.maxSimilarPerChannel.min}
+                    max={NUMBER_SETTINGS.maxSimilarPerChannel.max}
                     value={settings.maxSimilarPerChannel}
                     onChange={(e) => setSettings((s) => ({ ...s, maxSimilarPerChannel: Number(e.target.value) }))}
                   />
                 </Field>
-                <Field label="Max channels" info={SETTINGS_INFO.maxChannelsTotal}>
+                <Field label={NUMBER_SETTINGS.maxChannelsTotal.label} info={SETTINGS_INFO.maxChannelsTotal}>
                   <Input
                     type="number"
-                    min={1}
-                    max={300}
+                    min={NUMBER_SETTINGS.maxChannelsTotal.min}
+                    max={NUMBER_SETTINGS.maxChannelsTotal.max}
                     value={settings.maxChannelsTotal}
                     onChange={(e) => setSettings((s) => ({ ...s, maxChannelsTotal: Number(e.target.value) }))}
                   />

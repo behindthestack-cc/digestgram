@@ -31,6 +31,7 @@ import { ProjectSeeds } from '../seeds/ProjectSeeds';
 import { earlierSeeds } from '../../shared/seeds';
 import { Questions } from '../questions/QuestionList';
 import { DigestInstructions } from '../project/DigestInstructions';
+import { NUMBER_SETTINGS, rangeSentence, settingOfSentence, type NumberSetting } from '../../shared/projectLimits';
 import type { DigestLength, DigestPromptView } from '../../shared/digestLength';
 
 export function ProjectPage({ id }: { id: string }) {
@@ -45,6 +46,10 @@ export function ProjectPage({ id }: { id: string }) {
   const [editingBrief, setEditingBrief] = useState(false);
   const [prompts, setPrompts] = useState<ListedPrompt[] | null>(null);
   const [digest, setDigest] = useState<DigestPromptView | null>(null);
+  /** The sentence about the number that was refused last. */
+  const [refusal, setRefusal] = useState<string | null>(null);
+  /** How often each number wasn't saved: a part of its field's key, because a field made anew shows the stored value. */
+  const [resets, setResets] = useState<Partial<Record<NumberSetting, number>>>({});
 
   const walkCost = useWalkTopicCost(id, `${project?.updatedAt}/${runs.length}/${runs[0]?.status}`);
 
@@ -95,19 +100,61 @@ export function ProjectPage({ id }: { id: string }) {
   const patchSettings = async (patch: Partial<Project['settings']>): Promise<string | null> => {
     if (!project) return null;
     setSaving(true);
+    let stored: Project | undefined;
     try {
       // The settings are replaced whole, and another tab may have saved instructions since this one loaded.
-      const { project: stored } = await api.project(project.id);
+      ({ project: stored } = await api.project(project.id));
       const res = await api.updateProject(project.id, { settings: { ...stored.settings, ...patch } });
       setProject(res.project);
       setError(null);
+      setRefusal(null);
       return null;
     } catch (err) {
-      setError((err as Error).message);
-      return (err as Error).message;
+      const why = (err as Error).message;
+      const setting = settingOfSentence(why);
+      if (stored) setProject(stored);
+      setRefusal(setting ? why : null);
+      setError(setting ? null : why);
+      return why;
     } finally {
       setSaving(false);
     }
+  };
+
+  const saveNumber = async (setting: NumberSetting, typed: string) => {
+    if (typed === String(project?.settings[setting])) return;
+    if (typed === '') {
+      // An emptied field is no number: `Number('')` would send a 0.
+      setRefusal(rangeSentence(setting));
+      setError(null);
+    } else if ((await patchSettings({ [setting]: Number(typed) })) === null) return;
+    setResets((all) => ({ ...all, [setting]: (all[setting] ?? 0) + 1 }));
+  };
+
+  const numberField = (setting: NumberSetting) => {
+    const { label, min, max } = NUMBER_SETTINGS[setting];
+    return (
+      <Field
+        label={label}
+        info={SETTINGS_INFO[setting]}
+        hint={
+          refusal && settingOfSentence(refusal) === setting ? (
+            <span role="alert" className="text-bad">
+              {refusal} Nothing was changed.
+            </span>
+          ) : null
+        }
+      >
+        <Input
+          key={`${project?.settings[setting]}/${resets[setting] ?? 0}`}
+          type="number"
+          min={min}
+          max={max}
+          defaultValue={project?.settings[setting]}
+          onBlur={(e) => void saveNumber(setting, e.target.value)}
+        />
+      </Field>
+    );
   };
 
   /** Why they couldn't be saved; null when they were. */
@@ -261,33 +308,9 @@ export function ProjectPage({ id }: { id: string }) {
                 ))}
               </Select>
             </Field>
-            <Field label="Posts per channel" info={SETTINGS_INFO.postsPerChannel}>
-              <Input
-                type="number"
-                min={10}
-                max={400}
-                defaultValue={project.settings.postsPerChannel}
-                onBlur={(e) => void patchSettings({ postsPerChannel: Number(e.target.value) })}
-              />
-            </Field>
-            <Field label="Max channels" info={SETTINGS_INFO.maxChannelsTotal}>
-              <Input
-                type="number"
-                min={1}
-                max={300}
-                defaultValue={project.settings.maxChannelsTotal}
-                onBlur={(e) => void patchSettings({ maxChannelsTotal: Number(e.target.value) })}
-              />
-            </Field>
-            <Field label="Similar per channel" info={SETTINGS_INFO.maxSimilarPerChannel}>
-              <Input
-                type="number"
-                min={1}
-                max={50}
-                defaultValue={project.settings.maxSimilarPerChannel}
-                onBlur={(e) => void patchSettings({ maxSimilarPerChannel: Number(e.target.value) })}
-              />
-            </Field>
+            {numberField('postsPerChannel')}
+            {numberField('maxChannelsTotal')}
+            {numberField('maxSimilarPerChannel')}
             <DigestLanguageField language={project.settings.language} brief={project.brief} onChange={(language) => void patchSettings({ language })} />
             <Field
               label="Model effort"

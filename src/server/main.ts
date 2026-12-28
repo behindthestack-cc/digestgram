@@ -1,20 +1,53 @@
 import 'dotenv/config';
 import fs from 'node:fs';
-import path from 'node:path';
 import fastifyStatic from '@fastify/static';
-import { absolutePath, getConfig, ignoredSettings, ignoredSettingsLine, loadConfig } from './config.js';
-import { DatabaseRefusal, getDb } from './db.js';
+import { absolutePath, configLine, getConfig, ignoredSettings, ignoredSettingsLine, loadConfig } from './config.js';
+import { closeDbForGood, DatabaseRefusal, getDb } from './db.js';
 import { buildApp } from './api.js';
 import * as tg from './telegram.js';
 import { failInterruptedRuns } from './atStart.js';
 import { startupLine } from './version.js';
 
+/** What the stop waits for, all of it together, before it closes the database all the same. */
+const STOP_LIMIT_MS = 5000;
+
+/** npm passes a signal on, so one Ctrl-C under `npm start` arrives twice: from the terminal and from npm. */
+const SAME_REQUEST_MS = 500;
+
+/** Nothing may run between the two, so that a job under way can't write to a closed database. */
+function exit(): never {
+  try {
+    closeDbForGood();
+  } finally {
+    process.exit(0);
+  }
+}
+
+/** SIGINT and SIGTERM end the server with what `leave` waits for. A later signal doesn't wait. */
+function stopAtSignal(leave: () => Promise<unknown>[]): void {
+  let firstAt: number | null = null;
+  const stop = async () => {
+    if (firstAt !== null) {
+      if (performance.now() - firstAt < SAME_REQUEST_MS) return;
+      exit();
+    }
+    firstAt = performance.now();
+    setTimeout(exit, STOP_LIMIT_MS);
+    // A step that fails takes nothing from the others.
+    await Promise.allSettled(leave());
+    exit();
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+}
+
 async function main(): Promise<void> {
   const cfg = loadConfig();
+  const app = buildApp();
+  // Before the database is opened. `app.close()` takes no more requests and ends the event connections.
+  stopAtSignal(() => [app.close(), tg.disconnect()]);
   getDb(); // converts a database that is behind this code, or refuses to start
   failInterruptedRuns(); // only here: once this server takes requests, a running run can be its own
-
-  const app = buildApp();
 
   const publicDir = absolutePath(cfg.server.publicDir);
   if (fs.existsSync(publicDir)) {
@@ -39,18 +72,10 @@ async function main(): Promise<void> {
     });
   }
 
-  const shutdown = async () => {
-    await tg.disconnect();
-    await app.close();
-    process.exit(0);
-  };
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
-
   await app.listen({ host: cfg.server.host, port: cfg.server.port });
   console.log(startupLine(cfg.server.host, cfg.server.port));
   console.log(`  database : ${absolutePath(cfg.storage.dbPath)}`);
-  console.log(`  config   : ${path.relative(process.cwd(), absolutePath('config/config.yaml'))}`);
+  console.log(configLine());
   const ignored = ignoredSettingsLine(ignoredSettings());
   if (ignored) console.log(ignored);
 }

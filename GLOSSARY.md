@@ -491,7 +491,7 @@ The share of the weekly usage limit at which Digestgram asks the Claude subscrip
 _Avoid_: usage limit (that is Anthropic's), cap
 
 **Cancel request**:
-A request to stop a running run. A walk honours it while the walk is under way, while Jev is asked the criteria after a walk with a walk topic of its own, and while the digest's readers read, once the step in progress finishes; a request that arrives after the writer has started is ignored.
+A request to stop a running run. It is taken only while Digestgram is working on that run. A walk honours it while the walk is under way, while Jev is asked the criteria after a walk with a walk topic of its own, and while the digest's readers read, once the step in progress finishes; a request that arrives after the writer has started is refused.
 _Avoid_: abort, stop
 
 ### Releases

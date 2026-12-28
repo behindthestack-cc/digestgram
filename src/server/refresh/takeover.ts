@@ -5,8 +5,7 @@ import { getDb } from '../db.js';
 import { storedParts } from '../db/questions.js';
 import { originsOfSelection } from '../db/combined.js';
 import { takenPosts, type TakenPost } from '../db/takenOver.js';
-import { postsForReaders } from '../questions/posts.js';
-import { questionParts } from '../questions/task.js';
+import { partsWithPosts, postsForReaders } from '../questions/posts.js';
 import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { ReaderPost } from '../readers/split.js';
@@ -45,11 +44,9 @@ function readBy(analysisId: Id, snapshot: QuestionSnapshot): Set<number> {
     asked.forEach((p) => read.add(p.postId));
     return read;
   }
-  const split = questionParts(snapshot, asked);
-  if (split.length !== parts.length || parts.some((p, i) => p.posts !== split[i]!.length)) return read;
-  parts.forEach((part, i) => {
-    for (const piece of part.pieces) if (piece.state === 'read') split[i]!.slice(piece.from, piece.to).forEach((p) => read.add(p.postId));
-  });
+  for (const part of partsWithPosts(analysisId, snapshot, asked) ?? []) {
+    for (const piece of part.pieces) if (piece.state === 'read') part.all.slice(piece.from, piece.to).forEach((p) => read.add(p.postId));
+  }
   return read;
 }
 

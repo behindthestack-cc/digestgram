@@ -1697,10 +1697,10 @@
     {
       "type": "jev",
       "level": "success",
-      "message": "Jev kept 5 of 5 posts so far",
+      "message": "Jev kept 5 of 8 posts so far",
       "data": {
         "kept": 5,
-        "considered": 5,
+        "considered": 8,
         "costUsd": 0.0004
       }
     },
@@ -1853,10 +1853,10 @@
     {
       "type": "jev",
       "level": "success",
-      "message": "Jev kept 7 of 2 posts so far",
+      "message": "Jev kept 7 of 10 posts so far",
       "data": {
         "kept": 7,
-        "considered": 2,
+        "considered": 10,
         "costUsd": 0.0006000000000000001
       }
     },

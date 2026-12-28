@@ -1,8 +1,29 @@
 /**
  * Loaded into the server process with `--import`: Telegram and the models are fakes, and the run
  * stops for good where `STOP_IN` says, `walk`, `writer` or `jev`. It then prints "STOPPED_THERE".
+ * With `SIGNAL_BEFORE_LISTEN`, the server is sent SIGTERM just before it listens. With `SIGINT_TWICE`,
+ * a SIGINT is followed by another, as npm passes on a Ctrl-C; it prints "SECOND SIGINT" when that arrives.
  */
 import { registerHooks } from 'node:module';
+import net from 'node:net';
+
+if (process.env.SIGNAL_BEFORE_LISTEN) {
+  const listen = net.Server.prototype.listen;
+  net.Server.prototype.listen = function (this: net.Server, ...args: unknown[]) {
+    process.kill(process.pid, 'SIGTERM');
+    // Late enough for the signal to be taken first.
+    setTimeout(() => Reflect.apply(listen, this, args), 200);
+    return this;
+  } as typeof listen;
+}
+
+if (process.env.SIGINT_TWICE) {
+  // Sent once the first has arrived: the system makes one of two that wait together.
+  process.once('SIGINT', () => {
+    process.prependOnceListener('SIGINT', () => console.log('SECOND SIGINT'));
+    process.kill(process.pid, 'SIGINT');
+  });
+}
 
 const REPLACED = ['telegram', 'llm'];
 

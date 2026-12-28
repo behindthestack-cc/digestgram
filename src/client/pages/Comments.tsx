@@ -1,9 +1,9 @@
 // The page of a comment set: what was asked for, how much was read, and the posts with their comments.
 
 import React, { useEffect, useRef, useState } from 'react';
-import { loadFailure } from '../api';
 import { navigate } from '../navigation/route';
 import { useFollow } from '../runs/useFollow';
+import { NotLoaded } from '../runs/NotLoaded';
 import { AddQuestionCard } from '../comments/AddQuestionCard';
 import { commentsApi, type HeldSet } from '../comments/api';
 import { HowToRead } from '../comments/HowToRead';
@@ -28,7 +28,7 @@ const SHOWN = 50;
 
 export function CommentsPage({ id }: { id: string }) {
   const [set, setSet] = useState<CommentSetView | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Error | null>(null);
   const { find, onFind } = useFind();
   const held = useRef<HeldSet | null>(null);
   const { ask } = useFollow(
@@ -38,19 +38,18 @@ export function CommentsPage({ id }: { id: string }) {
       show: (r) => {
         held.current = r;
         setSet(r.set);
-        setError(null);
+        setFailure(null);
         // A running fetch or judgement is watched.
         return r.set.status === 'being_made' || r.set.judgedBy?.status === 'running';
       },
       // Silent once a set is shown: the page says it only while it has none.
-      fail: (err) => setError(loadFailure(err)),
+      fail: setFailure,
       every: 2000,
     }),
     [id],
   );
   const gap = useIncompleteInput(set?.selectionId);
-  if (error && !set) return <Callout tone="bad">{error}</Callout>;
-  if (!set) return <Spinner />;
+  if (!set) return failure ? <NotLoaded failure={failure} /> : <Spinner />;
   return <CommentSetPage set={set} gap={gap} onAsked={() => void ask()} find={find} onFind={onFind} />;
 }
 

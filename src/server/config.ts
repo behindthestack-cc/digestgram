@@ -37,20 +37,19 @@ const optString = z
     return text === '' ? undefined : text;
   });
 
-/** A switch that is off unless somebody switched it on: any text used to count as true (#4). An empty value is off. */
+/** A switch that is off unless somebody switched it on: any text used to count as true (#4). */
 const joinSwitch = z.preprocess(
   (v) => {
-    if (v === null) return false;
     if (typeof v !== 'string' && typeof v !== 'number') return v;
     const word = String(v).trim().toLowerCase();
     if (['true', 'yes', 'on', '1'].includes(word)) return true;
-    if (['', 'false', 'no', 'off', '0'].includes(word)) return false;
+    if (['false', 'no', 'off', '0'].includes(word)) return false;
     return v;
   },
   z.boolean({ error: 'use true, yes, on or 1, or false, no, off or 0' }),
 );
 
-const schema = z.object({
+export const configSchema = z.object({
   server: z
     .object({
       host: z.string().default('127.0.0.1'),
@@ -219,10 +218,49 @@ const schema = z.object({
   };
 });
 
-export type AppConfig = z.infer<typeof schema>;
+export type AppConfig = z.infer<typeof configSchema>;
 
 /** Settings of a config.yaml that have no effect since 0.6.0: every selected post is read, and none is cut. */
 const IGNORED = ['llm.filterStage', 'llm.autoSkipFilterMaxChars', 'llm.filterBatchPosts', 'digest.maxItemsForWriter', 'digest.writerPostChars'];
+
+/** Where a written `null` or `~` means "send nothing". */
+const NULL_MEANS_NOTHING = [
+  'scopeCheck.readerEffort',
+  'llm.reasoningEffort',
+  'llm.plannerReasoningEffort',
+  'llm.readerReasoningEffort',
+  'llm.reconcilerReasoningEffort',
+];
+
+/**
+ * The file's values without the empty ones, so that each takes its default: nothing after the colon,
+ * blanks only (also from a `${VAR}` that isn't set), and `null` except where it means something.
+ * Items of lists stay as they are.
+ */
+function withoutEmpty(text: string): unknown {
+  const doc = YAML.parseDocument(text);
+  // An alias of a single value becomes a copy of it: it is judged where it stands, and no alias is
+  // left that points at a value taken out.
+  YAML.visit(doc, {
+    Alias: (_key, alias) => {
+      const target = alias.resolve(doc);
+      return YAML.isScalar(target) ? (target.clone() as YAML.Scalar) : undefined;
+    },
+  });
+  const isEmpty = (value: unknown, at: string): boolean => {
+    if (value === null) return true; // `{ port, host: x }`: a key without even a colon
+    if (!YAML.isScalar(value)) return false;
+    if (value.value === null) return value.source === '' || !NULL_MEANS_NOTHING.includes(at);
+    return typeof value.value === 'string' && value.value.trim() === '';
+  };
+  const clear = (node: unknown, at: string): void => {
+    if (!YAML.isMap(node)) return;
+    node.items = node.items.filter(({ key, value }) => !isEmpty(value, at + String(key)));
+    for (const { key, value } of node.items) clear(value, `${at}${String(key)}.`);
+  };
+  clear(doc.contents, '');
+  return doc.toJS() ?? {};
+}
 
 let cached: AppConfig | null = null;
 let ignored: string[] = [];
@@ -242,13 +280,22 @@ export function configPath(): string {
     : path.join(projectRoot, 'config', 'config.yaml');
 }
 
+/** The line of the start that names the config file that was read. */
+export function configLine(): string {
+  const file = configPath();
+  if (!process.env.CONFIG_PATH) return `  config   : ${path.relative(process.cwd(), file)}`;
+  return `  config   : ${file}${fs.existsSync(file) ? '' : ' (not found, defaults are used)'}`;
+}
+
 export function loadConfig(): AppConfig {
   const file = configPath();
   let raw: unknown = {};
+  let settings: unknown = {};
   if (fs.existsSync(file)) {
     const text = fs.readFileSync(file, 'utf8');
     const interpolated = interpolate(text);
     raw = YAML.parse(interpolated) ?? {};
+    settings = withoutEmpty(interpolated);
   } else {
     console.warn(`[config] ${file} not found — using defaults`);
   }
@@ -258,7 +305,7 @@ export function loadConfig(): AppConfig {
     return typeof of === 'object' && of !== null && Object.hasOwn(of, key);
   };
   ignored = IGNORED.filter(names);
-  const parsed = schema.safeParse(raw);
+  const parsed = configSchema.safeParse(settings);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n  ');
     throw new Error(`Invalid configuration in ${file}:\n  ${issues}`);

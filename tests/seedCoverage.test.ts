@@ -35,6 +35,15 @@ const requestOf = async (extra: object) => {
   return JSON.parse(recorded[0]!.user) as Record<string, unknown>;
 };
 
+describe('the keywords that are searched', () => {
+  it('are trimmed, of 2 characters or more, each once, and the first six (#260)', async () => {
+    const { searchChannels } = await import('../src/server/telegram.js');
+    vi.mocked(searchChannels).mockClear();
+    await suggestSeeds({ ...base, keywords: [' ai ', 'a', 'ai', '  ', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7'] });
+    expect(vi.mocked(searchChannels).mock.calls.map(([k]) => k)).toEqual(['ai', 'b2', 'c3', 'd4', 'e5', 'f6']);
+  });
+});
+
 describe('seed ranking', () => {
   it('adds the ranked coverage when the brief has some', async () => {
     expect((await requestOf({ coverage: ['Releases', 'Research'] })).coverage).toEqual(['Releases', 'Research']);

@@ -25,7 +25,7 @@ const released = (tag: string) => execFileSync('git', ['show', `${tag}:config/co
 
 describe('settings without effect', () => {
   it('are named once, in one line, as far as the file names them', () => {
-    const { ignored } = loadFrom('llm:\n  filterStage: always\n  filterModel: a/b\ndigest:\n  writerPostChars: 100\n');
+    const { ignored } = loadFrom('llm:\n  filterStage: always\n  filterModel: a/b\ndigest:\n  writerPostChars:\n');
     expect(ignored).toEqual(['llm.filterStage', 'digest.writerPostChars']);
     expect(ignoredSettingsLine(ignored)).toBe(
       'These settings of config.yaml have no effect any more and are ignored: llm.filterStage, digest.writerPostChars. Every selected post is read now, and llm.writerMaxInputChars is the writer’s budget.',

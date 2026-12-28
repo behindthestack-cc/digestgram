@@ -79,7 +79,7 @@ describe('a selection with lower thresholds than the walk', () => {
 
     expect(before.result.stats.funnel.postsAfterJev).toBe(2);
     expect(after.result.stats.funnel.postsAfterJev).toBe(5);
-    expect(after.keptEvents.map((e) => e.message)).toEqual(['Jev kept 3 of 3 posts so far', 'Jev kept 5 of 2 posts so far']);
+    expect(after.keptEvents.map((e) => e.message)).toEqual(['Jev kept 3 of 3 posts so far', 'Jev kept 5 of 5 posts so far']);
     expect(after.posts.filter((p) => p.jev?.keep)).toHaveLength(5);
     expect(before.posts.filter((p) => !p.jev?.keep).map((p) => p.jev?.reason)).toEqual(['jev_off_topic', 'jev_off_topic', 'jev_off_topic']);
     expect(after.posts.map((p) => [p.msgId, p.jev?.relevance, p.jev?.signal])).toEqual(

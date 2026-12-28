@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { interpolate, loadConfig, publicConfig } from '../src/server/config.js';
+import { describe, expect, it, vi } from 'vitest';
+import { configLine, configSchema, interpolate, loadConfig, publicConfig } from '../src/server/config.js';
 import { normalizeDoc } from '../src/server/pipeline/writer.js';
 
 /** The config as this config.yaml gives it; afterwards the shipped one is loaded again. */
@@ -125,6 +125,134 @@ describe('config defaults added for digest quality', () => {
     expect(shipped).toMatch(/^\s*proofread: true\s*$/m);
     expect(shipped).toMatch(/^\s*proofreadModel: ''\s*$/m);
     expect(shipped).toMatch(/^\s*plannerWebSearch: true\s*$/m);
+  });
+});
+
+describe('an empty value in config.yaml (#133)', () => {
+  /** The keys of an object of the schema, behind its defaults and preprocessing; null for a setting. */
+  function shapeOf(node: any): Record<string, unknown> | null {
+    const def = node._zod.def;
+    if (def.type === 'object') return def.shape;
+    if (def.type === 'pipe') return shapeOf(def.in._zod.def.type === 'transform' ? def.out : def.in);
+    return def.innerType ? shapeOf(def.innerType) : null;
+  }
+
+  /** Every section and every setting the schema has, so that one added later is covered too. */
+  function walk(node: unknown, at: string[] = []): { sections: string[][]; settings: string[][] } {
+    const found = { sections: [] as string[][], settings: [] as string[][] };
+    for (const [key, child] of Object.entries(shapeOf(node)!)) {
+      const here = [...at, key];
+      if (!shapeOf(child)) found.settings.push(here);
+      else {
+        const inner = walk(child, here);
+        found.sections.push(here, ...inner.sections);
+        found.settings.push(...inner.settings);
+      }
+    }
+    return found;
+  }
+  const { sections, settings } = walk(configSchema);
+
+  const yamlFor = (at: string[], value: string) =>
+    at.map((key, i) => `${'  '.repeat(i)}${key}:${i === at.length - 1 ? value : ''}\n`).join('');
+  /** The config a file with this one value gives, or why it is refused. */
+  const given = (at: string[], value: string): unknown => {
+    try {
+      return loadFrom(yamlFor(at, value));
+    } catch (err) {
+      return (err as Error).message.split('\n  ')[1];
+    }
+  };
+  /** An optional setting that is left out has its key or not; both are the same config. */
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const EMPTY = { nothing: '', quotes: ' ""', blanks: ' "   "', 'unset variable': ' "${DIGESTGRAM_UNSET}"' };
+
+  it('is the same as leaving it out, for every setting and every section of the schema', () => {
+    const without = loadFrom('');
+    // The walk reaches every setting the loaded config has.
+    const loaded = Object.entries(without)
+      .filter(([section]) => section !== 'selectionFrom')
+      .flatMap(([section, values]) => Object.keys(values).map((key) => `${section}.${key}`));
+    expect(settings.map((at) => at.join('.'))).toEqual(expect.arrayContaining(loaded));
+
+    const differing: string[] = [];
+    for (const at of [...sections, ...settings]) {
+      for (const [name, value] of Object.entries(EMPTY)) {
+        if (!same(given(at, value), without)) differing.push(`${at.join('.')}: ${name}`);
+      }
+    }
+    expect(differing).toEqual([]);
+  });
+
+  it('keeps a written null as "send nothing" for the five efforts, and only for them', () => {
+    const efforts = [
+      'scopeCheck.readerEffort',
+      'llm.reasoningEffort',
+      'llm.plannerReasoningEffort',
+      'llm.readerReasoningEffort',
+      'llm.reconcilerReasoningEffort',
+    ];
+    const without = loadFrom('');
+    const differing: string[] = [];
+    for (const at of [...sections, ...settings]) {
+      for (const written of [' null', ' ~']) {
+        const cfg = given(at, written) as any;
+        const effort = efforts.includes(at.join('.'));
+        if (effort ? cfg[at[0]!]?.[at[1]!] !== null : !same(cfg, without)) differing.push(`${at.join('.')}:${written}`);
+      }
+    }
+    expect(differing).toEqual([]);
+  });
+
+  it('counts as left out in the short form of a section', () => {
+    const cfg = loadFrom('server: { port: , host: 0.0.0.0 }\n');
+    expect(cfg.server).toEqual({ host: '0.0.0.0', port: 4477, publicDir: './dist/client' });
+    expect(loadFrom('server: { port, host: 0.0.0.0 }\n').server.port).toBe(4477);
+  });
+
+  it('is judged where an alias stands, not where its anchor does', () => {
+    const empty = loadFrom('server:\n  port: &same\ncrawl:\n  maxDepth: *same\n');
+    expect([empty.server.port, empty.crawl.maxDepth]).toEqual([4477, 2]);
+    const written = loadFrom('jev:\n  minSignal: &same null\nllm:\n  reasoningEffort: *same\n  temperature: *same\n');
+    expect([written.jev.minSignal, written.llm.reasoningEffort, written.llm.temperature]).toEqual([0.35, null, 0.2]);
+  });
+
+  it('leaves the items of a list and a value that is wrong as they were', () => {
+    for (const key of ['prefilter:\n  languages', 'digest:\n  sections']) {
+      expect(() => loadFrom(`${key}:\n    - en\n    -\n`), key).toThrow(/\.1: Invalid input: expected string, received null/);
+    }
+    expect(loadFrom('prefilter:\n  languages: [""]\n').prefilter.languages).toEqual(['']);
+    expect(() => loadFrom('server:\n  port: abc\n')).toThrow('server.port: Invalid input: expected number, received NaN');
+  });
+});
+
+describe('the config line of the start (#95)', () => {
+  const lineWith = (configPath: string | undefined) => {
+    vi.stubEnv('CONFIG_PATH', configPath);
+    try {
+      return configLine();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  };
+
+  it('is as ever without CONFIG_PATH, also from another directory and without the file', () => {
+    expect(lineWith(undefined)).toBe('  config   : config/config.yaml');
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(path.join(process.cwd(), 'tests'));
+    const exists = vi.spyOn(fs, 'existsSync').mockReturnValue(false);
+    try {
+      expect(lineWith(undefined)).toBe('  config   : ../config/config.yaml');
+    } finally {
+      cwd.mockRestore();
+      exists.mockRestore();
+    }
+  });
+
+  it('names the file of CONFIG_PATH by its absolute path, and says if there is none', () => {
+    expect(lineWith('config/config.yaml')).toBe(`  config   : ${path.join(process.cwd(), 'config', 'config.yaml')}`);
+    expect(lineWith('nowhere/other.yaml')).toBe(
+      `  config   : ${path.join(process.cwd(), 'nowhere', 'other.yaml')} (not found, defaults are used)`,
+    );
   });
 });
 

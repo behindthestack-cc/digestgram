@@ -50,7 +50,7 @@ export function NewsSection({
   language,
   idPrefix = '',
   stacked = false,
-  news: { news, answers, runs, price, writing, error, onSince, onWrite },
+  news: { news, answers, runs, price, writing, error, onSince, onWrite, notLoaded },
 }: {
   analysisId: string;
   /** What the models wrote in. */
@@ -61,6 +61,19 @@ export function NewsSection({
   stacked?: boolean;
   news: News;
 }) {
+  if (notLoaded) {
+    return (
+      <section aria-label="What is new">
+        <Card>
+          <CardHeader title="What is new" />
+          <div className="space-y-1 p-5 text-[13.5px] text-ink">
+            <p>Whether there is anything new couldn’t be loaded.</p>
+            <p className="break-words text-muted">{error}</p>
+          </div>
+        </Card>
+      </section>
+    );
+  }
   return (
     <>
       <section id={sectionId(idPrefix)} tabIndex={-1} aria-label="What is new" className="scroll-mt-16">

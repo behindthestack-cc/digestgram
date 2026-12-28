@@ -72,7 +72,8 @@ export function NewSelectionForm({
   onAskAgain,
   projectId,
   newRun,
-  applied = false,
+  applied,
+  onApply,
 }: {
   preview: SelectionPreview;
   settings: SelectionSettings;
@@ -99,21 +100,34 @@ export function NewSelectionForm({
   projectId?: string;
   /** What a new run would use; the form starts with the values of the selection it is made from. */
   newRun?: PublicConfig['selection'];
-  /** The values are applied even unchanged: they were worked out for a selection that doesn’t know its own (#149). */
-  applied?: boolean;
+  /**
+   * The values are applied even unchanged: they were worked out by a scope check for a selection that doesn’t
+   * know its own (#149), or the user asked for it with the button (#260).
+   */
+  applied?: 'check' | 'button';
+  /** Given where the values shown can be applied unchanged. */
+  onApply?: () => void;
 }) {
   // What Jev would have to be asked first: until then there is nothing to count.
   const toAsk = preview.ask?.posts ?? 0;
   const note = (key: SettingKey) =>
     preview.origins[key] === 'reconstructed' ? 'reconstructed for the old selection' : preview.known[key] ? null : 'old value unknown';
   const unknown = Object.values(preview.known).some((known) => !known);
+  const { known } = preview;
+  // The topic and the model are applied only once Jev is asked, a rule only once it is changed: the button is for the others.
+  const canApply = !known.relevanceThreshold || !known.minSignal || !known.dropKinds;
 
   return (
     <div className="space-y-5">
       {unknown && !preview.jevOff ? (
         <Callout tone="warn" title="Some old values aren’t known">
-          {applied ? (
+          {applied === 'check' ? (
             <>This selection comes from an older version that didn’t keep all of its values. The thresholds below were worked out from Jev’s stored scores.</>
+          ) : applied === 'button' ? (
+            <>
+              Relevance, signal and the two switches below are applied and recorded.
+              {known.criteria && known.model && known.prefilter ? null : ' The topic and the model are only once Jev is asked, a rule only once you change it.'}
+            </>
           ) : (
             <>
               This selection comes from an older version that didn’t keep all of its values. The form starts with the config’s values and the
@@ -121,6 +135,13 @@ export function NewSelectionForm({
               recorded; the topic and the model are only once Jev is asked.
             </>
           )}
+          {!applied && canApply && onApply ? (
+            <div className="mt-2">
+              <Button size="sm" onClick={onApply}>
+                Apply these values
+              </Button>
+            </div>
+          ) : null}
         </Callout>
       ) : null}
 

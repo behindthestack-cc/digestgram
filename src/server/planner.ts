@@ -7,6 +7,7 @@ import { truncate } from './util.js';
 import * as tg from './telegram.js';
 import { isSilent, lastPostOf, type LastPost } from '../shared/silentChannel.js';
 import type { ChannelCandidate } from '../shared/types.js';
+import { usableKeywords } from '../shared/seeds.js';
 import type { LookupChannel, LookupResult } from '../shared/planner.js';
 
 /**
@@ -257,7 +258,7 @@ export async function suggestSeeds(input: {
   limit?: number;
 }): Promise<SeedSuggestion> {
   const cfg = getConfig();
-  const keywords = [...new Set(input.keywords.map((k) => k.trim()).filter((k) => k.length >= 2))].slice(0, 6);
+  const keywords = usableKeywords(input.keywords);
   const byId = new Map<string, tg.TgChannel>();
   const reused = new Set<string>();
   const lastPosts = new Map<string, LastPost>();

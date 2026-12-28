@@ -13,13 +13,14 @@ import * as db from '../db.js';
 import { setComments } from '../db/commentEntries.js';
 import { originsOfSelection } from '../db/combined.js';
 import { originsOfASelection } from '../db/origins.js';
-import { readPostIds, selectionOfAnalysis, storedParts } from '../db/questions.js';
+import { analysisSnapshotJson, readPostIds, selectionOfAnalysis, storedAnalysis, storedParts, type StoredPart } from '../db/questions.js';
 import { readablePosts, survivingPostIds } from '../db/selectionPosts.js';
 import { takenPosts } from '../db/takenOver.js';
 import { readerPosts, type ReaderPost } from '../readers/split.js';
 import { atOnce, inTurns, slices, type Turns } from '../readers/turns.js';
 import { Kept } from '../selections/kept.js';
-import type { QuestionSnapshot } from '../snapshot.js';
+import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
+import { namesTold } from '../snapshotOrigins.js';
 import type { Id } from '../../shared/types.js';
 import { languageOfMost } from './postsLanguage.js';
 import { shared } from './shared.js';
@@ -126,15 +127,39 @@ export function postsForReaders(analysisId: Id, snapshot: Narrowing): ReaderPost
   return postsAsked(snapshot, selectionOfAnalysis(analysisId)).filter((p) => !taken.has(p.postId));
 }
 
-/** Of a stored analysis those that were read, every entry of them, by its readers or by those it took over from. */
-export function postsRead(analysisId: Id, snapshot: QuestionSnapshot): ReaderPost[] {
+/** The stored parts of an analysis, each with its entries as they are now; null where they don't fit (#210). */
+export function partsWithPosts(analysisId: Id, snapshot: QuestionSnapshot, asked = postsForReaders(analysisId, snapshot)): (StoredPart & { all: ReaderPost[] })[] | null {
+  const split = questionParts(snapshot, asked);
+  const stored = storedParts(analysisId);
+  if (split.length !== stored.length || stored.some((p, i) => p.posts !== split[i]!.length)) return null;
+  return stored.map((p, i) => ({ ...p, all: split[i]! }));
+}
+
+/**
+ * Of a stored analysis those that were read, every entry of them, by its readers or by those it took over
+ * from; null where that isn't known any more: it isn't finished, didn't store their ids, and its parts no
+ * longer fit.
+ */
+export function postsRead(analysisId: Id, snapshot: QuestionSnapshot): ReaderPost[] | null {
   let ids = readPostIds(analysisId);
   if (!ids) {
-    const parts = questionParts(snapshot, postsForReaders(analysisId, snapshot));
+    const parts = partsWithPosts(analysisId, snapshot);
+    // Of a finished one every post was read, however they split now.
+    if (!parts) return storedAnalysis(analysisId)!.status === 'finished' ? postsAsked(snapshot, selectionOfAnalysis(analysisId)) : null;
     ids = new Set([
       ...takenPosts(analysisId).keys(),
-      ...storedParts(analysisId).flatMap((stored, i) => stored.pieces.filter((p) => stored.state === 'read' || p.state === 'read').flatMap((p) => parts[i]!.slice(p.from, p.to).map((e) => e.postId))),
+      ...parts.flatMap((part) => part.pieces.filter((p) => part.state === 'read' || p.state === 'read').flatMap((p) => part.all.slice(p.from, p.to).map((e) => e.postId))),
     ]);
   }
   return postsAsked(snapshot, selectionOfAnalysis(analysisId)).filter((p) => ids.has(p.postId));
+}
+
+/** What is said, before the consequence, where the stored parts don't fit. */
+export const PARTS_NO_LONGER_FIT = 'The posts of this selection no longer split into the parts that were stored for this question';
+
+/** Why no answer can be written: the model would be told how many posts of each origin were read, and that isn't known. Null where it can. */
+export function cannotTellOrigins(analysisId: Id): string | null {
+  const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
+  if (namesTold(snapshot.origins).length === 0 || postsRead(analysisId, snapshot)) return null;
+  return `${PARTS_NO_LONGER_FIT}, so its answer can’t be written.`;
 }

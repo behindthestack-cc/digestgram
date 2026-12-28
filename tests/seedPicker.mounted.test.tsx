@@ -57,13 +57,25 @@ afterEach(() => {
 
 const app = { status: { ready: true, config: { crawl: { lookbackHours: 720 }, llm: {} } } } as unknown as AppState;
 
-/** The wizard at its seed step. */
+type Page = Awaited<ReturnType<typeof mounted>>;
+
+/** React hears a typed value only when it is set past the field's own setter. */
+const type = (page: Page, label: string, value: string) =>
+  page.act(() => {
+    const field = page.box.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+/** The wizard at its seed step, with a keyword in the brief: without one nothing is suggested (#260). */
 async function wizard() {
   const page = await mounted(
     <AppContext.Provider value={app}>
       <NewProjectPage check="c1" />
     </AppContext.Provider>,
   );
+  await type(page, 'New keyword', 'fin');
+  await page.click('Add keyword');
   await page.click('Choose seed channels');
   return page;
 }
@@ -72,8 +84,6 @@ const editor = (onSave: (seeds: unknown[]) => void = () => {}) =>
   mounted(
     <SeedEditor saved={[]} earlier={[]} ready hasWalkTopic={false} description="d" topic={{ topicStatement: 't', coverage: [] }} keywords={['fin']} lookbackHours={48} saving={false} error={null} onSave={onSave} onCancel={() => {}} />,
   );
-
-type Page = Awaited<ReturnType<typeof mounted>>;
 
 const row = (page: Page, username: string) => [...page.box.querySelectorAll('button')].find((b) => b.textContent!.includes(`@${username}`) && b.textContent!.includes('subs'))!;
 const chosen = (page: Page) => [...page.box.querySelectorAll('button[aria-label^="Remove "]')].map((b) => b.getAttribute('aria-label')!.slice('Remove '.length));
@@ -91,7 +101,7 @@ describe('“Suggest from the brief” in the wizard', () => {
     expect(row(page, 'unknown').textContent).toContain('last post not known');
     expect(row(page, 'quiet').textContent).toContain('silent since 3 December');
     expect(row(page, 'empty').textContent).toContain('no posts');
-    expect(asked[0]).toMatchObject({ lookbackHours: 720 });
+    expect(asked[0]).toMatchObject({ keywords: ['fin'], lookbackHours: 720 });
 
     await page.act(() => row(page, 'quiet').click());
     expect(chosen(page)).toEqual(['@active', '@unknown', '@quiet']);
@@ -118,12 +128,7 @@ describe('“Suggest from the brief” in the wizard', () => {
 
   it('says nothing about the last post of a channel searched for by hand', async () => {
     const page = await wizard();
-    const field = page.box.querySelector<HTMLInputElement>('input[aria-label="Search Telegram for a channel"]')!;
-    // React hears a typed value only when it is set past the field's own setter.
-    await page.act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'fin');
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    await type(page, 'Search Telegram for a channel', 'fin');
     await page.click('Search');
     expect(row(page, 'found').textContent).toBe('Found@found5 subs');
   });

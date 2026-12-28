@@ -6,7 +6,7 @@ import { api, type SeedCandidate } from '../api';
 import { Button, Callout, InfoTip, Input, Pill, SectionTitle, formatNumber } from '../ui';
 import { SETTINGS_INFO } from '../settingsCopy';
 import { LastPostWords } from '../LastPostWords';
-import { isPrivateLink, searchTerm, seedName } from '../../shared/seeds';
+import { isPrivateLink, searchTerm, seedName, usableKeywords } from '../../shared/seeds';
 import type { LookupChannel } from '../../shared/planner';
 import type { ChannelCandidate } from '../../shared/types';
 
@@ -39,8 +39,16 @@ export function useSeedPicker(initial: ChannelCandidate[] = []) {
     });
   };
 
-  /** `select`: take the hubs the planner recommends, as the wizard does. */
-  const suggest = async (input: SuggestInput, select: boolean) => {
+  /**
+   * `select`: take the hubs the planner recommends, as the wizard does. `noKeywords`: what is said where the
+   * brief gives the server nothing to suggest from, so that it isn't asked.
+   */
+  const suggest = async (input: SuggestInput, select: boolean, noKeywords: string) => {
+    if (usableKeywords(input.keywords).length === 0 && !input.channels?.length) {
+      setSuggestions([]);
+      setNote(noKeywords);
+      return;
+    }
     setNote(null);
     setBusy('suggest');
     try {

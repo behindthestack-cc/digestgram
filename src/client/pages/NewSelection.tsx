@@ -58,7 +58,9 @@ export function NewSelectionPage({
   /** The criteria that the check or its last suggestion filled in. */
   const filledCriteria = useRef<Criteria | null>(null);
   const [suggesting, setSuggesting] = useState(false);
-  const apply = prefill?.apply ?? false;
+  /** The values are applied even unchanged: a scope check filled them in so (#149), or the button was clicked (#260). */
+  const [applied, setApplied] = useState<'check' | 'button'>();
+  const apply = applied !== undefined;
 
   const latest = useMemo(
     () =>
@@ -91,6 +93,7 @@ export function NewSelectionPage({
     setPreview(null);
     setSettings(null);
     setName('');
+    setApplied(undefined);
     api.selection(id).then(
       (r) => setFrom(r.selection),
       (err: Error) => setError(loadFailure(err)),
@@ -104,6 +107,7 @@ export function NewSelectionPage({
           if (over) return;
           if (filled.way === 'collection' || filled.selectionId !== id) return plain();
           setPrefill(filled);
+          if (filled.apply) setApplied('check');
           setAdded(filled.added);
           setNote(filled.note);
           filledCriteria.current = filled.settings.criteria;
@@ -138,6 +142,13 @@ export function NewSelectionPage({
     setAskAgain(again);
     setStale(true);
     latest.ask({ ...settings, moved, askAgain: again, ...(apply ? { apply } : {}) });
+  };
+
+  const applyShown = () => {
+    if (!settings) return;
+    setApplied('button');
+    setStale(true);
+    latest.ask({ ...settings, moved, askAgain, apply: true });
   };
 
   const make = async () => {
@@ -218,7 +229,8 @@ export function NewSelectionPage({
         onAskAgain={askAgain ? undefined : () => previewNow(true)}
         projectId={from.projectId}
         newRun={status?.config.selection}
-        applied={apply}
+        applied={applied}
+        onApply={applyShown}
       />
     </div>
   );

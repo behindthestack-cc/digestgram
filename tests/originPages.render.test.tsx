@@ -141,6 +141,20 @@ describe('an answer on posts with origins', () => {
     expect(html).toContain('A post of several origins counts under each, so these can add up to more than the whole.');
   });
 
+  it('keeps what was asked and found where the number read isn’t known, and says so (#210)', () => {
+    const { read: _, ...unknown } = analysis.origins!;
+    const one = { ...analysis, origins: unknown };
+    const table = text(renderToStaticMarkup(<OriginTable analysis={one} findings={findings} />));
+    expect(table).toContain('40 posts asked · 3 channels · 2 posts with findings ');
+    expect(table).toContain('8 posts asked · 2 channels · 2 posts with findings ');
+    expect(table).toContain('How many posts of each origin were read isn’t known any more.');
+    expect(table).not.toMatch(/share|\bread,|\d read|too few/i);
+    expect(table).toContain('A post of several origins counts under each');
+    const answer = text(renderToStaticMarkup(<AnswerCard analysis={one} findings={findings} />));
+    expect(answer).toContain('شمال : 2 findings in 2 posts of 1 channel ');
+    expect(answer).not.toMatch(/ read/);
+  });
+
   it('writes a share as none or all only where it is', () => {
     expect([[0, 300], [1, 300], [6, 300], [299, 300], [300, 300], [3, 19]].map(([part, whole]) => shareWords(part!, whole!))).toEqual(['0 %', 'under 1 %', '2 %', 'over 99 %', '100 %', 'too few to compare']);
   });

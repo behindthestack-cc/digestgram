@@ -31,6 +31,7 @@ async function chain(change: () => void = () => {}, exclude: number[] = []) {
   return { first: analysisId, second: madeOf(view, 'analysis'), collectionId: madeOf(view, 'collection') };
 }
 
+const UNFIT = 'Nothing is compared. The posts of one of the two no longer split into the parts that were stored for it.';
 const all = (n: number) => ({ now: n, before: n, excludedNow: 0, excludedBefore: 0 });
 
 describe('what is new in the findings', () => {
@@ -94,6 +95,17 @@ describe('what is new in the findings', () => {
     expect(view.notCompared).toContain('What differs: the question.');
     expect(view.marks).toEqual({});
     expect(view.counts).toEqual([]);
+  });
+
+  it.each(['first', 'second'] as const)('compares nothing where the stored parts of the %s no longer fit its posts, and keeps the rest (#210)', async (broken) => {
+    const two = await chain();
+    const d = await sql();
+    d.prepare("UPDATE analyses SET status = 'unfinished' WHERE id = ?").run(two[broken]);
+    // One part too many: the second took everything over and has no part of its own.
+    d.prepare("INSERT INTO analysis_parts (analysis_id, number, posts, state) VALUES (?, 99, 1, 'read')").run(two[broken]);
+    const res = await call<{ news: NewsView }>('GET', `/api/analyses/${two.second}/news`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.news).toMatchObject({ notCompared: UNFIT, counts: [], marks: {}, since: { id: two.first } });
   });
 
   it('says when only the model differs that every post was read again', async () => {

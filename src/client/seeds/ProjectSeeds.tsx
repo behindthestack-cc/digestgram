@@ -33,7 +33,11 @@ export function SeedEditor({ saved, earlier, ready, hasWalkTopic, description, t
   const chosen = [...picker.selected.values()].map(({ tgId, username, title, participants }) => ({ tgId, username, title, participants }));
   const offered = earlier.filter((s) => !picker.selected.has(s.tgId)).slice(0, EARLIER_SHOWN);
   const suggest = () =>
-    void picker.suggest({ description, topicStatement: topic.topicStatement || description, keywords, coverage: topic.coverage, lookbackHours }, false);
+    void picker.suggest(
+      { description, topicStatement: topic.topicStatement || description, keywords, coverage: topic.coverage, lookbackHours },
+      false,
+      'The brief has no keywords yet. Add some to the brief, or search by hand below.',
+    );
 
   return (
     <div className="space-y-3 rounded-md border border-rule p-3">
