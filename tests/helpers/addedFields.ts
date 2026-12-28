@@ -57,27 +57,35 @@ export const ADDED_FIELDS_050: AddedField[] = [
 ];
 
 /**
- * A spelling of `limit` that the app answered when the recordings were made, and has refused since
- * (#80). The recordings hold the answers of then, so the recorder writes them in place of today's refusal.
+ * A request that the app answered when the recordings were made, and has refused since. The
+ * recordings hold the answer of then, so the recorder writes it in place of today's refusal.
  */
-export interface RefusedLimit {
-  /** As it stands in the url. */
-  limit: string;
+export interface Refused {
+  /** 'limit=' as it stands in the url of a run's posts, or the whole url of another request. */
+  asked: string;
+  today: { status: number; error: string };
   /** What was answered then; `all` is every post of the run. */
-  then: (all: unknown[]) => { status: number; body: unknown };
+  then: (all: unknown[]) => { status: number; type?: string; body: unknown };
   why: string;
 }
 
+const badLimit = { status: 400, error: '"limit" must be a whole number from 1.' };
 const noPosts = () => ({ status: 200, body: { posts: [] } });
 const serverError = () => ({ status: 500, body: { error: 'datatype mismatch' } });
 
 /** For both recordings. */
-export const REFUSED_LIMITS: RefusedLimit[] = [
-  { limit: '0', then: noPosts, why: 'gave no posts' },
-  { limit: '', then: noPosts, why: 'counted as 0' },
-  { limit: '-1', then: (all) => ({ status: 200, body: { posts: all } }), why: 'gave all posts' },
-  { limit: '1.5', then: serverError, why: 'broke the server' },
-  { limit: 'abc', then: serverError, why: 'broke the server' },
+export const REFUSED: Refused[] = [
+  { asked: 'limit=0', today: badLimit, then: noPosts, why: 'gave no posts (#80)' },
+  { asked: 'limit=', today: badLimit, then: noPosts, why: 'counted as 0 (#80)' },
+  { asked: 'limit=-1', today: badLimit, then: (all) => ({ status: 200, body: { posts: all } }), why: 'gave all posts (#80)' },
+  { asked: 'limit=1.5', today: badLimit, then: serverError, why: 'broke the server (#80)' },
+  { asked: 'limit=abc', today: badLimit, then: serverError, why: 'broke the server (#80)' },
+  {
+    asked: '/api/runs/unknown/events',
+    today: { status: 404, error: 'Run not found.' },
+    then: () => ({ status: 200, type: 'text/event-stream', body: [] }),
+    why: 'an unknown run had a stream that stayed open (#218)',
+  },
 ];
 
 /** Whether an answer, by the url it is recorded under ('GET /api/runs/run_1?x=1'), is one of the entry's. */
@@ -104,19 +112,19 @@ function each(body: unknown, path: string[], found: (holder: Record<string, unkn
 }
 
 /**
- * Takes the fields out of answers and puts the old answers where a limit is refused today, and says
+ * Takes the fields out of answers and puts the old answers where a request is refused today, and says
  * which entries of either list were never used.
  */
-export function takingOut(fields: AddedField[], refused: RefusedLimit[] = []) {
-  const matched = new Set<AddedField | RefusedLimit>();
+export function takingOut(fields: AddedField[], refused: Refused[] = []) {
+  const matched = new Set<AddedField | Refused>();
   return {
-    /** For the answer to a `limit`: the one of then in place of today's refusal; any other limit's as it is. */
-    asBefore<A extends { status?: number; body?: unknown }>(limit: string, answer: A, all: unknown[]): A {
-      const entry = refused.find((r) => r.limit === limit);
+    /** The answer of then in place of today's refusal of a listed request; any other answer as it is. */
+    asBefore<A extends { status?: number; type?: string; body?: unknown }>(asked: string, answer: A, all: unknown[] = []): A {
+      const entry = refused.find((r) => r.asked === asked);
       if (!entry) return answer;
-      const sentence = (answer.body as { error?: unknown } | undefined)?.error;
-      if (answer.status !== 400 || sentence !== '"limit" must be a whole number from 1.') {
-        throw new Error(`limit=${limit} is listed as refused, but was answered ${answer.status} ${JSON.stringify(answer.body).slice(0, 200)}`);
+      const error = (answer.body as { error?: unknown } | undefined)?.error;
+      if (answer.status !== entry.today.status || error !== entry.today.error) {
+        throw new Error(`${asked} is listed as refused, but was answered ${answer.status} ${JSON.stringify(answer.body).slice(0, 200)}`);
       }
       matched.add(entry);
       return { ...answer, ...entry.then(all) };
@@ -134,7 +142,7 @@ export function takingOut(fields: AddedField[], refused: RefusedLimit[] = []) {
       }
       return copy;
     },
-    unmatched: (): (AddedField | RefusedLimit)[] => [...fields, ...refused].filter((f) => !matched.has(f)),
+    unmatched: (): (AddedField | Refused)[] => [...fields, ...refused].filter((f) => !matched.has(f)),
   };
 }
 

@@ -68,6 +68,8 @@ export function registerRuns(app: FastifyInstance): void {
   app.get('/api/runs/:id/events', (req: FastifyRequest, reply: FastifyReply) => {
     const id = (req.params as { id: Id }).id;
     const after = Number((req.query as { after?: string }).after ?? 0);
+    // Before the head of the stream: after it there is no status left to answer with.
+    if (!db.getRun(id)) return fail(reply, 'Run not found.', 404);
     reply.raw.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',

@@ -484,6 +484,18 @@ describe('the job', () => {
   });
 });
 
+describe('the events of a run that is not there', () => {
+  it('are a 404, not a stream that stays open', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/runs/run_no/events', payloadAsStream: true });
+    // Ends the ping timer of a handler that opened a stream.
+    (res.raw.res as unknown as { req: { emit(event: string): void } }).req.emit('close');
+    expect(res.statusCode).toBe(404);
+    let sent = '';
+    for await (const chunk of res.stream()) sent += String(chunk);
+    expect(JSON.parse(sent)).toEqual({ error: 'Run not found.' });
+  });
+});
+
 describe('a digest of a collection from before reading ends were kept', () => {
   it('asks the writer what the run did, apart from the end of the window, which was worked out', async () => {
     const project = makeProject('Lambda money');

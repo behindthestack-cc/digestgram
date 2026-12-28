@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { record } from '../scripts/record-answers.js';
-import { ADDED_FIELDS, REFUSED_LIMITS, recordedAlready, takingOut } from './helpers/addedFields.js';
+import { ADDED_FIELDS, REFUSED, recordedAlready, takingOut } from './helpers/addedFields.js';
 import { buildFrozenDb, checksums, readTree } from './helpers/frozenDb.js';
 
 /**
@@ -41,7 +41,7 @@ describe('the recorded answers', () => {
 
   it('are what the app answers on the frozen database', { timeout: 60_000 }, async () => {
     const out = path.join(tmp, 'in-process');
-    const added = takingOut(ADDED_FIELDS, REFUSED_LIMITS);
+    const added = takingOut(ADDED_FIELDS, REFUSED);
     await record(frozen.file, out, added);
     expectRecorded(out);
     expect(added.unmatched(), 'entries that match nothing').toEqual([]);

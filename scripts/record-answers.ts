@@ -14,7 +14,7 @@
  *
  * With --without-added-fields, the fields listed in tests/helpers/addedFields.ts are left out, as
  * the tests need it to compare with tests/recorded/, which was made before they were added.
- * A `limit` listed there as refused today must be refused, and its answer of then is written.
+ * A request listed there as refused today must be refused, and its answer of then is written.
  *
  * It runs with the code of older and newer versions, whose tables differ, so it knows no table
  * and no SQL: only CONFIG_PATH and the config file, `buildApp`, `getDb` and the replay.
@@ -106,11 +106,14 @@ class Book {
     for (let chunk = stream.read(); chunk !== null; chunk = stream.read()) sent += String(chunk);
     // Ends the handler's ping timer and its subscription.
     (res.raw.res as unknown as { req: { emit(event: string): void } }).req.emit('close');
+    // A refusal is not a stream.
+    const refusal = res.statusCode === 200 ? undefined : (JSON.parse(sent) as unknown);
     const events = sent
       .split('\n\n')
       .filter((block) => block.startsWith('data: '))
       .map((block) => JSON.parse(block.slice('data: '.length)));
-    this.add(`GET ${url}`, { status: res.statusCode, type: String(res.headers['content-type']), body: events });
+    const given: Answer = { status: res.statusCode, type: String(res.headers['content-type']), body: refusal ?? events };
+    this.add(`GET ${url}`, this.added?.asBefore(url, given) ?? given);
     return events;
   }
 
@@ -157,7 +160,7 @@ async function recordPosts(book: Book, runId: string, listedChannels: string[]):
   await book.get(`${base}?stage=unknown`);
   const n = all.length;
   for (const limit of ['0', '1', '-1', '', '1.5', 'abc', `${n - 1}`, `${n}`, `${n + 1}`]) {
-    await book.get(`${base}?limit=${limit}`, (given) => book.added?.asBefore(limit, given, all) ?? given);
+    await book.get(`${base}?limit=${limit}`, (given) => book.added?.asBefore(`limit=${limit}`, given, all) ?? given);
   }
   // A post can name a channel that the run has no row for.
   const channelIds = new Set([...listedChannels, ...all.map((p) => p.channelTgId)]);
@@ -362,7 +365,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exit(1);
   }
   const added = flags.includes('--without-added-fields')
-    ? import('../tests/helpers/addedFields.js').then((list) => list.takingOut(flags.includes('--parts') ? list.ADDED_FIELDS_050 : list.ADDED_FIELDS, list.REFUSED_LIMITS))
+    ? import('../tests/helpers/addedFields.js').then((list) => list.takingOut(flags.includes('--parts') ? list.ADDED_FIELDS_050 : list.ADDED_FIELDS, list.REFUSED))
     : Promise.resolve(undefined);
   added.then((takeOut) => record(databaseFile, out, takeOut, flags.includes('--parts'))).then(
     () => process.exit(0),
