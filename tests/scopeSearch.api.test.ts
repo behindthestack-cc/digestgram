@@ -543,3 +543,39 @@ describe('the limit of a check', () => {
     expect(await estimate(0)).toMatchObject({ readsUpTo: 30, costUsd: null });
   });
 });
+
+// Last in the file: each walk changes the invented posts of the ones after it.
+describe('what a search and its sample leave behind', () => {
+  it('does not speak of the project’s own words where it has none and the request for words fails', async () => {
+    suggest = () => {
+      throw new Error('no such model');
+    };
+    const { check } = await checked(await walked(rare()), { ...SMALL });
+    expect(check.search!.note).toContain('the check went without the search');
+    expect(check.search!.note).not.toContain('own words');
+  });
+
+  it('asks no post of the sample again that got no answer, when only the words change', async () => {
+    const selectionId = await walked([...rare(), ...many(3, { match: true, says: 'An osprey too.' })]);
+    const pair = { postQuestion: 'Would this post help to answer it, once more?' };
+    const first = (await checked(selectionId, { ...SMALL, ...pair, words: ['kestrel'] })).check;
+    // Five posts of the sample got no answer, as where their request failed for good.
+    const d = (await import('../src/server/sqlite.js')).getDb();
+    const lost = d.prepare('SELECT post_id AS id FROM scope_check_posts WHERE check_id = ? AND place IS NOT NULL ORDER BY post_id LIMIT 5').all(first.id) as { id: number }[];
+    for (const { id } of lost) d.prepare("UPDATE scope_check_posts SET probability = NULL, failure = 'jev_error' WHERE check_id = ? AND post_id = ?").run(first.id, id);
+    asks = [];
+    await checked(selectionId, { ...pair, words: ['osprey'] });
+    expect(sent().length).toBeGreaterThan(0);
+    expect(sent().every((t) => /Kestrel|osprey/.test(t))).toBe(true);
+  });
+
+  it('names fewer posts read where the sample takes more of the limit', async () => {
+    const selectionId = await walked(rare());
+    const readsUpTo = async (price: number) => {
+      jevPrice = price;
+      return (await call<{ estimate: ScopeEstimate }>('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...QUESTION, words: [] })).body.estimate.readsUpTo;
+    };
+    chatPrice = 0.5;
+    expect(await readsUpTo(1)).toBeLessThan(await readsUpTo(0.02));
+  });
+});
