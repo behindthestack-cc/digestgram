@@ -2,11 +2,11 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
-import type { ColumnSuggestion, QuestionEstimate, QuestionFormData } from '../src/shared/questionForm.js';
-import { wholeWords } from './helpers/wholeWords.js';
-import { appOf, noCheck } from './helpers/appOf.js';
-import { MAX_PART_CHARS } from '../src/shared/questionForm.js';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
+import type { ColumnSuggestion, QuestionEstimate, QuestionFormData } from '../../src/shared/questionForm.js';
+import { wholeWords } from '../helpers/wholeWords.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
+import { MAX_PART_CHARS } from '../../src/shared/questionForm.js';
 
 /**
  * The form of a question (#107): what it starts from, what it costs before it starts and the
@@ -82,12 +82,12 @@ const world: World = {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  const { registerProjects } = await import('../src/server/api/projects.js');
-  const { registerQuestions } = await import('../src/server/questions/routes.js');
-  const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
-  const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
+  const { registerProjects } = await import('../../src/server/api/projects.js');
+  const { registerQuestions } = await import('../../src/server/questions/routes.js');
+  const { registerQuestionForm } = await import('../../src/server/questions/formRoutes.js');
+  const { registerTrials } = await import('../../src/server/questions/trialRoutes.js');
   app = appOf(registerProjects, registerQuestions(noCheck), registerQuestionForm, registerTrials);
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   vi.spyOn(llm, 'listModels').mockResolvedValue({
     chat: ['test/reader', 'test/other', 'test/reconciler', 'test/half-priced'].map((id) => ({
@@ -241,11 +241,11 @@ describe('the estimate of a question', () => {
     ['few', 60_000, ['group', 'names', 'write']],
     ['many', 9000, ['group', 'names', 'merge', 'write']],
   ])('knows the reconciler’s requests for %s findings, and the form shows the fixed text of each', async (_name, inputChars, stages) => {
-    const { getConfig } = await import('../src/server/config.js');
-    const { answerRequests } = await import('../src/server/questions/estimate.js');
-    const { analysisSnapshotJson } = await import('../src/server/db/questions.js');
-    const { parseQuestionSnapshot } = await import('../src/server/snapshot.js');
-    const { readerPosts } = await import('../src/server/readers/split.js');
+    const { getConfig } = await import('../../src/server/config.js');
+    const { answerRequests } = await import('../../src/server/questions/estimate.js');
+    const { analysisSnapshotJson } = await import('../../src/server/db/questions.js');
+    const { parseQuestionSnapshot } = await import('../../src/server/snapshot.js');
+    const { readerPosts } = await import('../../src/server/readers/split.js');
     const { llm: set } = getConfig();
     const was = set.writerMaxInputChars;
     set.writerMaxInputChars = inputChars;
@@ -270,7 +270,7 @@ describe('the estimate of a question', () => {
 
   it('counts the translations of a supplied question in the letters of the posts', async () => {
     const selectionId = await walked('russian');
-    const { SUPPLIED } = await import('../src/server/questions/supplied.js');
+    const { SUPPLIED } = await import('../../src/server/questions/supplied.js');
     const { question, columns } = SUPPLIED[0]!.values;
     const priceIn = async (language: string) => (await estimate(selectionId, { question, columns, language })).costUsd!;
     // The posts are Russian: the answer in their language costs about what one asked for in Russian does.
@@ -279,7 +279,7 @@ describe('the estimate of a question', () => {
 
   it('answers in the posts’ language where the project is set to it while a supplied question is prepared', async () => {
     const id = await walked('russian');
-    const { SUPPLIED } = await import('../src/server/questions/supplied.js');
+    const { SUPPLIED } = await import('../../src/server/questions/supplied.js');
     const { question, columns } = SUPPLIED[0]!.values;
     const project = db.getProject(db.selectionRecord(id)!.projectId)!;
     const models = await llm.listModels();
@@ -293,10 +293,10 @@ describe('the estimate of a question', () => {
   });
 
   it('counts a check only where findings may be put together: never for those of one post', async () => {
-    const { expectedRequests } = await import('../src/server/questions/estimate.js');
-    const { analysisSnapshotJson } = await import('../src/server/db/questions.js');
-    const { evidenceOf } = await import('../src/server/questions/view.js');
-    const { parseQuestionSnapshot } = await import('../src/server/snapshot.js');
+    const { expectedRequests } = await import('../../src/server/questions/estimate.js');
+    const { analysisSnapshotJson } = await import('../../src/server/db/questions.js');
+    const { evidenceOf } = await import('../../src/server/questions/view.js');
+    const { parseQuestionSnapshot } = await import('../../src/server/snapshot.js');
     const { analysisId } = await ask(selectionId, { question: 'Who speaks about the wall?', columns: [] });
     const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
     const [first, second] = evidenceOf(analysisId);
@@ -329,7 +329,7 @@ describe('the estimate of a question', () => {
     db.getDb()
       .prepare("INSERT INTO comment_sets (id, selection_id, status, settings, created_at) VALUES (?, ?, 'finished', ?, ?)")
       .run(set, id, JSON.stringify({ version: 1, choose: 'newest', share: null, posts: 'all', most: null, marked: null, perPost: 100, total: 100, hostileFrom: 0.5, sureFrom: 0.5, yesFrom: 0.5 }), new Date().toISOString());
-    const { deletePart, deletionOf } = await import('../src/server/db/deletion.js');
+    const { deletePart, deletionOf } = await import('../../src/server/db/deletion.js');
     const remove = vi.fn(() => {
       const of = gone === 'selection' ? id : set;
       expect(deletePart(gone, of, deletionOf(gone, of)!.token).ok).toBe(true);
@@ -346,7 +346,7 @@ describe('the estimate of a question', () => {
     ['selection', 'working it out fails', NO_SELECTION],
   ] as const)('shows no price when the %s is deleted while %s', async (gone, during, said) => {
     const { id, set, remove } = await deletable(gone);
-    const draw = await import('../src/server/questions/draw.js');
+    const draw = await import('../../src/server/questions/draw.js');
     const { drawing } = draw;
     // The posts of the trial are drawn last, when all else of the price is worked out.
     const work = vi.spyOn(draw, 'drawing');
@@ -374,7 +374,7 @@ describe('the estimate of a question', () => {
   ] as const)('starts nothing when the %s is deleted while one of its %s is prepared', async (gone, what, said) => {
     const { id, set, remove } = await deletable(gone);
     const before = db.listRuns().length;
-    const asking = await import('../src/server/questions/snapshotFor.js');
+    const asking = await import('../../src/server/questions/snapshotFor.js');
     const { snapshotFor } = asking;
     // Once the snapshot is made, only the start itself looks again whether both are there.
     const preparing = vi.spyOn(asking, 'snapshotFor').mockImplementationOnce((...of) => {
@@ -391,7 +391,7 @@ describe('the estimate of a question', () => {
 
   /** The default reader is changed in Settings while the models' prices are looked up. */
   async function changingTheReader<T>(from: string, to: string, work: () => Promise<T>): Promise<T> {
-    const { llm: config } = (await import('../src/server/config.js')).getConfig();
+    const { llm: config } = (await import('../../src/server/config.js')).getConfig();
     const before = config.readerModel;
     config.readerModel = from;
     const models = await llm.listModels();
@@ -412,7 +412,7 @@ describe('the estimate of a question', () => {
   it('starts with the model it priced, though the default was changed meanwhile', async () => {
     const id = await walked();
     const { analysisId, run } = await changingTheReader('test/reader', 'test/half-priced', () => ask(id, { question: 'Who?', columns: [] }));
-    const { analysisSnapshotJson } = await import('../src/server/db/questions.js');
+    const { analysisSnapshotJson } = await import('../../src/server/db/questions.js');
     expect(JSON.parse(analysisSnapshotJson(analysisId)).models.reader.recorded).toBe('test/reader');
     expect(run.stats.estimate!.costUsd).not.toBeNull();
   });
@@ -423,7 +423,7 @@ describe('the estimate of a question', () => {
     [{ latin: 3_543, cyrillic: 4_649, other: 104 }, 2_904],
     [{ latin: 294_009, arabic: 608_493, other: 15_719 }, 472_043],
   ])('counts the tokens of a request as a real model did: %o', async (letters, charged) => {
-    const { chatTokens } = await import('../src/server/questions/estimate.js');
+    const { chatTokens } = await import('../../src/server/questions/estimate.js');
     const sample = { latin: 'a', cyrillic: 'я', arabic: 'ب', other: '✓' };
     const text = Object.entries(letters).map(([script, n]) => sample[script as keyof typeof sample].repeat(n)).join('');
     expect(Math.abs(chatTokens(text) - charged) / charged).toBeLessThan(0.05);
@@ -485,7 +485,7 @@ describe('asking with own instructions, model and part size', () => {
     calls = [];
     const { analysisId } = await ask(selectionId, body);
     const before = calls;
-    const { getConfig } = await import('../src/server/config.js');
+    const { getConfig } = await import('../../src/server/config.js');
     const { llm: set } = getConfig();
     const was = { readerModel: set.readerModel, reconcilerModel: set.reconcilerModel };
     Object.assign(set, { readerModel: 'test/other', reconcilerModel: 'test/other' });
@@ -506,7 +506,7 @@ describe('asking with own instructions, model and part size', () => {
     const { projectId } = db.listRuns().find((r) => r.selectionId === selectionId)!;
     const setProject = (reasoningEffort: 'low' | 'high') =>
       call('PATCH', `/api/projects/${projectId}`, { settings: { ...db.getProject(projectId)!.settings, reasoningEffort } });
-    const { getConfig } = await import('../src/server/config.js');
+    const { getConfig } = await import('../../src/server/config.js');
     const { llm: set } = getConfig();
     const was = set.readerReasoningEffort;
     const body = { question: 'Who speaks about the wall?', columns: [], partChars: 3000 };
@@ -519,12 +519,12 @@ describe('asking with own instructions, model and part size', () => {
         efforts = [];
         const { analysisId } = await ask(selectionId, body);
         expect(new Set(efforts)).toEqual(new Set([readers]));
-        const { analysisSnapshotJson } = await import('../src/server/db/questions.js');
+        const { analysisSnapshotJson } = await import('../../src/server/db/questions.js');
         expect(JSON.parse(analysisSnapshotJson(analysisId))).toMatchObject({
           reasoningEffort: { recorded: readers },
           reconciler: { reasoningEffort: { recorded: 'low' } },
         });
-        const { rebuildRequests } = await import('../src/server/questions/rebuild.js');
+        const { rebuildRequests } = await import('../../src/server/questions/rebuild.js');
         expect(new Set(rebuildRequests(analysisId).map((r) => r.reasoningEffort))).toEqual(new Set([readers]));
       }
       expect(costs.medium).toBeGreaterThan(costs.low!);
@@ -569,8 +569,8 @@ describe('asking with own instructions, model and part size', () => {
     expect(body.form).not.toHaveProperty('commentSets');
     expect(body.form.defaults.projectLanguage).toBe('ru');
     expect(body.form.defaults.models.reader).toBe('test/reader');
-    const { systemPrompt } = await import('../src/server/questions/prompt.js');
-    const reconciler = await import('../src/server/reconciler/prompt.js');
+    const { systemPrompt } = await import('../../src/server/questions/prompt.js');
+    const reconciler = await import('../../src/server/reconciler/prompt.js');
     expect(reconciler.systemPrompt('write', body.form.defaults.instructions.reconciler)).toBe(
       `${body.form.defaults.instructions.reconciler}\n\n${body.form.defaults.fixed.reconciler.write}`,
     );
@@ -635,7 +635,7 @@ describe('suggested columns', () => {
     expect(columns[1]!.name).toBe('x'.repeat(60));
     expect(columns[1]!.description).toHaveLength(700);
     expect(columns.map((c) => c.name)).not.toContain('actor');
-    const { columnProblems } = await import('../src/shared/columnCheck.js');
+    const { columnProblems } = await import('../../src/shared/columnCheck.js');
     expect(columnProblems(columns).filter(Boolean)).toEqual([]);
   });
 

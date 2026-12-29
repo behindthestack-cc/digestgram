@@ -1,23 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { setWorld } from './fixtures/bubble.js';
-import { asks, broken, call, db, madeOf, PIER, post, refresh, seen, walked, world } from './helpers/refreshApp.js';
-import type { AnalysisView } from '../src/shared/questions.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import { setWorld } from '../fixtures/bubble.js';
+import { asks, broken, call, db, madeOf, PIER, post, refresh, seen, walked, world } from '../helpers/refreshApp.js';
+import type { AnalysisView } from '../../src/shared/questions.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 asks(async () => {
-  const { registerProjects } = await import('../src/server/api/projects.js');
-  const { registerStartRun } = await import('../src/server/api/startRun.js');
-  const { registerQuestions } = await import('../src/server/questions/routes.js');
-  const { registerMissingParts } = await import('../src/server/questions/missingRoutes.js');
-  const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
-  const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
-  const { registerMerge } = await import('../src/server/combine/routes.js');
-  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  const { registerProjects } = await import('../../src/server/api/projects.js');
+  const { registerStartRun } = await import('../../src/server/api/startRun.js');
+  const { registerQuestions } = await import('../../src/server/questions/routes.js');
+  const { registerMissingParts } = await import('../../src/server/questions/missingRoutes.js');
+  const { registerQuestionForm } = await import('../../src/server/questions/formRoutes.js');
+  const { registerTrials } = await import('../../src/server/questions/trialRoutes.js');
+  const { registerMerge } = await import('../../src/server/combine/routes.js');
+  const { registerRefresh } = await import('../../src/server/refresh/routes.js');
   return appOf(registerProjects, registerStartRun, registerQuestions(noCheck), registerMissingParts, registerQuestionForm, registerTrials, registerMerge, registerRefresh);
 });
 
 /**
- * The rows of questionReads.oracle.test.ts that need a merged collection and a refresh: posts with
+ * The rows of postsRead.oracle.test.ts that need a merged collection and a refresh: posts with
  * origins (#162), shown to the models or hidden from them, and posts whose findings a refresh takes
  * over (#161). The expected posts are a count of the stored rows.
  */
@@ -88,7 +88,7 @@ async function missing(id: string) {
 }
 
 const rebuilt = async (id: string) =>
-  (await import('../src/server/questions/rebuild.js')).rebuildRequests(id).flatMap((r) => (JSON.parse(r.user) as { posts: { text: string }[] }).posts.map((p) => p.text));
+  (await import('../../src/server/questions/rebuild.js')).rebuildRequests(id).flatMap((r) => (JSON.parse(r.user) as { posts: { text: string }[] }).posts.map((p) => p.text));
 
 async function priceAndTrial(selectionId: string, more: object, expected: string[]) {
   const priced = await call<{ estimate: { posts: number } }>('POST', `/api/selections/${selectionId}/question-estimate`, { ...QUESTION, draw: 1, ...more });

@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commentsApp } from './helpers/commentsApp.js';
-import { seedSelection } from './helpers/commentedSelection.js';
-import { fakeGateway } from './helpers/fakeGateway.js';
-import type { CommentSpec } from './helpers/fake-comments-telegram.js';
-import type { QuestionEstimate } from '../src/shared/questionForm.js';
-import { appOf } from './helpers/appOf.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import { seedSelection } from '../helpers/commentedSelection.js';
+import { fakeGateway } from '../helpers/fakeGateway.js';
+import type { CommentSpec } from '../helpers/fake-comments-telegram.js';
+import type { QuestionEstimate } from '../../src/shared/questionForm.js';
+import { appOf } from '../helpers/appOf.js';
 
 /** What a question with comments is said to cost (#125): by the comments' number and lengths, and after a trial. */
 
@@ -28,7 +28,7 @@ const reader = vi.hoisted(() => ({
 }));
 
 /** The reader notes one finding of every post and comment it is asked about, or what `reader.charged` says. */
-vi.mock('../src/server/llm.js', async (original) => ({
+vi.mock('../../src/server/llm.js', async (original) => ({
   ...(await original<object>()),
   listModels: vi.fn(async () => ({ chat: [], decisions: [] })),
   chat: vi.fn(async (request: { model: string; system: string; user: string; maxTokens: number }) => {
@@ -47,15 +47,15 @@ let t: Awaited<ReturnType<typeof commentsApp>>;
 const gateway = fakeGateway();
 beforeAll(async () => {
   t = await commentsApp(async () => {
-    const { registerRuns } = await import('../src/server/api/runs.js');
-    const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
-    const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
-    const { registerComments } = await import('../src/server/comments/routes.js');
+    const { registerRuns } = await import('../../src/server/api/runs.js');
+    const { registerQuestionForm } = await import('../../src/server/questions/formRoutes.js');
+    const { registerTrials } = await import('../../src/server/questions/trialRoutes.js');
+    const { registerComments } = await import('../../src/server/comments/routes.js');
     return appOf(registerRuns, registerQuestionForm, registerTrials, registerComments);
   }, { llm: { maxConcurrency: 4 } });
   gateway.install();
-  ({ chatTokens } = await import('../src/server/questions/assumed.js'));
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  ({ chatTokens } = await import('../../src/server/questions/assumed.js'));
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
 });
 beforeEach(() => void (reader.charged = null));
 afterAll(async () => {
@@ -90,11 +90,11 @@ const PRICES = { reader: { prompt: 0.1, completion: 0.4 }, reconciler: { prompt:
 
 /** The estimate with and without the comments, and that of a trial of all the posts. */
 async function estimateOfSet({ selectionId, projectId, setId }: { selectionId: string; projectId: string; setId: string }) {
-  const db = await import('../src/server/db.js');
-  const { estimateOf, trialEstimateOf } = await import('../src/server/questions/estimate.js');
-  const { snapshotFor } = await import('../src/server/questions/snapshotFor.js');
-  const { postsAsked } = await import('../src/server/questions/posts.js');
-  const { entriesFor } = await import('../src/server/questions/task.js');
+  const db = await import('../../src/server/db.js');
+  const { estimateOf, trialEstimateOf } = await import('../../src/server/questions/estimate.js');
+  const { snapshotFor } = await import('../../src/server/questions/snapshotFor.js');
+  const { postsAsked } = await import('../../src/server/questions/posts.js');
+  const { entriesFor } = await import('../../src/server/questions/task.js');
   const asked = { question: 'What about the pier?', columns: [] };
   const project = db.getProject(projectId)!;
   const snapshot = snapshotFor({ ...asked, comments: { set: setId } }, project, selectionId);
@@ -193,11 +193,11 @@ const READERS_ONLY = { reader: PRICES.reader, reconciler: { prompt: 0, completio
 
 /** A question with columns, and what its readers are charged when they read as `charged` says. */
 async function readersOf(made: Awaited<ReturnType<typeof commented>>) {
-  const db = await import('../src/server/db.js');
-  const { snapshotFor } = await import('../src/server/questions/snapshotFor.js');
-  const { postsAsked } = await import('../src/server/questions/posts.js');
-  const { questionParts, questionTask } = await import('../src/server/questions/task.js');
-  const { readParts } = await import('../src/server/readers/read.js');
+  const db = await import('../../src/server/db.js');
+  const { snapshotFor } = await import('../../src/server/questions/snapshotFor.js');
+  const { postsAsked } = await import('../../src/server/questions/posts.js');
+  const { questionParts, questionTask } = await import('../../src/server/questions/task.js');
+  const { readParts } = await import('../../src/server/readers/read.js');
   const asked = { question: 'Who?', columns: COLUMNS, comments: { set: made.setId } };
   const snapshot = snapshotFor(asked, db.getProject(made.projectId)!, made.selectionId);
   const posts = postsAsked(snapshot, made.selectionId);
@@ -225,7 +225,7 @@ describe('the price of the readers', () => {
     // An entry can't be halved: it is asked once more with double the room.
     ['many comments under a single post in Persian', [Array<number>(40).fill(120)], PERSIAN],
   ])('holds where answers are cut off and asked again: %s', async (_, lengths, words) => {
-    const { trialEstimateOf } = await import('../src/server/questions/estimate.js');
+    const { trialEstimateOf } = await import('../../src/server/questions/estimate.js');
     const { snapshot, posts, charge } = await readersOf(await commented(lengths, { words }));
     const shown = trialEstimateOf(snapshot, posts, PRICES.reader);
     const most = await charge(MOST);
@@ -244,9 +244,9 @@ describe('the price of the readers', () => {
     ['it read none of the comments', [Array<number>(150).fill(700), ...none(39)], 60, (has: (post: number) => boolean) => !has(1)],
     ['it read the short comments, and the long ones are under another post', [Array<number>(120).fill(30), Array<number>(120).fill(700), ...none(38)], 200, (has: (post: number) => boolean) => has(1) && !has(2)],
   ])('holds after a trial where %s', async (_, lengths, postLength, wanted) => {
-    const { estimateOf, estimateQuestion } = await import('../src/server/questions/estimate.js');
-    const { drawPosts } = await import('../src/server/questions/draw.js');
-    const { keptPosts } = await import('../src/server/questions/posts.js');
+    const { estimateOf, estimateQuestion } = await import('../../src/server/questions/estimate.js');
+    const { drawPosts } = await import('../../src/server/questions/draw.js');
+    const { keptPosts } = await import('../../src/server/questions/posts.js');
     const made = await commented(lengths, { postLength });
     const { asked, snapshot, posts, charge } = await readersOf(made);
     let draw = 0;
@@ -277,12 +277,12 @@ describe('what one set of 74 comments under 3 posts really cost', () => {
   const RUSSIAN = 'причал снова закрыт. ';
 
   it('is inside what is shown, before and after a trial', async () => {
-    const { SUPPLIED } = await import('../src/server/questions/supplied.js');
-    const { estimateQuestion } = await import('../src/server/questions/estimate.js');
-    const { snapshotFor } = await import('../src/server/questions/snapshotFor.js');
-    const { keptPosts } = await import('../src/server/questions/posts.js');
-    const { parseQuestion } = await import('../src/server/questions/request.js');
-    const db = await import('../src/server/db.js');
+    const { SUPPLIED } = await import('../../src/server/questions/supplied.js');
+    const { estimateQuestion } = await import('../../src/server/questions/estimate.js');
+    const { snapshotFor } = await import('../../src/server/questions/snapshotFor.js');
+    const { keptPosts } = await import('../../src/server/questions/posts.js');
+    const { parseQuestion } = await import('../../src/server/questions/request.js');
+    const db = await import('../../src/server/db.js');
     // Invented, with lengths that make three parts of about as many tokens as the real ones.
     const all = [...Array<number>(45).fill(50), ...Array<number>(21).fill(250), ...Array<number>(8).fill(1200)];
     const made = await commented([0, 1, 2].map((k) => all.filter((_, i) => i % 3 === k)), { words: RUSSIAN, postLength: 2000 });
@@ -315,7 +315,7 @@ describe('what one set of 74 comments under 3 posts really cost', () => {
 });
 
 it('counts what the writer is told of the comments’ sides and of who says what', async () => {
-  const { answerRequests } = await import('../src/server/questions/estimate.js');
+  const { answerRequests } = await import('../../src/server/questions/estimate.js');
   const { snapshot, posts } = await readersOf(await commented([Array<number>(10).fill(50), [50, 50]]));
   const told = JSON.parse(answerRequests(snapshot, posts).at(-1)!.user);
   expect(told.commentSides).toMatchObject({ read: 12, noSide: 12 });
@@ -351,8 +351,8 @@ describe('a trial of a question with comments', () => {
   });
 
   it('costs more at most where the trial’s reader thought more than is assumed', async () => {
-    const { listModels } = await import('../src/server/llm.js');
-    const { getConfig } = await import('../src/server/config.js');
+    const { listModels } = await import('../../src/server/llm.js');
+    const { getConfig } = await import('../../src/server/config.js');
     const { readerModel, filterModel, reconcilerModel, writerModel } = getConfig().llm;
     const chat = [readerModel || filterModel, reconcilerModel || writerModel].map((id) => ({ id, name: id, promptPrice: 1, completionPrice: 4 }));
     vi.mocked(listModels).mockResolvedValue({ chat, decisions: [] } as never);

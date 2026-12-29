@@ -697,8 +697,13 @@
       "count": 1
     }
   },
-  "tests/questions.api.test.ts": {
+  "tests/questions/reading.api.test.ts": {
     "unicorn/no-useless-spread": {
+      "count": 1
+    }
+  },
+  "tests/questions/trials.api.test.ts": {
+    "no-unused-vars": {
       "count": 1
     }
   },
@@ -720,11 +725,6 @@
   "tests/runRecord.golden.test.ts": {
     "unicorn/no-thenable": {
       "count": 3
-    }
-  },
-  "tests/trials.api.test.ts": {
-    "no-unused-vars": {
-      "count": 1
     }
   }
 }

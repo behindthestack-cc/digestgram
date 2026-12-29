@@ -6,7 +6,7 @@ import type { Column } from '../../shared/questions.js';
 
 /**
  * The number of the texts and rules in the code that a reader's request is made of. The snapshot
- * keeps it. Raise it when one of them changes; tests/readerWording.test.ts notices.
+ * keeps it. Raise it when one of them changes; tests/questions/readerWording.test.ts notices.
  */
 export const READER_WORDING = 3;
 

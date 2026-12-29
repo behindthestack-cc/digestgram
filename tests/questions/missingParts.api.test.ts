@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
-import { staged, writes } from './fixtures/staged.js';
-import type { AnalysisView, FindingView } from '../src/shared/questions.js';
-import { wholeWords } from './helpers/wholeWords.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
+import { staged, writes } from '../fixtures/staged.js';
+import type { AnalysisView, FindingView } from '../../src/shared/questions.js';
+import { wholeWords } from '../helpers/wholeWords.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 /**
  * Reading the missing parts of a question (#109), through the HTTP API with a fake model gateway:
@@ -63,12 +63,12 @@ const world: World = {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  const { registerRuns } = await import('../src/server/api/runs.js');
-  const { registerQuestions } = await import('../src/server/questions/routes.js');
-  const { registerMissingParts } = await import('../src/server/questions/missingRoutes.js');
-  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerRuns } = await import('../../src/server/api/runs.js');
+  const { registerQuestions } = await import('../../src/server/questions/routes.js');
+  const { registerMissingParts } = await import('../../src/server/questions/missingRoutes.js');
+  const { registerDeletion } = await import('../../src/server/api/deletion.js');
   app = appOf(registerRuns, registerQuestions(noCheck), registerMissingParts, registerDeletion);
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
@@ -281,7 +281,7 @@ describe('reading the missing parts', () => {
     reader = (req) => (stuck++ < 2 ? goodReader(req) : new Promise(() => {}));
     const { runId, analysisId } = await start();
     await vi.waitFor(async () => expect((await analysisOf(analysisId)).postsRead).toBeGreaterThan(0));
-    const { failInterruptedRuns } = await import('../src/server/atStart.js');
+    const { failInterruptedRuns } = await import('../../src/server/atStart.js');
     failInterruptedRuns(); // what the next start does
     expect(db.getRun(runId)!.status).toBe('failed');
     reader = goodReader;
@@ -321,7 +321,7 @@ describe('reading the missing parts', () => {
     eachPostOnce();
     expect(await table(analysisId)).toEqual(whole);
 
-    const { rebuildRequests } = await import('../src/server/questions/rebuild.js');
+    const { rebuildRequests } = await import('../../src/server/questions/rebuild.js');
     const rebuilt = rebuildRequests(analysisId).flatMap((r) => (JSON.parse(r.user).posts as Asked[]).map((p) => p.text));
     expect([...rebuilt].sort()).toEqual([...survivors()].sort());
   });
@@ -351,7 +351,7 @@ describe('reading the missing parts', () => {
     expect(cut.unread!.length).toBeGreaterThan(2);
     // Each part has a limit of its own, but the page says the reason once.
     expect(new Set((await analysisOf(analysisId)).parts.filter((p) => p.halves || p.single).map((p) => p.error)).size).toBe(1);
-    const config = (await import('../src/server/config.js')).getConfig();
+    const config = (await import('../../src/server/config.js')).getConfig();
     config.llm.maxConcurrency = 1;
     let first: string | undefined;
     reader = (req, maxTokens) => {
@@ -400,8 +400,8 @@ describe('reading the missing parts', () => {
   });
 
   it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])('ends as if nothing had failed, whatever fails in however many rounds (%i)', async (seed) => {
-    const config = (await import('../src/server/config.js')).getConfig();
-    const { failInterruptedRuns } = await import('../src/server/atStart.js');
+    const config = (await import('../../src/server/config.js')).getConfig();
+    const { failInterruptedRuns } = await import('../../src/server/atStart.js');
     reader = reachingReader;
     const whole = await untroubled();
     read = [];
@@ -499,7 +499,7 @@ describe('reading the missing parts', () => {
   it('asks nothing without a key, and says why', async () => {
     reader = failBeta;
     const { analysisId } = await ask();
-    const { setSecret } = await import('../src/server/secrets.js');
+    const { setSecret } = await import('../../src/server/secrets.js');
     readerCalls = [];
     setSecret('llm.apiKey', null);
     try {
@@ -521,7 +521,7 @@ describe('reading the missing parts', () => {
   });
 
   it('halves a stored cut part of two posts instead of asking it whole again', async () => {
-    const { getConfig } = await import('../src/server/config.js');
+    const { getConfig } = await import('../../src/server/config.js');
     const { partChars } = getConfig().analysis;
     // Two posts to a part.
     getConfig().analysis.partChars = 450;
@@ -571,7 +571,7 @@ describe('reading the missing parts', () => {
     const { analysisId } = await ask();
     const failed = (await analysisOf(analysisId)).parts.filter((p) => p.state !== 'read');
     await storedBefore130(analysisId);
-    const { getConfig } = await import('../src/server/config.js');
+    const { getConfig } = await import('../../src/server/config.js');
     const was = getConfig().analysis.partChars;
     getConfig().analysis.partChars = 100;
     try {

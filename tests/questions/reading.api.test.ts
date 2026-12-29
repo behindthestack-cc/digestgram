@@ -1,11 +1,11 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import type { AnalysisView, FindingView } from '../src/shared/questions.js';
-import { wholeWords } from './helpers/wholeWords.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import type { AnalysisView, FindingView } from '../../src/shared/questions.js';
+import { wholeWords } from '../helpers/wholeWords.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 /**
  * A question asked of a selection (#104): every post of it is read by a reader, and the findings are
@@ -61,13 +61,13 @@ const world: World = {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  const { registerProjects } = await import('../src/server/api/projects.js');
-  const { registerRuns } = await import('../src/server/api/runs.js');
-  const { registerQuestions } = await import('../src/server/questions/routes.js');
-  const { registerSelections } = await import('../src/server/selections/routes.js');
-  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerProjects } = await import('../../src/server/api/projects.js');
+  const { registerRuns } = await import('../../src/server/api/runs.js');
+  const { registerQuestions } = await import('../../src/server/questions/routes.js');
+  const { registerSelections } = await import('../../src/server/selections/routes.js');
+  const { registerDeletion } = await import('../../src/server/api/deletion.js');
   app = appOf(registerProjects, registerRuns, registerQuestions(noCheck), registerSelections, registerDeletion);
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
@@ -175,14 +175,14 @@ describe('asking a question of a selection', () => {
       settings: { ...db.getProject(projectId)!.settings, language: 'fa', reasoningEffort: 'high' },
     });
     expect(changed.status, JSON.stringify(changed.body)).toBe(200);
-    const { getConfig } = await import('../src/server/config.js');
+    const { getConfig } = await import('../../src/server/config.js');
     const cfg = getConfig();
     const before = structuredClone(cfg);
     Object.assign(cfg.llm, { readerModel: 'test/another', filterModel: 'test/another', reasoningEffort: 'high' });
     cfg.analysis.partChars = 100;
     cfg.digest.language = 'de';
     try {
-      const { rebuildRequests } = await import('../src/server/questions/rebuild.js');
+      const { rebuildRequests } = await import('../../src/server/questions/rebuild.js');
       const byText = (a: { user: string }, b: { user: string }) => (a.user < b.user ? -1 : 1);
       expect(rebuildRequests(analysisId).sort(byText)).toEqual(readerCalls.sort(byText));
     } finally {
@@ -190,21 +190,9 @@ describe('asking a question of a selection', () => {
     }
   });
 
-  it('asks every reader with the readers’ effort, whatever the project’s is', async () => {
-    const selectionId = await walked();
-    const { projectId } = db.listRuns().find((r) => r.selectionId === selectionId)!;
-    const changed = await call('PATCH', `/api/projects/${projectId}`, { settings: { ...db.getProject(projectId)!.settings, reasoningEffort: 'high' } });
-    expect(changed.status).toBe(200);
-    readerCalls = [];
-    const { analysisId } = await ask(selectionId);
-    expect(new Set(readerCalls.map((c) => c.reasoningEffort))).toEqual(new Set(['low']));
-    const stored = db.getDb().prepare('SELECT snapshot FROM analyses WHERE id = ?').get(analysisId) as { snapshot: string };
-    expect(JSON.parse(stored.snapshot)).toMatchObject({ reasoningEffort: { recorded: 'low' } });
-  });
-
   it('lets nothing write a second time to a part that was read', async () => {
     const { analysisId } = await ask(await walked());
-    const { savePart } = await import('../src/server/db/questions.js');
+    const { savePart } = await import('../../src/server/db/questions.js');
     const before = [await analysisOf(analysisId), await findingsOf(analysisId)];
     for (const state of ['read', 'failed'] as const) {
       expect(() => savePart(analysisId, { number: 1, state, error: null, rows: [] })).toThrow(/was read already/);

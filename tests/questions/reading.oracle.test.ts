@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
-import type { AnalysisView, FindingView } from '../src/shared/questions.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
+import type { AnalysisView, FindingView } from '../../src/shared/questions.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 /**
  * Two oracles of a question (#104), both read at the fake model gateway and the HTTP API. Every post
@@ -50,10 +50,10 @@ const world: World = {
 beforeAll(async () => {
   let startRun: Pipeline['startRun'];
   ({ db, llm, startRun } = await loadPipeline());
-  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerQuestions } = await import('../../src/server/questions/routes.js');
   app = appOf(registerQuestions(noCheck));
-  cfg = (await import('../src/server/config.js')).getConfig();
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  cfg = (await import('../../src/server/config.js')).getConfig();
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
@@ -327,7 +327,7 @@ describe('whatever happens to the readers', () => {
     answer = (req, nth) => (nth <= 2 ? { findings: [{ post: 1, quote: req.posts[0]!.text, translation: 't', values: {} }] } : new Promise(() => {}));
     const res = await start();
     await vi.waitFor(() => expect(calls).toHaveLength(3));
-    const { failInterruptedRuns } = await import('../src/server/atStart.js');
+    const { failInterruptedRuns } = await import('../../src/server/atStart.js');
     failInterruptedRuns(); // what the next start does
     const run = db.getRun(res.body.runId)!;
     expect(run.status).toBe('failed');

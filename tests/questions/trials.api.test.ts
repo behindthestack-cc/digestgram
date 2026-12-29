@@ -2,12 +2,12 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
-import { wholeWords } from './helpers/wholeWords.js';
-import type { TrialView } from '../src/shared/trials.js';
-import type { QuestionEstimate } from '../src/shared/questionForm.js';
-import { appOf, noCheck } from './helpers/appOf.js';
-import { MAX_DRAW } from '../src/shared/trials.js';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
+import { wholeWords } from '../helpers/wholeWords.js';
+import type { TrialView } from '../../src/shared/trials.js';
+import type { QuestionEstimate } from '../../src/shared/questionForm.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
+import { MAX_DRAW } from '../../src/shared/trials.js';
 
 /** A trial of a question on 20 posts (#110). The main seam is the HTTP API with a fake model gateway. */
 
@@ -62,14 +62,14 @@ const silentNumber = (t: string) => Number(t.match(/Statement (\d+)/)![1]) % 3 =
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  const { registerRuns } = await import('../src/server/api/runs.js');
-  const { registerQuestions } = await import('../src/server/questions/routes.js');
-  const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
-  const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
-  const { registerSelections } = await import('../src/server/selections/routes.js');
-  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerRuns } = await import('../../src/server/api/runs.js');
+  const { registerQuestions } = await import('../../src/server/questions/routes.js');
+  const { registerQuestionForm } = await import('../../src/server/questions/formRoutes.js');
+  const { registerTrials } = await import('../../src/server/questions/trialRoutes.js');
+  const { registerSelections } = await import('../../src/server/selections/routes.js');
+  const { registerDeletion } = await import('../../src/server/api/deletion.js');
   app = appOf(registerRuns, registerQuestions(noCheck), registerQuestionForm, registerTrials, registerSelections, registerDeletion);
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   vi.spyOn(llm, 'listModels').mockResolvedValue({
     chat: MODELS.map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.1, completionPrice: 0.4, description: '' })),
@@ -315,7 +315,7 @@ describe('a trial', () => {
     const left = parts.map((p, i) => (i < 5 ? p : { ...p, state: 'not_reached', error: null, rows: [] }));
     d.prepare('UPDATE trials SET parts_json = ? WHERE id = ?').run(JSON.stringify(left), trialId);
     d.prepare("UPDATE runs SET status = 'running' WHERE id = ?").run(runId);
-    (await import('../src/server/atStart.js')).failInterruptedRuns();
+    (await import('../../src/server/atStart.js')).failInterruptedRuns();
     expect(await view(trialId)).toMatchObject({
       status: 'failed',
       postsRead: 5,
@@ -409,9 +409,9 @@ describe('a trial', () => {
     expect(typed.costUsd!).toBeGreaterThan(short.costUsd!);
     expect(typed.trial!.costUsd!).toBeGreaterThan(short.trial!.costUsd!);
 
-    const { estimateOf } = await import('../src/server/questions/estimate.js');
-    const { snapshotFor } = await import('../src/server/questions/snapshotFor.js');
-    const { readerPosts } = await import('../src/server/readers/split.js');
+    const { estimateOf } = await import('../../src/server/questions/estimate.js');
+    const { snapshotFor } = await import('../../src/server/questions/snapshotFor.js');
+    const { readerPosts } = await import('../../src/server/readers/split.js');
     const asked = { question: long, columns: [{ name: 'Who', description: 'The group that speaks, as the post names it. '.repeat(5), type: 'text' as const, values: [] }] };
     const afresh = estimateOf(snapshotFor(asked, db.getProject(own.projectId)!, own.selectionId), readerPosts(db.listPosts(own.selectionId, { stage: 'jev' })), {
       reader: { prompt: 0.1, completion: 0.4 },
@@ -479,8 +479,8 @@ describe('a trial', () => {
     const res = await call<{ runId: string }>('POST', `/api/selections/${own.selectionId}/trials`, { question: 'q', columns: [], draw: 1, partChars: 1 });
     runId = res.body.runId;
     expect((await waitForRun(db, runId)).status).toBe('cancelled');
-    const { measuredByTrial } = await import('../src/server/questions/fromTrial.js');
-    const { parseQuestionSnapshot } = await import('../src/server/snapshot.js');
+    const { measuredByTrial } = await import('../../src/server/questions/fromTrial.js');
+    const { parseQuestionSnapshot } = await import('../../src/server/snapshot.js');
     const { snapshot } = db.getDb().prepare('SELECT snapshot FROM trials WHERE run_id = ?').get(runId) as { snapshot: string };
     // Every request is about one post and is charged 50 tokens.
     expect(measuredByTrial(own.selectionId, parseQuestionSnapshot(snapshot))).toMatchObject({ outputTokensPerPost: 50 });
