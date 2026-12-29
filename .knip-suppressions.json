@@ -1,0 +1,472 @@
+{
+  "version": 1,
+  "suppressions": {
+    "scripts/cheapJudge/score.ts": {
+      "exports": {
+        "UNCLEAR": {}
+      }
+    },
+    "scripts/commentJudgement/check.ts": {
+      "exports": {
+        "disagree": {}
+      }
+    },
+    "scripts/commentJudgement/command.ts": {
+      "exports": {
+        "DEFAULT_MAX_USD": {},
+        "HELP": {}
+      }
+    },
+    "scripts/commentJudgement/input.ts": {
+      "types": {
+        "SamplePost": {}
+      }
+    },
+    "scripts/commentJudgement/report.ts": {
+      "exports": {
+        "kappa": {},
+        "wilson": {}
+      }
+    },
+    "scripts/jevLanguages/report.ts": {
+      "exports": {
+        "correctedMissed": {}
+      }
+    },
+    "scripts/mistakes/stryker.ts": {
+      "exports": {
+        "placesOf": {}
+      }
+    },
+    "scripts/scopeMeasure/blind.ts": {
+      "types": {
+        "BlindBandRow": {}
+      }
+    },
+    "scripts/scopeMeasure/run.ts": {
+      "exports": {
+        "SHARES": {}
+      },
+      "types": {
+        "Perturbed": {}
+      }
+    },
+    "scripts/scopeMeasure/summary.ts": {
+      "types": {
+        "Wrong": {}
+      }
+    },
+    "scripts/scopeMeasure/world.ts": {
+      "exports": {
+        "BLIND_EACH": {}
+      }
+    },
+    "scripts/writerAb/ab.ts": {
+      "types": {
+        "Measured": {},
+        "PromptKind": {},
+        "Variant": {}
+      }
+    },
+    "scripts/writerAb/old050/llmFilter.ts": {
+      "exports": {
+        "FILTER_POST_CHARS": {},
+        "FILTER_TEMPERATURE": {}
+      }
+    },
+    "scripts/writerAb/old050/writer.ts": {
+      "exports": {
+        "writerRules": {}
+      }
+    },
+    "scripts/writerAb/oldWriterPrompt.ts": {
+      "exports": {
+        "oldSystemPrompt": {},
+        "oldUserPrompt": {}
+      }
+    },
+    "src/client/SnapshotValue.tsx": {
+      "exports": {
+        "yesNo": {}
+      }
+    },
+    "src/client/collections/SelectionRow.tsx": {
+      "exports": {
+        "digestCost": {}
+      }
+    },
+    "src/client/merge/FirstSelection.tsx": {
+      "exports": {
+        "TemplateCard": {}
+      }
+    },
+    "src/client/names.ts": {
+      "exports": {
+        "windowLength": {}
+      }
+    },
+    "src/client/questions/Trial.tsx": {
+      "exports": {
+        "useTrial": {}
+      }
+    },
+    "src/client/questions/draft.ts": {
+      "exports": {
+        "ROLES": {}
+      }
+    },
+    "src/client/scopeCheck/MadeFor.tsx": {
+      "exports": {
+        "MADE_FOR_CRITERIA": {}
+      }
+    },
+    "src/client/scopeCheck/ScopeCheckSection.tsx": {
+      "exports": {
+        "CITED_WORDS": {},
+        "CheckBox": {},
+        "TIME_WORDS": {}
+      }
+    },
+    "src/server/appSettings.ts": {
+      "exports": {
+        "EFFORT_CHOICES": {}
+      }
+    },
+    "src/server/changes/compare.ts": {
+      "exports": {
+        "sameLine": {}
+      }
+    },
+    "src/server/changes/groups.ts": {
+      "types": {
+        "Group": {}
+      }
+    },
+    "src/server/combine/merge.ts": {
+      "exports": {
+        "postKey": {}
+      },
+      "types": {
+        "MergedPost": {}
+      }
+    },
+    "src/server/combine/read.ts": {
+      "types": {
+        "Walk": {}
+      }
+    },
+    "src/server/combined/criteria.ts": {
+      "exports": {
+        "CHANGES_TOPIC_START": {}
+      }
+    },
+    "src/server/days/words.ts": {
+      "types": {
+        "CalendarName": {}
+      }
+    },
+    "src/server/db/comments.ts": {
+      "exports": {
+        "COMMENT_PAGE": {}
+      }
+    },
+    "src/server/db/refresh.ts": {
+      "exports": {
+        "nameAndTime": {}
+      }
+    },
+    "src/server/db/runs.ts": {
+      "exports": {
+        "WALK_SELECTION_NAME": {}
+      }
+    },
+    "src/server/db/trials.ts": {
+      "exports": {
+        "TRIALS_KEPT": {}
+      }
+    },
+    "src/server/export/question.ts": {
+      "exports": {
+        "findingsCsv": {},
+        "questionNote": {}
+      }
+    },
+    "src/server/filter/secondReader.ts": {
+      "exports": {
+        "DEFAULT_READER": {},
+        "READER_POST_CHARS": {}
+      }
+    },
+    "src/server/findingNews/answer.ts": {
+      "exports": {
+        "inputOf": {}
+      }
+    },
+    "src/server/findingNews/request.ts": {
+      "exports": {
+        "EDITED_EXAMPLES": {},
+        "OTHER_EXAMPLES": {},
+        "within": {}
+      }
+    },
+    "src/server/interview.ts": {
+      "exports": {
+        "SummarySchema": {}
+      }
+    },
+    "src/server/outputLimit.ts": {
+      "exports": {
+        "MOST_OUTPUT_TOKENS": {}
+      }
+    },
+    "src/server/pipeline/digest.ts": {
+      "exports": {
+        "READER_TEMPERATURE": {}
+      },
+      "types": {
+        "Criteria": {}
+      }
+    },
+    "src/server/pipeline/oldSelection.ts": {
+      "exports": {
+        "MECHANICAL_GIST_CHARS": {},
+        "POST_OVERHEAD_CHARS": {}
+      },
+      "types": {
+        "CorpusReporter": {},
+        "FilterCallbacks": {},
+        "FilterResult": {},
+        "StoredVerdict": {}
+      }
+    },
+    "src/server/pipeline/proofread.ts": {
+      "exports": {
+        "proofreadSystemPrompt": {}
+      }
+    },
+    "src/server/planner.ts": {
+      "exports": {
+        "LOOKUP_CHANNELS": {},
+        "LOOKUP_POSTS": {}
+      }
+    },
+    "src/server/reconciler/check.ts": {
+      "duplicates": {
+        "groupSchema|mergeSchema": {}
+      }
+    },
+    "src/server/reconciler/requests.ts": {
+      "exports": {
+        "MOST_PUT_TOGETHER": {},
+        "NAMES_AT_ONCE": {}
+      }
+    },
+    "src/server/refresh/sameChannels.ts": {
+      "exports": {
+        "NO_PUBLIC_NAME": {}
+      }
+    },
+    "src/server/runs.ts": {
+      "types": {
+        "AtStart": {}
+      }
+    },
+    "src/server/sample.ts": {
+      "exports": {
+        "SAMPLE_POSTS": {},
+        "SAMPLE_POSTS_PER_SEED": {},
+        "chooseSamplePosts": {}
+      }
+    },
+    "src/server/snapshot.ts": {
+      "exports": {
+        "analysisV3": {},
+        "analysisV4": {},
+        "analysisV5": {},
+        "collectionV2": {},
+        "collectionV3": {},
+        "selectionV3": {},
+        "selectionV4": {}
+      },
+      "types": {
+        "CollectionV2": {},
+        "SelectionV2": {},
+        "SelectionV3": {},
+        "SelectionV4": {}
+      }
+    },
+    "src/server/structuredChat.ts": {
+      "types": {
+        "WebSearchInfo": {}
+      }
+    },
+    "src/shared/changes.ts": {
+      "types": {
+        "ChannelState": {}
+      }
+    },
+    "src/shared/collections.ts": {
+      "types": {
+        "CollectionCounts": {}
+      }
+    },
+    "src/shared/combinePreview.ts": {
+      "types": {
+        "PreviewSide": {}
+      }
+    },
+    "src/shared/commentFind.ts": {
+      "exports": {
+        "HOSTILE_DEFAULT": {}
+      }
+    },
+    "src/shared/commentFindingCounts.ts": {
+      "exports": {
+        "isCommentFinding": {}
+      }
+    },
+    "src/shared/commentQuestions.ts": {
+      "exports": {
+        "MAX_OPTION_WORDS": {},
+        "MIN_OPTIONS": {}
+      }
+    },
+    "src/shared/merge.ts": {
+      "types": {
+        "MergedPart": {}
+      }
+    },
+    "src/shared/newSelection.ts": {
+      "types": {
+        "ChannelPreview": {},
+        "RulePost": {}
+      }
+    },
+    "src/shared/origin.ts": {
+      "types": {
+        "OriginAsked": {}
+      }
+    },
+    "src/shared/prompts.ts": {
+      "types": {
+        "CopiedFrom": {}
+      }
+    },
+    "src/shared/questions.ts": {
+      "types": {
+        "AnalysisMadeFrom": {},
+        "CommentBesidePost": {},
+        "TakenOver": {}
+      }
+    },
+    "src/shared/reasons.ts": {
+      "exports": {
+        "REASON_WORDS": {}
+      }
+    },
+    "src/shared/refresh.ts": {
+      "types": {
+        "RefreshChannels": {}
+      }
+    },
+    "src/shared/scopeCheck.ts": {
+      "types": {
+        "LargerSample": {}
+      }
+    },
+    "src/shared/selectionThresholds.ts": {
+      "exports": {
+        "MEASURED": {},
+        "SHIPPED_WALK": {}
+      }
+    },
+    "src/shared/thenRun.ts": {
+      "duplicates": {
+        "DIGEST|UNSET_CHOICE": {}
+      }
+    },
+    "src/shared/types.ts": {
+      "types": {
+        "AnswerHow": {},
+        "ChannelStatus": {},
+        "OpenRouterStatus": {},
+        "RunFunnel": {},
+        "TelegramStatus": {},
+        "WalkTopicStats": {}
+      }
+    },
+    "src/shared/warnings.ts": {
+      "exports": {
+        "noAnswerShare": {}
+      },
+      "types": {
+        "WarningKind": {}
+      }
+    },
+    "src/shared/wayOut.ts": {
+      "exports": {
+        "NARROW_FROM": {},
+        "NARROW_SHARE": {}
+      }
+    },
+    "tests/fixtures/bubble.ts": {
+      "duplicates": {
+        "defaultWorld|world": {}
+      },
+      "exports": {
+        "world": {}
+      },
+      "types": {
+        "WorldChannel": {}
+      }
+    },
+    "tests/fixtures/memoryBubble.ts": {
+      "types": {
+        "MemoryChannel": {}
+      }
+    },
+    "tests/fixtures/scopeApp.ts": {
+      "types": {
+        "Gate": {},
+        "ScopeAsk": {}
+      }
+    },
+    "tests/helpers/mergeWorld.ts": {
+      "exports": {
+        "DAY": {}
+      }
+    },
+    "tests/helpers/realProjectsOracle.ts": {
+      "exports": {
+        "AI_PROJECT_ID": {},
+        "PHP_PROJECT_ID": {}
+      }
+    },
+    "tests/helpers/refreshApp.ts": {
+      "exports": {
+        "GATE": {}
+      }
+    },
+    "tests/helpers/refreshWorld.ts": {
+      "exports": {
+        "port": {}
+      }
+    },
+    "tests/helpers/structuredChatOracle.ts": {
+      "exports": {
+        "MODEL": {},
+        "captureConsole": {},
+        "fenced": {},
+        "inProse": {},
+        "mockFetch": {},
+        "normaliseLine": {},
+        "plain": {}
+      }
+    },
+    "tests/helpers/walkOracle.ts": {
+      "types": {
+        "SeedSpec": {}
+      }
+    }
+  }
+}

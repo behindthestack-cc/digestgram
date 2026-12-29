@@ -1,0 +1,23 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // What is started by name and so imported nowhere: the client's start, the scripts, the tests, their set-up files
+  // and the files that tests load into a process. `src/server/main.ts` is found by itself.
+  "entry": [
+    "src/client/main.tsx",
+    "scripts/*.{ts,mjs}",
+    // Named as strings in the workflow and in Stryker's settings.
+    "scripts/mistakes/{ci,pickPlugin,vitest.config}.ts",
+    "tests/**/*.test.{ts,tsx}",
+    "tests/helpers/*.setup.ts",
+    "tests/helpers/{fake,preload,hanging}*.ts",
+    "modules.mjs"
+  ],
+  "project": ["src/**/*.{ts,tsx,css}", "scripts/**/*.{ts,mjs}", "tests/**/*.{ts,tsx}"],
+  "ignoreDependencies": [
+    // dependency-cruiser loads it to read the imports (scripts/check-modules.mjs).
+    "@swc/core",
+    // `npx stryker` runs it, and Stryker's settings name the runner as a string.
+    "@stryker-mutator/core",
+    "@stryker-mutator/vitest-runner"
+  ]
+}
