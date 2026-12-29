@@ -77,7 +77,6 @@ describe('the examples', () => {
   });
 });
 
-
 describe('the examples, at their edges', () => {
   const one = (text: string, words: string[] = ['dredger']) => examplesOf([post('North', 0.9, text)], words, 1)[0]!;
 

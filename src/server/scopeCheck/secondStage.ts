@@ -445,8 +445,8 @@ function raisedByKnown(posts: number, sampled: StageEstimate['leftOut'], share: 
 
 /**
  * The share no lower than without what a person dismissed, and no higher than what they say matters
- * leaves room for: that is certain, also of the search’s posts (#167). `said` of `certain` posts remain
- * once a slip is allowed for.
+ * leaves room for: that is certain, also of the search’s posts (#167). Of the `said` posts, `certain`
+ * remain once a slip is allowed for.
  */
 function bounded(share: Range | null, shareFrom: number, selectedHigh: number, said: number, certain: number): Range | null {
   if (!share) return share;
@@ -485,15 +485,16 @@ export function estimateStages(selected: StageGroup, leftOut: StageGroup, limits
   let b: StageEstimate['leftOut'] = sampled!;
   let shown = share;
   if (known) ({ leftOut: b, share: shown } = raisedByKnown(leftOut.posts, b, shown, asAnswered, a!, known, slipped));
+  if (!measured) return { state: 'not_measured', selected: a!, leftOut: b, share: null, results: [] };
   const said = known?.byHand ?? 0;
   const byHand = Math.max(0, said - slipped);
   shown = bounded(shown, shareFrom, a!.high, said, byHand);
   return {
-    state: measured ? 'measured' : 'not_measured',
+    state: 'measured',
     selected: a!,
     leftOut: b,
-    share: measured ? shown : null,
-    results: measured ? resultsOf(shown, { low: Math.max(total.low, byHand), high: b.missed ? Math.max(total.high, a!.high + b.high) : total.high }, limits) : [],
+    share: shown,
+    results: resultsOf(shown, { low: Math.max(total.low, byHand), high: b.missed ? Math.max(total.high, a!.high + b.high) : total.high }, limits),
   };
 }
 

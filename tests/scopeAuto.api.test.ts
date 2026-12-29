@@ -198,6 +198,7 @@ describe('a project’s own values', () => {
 
   it.each([
     [{ fitsShare: 0.4 }, '“Fits from” has to be above “May miss from”.'],
+    [{ fitsShare: 0.6, mayMissShare: 0.6 }, '“Fits from” has to be above “May miss from”.'],
     // What a page sends for a field with text in it.
     [{ mayMissShare: null }, '“May miss from” is a share from 0 to 1.'],
     [{ tooLittle: null }, '“Too little under” is a whole number.'],

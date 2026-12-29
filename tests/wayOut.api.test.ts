@@ -428,6 +428,13 @@ describe('a question that fits, about a few posts of a large selection', () => {
     }
   });
 
+  it('says nothing where the question can’t be asked as it is, with two columns of one name', async () => {
+    const columns = ['Who', 'who'].map((name) => ({ name, description: `${name} speaks of it`, type: 'text', values: [] }));
+    const twice = await checked(selectionId, { selected: 700, leftOut: 20, columns });
+    expect(twice.check.measurement.results).toEqual(['fits']);
+    expect(await wayOut(twice.checkId)).toMatchObject({ way: null, sentence: null });
+  });
+
   // The last one here: it deletes the selection.
   it('says nothing when the selection is deleted while the question is priced', async () => {
     const { deletePart, deletionOf } = await import('../src/server/db/deletion.js');

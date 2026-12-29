@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { groupsOf } from '../src/server/scopeCheck/groups.js';
-import { openIn, openShare } from '../src/server/scopeCheck/judged.js';
+import { openShare } from '../src/server/scopeCheck/judged.js';
 import { estimateOfRows } from '../src/server/scopeCheck/ofRows.js';
-import { scopeSettingsSchema } from '../src/server/scopeCheck/projectSettings.js';
 import type { GroupablePost, PostRow } from '../src/server/db/scopeChecks.js';
 import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
 
@@ -22,7 +21,8 @@ describe('the part of a band’s “yes” that nobody judged', () => {
   it('is that of the whole group where the model said no yes and a person added one', () => {
     const none = { read: 5, confirmed: 0, judged: { of: 0, change: 1 } };
     const group = { bands: [none, { read: 10, confirmed: 4, judged: { of: 2, change: 0 } }] };
-    expect(openShare(group)(none)).toBe(openIn(group));
+    // Of the group's 4 yes a person judged 2.
+    expect(openShare(group)(none)).toBe(0.5);
   });
 });
 
@@ -58,12 +58,5 @@ describe('the estimate from a check’s posts', () => {
 
   it('allows for a slip about a sampled post in its whole band', () => {
     expect(estimate(dismiss(both(), 'left_out', 10), 4000).leftOut.high).toBeGreaterThan(1630);
-  });
-});
-
-describe('a project’s limits for a scope check', () => {
-  it('must leave room between “Fits from” and “May miss from”', () => {
-    expect(scopeSettingsSchema.safeParse({ fitsShare: 0.6, mayMissShare: 0.6 }).success).toBe(false);
-    expect(scopeSettingsSchema.safeParse({ fitsShare: 0.7, mayMissShare: 0.6 }).success).toBe(true);
   });
 });

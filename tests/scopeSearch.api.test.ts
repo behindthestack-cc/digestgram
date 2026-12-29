@@ -578,4 +578,31 @@ describe('what a search and its sample leave behind', () => {
     chatPrice = 0.5;
     expect(await readsUpTo(1)).toBeLessThan(await readsUpTo(0.02));
   });
+
+  it('names a cost for the larger sample that holds asking for words again, where that failed', async () => {
+    const selectionId = await walked([...many(60, { kept: true, match: true }), ...many(200)]);
+    suggest = () => {
+      throw new Error('no such model');
+    };
+    const { check } = await checked(selectionId, { selected: 60, leftOut: 10 });
+    const { selected, leftOut, costUsd } = check.larger!;
+    const estimate = async (body: object) =>
+      (await call<{ estimate: ScopeEstimate }>('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...QUESTION, selected, leftOut, ...body })).body.estimate.costUsd!;
+    expect(costUsd).toBeCloseTo(await estimate({}), 10);
+    expect(costUsd).toBeGreaterThan(await estimate({ words: [] }));
+  });
+
+  it('offers no larger sample where every post was asked, also when more of them could be read now', async () => {
+    const selectionId = await walked([...many(60, { kept: true, match: true }), ...many(2, { match: true, says: '[unsure]' }), ...many(70, { says: '[unsure]' }), ...many(30)]);
+    // Too dear to read them all, so that the result stays open for most draws: the first of those is taken.
+    chatPrice = 0.4;
+    const drawn = async (seed: number): Promise<string> => {
+      const { checkId, check } = await checked(selectionId, { selected: 2000, leftOut: 2000, words: [], seed, postQuestion: `Is it about this, ${seed}?` });
+      return check.measurement.results.length > 1 ? checkId : drawn(seed + 1);
+    };
+    const checkId = await drawn(1);
+    expect((await view(checkId)).reading).toMatchObject({ limited: true });
+    chatPrice = 0.01;
+    expect(await view(checkId)).toMatchObject({ larger: null });
+  });
 });

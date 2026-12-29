@@ -164,6 +164,8 @@ describe('a digest’s check', () => {
     // Also of a digest from before the check.
     getDb().prepare('DELETE FROM checks_of_runs').run();
     expect((await linked(id)).why).toContain('Jev was switched off');
+    // And of one that was deleted while its page was open.
+    expect(await press('dig_gone')).toMatchObject({ status: 404, body: { error: expect.stringContaining('The selection of this digest isn’t there any more') } });
   });
 
   it('starts by itself where the user says so: Settings or the project, and never where the check is off', async () => {

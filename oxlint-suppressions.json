@@ -484,11 +484,6 @@
       "count": 1
     }
   },
-  "src/server/scopeCheck/secondStage.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/server/selections/estimate.ts": {
     "no-unused-vars": {
       "count": 2

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { estimateStages, planReading, randoms, surelyMatching, type SaidBand, type StageGroup } from '../src/server/scopeCheck/secondStage.js';
 import { largerSample } from '../src/server/scopeCheck/larger.js';
 import { withKnown, type KnownPosts } from '../src/server/scopeCheck/estimate.js';
-import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
+import { DEFAULT_LIMITS, type ScopeMeasurement } from '../src/shared/scopeCheck.js';
+import { resultSentence } from '../src/shared/scopeCheckWords.js';
 
 /** The numbers of a check's second stage (#147), one rule at a time; the oracle has them all together. */
 
@@ -222,8 +223,24 @@ describe('the rules of the second stage at their edges', () => {
     expect(estimateStages(read, nothing, DEFAULT_LIMITS, 2000, known).leftOut.low).toBe(10);
   });
 
+  it('says a share also where no selected post matches and the one a person found may be a slip', () => {
+    const one = { ...none, posts: 1, asked: 1, bands: none.bands.map((b, h) => (h === 5 ? { answered: 1, read: 1, confirmed: 0, judged: { of: 0, change: 1 } } : b)) };
+    const known: KnownPosts = { matching: 1, surely: 1, byHand: 1, found: 0, foundMatching: 0, foundOpen: 0, rest: { answered: 1, matching: 1, refused: 0 } };
+    const answers = [{ matters: true, band: 5 }];
+    expect(estimateStages(none, one, DEFAULT_LIMITS, 2000, known, { answers }).share).toEqual({ low: 0, high: 0 });
+  });
+
   it('gives no share of a collection without posts', () => {
     expect(estimate(none, none).share).toBeNull();
+  });
+
+  it('can’t tell for criteria that left out many doubted posts, where the second model may have missed some of them', () => {
+    // It called 160 of the 200 selected posts matching, and 25 of the 100 doubted ones among 200 left out.
+    const selected = group(800, [0, 0, 0, 0, 40, 60, 100], [0, 0, 0, 0, 40, 60, 100], [0, 0, 0, 0, 24, 44, 92]);
+    const leftOut = group(1200, [100, 30, 30, 40, 0, 0, 0], [10, 30, 30, 40], [0, 3, 8, 14]);
+    const of = estimateStages(selected, leftOut, DEFAULT_LIMITS, undefined, undefined, { byJev: true });
+    const counted = { ...of, selected: { ...of.selected, posts: 800, asked: 200, answered: 200, matching: 160 }, leftOut: { ...of.leftOut, posts: 1200, asked: 200, answered: 200, matching: 25 } };
+    expect(resultSentence(counted as ScopeMeasurement, 'criteria')).toBe('This check can’t tell whether the filter kept the posts that matter.');
   });
 
   it('counts a limit that the range just reaches as reached', () => {
@@ -258,5 +275,18 @@ describe('the rules of the second stage at their edges', () => {
     const selected = group(300, [0, 0, 0, 0, 0, 40, 0]);
     const leftOut = group(200, [19, 0, 0, 0, 0, 1, 0]);
     expect(await largerSample({ selected, leftOut }, DEFAULT_LIMITS, 0)).toEqual({ selected: 40, leftOut: 45, all: false });
+  });
+
+  it('offers all posts where the next larger sample would hold exactly 80 % of them', async () => {
+    // 46 of 75 were asked, so the next size is 60.
+    const selected = group(60, [0, 0, 0, 0, 0, 60, 0]);
+    const leftOut = group(75, [44, 0, 0, 0, 0, 2, 0]);
+    expect(await largerSample({ selected, leftOut }, DEFAULT_LIMITS, 0)).toEqual({ selected: 60, leftOut: 75, all: true });
+  });
+
+  it('offers no larger sample where posts from 0.15 on that nobody read may as well match as not', async () => {
+    const selected = group(100, [10, 0, 0, 0, 0, 30, 0], [0, 0, 0, 0, 0, 30], [0, 0, 0, 0, 0, 30]);
+    const leftOut = group(200, [35, 0, 5, 0, 0, 0, 0]);
+    expect(await largerSample({ selected, leftOut }, DEFAULT_LIMITS, 500)).toBeNull();
   });
 });
