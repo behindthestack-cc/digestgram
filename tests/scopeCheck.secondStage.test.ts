@@ -21,6 +21,12 @@ const LEFT = group(5140, [1010, 110, 36, 20, 10, 6, 8], [10, 30, 36, 20, 10, 6, 
 describe('the plan of a reading', () => {
   const total = (plan: number[][]) => plan.flat().reduce((a, b) => a + b, 0);
 
+  it('goes on where the reading of the sample before stopped: first to the band nobody has read', () => {
+    const hundred = group(1000, [100, 100, 100, 100, 100, 100, 100]);
+    const read = [[16, 16, 16, 16, 16, 16, 16], [16, 16, 16, 16, 0, 16, 16]];
+    expect(planReading(hundred, hundred, 16, read)[1]![4]).toBe(16);
+  });
+
   it('gives out the whole budget and never more', () => {
     for (let budget = 0; budget <= 420; budget += 7) {
       const plan = planReading(group(1015, [90, 70, 60, 40, 20, 10, 10]), group(4485, [400, 280, 240, 160, 80, 25, 15]), budget);
@@ -37,6 +43,28 @@ describe('the range of the second stage', () => {
       expect(without.high, `band ${h}`).toBeGreaterThanOrEqual(all.high - 0.01);
       expect(without.low, `band ${h}`).toBeLessThanOrEqual(all.low + 0.01);
     }
+  });
+
+  it('takes no post that Jev is sure of for matching where the reader read none of them', () => {
+    const sure = group(400, [0, 0, 0, 0, 0, 0, 400]);
+    expect(estimate(sure, group(400, [400, 0, 0, 0, 0, 0, 0], [10])).selected.high).toBeLessThan(400);
+  });
+
+  it('counts under 0.05 only the posts that were found as certain', () => {
+    // 8 of the 10 posts read there were confirmed: of 5,000 posts that is no 4,000 for certain.
+    const selected = group(6000, [5000, 0, 0, 0, 0, 100, 0], [10, 0, 0, 0, 0, 100], [8, 0, 0, 0, 0, 60]);
+    expect(estimate(selected, group(1000, [100, 0, 0, 0, 0, 0, 0], [10])).share!.low).toBeLessThan(0.9);
+  });
+
+  it('never ends the share below where it begins, whatever a person’s answers raise it to', () => {
+    const good = group(1000, [0, 0, 0, 0, 0, 100, 0], [0, 0, 0, 0, 0, 100], [0, 0, 0, 0, 0, 90]);
+    const dismissed = estimateStages(good, good, DEFAULT_LIMITS, 2000, undefined, { shareFrom: 1 }).share!;
+    expect(dismissed.low).toBeLessThanOrEqual(dismissed.high);
+    // And 50 posts a person says matter, beside 100 selected ones.
+    const known: KnownPosts = { matching: 50, found: 50, foundMatching: 50, foundOpen: 0, byHand: 50, rest: { answered: 50, matching: 0, refused: 0 } };
+    const all = group(100, [0, 0, 0, 0, 0, 100, 0], [0, 0, 0, 0, 0, 100], [0, 0, 0, 0, 0, 100]);
+    const both = estimateStages(all, group(100, [100, 0, 0, 0, 0, 0, 0], [100]), DEFAULT_LIMITS, 2000, known, { shareFrom: 1 }).share!;
+    expect(both.low).toBeLessThanOrEqual(both.high);
   });
 
   it('says nothing for certain after the first request', () => {

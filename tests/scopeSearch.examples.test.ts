@@ -54,4 +54,26 @@ describe('the examples', () => {
     const [example] = examplesOf([post('North', 0.9, '👨‍👩‍👧'.repeat(200))], [], 1);
     expect(shown(example!.parts).length % '👨‍👩‍👧'.length).toBe(0);
   });
+
+  it('begin and end between two words of a long post', () => {
+    const text = 'Nothing of note happened on the quay today. '.repeat(20) + 'And then, the dredger is back. ' + 'The boats left, as they always did before. '.repeat(20);
+    const [example] = examplesOf([post('North', 0.9, text)], ['dredger'], 1);
+    const at = text.indexOf(shown(example!.parts));
+    expect([text[at - 1], text[at + shown(example!.parts).length]]).toEqual([' ', ' ']);
+  });
+
+  it('show the text once where two marked words overlap', () => {
+    const [example] = examplesOf([post('North', 0.9, 'The dredger is back.')], ['dredger', 'redge', 'dgerr'], 1);
+    expect(shown(example!.parts)).toBe('The dredger is back.');
+    expect(marked(example!.parts)).toEqual(['dredger']);
+  });
+
+  it('are first those the second model says match, also before a post Jev is surer of', () => {
+    const confirmed = (channel: string, probability: number) => ({ ...post(channel, probability), confirmed: true });
+    const [a, b, c, d] = [confirmed('North', 0.92), confirmed('North', 0.91), post('South', 0.95), confirmed('East', 0.6)];
+    expect(examplesOf([c, d, b, a], [], 4).map((e) => e.postId)).toEqual([a.postId, b.postId, d.postId, c.postId]);
+    // No turn of its channel puts the unconfirmed post between two confirmed ones.
+    expect(examplesOf([c, b, a], [], 3).map((e) => e.postId)).toEqual([a.postId, b.postId, c.postId]);
+  });
 });
+
