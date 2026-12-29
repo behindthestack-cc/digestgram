@@ -40,6 +40,8 @@ export interface Result {
   /** `count`: how many tests bear this name in this file. They can't be told apart. */
   tests: { file: string; name: string; count?: number }[];
   mistakes: Mistake[];
+  /** Tests that were red once without any mistake, and green when run again. */
+  redOnce?: string[];
 }
 
 export const isNoticed = (m: Mistake) => m.status === 'noticed' || m.status === 'timeout' || m.status === 'error';
@@ -65,10 +67,10 @@ export const counts = (r: Result) => {
 
 export function summary(r: Result): string {
   const c = counts(r);
-  return `${r.module} at ${r.commit.slice(0, 8)}: ${c.all} mistakes, ${c.noticed} noticed (${c.timeouts} by timeout, ${c.errors} by error), ${c.notNoticed + c.notReached} not noticed (${c.notReached} no test reaches). ${r.tests.length} tests, ${Math.round(r.seconds / 60)} min.`;
+  return `${r.module} at ${r.commit.slice(0, 8)}: ${c.all} mistakes, ${c.noticed} noticed (${c.timeouts} by timeout, ${c.errors} by error), ${c.notNoticed + c.notReached} not noticed (${c.notReached} no test reaches). ${r.tests.length} tests, ${Math.round(r.seconds / 60)} min.${r.redOnce ? `\nRed once without any mistake, green when run again: ${r.redOnce.join('; ')}` : ''}`;
 }
 
-export const place = (m: Mistake) => `${m.file}:${m.line} ${m.kind} \`${m.was}\` -> \`${m.now}\``;
+export const place = (m: Pick<Mistake, 'file' | 'line' | 'kind' | 'was' | 'now'>) => `${m.file}:${m.line} ${m.kind} \`${m.was}\` -> \`${m.now}\``;
 export const testName = (t: { file: string; name: string }) => `${t.file} > ${t.name}`;
 /** Whether the result knows what no test is named for, and how many tests bear one name. */
 export const isComplete = (r: Result) => r.mistakes.every((m) => m.unnamed) && r.tests.every((t) => t.count);
