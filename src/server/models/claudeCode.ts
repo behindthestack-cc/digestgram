@@ -35,7 +35,7 @@ const PASSED_ON = new Set([
 ]);
 const PASSED_ON_PREFIXES = ['LC_', 'XDG_', 'SSL_CERT_'];
 
-function environment(): NodeJS.ProcessEnv {
+function environment(maxTokens?: number): NodeJS.ProcessEnv {
   const passed = Object.entries(process.env).filter(([name]) => {
     const upper = name.toUpperCase();
     return PASSED_ON.has(upper) || PASSED_ON_PREFIXES.some((prefix) => upper.startsWith(prefix));
@@ -46,6 +46,7 @@ function environment(): NodeJS.ProcessEnv {
     CLAUDE_CODE_MAX_RETRIES: '0',
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     DISABLE_AUTOUPDATER: '1',
+    ...(maxTokens === undefined ? {} : { CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(maxTokens) }),
   };
 }
 
@@ -62,12 +63,12 @@ interface Ended {
  * Runs `claude` in an empty folder, in a process group of its own, so that Ctrl-C reaches the app first and
  * ending the program ends what it started. `stop` is asked about every line and ends the program when it says so.
  */
-async function runProgram(args: string[], input: string, timeoutMs: number, stop?: (line: string) => boolean): Promise<Ended> {
+async function runProgram(args: string[], input: string, timeoutMs: number, stop?: (line: string) => boolean, maxTokens?: number): Promise<Ended> {
   // The folder's path reaches the model, so it says nothing about the user or the project.
   const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'claude-'));
   try {
     return await new Promise<Ended>((resolve) => {
-      const child = spawn('claude', args, { cwd, env: environment(), detached: true, windowsHide: true });
+      const child = spawn('claude', args, { cwd, env: environment(maxTokens), detached: true, windowsHide: true });
       let stdout = '';
       let stderr = '';
       let cut: Ended['cut'] = null;
@@ -143,6 +144,16 @@ const resultEvent = z.object({
   api_error: z.string().nullish(),
   api_error_status: z.number().nullish(),
 });
+const assistantEvent = z.object({
+  type: z.literal('assistant'),
+  message: z.object({
+    model: z.string(),
+    content: z.array(z.object({ type: z.string(), text: z.string().optional() })),
+    usage: tokenCount.nullish(),
+  }),
+});
+/** Without tools, only Claude Code's own request to go on with an answer that was cut off. */
+const askedToGoOn = z.object({ type: z.literal('user'), message: z.object({ content: z.array(z.object({ type: z.string() })) }) });
 const window = z.object({ utilization: z.number().nullish(), resetsAt: z.number().nullish() });
 const rateLimitEvent = z.object({
   type: z.literal('rate_limit_event'),
@@ -179,7 +190,8 @@ export interface UsageLimit {
 }
 
 export type ClaudeReply =
-  | { ok: true; text: string; usage: ClaudeUsage }
+  /** `cutOff`: it was longer than its limit, and `text` is what had been written by then. */
+  | { ok: true; text: string; usage: ClaudeUsage; cutOff?: true }
   /** `status` is HTTP's, where the program says one. */
   | { ok: false; failure: ClaudeFailure; status?: number; limit?: UsageLimit };
 
@@ -194,6 +206,8 @@ export interface ClaudeRequest {
   prompt: string;
   model: string;
   timeoutMs: number;
+  /** The longest answer, thinking included. */
+  maxTokens?: number;
 }
 
 /** Every part of what was read counts, whether it was cached or not. */
@@ -232,13 +246,40 @@ interface Seen {
   keySource?: string;
   result?: Result;
   limit?: RateLimit;
+  /** The answer's text and what its first piece read and wrote, as far as it came. */
+  text: string;
+  first?: z.infer<typeof tokenCount>;
+  cutOff?: boolean;
+}
+
+function readPiece(seen: Seen, event: unknown): void {
+  const written = assistantEvent.safeParse(event).data?.message;
+  // `<synthetic>`: Claude Code's own words about an error.
+  if (!written || written.model === '<synthetic>') return;
+  seen.first ??= written.usage ?? undefined;
+  seen.text += written.content.map((part) => (part.type === 'text' ? (part.text ?? '') : '')).join('');
 }
 
 function read(seen: Seen, line: string): void {
+  // What follows a sign of a cut-off is a piece of its own, which lines already received can hold.
+  if (seen.cutOff) return;
   const event = json(line);
   seen.keySource = initEvent.safeParse(event).data?.apiKeySource ?? seen.keySource;
   seen.result = resultEvent.safeParse(event).data ?? seen.result;
   seen.limit = rateLimitEvent.safeParse(event).data?.rate_limit_info ?? seen.limit;
+  readPiece(seen, event);
+  const goesOn = askedToGoOn.safeParse(event).data?.message.content.some((part) => part.type === 'text');
+  seen.cutOff ||= goesOn || seen.result?.api_error === 'max_output_tokens';
+}
+
+/**
+ * The answer so far. What it wrote by then isn't said reliably, so it counts as the limit; and all of it as
+ * thinking where no text came.
+ */
+function cutOffReply({ text, first }: Seen, maxTokens: number | undefined): ClaudeReply {
+  const { inputTokens, outputTokens } = usageOf(first);
+  const written = maxTokens ?? outputTokens;
+  return { ok: true, text, cutOff: true, usage: { inputTokens, outputTokens: written, ...(text ? {} : { thinkingTokens: written }) } };
 }
 
 /** The arguments of one request. */
@@ -265,18 +306,26 @@ function replyOf(seen: Seen, ended: Ended): ClaudeReply {
 }
 
 /** One request, without tools, settings or a saved session. */
-export async function askClaudeCode({ system, prompt, model, timeoutMs }: ClaudeRequest): Promise<ClaudeReply> {
+export async function askClaudeCode({ system, prompt, model, timeoutMs, maxTokens }: ClaudeRequest): Promise<ClaudeReply> {
   const long = tooLongForAnArgument(system);
   const args = argumentsFor(long ? SYSTEM_ON_STDIN : system, model);
   const input = long ? `<instructions>\n${system}\n</instructions>\n\n${prompt}` : prompt;
-  const seen: Seen = {};
-  const ended = await runProgram(args, input, timeoutMs, (line) => {
-    read(seen, line);
-    // Any key is paid for in dollars, so such a program is ended before it asks.
-    return seen.keySource !== undefined && seen.keySource !== 'none';
-  });
-  if (ended.cut === 'stopped') return { ok: false, failure: 'paid-login' };
-  return replyOf(seen, ended);
+  const seen: Seen = { text: '' };
+  // Any key is paid for in dollars, so such a program is ended before it asks.
+  const paid = () => seen.keySource !== undefined && seen.keySource !== 'none';
+  const ended = await runProgram(
+    args,
+    input,
+    timeoutMs,
+    (line) => {
+      read(seen, line);
+      // The first sign that an answer was cut off ends the program: what follows would lose its beginning.
+      return paid() || seen.cutOff === true;
+    },
+    maxTokens,
+  );
+  if (paid()) return { ok: false, failure: 'paid-login' };
+  return seen.cutOff && seen.keySource === 'none' ? cutOffReply(seen, maxTokens) : replyOf(seen, ended);
 }
 
 const authStatus = z.object({ loggedIn: z.boolean(), subscriptionType: z.string().optional() });

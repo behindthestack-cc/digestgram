@@ -9,6 +9,7 @@ Outputs of Claude Code 2.1.356 in print mode with `--output-format stream-json -
 | `ok-turn1` | A longer answer that fits |
 | `resume-default`, `resume-turn1`, `sonnet-turn1` | Cut off, gone on by itself and ended as a success: `result` holds only the last piece |
 | `cutoff` | Cut off to the end: `max_output_tokens` |
+| `cutoff-thinking` | `cutoff` with the first piece cut off while thinking, so that it has no text. Changed by hand |
 | `search` | A web search: the tool's result with its links, and the helper model in `modelUsage` |
 | `badtoken`, `T2-env`, `T2-helper` | The token is refused (401) |
 | `nologin` | Nobody is logged in: `no_credential`, without a status |

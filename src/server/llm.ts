@@ -321,7 +321,7 @@ function claudeError(reply: Extract<ClaudeReply, { ok: false }>, name: string, l
 }
 
 /** One run of Claude Code, as `repeated` counts sendings. */
-async function claudeOnce(asked: SubscriptionModel, request: { system: string; prompt: string }, limit: TimeLimit): Promise<Sent> {
+async function claudeOnce(asked: SubscriptionModel, request: { system: string; prompt: string; maxTokens?: number }, limit: TimeLimit): Promise<Sent> {
   const reply = await askClaudeCode({ ...request, model: asked.model, timeoutMs: limit.ms });
   if (reply.ok) return { answer: reply };
   const failure = claudeError(reply, asked.name, limit);
@@ -330,13 +330,13 @@ async function claudeOnce(asked: SubscriptionModel, request: { system: string; p
 }
 
 /** The answer of a model on the subscription, in the shape of OpenRouter's, so that `chat` reads both alike. */
-async function askClaude(asked: SubscriptionModel, opts: ChatOptions, limit: TimeLimit, patience?: Patience): ReturnType<typeof postJson> {
-  const request = { system: opts.system ?? '', prompt: opts.user };
+async function askClaude(asked: SubscriptionModel, opts: ChatOptions, maxTokens: number | undefined, limit: TimeLimit, patience?: Patience): ReturnType<typeof postJson> {
+  const request = { system: opts.system ?? '', prompt: opts.user, maxTokens };
   const reply = (await repeated(asked.name, () => claudeOnce(asked, request, limit), patience)) as Extract<ClaudeReply, { ok: true }>;
   const { inputTokens, outputTokens, thinkingTokens } = reply.usage;
   return {
     model: opts.model,
-    choices: [{ finish_reason: 'stop', message: { content: reply.text } }],
+    choices: [{ finish_reason: reply.cutOff ? 'length' : 'stop', message: { content: reply.text } }],
     usage: {
       prompt_tokens: inputTokens,
       completion_tokens: outputTokens,
@@ -473,7 +473,7 @@ export async function chat(opts: ChatOptions, patience?: Patience): Promise<Chat
     const started = Date.now();
     const maxTokens = typeof body.max_tokens === 'number' ? body.max_tokens : null;
     const limit = opts.timeoutMs === undefined ? limitFor(maxTokens) : { ms: opts.timeoutMs };
-    const sent = claude ? askClaude(claude, opts, limit, patience) : postJson(url, body as { model: string }, limit, patience);
+    const sent = claude ? askClaude(claude, opts, maxTokens ?? undefined, limit, patience) : postJson(url, body as { model: string }, limit, patience);
     const res = await sent.catch((err: unknown) => {
       throw withPaidUsage(err, spent);
     });

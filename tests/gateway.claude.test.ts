@@ -18,6 +18,7 @@ fs.writeFileSync(
 );
 
 const { chat } = await import('../src/server/llm.js');
+const { readParts } = await import('../src/server/readers/read.js');
 type Failed = InstanceType<typeof import('../src/server/llm.js').LlmError>;
 const { loadConfig } = await import('../src/server/config.js');
 
@@ -87,6 +88,43 @@ describe('a request on the Claude subscription', () => {
     expect([err.message, ...logged].join('\n')).not.toMatch(/OpenRouter|claude-subscription|simulated/);
     expect({ stopsAll: err.stopsAll, status: err.status, noAnswer: err.noAnswer, limit: err.usageLimit }).toEqual({ stopsAll, status, noAnswer, limit });
     expect(claude.asked()).toHaveLength(asked);
+  });
+
+  const LIMIT_OF_TOKENS = 20;
+
+  it.each([
+    ['resume-default', /^START\n\nFerries(?![\s\S]*highways)/, 704],
+    ['cutoff', /^Ferries are among the oldest and most enduring forms of transport$/, 689],
+  ])('is cut off at the first sign of it (%s), and gives the text so far', async (fixture, text, inputTokens) => {
+    claude.play({ answers: [{ fixture }] });
+    const res = await ask({ maxTokens: LIMIT_OF_TOKENS });
+    expect(res.text).toMatch(text);
+    expect(res.cutOff).toEqual({ maxTokens: LIMIT_OF_TOKENS });
+    expect(res.usage).toMatchObject({ inputTokens, outputTokens: LIMIT_OF_TOKENS });
+    expect(claude.asked().map((c) => c.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS)).toEqual(['20']);
+  });
+
+  it('asks with more room where an answer was cut off while thinking', async () => {
+    noWaiting();
+    claude.play({ answers: [{ fixture: 'cutoff-thinking' }, { fixture: 'haiku' }] });
+    expect(await ask({ maxTokens: LIMIT_OF_TOKENS })).toMatchObject({ text: 'ok' });
+    expect(claude.asked().map((c) => c.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS)).toEqual(['20', '40']);
+  });
+
+  it('halves a reader’s part whose answer is cut off', async () => {
+    noWaiting();
+    claude.play({ answers: [{ fixture: 'resume-default' }, { fixture: 'haiku' }] });
+    const posts = ['harbour', 'ferry'].map((text, i) => ({ postId: i + 1, channelTgId: '1', msgId: i + 1, channel: 'alpha', date: 1_700_000_000, text }));
+    await readParts(
+      [posts],
+      { model: MODEL, temperature: 0, reasoningEffort: 'low', system: 'Read.', user: (part: { text: string }[]) => part.map((p) => p.text).join(' '), maxTokens: () => LIMIT_OF_TOKENS, check: () => ({ ok: false as const, reason: 'none' }) },
+      1,
+      { charge: () => {}, cancelled: () => false, sentAgain: () => {} },
+    );
+    const sent = claude.asked().map((c) => c.stdin);
+    expect(sent[0]).toBe('harbour ferry');
+    expect(sent.slice(1).filter((s) => s.startsWith('harbour') && !s.includes('ferry')).length).toBeGreaterThan(0);
+    expect(sent.slice(1).filter((s) => s.startsWith('ferry')).length).toBeGreaterThan(0);
   });
 
   it('stops all where Claude Code isn’t installed', async () => {
