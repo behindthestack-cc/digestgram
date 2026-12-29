@@ -107,6 +107,7 @@ function findingOf(r: TrialRow, i: number, posts: ReturnType<typeof trialPosts>,
   const post = r.postId === null ? undefined : posts.get(r.postId);
   const commentOf = (msgId: number | null | undefined) => comments.get(`${r.postId}:${msgId}`);
   const comment = commentOf(r.commentMsgId);
+  const of = ofPost(post);
   const texts = { post: post ?? null, comment: r.commentMsgId === undefined ? undefined : (comment ?? null), answered: commentOf(comment?.replyTo) ?? null };
   return { texts, finding: {
     id: i + 1,
@@ -114,7 +115,8 @@ function findingOf(r: TrialRow, i: number, posts: ReturnType<typeof trialPosts>,
     part: r.part,
     excluded: false,
     excludedReason: null,
-    ...ofPost(post),
+    channelId: of.channelId,
+    postId: of.postId,
     quote: r.quote,
     readerQuote: r.readerQuote,
     quoteStart: r.quoteStart,
@@ -123,6 +125,9 @@ function findingOf(r: TrialRow, i: number, posts: ReturnType<typeof trialPosts>,
     verified: r.verified,
     reason: r.reason,
     values: r.values,
+    channel: of.channel,
+    date: of.date,
+    url: of.url,
     ...(r.commentMsgId === undefined || !post ? {} : ofComment(post.url, r.commentMsgId, comment)),
     ...(r.side === undefined ? {} : { commentSide: r.side }),
   } };
