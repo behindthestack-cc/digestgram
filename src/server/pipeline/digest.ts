@@ -1,7 +1,7 @@
 import { effectiveEffort, readerEffort, globalEffort } from '../appSettings.js';
 import { getConfig, type AppConfig } from '../config.js';
 import * as db from '../db.js';
-import { recorded, reconstructed, type DigestSnapshot, type Value } from '../snapshot.js';
+import { recorded, reconstructed, temperatureSent, type DigestSnapshot, type Value } from '../snapshot.js';
 import { paidUsage } from '../usage.js';
 import { appVersion } from '../version.js';
 import { errorMessage, formatUtc, readersAtOnce } from '../util.js';
@@ -11,7 +11,7 @@ import { inTransaction } from '../db/parts.js';
 import { jevGaveNoAnswer, survivingPostIds } from '../db/selectionPosts.js';
 import { inTurns, slices, type Turns } from '../readers/turns.js';
 import { valueOf } from '../../shared/snapshotValue.js';
-import { onSubscription } from '../../shared/subscription.js';
+import { effortSent, onSubscription } from '../../shared/subscription.js';
 import type { Id, LlmVerdict, PostRecord, Project, ReasoningEffort, RunStats } from '../../shared/types.js';
 import { topicForProject, type BriefFields } from '../filter/brief.js';
 import { digestModels, hasOwnRoom, inputBudget, writerRoom, type DigestModels } from './digestLimits.js';
@@ -135,8 +135,8 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev, len
     sections: recorded(brief.sections),
     sourceNote: recorded(brief.sourceNote),
     language: recorded(language),
-    reasoningEffort: recorded(reasoningEffort),
-    readerReasoningEffort: recorded(readerEffort()),
+    reasoningEffort: recorded(effortSent(models.writer, reasoningEffort)),
+    readerReasoningEffort: recorded(effortSent(models.reader, readerEffort())),
     window: { sinceUnix: start, untilUnix: windowEnd.value },
     instructions: recorded(DIGEST_INSTRUCTIONS),
     length: recorded(length),
@@ -154,14 +154,14 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev, len
     limits: {
       partChars: recorded(cfg.analysis.partChars),
       partPosts: recorded(DIGEST_PART_POSTS),
-      readerTemperature: recorded(READER_TEMPERATURE),
+      readerTemperature: temperatureSent(models.reader, READER_TEMPERATURE),
       writerMaxInputChars: recorded(writerMaxInputChars),
       fullShare: recorded(FULL_SHARE),
       gistChars: recorded(GIST_CHARS),
       mechanicalGistChars: recorded(MECHANICAL_GIST_CHARS),
       writerMaxChannels: recorded(WRITER_MAX_CHANNELS),
       writerMaxTokens: recorded(writerMaxTokens),
-      temperature: recorded(cfg.llm.temperature),
+      temperature: temperatureSent(models.writer, cfg.llm.temperature),
       sectionIds: recorded(sectionIdsOrDefault(cfg.digest.sections)),
     },
   };

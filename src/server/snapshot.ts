@@ -1,3 +1,4 @@
+import { onSubscription } from '../shared/subscription.js';
 import { z } from 'zod';
 import { fromChanges } from './snapshotChanges.js';
 import { originsAsked, type OriginsSnapshot } from './snapshotOrigins.js';
@@ -43,6 +44,8 @@ export type Value<T> =
   | { origin: 'unknown' };
 
 export const recorded = <T>(v: T): Value<T> => ({ origin: 'recorded', recorded: v });
+/** The subscription takes no temperature, so a request to it was sent none. */
+export const temperatureSent = (model: string, v: number): Value<number> => (onSubscription(model) ? { origin: 'unknown' } : recorded(v));
 export const reconstructed = <T>(v: T, from: string): Value<T> => ({ origin: 'reconstructed', reconstructed: v, from });
 export const unknown: Value<never> = { origin: 'unknown' };
 

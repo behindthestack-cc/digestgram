@@ -5,9 +5,10 @@ import { readerEffort, reconcilerEffort } from '../appSettings.js';
 import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS, RECONCILER_TEMPERATURE, RECONCILER_WORDING } from '../reconciler/prompt.js';
 import { getConfig } from '../config.js';
 import { modelOf, onClaude } from '../models/roles.js';
+import { effortSent } from '../../shared/subscription.js';
 import { PREFILTER_CODE_RULES } from '../../shared/sameText.js';
 import { PART_POSTS } from '../readers/limits.js';
-import { recorded, type QuestionSnapshot } from '../snapshot.js';
+import { recorded, temperatureSent, type QuestionSnapshot } from '../snapshot.js';
 import { isLanguageCode, LANGUAGES, type LanguageCode } from '../../shared/languages.js';
 import type { Id, Project } from '../../shared/types.js';
 import type { PromptRef } from '../../shared/prompts.js';
@@ -80,11 +81,12 @@ export const modelsAsked = (named: QuestionRequest['models']): AskedModels => ({
 /** What shapes the reconciler's requests, as it is now, apart from the instructions. */
 export function reconcilerNow(model: string | undefined) {
   const { llm, prefilter } = getConfig();
+  const asked = askedModel('reconciler', model);
   return {
-    model: recorded(askedModel('reconciler', model)),
+    model: recorded(asked),
     settings: {
-      temperature: recorded(RECONCILER_TEMPERATURE),
-      reasoningEffort: recorded(reconcilerEffort()),
+      temperature: temperatureSent(asked, RECONCILER_TEMPERATURE),
+      reasoningEffort: recorded(effortSent(asked, reconcilerEffort())),
       inputChars: recorded(llm.writerMaxInputChars),
       maxTokens: recorded(llm.writerMaxTokens),
       nearDistance: recorded(Math.max(0, Math.round((1 - prefilter.nearDuplicateThreshold) * PREFILTER_CODE_RULES.simhashBits))),
@@ -136,8 +138,8 @@ export function snapshotFor(
     instructions: recorded(request.instructions?.reader ?? DEFAULT_INSTRUCTIONS),
     columns: recorded(request.columns),
     language: recorded(answerLanguage(languageCode(request, project), request.question, asked, language)),
-    reasoningEffort: recorded(readerEffort()),
-    temperature: recorded(READER_TEMPERATURE),
+    reasoningEffort: recorded(effortSent(models.reader, readerEffort())),
+    temperature: temperatureSent(models.reader, READER_TEMPERATURE),
     models: { reader: recorded(models.reader), reconciler: reconciler.model },
     limits: { partChars: recorded(request.partChars ?? cfg.analysis.partChars), partPosts: recorded(PART_POSTS) },
     wording: recorded(READER_WORDING),

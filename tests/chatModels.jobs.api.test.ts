@@ -1,8 +1,15 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { asked, asks, broken, call, db, llm, refresh, walked } from './helpers/refreshApp.js';
+import { unzip } from './helpers/unzip.js';
+import { app, asked, asks, broken, call, db, llm, refresh, walked } from './helpers/refreshApp.js';
 import { waitForRun } from './fixtures/bubble.js';
 import { appOf, noCheck } from './helpers/appOf.js';
-import { switchChatModels } from '../src/server/appSettings.js';
+import { switchChatModels, writeGlobalSettings } from '../src/server/appSettings.js';
+import { madeFromOfDigest } from '../src/server/db/analyses.js';
+import { analysisSnapshotJson } from '../src/server/db/questions.js';
+import { parseQuestionSnapshot } from '../src/server/snapshot.js';
+import { digestSettings } from '../src/shared/snapshotWords.js';
+import { valueOf } from '../src/shared/snapshotValue.js';
+import type { RefreshPreview } from '../src/shared/refresh.js';
 
 /** A job keeps the models it began with, however the switch is flipped meanwhile (#176). */
 
@@ -15,7 +22,8 @@ asks(async () => {
   const { registerQuestions } = await import('../src/server/questions/routes.js');
   const { registerPrompts } = await import('../src/server/api/prompts.js');
   const { registerRefresh } = await import('../src/server/refresh/routes.js');
-  return appOf(registerProjects, registerStartRun, registerRuns, registerAnalyses, registerDigests, registerQuestions(noCheck), registerPrompts, registerRefresh);
+  const { registerExport } = await import('../src/server/export/routes.js');
+  return appOf(registerExport, registerProjects, registerStartRun, registerRuns, registerAnalyses, registerDigests, registerQuestions(noCheck), registerPrompts, registerRefresh);
 });
 
 /** The requests to a model, as the id each was made with. */
@@ -132,5 +140,46 @@ describe('a job keeps its models when the switch is flipped', () => {
     expect(models.length).toBeGreaterThan(0);
     if (!repeats) expect(onClaudeIds()).toEqual(models);
     else expect(onClaudeIds()).toEqual([]);
+  });
+});
+
+const NOT_SET = 'not set: Claude Code has no option for it';
+
+describe('what a result from the subscription says it was asked with', () => {
+  it('is no temperature, and the effort as it was sent', async () => {
+    const { selectionId } = await walked();
+    switchChatModels(true);
+    writeGlobalSettings({ readerReasoningEffort: 'minimal', reconcilerReasoningEffort: 'none', reasoningEffort: 'medium' });
+    const analysisId = await asked(selectionId);
+    const written = await post(`/api/selections/${selectionId}/digests`);
+    writeGlobalSettings({ readerReasoningEffort: null, reconcilerReasoningEffort: null, reasoningEffort: null });
+    switchChatModels(false);
+
+    const question = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
+    expect(question.temperature).toEqual({ origin: 'unknown' });
+    expect(question.reconciler.temperature).toEqual({ origin: 'unknown' });
+    expect([valueOf(question.reasoningEffort), valueOf(question.reconciler.reasoningEffort)]).toEqual(['low', null]);
+
+    const rows = Object.fromEntries(digestSettings(madeFromOfDigest(written.digestId!)!.snapshot!).map((f) => [f.label, valueOf(f.value)]));
+    expect([rows['Writer temperature'], rows['Reader temperature']]).toEqual([NOT_SET, NOT_SET]);
+    expect([rows['Model effort'], rows['Reader effort']]).toEqual(['medium', 'low']);
+
+    const exported = await app.inject({ method: 'GET', url: `/api/analyses/${analysisId}/export?format=md` });
+    const note = Object.values(unzip(exported.rawPayload)).join('\n');
+    for (const row of ['Reader temperature', 'Reconciler temperature']) expect(note).toMatch(new RegExp(`${row}\\W+${NOT_SET}`));
+  });
+
+  it.each([
+    ['OpenRouter', false],
+    ['the Claude subscription', true],
+  ] as const)('is not assumed anew where a digest from %s is refreshed with the switch the other way', async (_name, onClaude) => {
+    const { collectionId, selectionId } = await walked();
+    switchChatModels(onClaude);
+    await post(`/api/selections/${selectionId}/digests`);
+    switchChatModels(!onClaude);
+
+    const preview = await call<RefreshPreview>('POST', `/api/collections/${collectionId}/refresh/preview`, {});
+    expect(preview.body.assumed.map((a) => a.what).filter((what) => what.includes('temperature'))).toEqual([]);
+    switchChatModels(false);
   });
 });

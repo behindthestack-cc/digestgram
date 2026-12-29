@@ -32,7 +32,7 @@ const FIXED = [
 
 export interface DigestAsking {
   model: string;
-  temperature: number;
+  temperature?: number;
   reasoningEffort: ChatOptions['reasoningEffort'];
   instructions: string;
   topicStatement: string;
@@ -120,7 +120,7 @@ const must = <T>(value: T | undefined): T => {
 export function digestReaderTask(snapshot: DigestSnapshot): ReaderTask<DigestRow> {
   return digestTask({
     model: must(valueOf(snapshot.models.reader)),
-    temperature: must(valueOf(snapshot.limits.readerTemperature)),
+    temperature: valueOf(snapshot.limits.readerTemperature),
     reasoningEffort: must(valueOf(snapshot.readerReasoningEffort)),
     instructions: must(valueOf(snapshot.instructions)),
     topicStatement: must(valueOf(snapshot.topicStatement)),

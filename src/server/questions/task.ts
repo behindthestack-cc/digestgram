@@ -34,7 +34,7 @@ export function questionTask(snapshot: QuestionSnapshot): ReaderTask<FindingRow>
   const system = systemPrompt(must(valueOf(snapshot.instructions)));
   return {
     model: must(valueOf(snapshot.models.reader)),
-    temperature: must(valueOf(snapshot.temperature)),
+    temperature: valueOf(snapshot.temperature),
     reasoningEffort: must(valueOf(snapshot.reasoningEffort)),
     system: withOriginRule(snapshot, snapshot.comments ? `${withoutLastLine(system)}\n${COMMENT_FIXED}` : system),
     user: (part) => userPrompt(asked, part),
@@ -90,7 +90,7 @@ export function reconcilerSettings(snapshot: QuestionSnapshot): Omit<ReconcilerS
   return {
     model: must(valueOf(snapshot.models.reconciler)),
     instructions: must(valueOf(snapshot.reconciler.instructions)),
-    temperature: must(valueOf(snapshot.reconciler.temperature)),
+    temperature: valueOf(snapshot.reconciler.temperature),
     reasoningEffort: must(valueOf(snapshot.reconciler.reasoningEffort)),
     inputChars: must(valueOf(snapshot.reconciler.inputChars)),
     nearDistance: must(valueOf(snapshot.reconciler.nearDistance)),

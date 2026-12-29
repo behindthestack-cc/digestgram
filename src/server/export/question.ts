@@ -39,7 +39,7 @@ import {
 import { ANSWER_BEFORE_DAYS, holdsDays, isDayMarked, markName, writtenBeforeDays } from '../../shared/dayMark.js';
 import { sideWords } from '../../shared/commentSide.js';
 import { formatNumber, formatUsd } from '../../shared/format.js';
-import { valueText } from '../../shared/snapshotWords.js';
+import { temperatureShown, valueText } from '../../shared/snapshotWords.js';
 import { COMMENT_FINDINGS_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote.js';
 import { countWords } from '../../shared/words.js';
 import type { LinkedCheck } from '../../shared/linkedCheck.js';
@@ -232,7 +232,7 @@ function settingsBlocks(a: AnalysisView, snapshot: QuestionSnapshot): Block[] {
         ['Language of the answer and the translations', a.language],
         ['Reader model', a.reader],
         ['Reader effort', valueText(snapshot.reasoningEffort, effort)],
-        ['Reader temperature', valueText(snapshot.temperature)],
+        ['Reader temperature', valueText(temperatureShown(snapshot.temperature, snapshot.models.reader))],
         ['Characters per request to a reader', valueText(snapshot.limits.partChars, formatNumber)],
         ['Most posts per request to a reader', valueText(snapshot.limits.partPosts)],
         ['Wording of the readers’ requests', valueText(snapshot.wording)],
@@ -250,7 +250,7 @@ function settingsBlocks(a: AnalysisView, snapshot: QuestionSnapshot): Block[] {
               ['Reconciler model', a.answer?.model ?? a.reconciler],
               ['Instructions to the reconciler', valueText(snapshot.reconciler.instructions)],
               ['Reconciler effort', valueText(snapshot.reconciler.reasoningEffort, effort)],
-              ['Reconciler temperature', valueText(snapshot.reconciler.temperature)],
+              ['Reconciler temperature', valueText(temperatureShown(snapshot.reconciler.temperature, snapshot.models.reconciler))],
               ['Wording of the reconciler’s requests', valueText(snapshot.reconciler.wording)],
             ] as [string, string | string[]][])),
       ],

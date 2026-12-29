@@ -20,6 +20,13 @@ export const namesOpenRouter = (id: string): boolean => !id.trim().startsWith(PR
 
 export const TYPED_REFUSED = 'The Claude subscription is chosen with the switch in Settings, not by a model’s name. Name an OpenRouter model, or leave it out.';
 
+/** Claude Code knows three levels, and no way to turn thinking off. Where no effort is set, none is sent. */
+export const claudeEffort = (effort: string | null): 'low' | 'medium' | 'high' | null =>
+  effort === null || effort === 'medium' || effort === 'high' ? effort : 'low';
+
+/** The effort as a request to this model carries it, which is what a snapshot records. */
+export const effortSent = <T extends string>(id: string, effort: T | null) => (onSubscription(id) ? claudeEffort(effort) : effort);
+
 export interface SubscriptionModel {
   /** What Claude Code is asked for. */
   model: string;

@@ -7,7 +7,7 @@ import { heldAtStop, unlessStopped } from './stop.js';
 import { moreRoom, timeToFill, type CutOff } from './outputLimit.js';
 import { addUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 import type { LookupSource } from '../shared/planner.js';
-import { onSubscription, type SubscriptionModel } from '../shared/subscription.js';
+import { claudeEffort, onSubscription, type SubscriptionModel } from '../shared/subscription.js';
 import type { ReasoningEffort } from '../shared/types.js';
 
 /**
@@ -334,14 +334,11 @@ async function claudeOnce(asked: SubscriptionModel, request: Omit<ClaudeRequest,
   return { failure, why: failure.message, retryAfter: reply.failure === 'too-many' ? 0 : undefined };
 }
 
-/** Claude Code knows three levels, and no way to turn thinking off. */
-const claudeEffort = (effort: string | null): ClaudeEffort => (effort === 'medium' || effort === 'high' ? effort : 'low');
-
 /** The answer of a model on the subscription, in the shape of OpenRouter's, so that `chat` reads both alike. */
 async function askClaude(
   asked: SubscriptionModel,
   opts: ChatOptions,
-  { maxTokens, effort }: { maxTokens: number | undefined; effort: ClaudeEffort },
+  { maxTokens, effort }: { maxTokens: number | undefined; effort: ClaudeEffort | null },
   limit: TimeLimit,
   patience?: Patience,
 ): ReturnType<typeof postJson> {

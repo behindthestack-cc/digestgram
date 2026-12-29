@@ -19,7 +19,7 @@ export type { PartResult };
 
 export interface ReaderTask<Row> {
   model: string;
-  temperature: number;
+  temperature?: number;
   reasoningEffort: ChatOptions['reasoningEffort'];
   system: string;
   user(part: ReaderPost[]): string;

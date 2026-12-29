@@ -1,6 +1,7 @@
 // Writing a digest again with the models and settings that an earlier one recorded, and with what its
 // readers already said: a refresh does this, and so does continuing a digest that was stopped.
 
+import { effortSent } from '../../shared/subscription.js';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { readerVerdicts } from '../db/analyses.js';
@@ -68,8 +69,8 @@ function withEfforts(shape: DigestShape, old: AnalysisSnapshot | null): DigestSh
     ...(effort === undefined ? {} : { effortForCall: () => effort }),
     snapshot: {
       ...shape.snapshot,
-      ...(effort === undefined ? {} : { reasoningEffort: recorded(effort) }),
-      ...(readers === undefined ? {} : { readerReasoningEffort: recorded(readers) }),
+      ...(effort === undefined ? {} : { reasoningEffort: recorded(effortSent(shape.models.writer, effort)) }),
+      ...(readers === undefined ? {} : { readerReasoningEffort: recorded(effortSent(shape.models.reader, readers)) }),
     },
   };
 }
