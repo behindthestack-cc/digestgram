@@ -191,12 +191,16 @@ describe('a selection made for something else', () => {
 
   it('has none while the check or the selection isn’t done', async () => {
     const d = sqlite.getDb();
-    d.prepare("UPDATE scope_checks SET status = 'failed' WHERE id = ?").run(checkId);
-    expect((await wayOut(checkId)).way).toBeNull();
-    d.prepare("UPDATE scope_checks SET status = 'done' WHERE id = ?").run(checkId);
-    d.prepare("UPDATE selections SET status = 'being_made' WHERE id = ?").run(selectionId);
-    expect((await wayOut(checkId)).way).toBeNull();
-    d.prepare("UPDATE selections SET status = 'finished' WHERE id = ?").run(selectionId);
+    try {
+      d.prepare("UPDATE scope_checks SET status = 'failed' WHERE id = ?").run(checkId);
+      expect((await wayOut(checkId)).way).toBeNull();
+      d.prepare("UPDATE scope_checks SET status = 'done' WHERE id = ?").run(checkId);
+      d.prepare("UPDATE selections SET status = 'being_made' WHERE id = ?").run(selectionId);
+      expect((await wayOut(checkId)).way).toBeNull();
+    } finally {
+      d.prepare("UPDATE scope_checks SET status = 'done' WHERE id = ?").run(checkId);
+      d.prepare("UPDATE selections SET status = 'finished' WHERE id = ?").run(selectionId);
+    }
     expect((await wayOut(checkId)).way).toBe('wider');
   });
 
@@ -204,8 +208,11 @@ describe('a selection made for something else', () => {
     const d = sqlite.getDb();
     const was = d.prepare('SELECT snapshot FROM selections WHERE id = ?').get(selectionId) as { snapshot: string };
     d.prepare(`UPDATE selections SET snapshot = json_set(snapshot, '$.jev.model', json('{"origin":"recorded","recorded":"typesafe/jev-0.9"}')) WHERE id = ?`).run(selectionId);
-    expect((await prefill(checkId)).settings.model).toBe('typesafe/jev-0.9');
-    d.prepare('UPDATE selections SET snapshot = ? WHERE id = ?').run(was.snapshot, selectionId);
+    try {
+      expect((await prefill(checkId)).settings.model).toBe('typesafe/jev-0.9');
+    } finally {
+      d.prepare('UPDATE selections SET snapshot = ? WHERE id = ?').run(was.snapshot, selectionId);
+    }
   });
 
   it('says that the cost of a suggestion isn’t known where the reader has no price', async () => {
@@ -406,11 +413,14 @@ describe('a question that fits, about a few posts of a large selection', () => {
     const d = sqlite.getDb();
     const was = d.prepare('SELECT snapshot FROM selections WHERE id = ?').get(selectionId) as { snapshot: string };
     d.prepare(`UPDATE selections SET snapshot = json_set(snapshot, '$.criteria.filterRules', json('{"origin":"recorded","recorded":["no adverts"]}')) WHERE id = ?`).run(selectionId);
-    criteriaAnswer = () => JSON.stringify({ topicStatement: 'the harbour wall', coverage: ['who speaks of it'] });
-    const { suggestion } = await got<{ suggestion: { criteria: object; added: string[]; note: string | null } }>('POST', `/api/scope-checks/${checkId}/criteria`);
-    expect(suggestion).toMatchObject({ note: null, added: ['the harbour wall', 'who speaks of it'] });
-    expect(suggestion.criteria).toEqual({ topicStatement: 'the harbour wall', coverage: ['who speaks of it'], filterRules: [] });
-    d.prepare('UPDATE selections SET snapshot = ? WHERE id = ?').run(was.snapshot, selectionId);
+    try {
+      criteriaAnswer = () => JSON.stringify({ topicStatement: 'the harbour wall', coverage: ['who speaks of it'] });
+      const { suggestion } = await got<{ suggestion: { criteria: object; added: string[]; note: string | null } }>('POST', `/api/scope-checks/${checkId}/criteria`);
+      expect(suggestion).toMatchObject({ note: null, added: ['the harbour wall', 'who speaks of it'] });
+      expect(suggestion.criteria).toEqual({ topicStatement: 'the harbour wall', coverage: ['who speaks of it'], filterRules: [] });
+    } finally {
+      d.prepare('UPDATE selections SET snapshot = ? WHERE id = ?').run(was.snapshot, selectionId);
+    }
   });
 
   // The last one here: it deletes the selection.
