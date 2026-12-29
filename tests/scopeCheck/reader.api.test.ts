@@ -1,3 +1,4 @@
+import type { ScopeEstimate } from '../../src/shared/scopeCheck.js';
 // The second model refuses or the server stops, while a question's check is read (#68, the last review):
 // Jev's result stays, the reason is said, and what was paid for is asked again by nobody.
 
@@ -289,6 +290,47 @@ describe('the second model of a question’s check on the Claude subscription', 
     await start(selectionId, { selected: 300, leftOut: 200 });
     await t.settled();
     expect(postsSent(claude)).toBe(300);
+  });
+
+  it('says before the start the tokens of at most 60 posts, and of at most 300 for a larger sample', async () => {
+    const { selectionId } = await many();
+    t.gate.reset();
+    t.gate.jevSays = 0.5;
+    const estimate = (await t.call('POST', `/api/selections/${selectionId}/scope-checks/estimate`, question)).body.estimate as ScopeEstimate;
+    expect(estimate.readsUpTo).toBe(60);
+    // At least what the second model writes about 60 posts.
+    expect(estimate.tokens!).toBeGreaterThan(60 * 150);
+    // With words of the user's own no model is asked for any.
+    const own = (await t.call('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...question, words: ['harbour'] })).body.estimate as ScopeEstimate;
+    expect(own.readsUpTo).toBe(60);
+    expect(estimate.tokens! - own.tokens!).toBeGreaterThan(600);
+    claude.play({ answers: [SEARCH_WORDS, NONE_MATCHES] });
+    const first = await start(selectionId);
+    await t.settled();
+    const { larger } = await view(first.checkId);
+    claude.play({ answers: [NONE_MATCHES] });
+    await start(selectionId, { selected: larger.selected, leftOut: larger.leftOut });
+    await t.settled();
+    expect(postsSent(claude)).toBeGreaterThan(60);
+    expect(larger.readsUpTo).toBeGreaterThanOrEqual(postsSent(claude));
+    expect(larger.readsUpTo).toBeLessThanOrEqual(300);
+    // At least what it writes about them, and Claude Code's own 600 tokens for each ten.
+    expect(larger.tokens).toBeGreaterThan(larger.readsUpTo! * (150 + 60));
+  });
+
+  it('counts the matches of the search words among the posts it says are read at most', async () => {
+    const { selectionId } = await many();
+    t.gate.reset();
+    t.gate.jevSays = 0.5;
+    const few = { selected: 10, leftOut: 10, words: ['match'], commonToo: ['match'] };
+    const estimate = (await t.call('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...question, ...few })).body.estimate as ScopeEstimate;
+    claude.play({ answers: [NONE_MATCHES] });
+    await start(selectionId, few);
+    await t.settled();
+    expect(postsSent(claude)).toBeGreaterThan(20);
+    expect(estimate.readsUpTo).toBeGreaterThanOrEqual(postsSent(claude));
+    // About as many as stand for them, and none beyond the places of the search.
+    expect(estimate.readsUpTo).toBeLessThanOrEqual(120);
   });
 
   it('asks no further request once the usage stop is passed, and only Jev where it holds from the start', async () => {

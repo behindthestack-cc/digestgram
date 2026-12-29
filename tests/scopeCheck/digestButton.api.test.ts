@@ -108,6 +108,10 @@ describe('a digest’s check', () => {
     const id = await digest(selectionId);
     try {
       switchChatModels(true);
+      // The button names no dollars, since Jev isn’t asked: the tokens of the 60 posts it reads at most.
+      const { offer } = await linked(id);
+      expect(offer).toMatchObject({ limitUsd: 0, readsUpTo: 60 });
+      expect(offer.tokens).toBeGreaterThan(60 * 150);
       claude.play({ answers: [NONE_MATCHES, { fixture: 'weekly' }] });
       await press(id);
       await t.settled();

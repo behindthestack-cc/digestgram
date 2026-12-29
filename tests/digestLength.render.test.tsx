@@ -38,6 +38,15 @@ describe('where a digest is started', () => {
     expect(page).toContain('every one is read, the most important in full');
   });
 
+  it('says on the Claude subscription the tokens, before writing and before “Run now”', () => {
+    const onClaude: DigestPromptView = { ...view, subscription: true, choices: [{ length: 'long', costUsd: 0, costHighUsd: 0, tokens: 41_000, tokensHigh: 88_000 }] };
+    const page = html(<WriteDigestForm selection={selection} primary view={onClaude} />);
+    expect(page).toContain('It takes about 41,000 to 88,000 tokens on your Claude subscription; nothing is read from Telegram.');
+    expect(page).not.toContain('$');
+    const run = html(<RunNow lookbackHours={24} thenRun="digest" prompts={[]} digest={onClaude} onStart={() => undefined} />);
+    expect(run).toContain('Writing the digest takes up to about 88,000 tokens on your Claude subscription');
+  });
+
   it('offers it with “Run now” only where the digest follows', () => {
     const run = (thenRun: string) => html(<RunNow lookbackHours={24} thenRun={thenRun} prompts={[]} digest={view} onStart={() => undefined} />);
     expect(run('digest')).toContain('Long, about 2,500 words');

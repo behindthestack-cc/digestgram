@@ -55,7 +55,7 @@ export function ContinueDigest({ run, continuation }: { run: RunSummary; continu
       <CardHeader title="Continue this digest" subtitle="What the readers read is kept, and the models and settings are those it started with." />
       <div className="space-y-3 p-5">
         <p className="text-[13px] text-ink">
-          Only what wasn’t read is asked, then the digest is written: {costWords(costUsd, costHighUsd)}. Spent so far:{' '}
+          Only what wasn’t read is asked, then the digest is written: {costWords(costUsd, costHighUsd, continuation)}. Spent so far:{' '}
           {priceWords(spent.costUsd, spent.subscriptionTokens)}.
         </p>
         {error ? <Callout tone="bad">{error}</Callout> : null}

@@ -127,6 +127,25 @@ describe('a digest stopped while reading', () => {
     expect((await state(again.id)).costUsd!).toBeGreaterThan(writerOnly.costUsd!);
   });
 
+  it('of the Claude subscription is offered with the tokens that the dollars count on OpenRouter', async () => {
+    await onePostAPart();
+    refuseFrom('digest-reader', 2, 402);
+    const first = await walkDigest();
+    // A dollar a million tokens, both ways, so that a price is a count of tokens.
+    const listed = await llm.listModels();
+    const list = vi.mocked(llm.listModels);
+    list.mockResolvedValue({ ...listed, chat: listed.chat.map((m) => ({ ...m, promptPrice: 1, completionPrice: 1 })) });
+    const open = await state(first.id);
+    // The same attempt, as one that the subscription made.
+    db.getDb().prepare(`UPDATE analyses SET snapshot = json_set(snapshot, '$.models.reader.recorded', 'claude-subscription/claude-haiku-5-5', '$.models.writer.recorded', 'claude-subscription/claude-sonnet-5-5', '$.models.proofread.recorded', 'claude-subscription/claude-haiku-5-5') WHERE id = ?`).run(first.analysisId!);
+    const claude = await state(first.id);
+    list.mockResolvedValue(listed);
+    expect(open.tokens).toBeUndefined();
+    expect([claude.costUsd, claude.costHighUsd]).toEqual([0, 0]);
+    // Claude Code's own 600 tokens a request: the two parts not yet read, the writer and the proofreader.
+    expect(claude.tokens).toBe(Math.round(open.costUsd! * 1e6) + 600 * 4);
+  });
+
   it('keeps the models, length and instructions it started with', async () => {
     await onePostAPart();
     const { projectId, selectionId } = await walked();

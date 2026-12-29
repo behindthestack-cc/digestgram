@@ -5,7 +5,7 @@ import * as db from '../db.js';
 import { checkRecord, postsOfSelection, type CheckRecord } from '../db/scopeChecks.js';
 import { foundByEach } from '../db/postSearch.js';
 import { getConfig } from '../config.js';
-import { estimateAsk, jevPrice, priceOf } from '../selections/estimate.js';
+import { estimateAsk, jevPrice, priceOf, tokenPrice } from '../selections/estimate.js';
 import { planSelection } from '../selections/plan.js';
 import { readSource, type Source } from '../selections/source.js';
 import { estimateQuestion, pricesOf } from '../questions/estimate.js';
@@ -181,7 +181,14 @@ export async function selectionPrefill(checkId: Id): Promise<SelectionPrefill | 
   const old: Criteria = source.start.settings.criteria;
   const { criteria, added } = codeCriteria(way, old, check.question);
   const request = criteriaRequest(way, check.question, check.columns, old, wordsThatFound(check));
-  return { ...same, way, settings: { ...source.start.settings, criteria, model: source.start.settings.model || getConfig().jev.model }, apply: false, added, note: null, suggest: { costUsd: criteriaUsd(request, await priceOf(defaultReader(), 'chat')) } };
+  return { ...same, way, settings: { ...source.start.settings, criteria, model: source.start.settings.model || getConfig().jev.model }, apply: false, added, note: null, suggest: await suggestionCost(request) };
+}
+
+/** What asking a model for the criteria costs at most. */
+async function suggestionCost(request: { system: string; user: string }): Promise<{ costUsd: number | null; tokens?: number }> {
+  const model = defaultReader();
+  const tokens = criteriaUsd(request, tokenPrice(model))!;
+  return { costUsd: criteriaUsd(request, await priceOf(model, 'chat')), ...(tokens > 0 ? { tokens: Math.round(tokens) } : {}) };
 }
 
 /** At most so many channels are suggested as seeds. */

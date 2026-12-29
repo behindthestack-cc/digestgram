@@ -108,6 +108,9 @@ export interface LargerSample {
   /** Only asking every left-out post would decide. */
   all: boolean;
   costUsd: number | null;
+  tokens?: number;
+  /** How many posts the second model reads at most, where posts are what limits it: on the Claude subscription. */
+  readsUpTo?: number;
 }
 
 /** A selected post of both origins counts under each; the left-out posts are of none. */
@@ -175,6 +178,8 @@ export interface ScopeEstimate {
   blocked: string | null;
   /** How many posts the second model reads at most afterwards; 0 when none does. `costUsd` includes it. */
   readsUpTo: number;
+  /** Expected on the Claude subscription, which `costUsd` doesn't cover; absent where nothing is asked there. */
+  tokens?: number;
 }
 
 export interface ScopeAskedPost {

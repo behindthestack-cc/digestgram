@@ -10,6 +10,14 @@ export type CheckNote = Pick<
   toRead?: number;
 };
 
+/** What the button of a digest’s check says of its cost. */
+export interface DigestOffer {
+  limitUsd: number;
+  /** Expected on the Claude subscription, with how many posts the second model reads at most. */
+  tokens?: number;
+  readsUpTo?: number;
+}
+
 export interface LinkedCheck {
   /** False for a result of a version without the check. */
   known: boolean;
@@ -17,7 +25,7 @@ export interface LinkedCheck {
   /** Why none was made. */
   why: string | null;
   /** Of a digest whose check can be started by its button, with the most it may cost; 0 where it asks nothing (#151). */
-  offer?: { limitUsd: number };
+  offer?: DigestOffer;
   /** Of a digest written with the user's own instructions, which the check isn't about. */
   ownWriter?: true;
 }
@@ -32,4 +40,6 @@ export interface CheckSwitch {
   skipped: string | null;
   /** The most a check of this project may cost. */
   limitUsd: number;
+  /** The chat models are on the Claude subscription, so that the button says the tokens too. */
+  subscription?: true;
 }

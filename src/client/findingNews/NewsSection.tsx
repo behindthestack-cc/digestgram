@@ -5,7 +5,7 @@
 import React from 'react';
 import { PenLine } from 'lucide-react';
 import { Button, Callout, Card, CardHeader, formatDateTime, formatNumber, Select } from '../ui';
-import { expectedUsd } from '../questions/EstimateStart';
+import { costSentence } from '../digests/LengthPicker';
 import { References } from '../questions/References';
 import { Findings } from '../questions/Findings';
 import type { News } from './useNews';
@@ -179,7 +179,7 @@ function Comparison({ view, onSince }: { view: NewsView; onSince: (id: string) =
 function Ask({ counts, again, price, writing, onWrite }: Pick<News, 'price' | 'writing' | 'onWrite'> & Pick<NewsView, 'counts'> & { again: boolean }) {
   if (price === undefined) return null;
   if (typeof price === 'string') return <p className="border-t border-rule pt-3 text-muted">{price}</p>;
-  const cost = price.costUsd === null || price.costHighUsd === null ? 'Its price isn’t known.' : `It costs ${expectedUsd(price.costUsd, price.costHighUsd)}.`;
+  const cost = price.costUsd === null || price.costHighUsd === null ? 'Its price isn’t known.' : `${costSentence(price)}.`;
   const used = usedWords(price.used, counts);
   return (
     <div className="space-y-2 border-t border-rule pt-3">

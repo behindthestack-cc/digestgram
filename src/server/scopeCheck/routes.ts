@@ -12,6 +12,7 @@ import { scopePrices } from './prices.js';
 import { startByItself } from './auto.js';
 import { appScopeSettings, saveAppScopeSettings, switchedOff } from './switches.js';
 import { warm } from './facts.js';
+import { onClaude } from '../models/roles.js';
 import { costOfLarger, estimateScopeCheck, findCheck, startScopeCheck, unfit, type Refusal } from './job.js';
 import { countsOf, scopeView } from './view.js';
 import { largerSample } from './larger.js';
@@ -64,7 +65,7 @@ async function withLarger(view: Omit<ScopeCheckView, 'larger'>): Promise<ScopeCh
     const offer = await offerFor(check, all[2]);
     // Nothing larger is there when every post was asked already.
     if (offer && (offer.selected > check.selectedSize || offer.leftOut > check.leftOutSize)) {
-      return { ...view, larger: { ...offer, costUsd: costOfLarger(check, offer, ...all) } };
+      return { ...view, larger: { ...offer, ...costOfLarger(check, offer, ...all) } };
     }
   }
   return { ...view, larger: null, moreWontSettle: read > 0 && openFor(check) };
@@ -87,7 +88,7 @@ export function registerScopeChecks(app: FastifyInstance): void {
     const project = selection && db.getProject(selection.projectId);
     if (!project) return fail(reply, 'Selection not found.', 404);
     const made = unfit(id);
-    return reply.send({ automatic: switchedOff(project) === null, jevOff: !getConfig().jev.enabled, skipped: made?.error ?? null, limitUsd: scopeValues(selection.projectId).limitUsd } satisfies CheckSwitch);
+    return reply.send({ automatic: switchedOff(project) === null, jevOff: !getConfig().jev.enabled, skipped: made?.error ?? null, limitUsd: scopeValues(selection.projectId).limitUsd, ...(onClaude() ? { subscription: true as const } : {}) } satisfies CheckSwitch);
   });
 
   app.post('/api/selections/:id/scope-checks', async (req, reply) => {
@@ -131,7 +132,7 @@ export function registerScopeChecks(app: FastifyInstance): void {
   app.get('/api/analyses/:id/scope-check', async (req, reply) => reply.send(checkOfAnalysis((req.params as { id: Id }).id)));
   app.get('/api/digests/:id/scope-check', async (req, reply) => {
     const { id } = req.params as { id: Id };
-    return reply.send({ ...checkOfDigest(id), ...buttonOfDigest(id) });
+    return reply.send({ ...checkOfDigest(id), ...(await buttonOfDigest(id)) });
   });
   app.post('/api/digests/:id/scope-check', async (req, reply) => {
     const started = await startForDigest((req.params as { id: Id }).id);

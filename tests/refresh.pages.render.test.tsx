@@ -45,6 +45,18 @@ const plan = (change: Partial<RefreshPreview> = {}, choice: RefreshChoice = prev
   renderToStaticMarkup(<RefreshPlan id="col_1" preview={{ ...preview, ...change }} choice={choice} onChoice={nothing} busy={false} error={null} onStart={nothing} />);
 
 describe('the page before a refresh', () => {
+  it('says on the Claude subscription the tokens of each step and of all, and no price of nothing', () => {
+    const tokens = { most: 0, expected: 0, mostTokens: 200_000, expectedTokens: 50_000 };
+    const [walk, question] = preview.lines;
+    const page = text(plan({ lines: [walk!, { ...question!, cost: tokens, checkUsd: undefined }], total: { ...preview.total, mostTokens: 200_000, expectedTokens: 50_000 } }));
+    expect(page).toContain('about 50,000 to 200,000 tokens on your Claude subscription · time unknown');
+    expect(page).toContain('In all at most $0.33, expected $0.08 · about 50,000 to 200,000 tokens on your Claude subscription');
+    expect(page).not.toContain('free');
+    // A step is held back for dollars only.
+    expect(page).toContain('Every step after it asks you first if it would cost more dollars than shown, or if its price isn’t known, but not if it takes more tokens.');
+    expect(text(plan())).toContain('Every step after it asks you first if it would cost more than shown, or if its price isn’t known.');
+  });
+
   it('says what each step takes, with the price of the check in it, and the sum', () => {
     const page = text(plan());
     expect(page).toContain('at most $0.20, expected $0.03 · about 1m 30s · Telegram: walks again; the old walk read 12 channels');

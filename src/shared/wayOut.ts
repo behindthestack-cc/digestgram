@@ -72,7 +72,7 @@ export interface SelectionPrefill {
   added: string[];
   note: string | null;
   /** Asking a model for the criteria, with what it would cost at most, null where the price isn't known. Null where no model is needed. */
-  suggest: { costUsd: number | null } | null;
+  suggest: { costUsd: number | null; tokens?: number } | null;
 }
 
 export interface SeedWithMatches {

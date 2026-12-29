@@ -8,7 +8,7 @@ import type { ScopeCheckView } from '../../shared/scopeCheck';
 import { BY_HAND_TOO } from '../../shared/scopeCheckWords';
 import { MAX_MATCHES } from '../../shared/scopeSearch';
 import { scopeApi } from './api';
-import { costWords } from './words';
+import { newWordsCost } from './words';
 
 const PAUSE = 500;
 const lines = (text: string): string[] => text.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -29,7 +29,7 @@ export function SearchWords({ check, busy, onStart }: { check: ScopeCheckView; b
     let over = false;
     const timer = setTimeout(() => {
       scopeApi.estimate(check.selectionId, { question: check.question, columns: check.columns, postQuestion: check.postQuestion, words, commonToo }).then(
-        (r) => !over && setCost(r.estimate.costUsd === 0 ? 'nothing new to pay for' : costWords(r.estimate)),
+        (r) => !over && setCost(newWordsCost(r.estimate)),
         // Such as a word that is too long.
         (err: Error) => !over && (setCost('cost unknown'), setProblem(err.message)),
       );

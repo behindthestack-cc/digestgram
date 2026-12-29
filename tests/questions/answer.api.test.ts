@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
 import { numbersSent, staged, writes } from '../fixtures/staged.js';
 import type { AnalysisView, FindingView } from '../../src/shared/questions.js';
+import type { CostRange } from '../../src/shared/questionForm.js';
 import { wholeWords } from '../helpers/wholeWords.js';
 import { appOf, noCheck } from '../helpers/appOf.js';
 
@@ -321,6 +322,23 @@ describe('the written answer of a question', () => {
       cfg.llm.writerMaxInputChars = before.writerMaxInputChars;
       cfg.prefilter.nearDuplicateThreshold = before.nearDuplicateThreshold;
     }
+  });
+
+  it('written again is expected on the Claude subscription with the tokens that the dollars count on OpenRouter', async () => {
+    const { switchChatModels } = await import('../../src/server/appSettings.js');
+    const { analysisId } = await ask(selectionId);
+    // A dollar a million tokens, both ways, so that a price is a count of tokens.
+    const list = vi.spyOn(llm, 'listModels').mockResolvedValue({ chat: [{ id: 'test/reconciler', name: 'r', promptPrice: 1, completionPrice: 1 }], decisions: [] } as never);
+    const priced = async () => (await call<CostRange>('GET', `/api/analyses/${analysisId}/rewrite`)).body;
+    const open = await priced();
+    switchChatModels(true);
+    const claude = await priced();
+    switchChatModels(false);
+    list.mockRestore();
+    expect(open.tokens).toBeUndefined();
+    expect(claude.costUsd).toBe(0);
+    // Claude Code's own 600 tokens a request: those that group, check and write.
+    expect(claude.tokens).toBe(Math.round(open.costUsd! * 1e6) + 600 * 3);
   });
 });
 

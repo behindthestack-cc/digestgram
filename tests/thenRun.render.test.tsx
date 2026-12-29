@@ -39,6 +39,16 @@ describe('what follows the selection may cost', () => {
     expect(followCost([onClaude], 'positions')).toBeNull();
   });
 
+  it('on the Claude subscription goes by its runs, in their tokens, and not by OpenRouter’s', () => {
+    const onClaude = run('question', 0, {}, { promptId: 'positions' });
+    onClaude.stats.cost = { ...onClaude.stats.cost, totalUsd: 0, subscriptionTokens: 4000 };
+    const runs = [onClaude, run('question', 0.02, {}, { promptId: 'positions' })];
+    expect(followCost(runs, 'positions', 'medium', true)).toEqual({ min: 0, max: 0, runs: 1, tokens: { min: 4000, max: 4000 } });
+    const page = form({ thenRun: 'positions', runs, digest: { length: 'medium', choices: [], original: '', own: null, fixed: { citing: '', form: '' }, wording: 1, subscription: true } });
+    expect(page).toContain('This prompt took about 4,000 tokens on your Claude subscription in the last run');
+    expect(page).not.toContain('$');
+  });
+
   it('doesn’t go by digests from before the readers, which left most posts unread', () => {
     expect(followCost([run('walk', 0.03), run('digest', 0.02)], 'digest')).toBeNull();
     expect(followCost([run('walk', 0.09, {}, { reading }), run('walk', 0.03)], 'digest')).toEqual({ min: 0.09, max: 0.09, runs: 1 });
