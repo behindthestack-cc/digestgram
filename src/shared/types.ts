@@ -27,6 +27,12 @@ export interface OpenRouterStatus {
   models: { planner: string; filter: string; writer: string; jev: string };
 }
 
+/** Whether the Claude subscription can be used. `untested`: logged in, and no request has been made. */
+export type ClaudeCodeStatus = { plan: string | null } & (
+  | { state: 'not-installed' | 'not-logged-in' | 'untested' | 'working' }
+  | { state: 'not-answering'; why: 'outdated' | 'refused' | 'paid-login' | 'no-reply' }
+);
+
 export interface SetupStatus {
   telegram: TelegramStatus;
   openrouter: OpenRouterStatus;
