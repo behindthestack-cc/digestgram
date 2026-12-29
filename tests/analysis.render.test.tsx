@@ -77,8 +77,11 @@ describe('the page of a question', () => {
   ])('says what an analysis on %s cost, and names its models with their source', (_source, cost: { costUsd: number; subscriptionTokens?: number }, words) => {
     const onClaude = cost.subscriptionTokens ? { reader: 'claude-subscription/claude-haiku-5-5' } : {};
     const run = { status: 'done', stats: {} } as unknown as RunSummary;
-    const page = renderToStaticMarkup(<AnalysisBody analysis={analysis({ ...cost, ...onClaude })} findings={[]} run={run} />);
+    // The estimate counts dollars alone, which are none where every request was on the subscription.
+    const estimate = { costUsd: cost.costUsd };
+    const page = renderToStaticMarkup(<AnalysisBody analysis={analysis({ ...cost, ...onClaude, estimate })} findings={[]} run={run} />);
     expect(page).toContain(words);
+    expect(page).not.toContain('$0.00');
     expect(page).toContain(cost.subscriptionTokens ? 'Claude Haiku 5.5 on your Claude subscription' : 'test/reader');
     expect(page).not.toContain('claude-subscription/');
   });
