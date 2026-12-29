@@ -90,7 +90,7 @@ describe('a digest', () => {
     expect((await linked(again)).check.id).toBe((await linked(first)).check.id);
   });
 
-  it('says why it has none: switched off, or a selection chosen by hand', async () => {
+  it('says why it has none where the check is switched off for the project', async () => {
     const { selectionId } = await t.walked({}, { scopeCheck: { automatic: false } });
     t.gate.reset();
     expect(await linked(await digest(selectionId))).toMatchObject({ check: null, why: 'The check is switched off for this project.' });
