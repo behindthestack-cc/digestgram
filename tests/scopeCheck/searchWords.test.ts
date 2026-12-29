@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkWords, searchTerm } from '../src/server/scopeCheck/words.js';
+import { checkWords, searchTerm, uniqueWords } from '../../src/server/scopeCheck/words.js';
 
 /** The check by code of the search words a model suggested (#146). */
 
@@ -26,5 +26,11 @@ describe('suggested search words', () => {
   it('takes control and direction characters out and at most 40 words', () => {
     expect(checkWords(['har‮bour\nwall'])).toEqual(['harbour wall']);
     expect(checkWords(Array.from({ length: 60 }, (_, i) => `word ${i}`))).toHaveLength(40);
+  });
+});
+
+describe('search words, cut at a number', () => {
+  it('are no more than that number', () => {
+    expect(uniqueWords(['harbour', 'quay', 'mole'], 2)).toEqual(['harbour', 'quay']);
   });
 });

@@ -1,25 +1,25 @@
 // The check of a digest (#148): of the selection's own criteria, from Jev's stored answers, beside
 // the digest, which it changes in nothing.
 
-import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
-import { unzip } from './helpers/unzip.js';
+import { scopeApp, type ScopeApp } from '../fixtures/scopeApp.js';
+import { unzip } from '../helpers/unzip.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { appOf } from './helpers/appOf.js';
+import { appOf } from '../helpers/appOf.js';
 
 let t: ScopeApp;
 let sent: { model: string; system: string; user: string }[] = [];
 beforeAll(async () => {
   t = await scopeApp(async () => {
-    const { registerNewSelection } = await import('../src/server/api/newSelection.js');
-    const { registerAnalyses } = await import('../src/server/analyses/routes.js');
-    const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
-    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
-    const { registerWayOut } = await import('../src/server/scopeCheck/wayOutRoutes.js');
-    const { registerDigests } = await import('../src/server/analyses/digestRoutes.js');
-    const { registerExport } = await import('../src/server/export/routes.js');
+    const { registerNewSelection } = await import('../../src/server/api/newSelection.js');
+    const { registerAnalyses } = await import('../../src/server/analyses/routes.js');
+    const { registerQuestionForm } = await import('../../src/server/questions/formRoutes.js');
+    const { registerScopeChecks } = await import('../../src/server/scopeCheck/routes.js');
+    const { registerWayOut } = await import('../../src/server/scopeCheck/wayOutRoutes.js');
+    const { registerDigests } = await import('../../src/server/analyses/digestRoutes.js');
+    const { registerExport } = await import('../../src/server/export/routes.js');
     return appOf(registerNewSelection, registerAnalyses, registerQuestionForm, registerScopeChecks, registerWayOut, registerDigests, registerExport);
   });
-  const llm = await import('../src/server/llm.js');
+  const llm = await import('../../src/server/llm.js');
   const chat = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
     // The requests of the check are counted by the gate; these are the digest's own.
@@ -54,6 +54,8 @@ describe('a digest', () => {
     expect(after.ownWriter).toBeUndefined();
     expect(t.gate.asks.filter((a) => a.kind === 'jev')).toEqual([]);
     expect(t.gate.asks.filter((a) => a.kind === 'reader').length).toBeGreaterThan(0);
+    // Half of the app’s requests at once, so that the next digest isn’t slowed.
+    expect(t.gate.readerAtOnce).toBe(2);
     const m = after.check.measurement;
     expect([m.selected.asked, m.leftOut.asked]).toEqual([m.selected.posts, m.leftOut.posts]);
     expect(after.check.postQuestion).toContain('harbour life');
@@ -88,7 +90,7 @@ describe('a digest', () => {
     expect((await linked(again)).check.id).toBe((await linked(first)).check.id);
   });
 
-  it('says why it has none: switched off, or a selection chosen by hand', async () => {
+  it('says why it has none where the check is switched off for the project', async () => {
     const { selectionId } = await t.walked({}, { scopeCheck: { automatic: false } });
     t.gate.reset();
     expect(await linked(await digest(selectionId))).toMatchObject({ check: null, why: 'The check is switched off for this project.' });
@@ -97,7 +99,7 @@ describe('a digest', () => {
 
   it('has the check when “Run now” writes it', async () => {
     const { projectId } = await t.walked();
-    const { startRun } = await import('../src/server/runNow.js');
+    const { startRun } = await import('../../src/server/runNow.js');
     const run = await startRun(projectId, { thenRun: 'digest' });
     await vi.waitFor(() => expect(t.db.getRun(run.runId)!.status).toBe('done'), { timeout: 30_000 });
     await t.settled();
@@ -120,7 +122,7 @@ describe('a digest', () => {
   it('forgets what it kept of the check when it is deleted', async () => {
     const { selectionId } = await t.walked();
     const id = await digest(selectionId);
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     const runId = t.db.listRuns().find((r) => r.digestId === id)!.id;
     const kept = () => getDb().prepare('SELECT count(*) AS n FROM checks_of_runs WHERE run_id = ?').get(runId);
     expect(kept()).toMatchObject({ n: 1 });
@@ -162,7 +164,7 @@ describe('a digest', () => {
       expect(t.gate.asks.some((a) => a.kind === 'reader')).toBe(true);
     }, { timeout: 10_000 });
     const id = t.db.getRun(res.body.runId)!.digestId!;
-    (await import('../src/server/atStart.js')).failInterruptedRuns(); // what the next start does
+    (await import('../../src/server/atStart.js')).failInterruptedRuns(); // what the next start does
     const stopped = (await linked(id)).check;
     expect(stopped).toMatchObject({ status: 'failed' });
     release();
@@ -174,7 +176,7 @@ describe('a digest', () => {
 
   it('counts no post as answered that Jev gave no answer for', async () => {
     const { selectionId } = await t.walked();
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     const lost = (reason: string, posts: number) =>
       getDb()
         .prepare(
@@ -191,7 +193,7 @@ describe('a digest', () => {
 
   it('doesn’t name a model where nobody knows which one judged', async () => {
     const { selectionId } = await t.walked();
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     getDb().prepare(`UPDATE selections SET snapshot = json_set(snapshot, '$.jev.model', json('{"origin":"unknown"}')) WHERE id = ?`).run(selectionId);
     expect((await linked(await digest(selectionId))).check.model).toBe('Jev');
   });
@@ -199,7 +201,7 @@ describe('a digest', () => {
   it('pays for no post a second time when its check is made again', async () => {
     const { selectionId } = await t.walked();
     const { check } = await linked(await digest(selectionId));
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     getDb().prepare("UPDATE scope_checks SET status = 'failed', result_json = NULL WHERE id = ?").run(check.id);
     t.gate.reset();
     const again = (await linked(await digest(selectionId))).check;
@@ -210,9 +212,9 @@ describe('a digest', () => {
 
   it('two at once have one check', async () => {
     const { selectionId } = await t.walked();
-    const { checkForDigest } = await import('../src/server/scopeCheck/ofCriteria.js');
+    const { checkForDigest } = await import('../../src/server/scopeCheck/ofCriteria.js');
     const ids = [await digest(selectionId), await digest(selectionId)];
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     getDb().prepare('DELETE FROM checks_of_runs').run();
     getDb().prepare('DELETE FROM scope_checks').run();
     for (const id of ids) checkForDigest(t.db.listRuns().find((r) => r.digestId === id)!.id, selectionId);
@@ -258,5 +260,39 @@ describe('a check of criteria that isn’t sure', () => {
     const view = (await t.call('GET', `/api/scope-checks/${check.id}`)).body.check;
     expect(view.measurement.results.length).toBeGreaterThan(1);
     expect(view).toMatchObject({ moreWontSettle: true, larger: null });
+  });
+});
+
+describe('a digest’s check before it begins', () => {
+  it('starts none without a key, or where it is deleted before its check begins', async () => {
+    const { getDb } = await import('../../src/server/sqlite.js');
+    const { checkForDigest } = await import('../../src/server/scopeCheck/ofCriteria.js');
+    const { warm } = await import('../../src/server/scopeCheck/facts.js');
+    /** A digest written while the check was off: none is kept of its selection. */
+    const without = async () => {
+      const { selectionId } = await t.walked();
+      await appOn(false);
+      const id = await digest(selectionId);
+      await appOn(null);
+      await warm(selectionId);
+      return { selectionId, runId: t.db.listRuns().find((r) => r.digestId === id)!.id };
+    };
+    const kept = (runId: string) => getDb().prepare('SELECT check_id, why FROM checks_of_runs WHERE run_id = ?').get(runId);
+    const first = await without();
+    const second = await without();
+
+    t.secrets.setSecret('llm.apiKey', null);
+    checkForDigest(first.runId, first.selectionId);
+    // What is kept with the digest: the route alone would name a missing key too.
+    await vi.waitFor(() => expect(kept(first.runId)).toMatchObject({ check_id: null, why: expect.stringContaining('OpenRouter key') }));
+    t.secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+
+    checkForDigest(first.runId, first.selectionId);
+    getDb().prepare('DELETE FROM checks_of_runs WHERE run_id = ?').run(first.runId); // as the deletion of its digest does
+    // Started after it, with the same steps to go: once this one has its check, the first has ended.
+    checkForDigest(second.runId, second.selectionId);
+    await vi.waitFor(() => expect(kept(second.runId)).toMatchObject({ check_id: expect.any(String) }));
+    expect(t.db.listRuns().filter((r) => r.kind === 'scope_check' && r.selectionId === first.selectionId)).toEqual([]);
+    await t.settled();
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { suggestThresholds, type FoundAnswer } from '../src/server/scopeCheck/thresholds.js';
-import { judgeAgain } from '../src/server/filter/jev.js';
-import type { JevVerdict } from '../src/shared/types.js';
+import { suggestThresholds, type FoundAnswer } from '../../src/server/scopeCheck/thresholds.js';
+import { judgeAgain } from '../../src/server/filter/jev.js';
+import type { JevVerdict } from '../../src/shared/types.js';
 
 /** Lower thresholds for the posts that matter and were left out (#149): code alone, no model. */
 
@@ -74,5 +74,13 @@ describe('suggested thresholds', () => {
         expect(Math.min(most.posts, most.weight)).toBeLessThan(0.8);
       }
     }
+  });
+});
+
+describe('suggested thresholds, of two ways', () => {
+  it('takes the lower relevance when that one lets in fewer other posts', () => {
+    const found = [drawn(0.3, 0.9), drawn(0.9, 0.3), drawn(0.9, 0.9), drawn(0.9, 0.9), drawn(0.9, 0.9)];
+    const others = Array.from({ length: 10 }, () => verdict(0.9, 0.4));
+    expect(suggestThresholds(found, { ...NOW, relevanceThreshold: 0.95, minSignal: 0.95 }, others)).toMatchObject({ relevanceThreshold: 0.3, minSignal: 0.9 });
   });
 });

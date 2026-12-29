@@ -1,13 +1,13 @@
-import { fakeReader, READER, type FakeReader } from './helpers/fakeReader.js';
+import { fakeReader, READER, type FakeReader } from '../helpers/fakeReader.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
-import { LlmError } from '../src/server/llm.js';
-import { withPaidUsage } from '../src/server/usage.js';
-import { CHECK_LIMIT_USD, type ScopeCheckView, type ScopeEstimate, type ScopePostPage } from '../src/shared/scopeCheck.js';
-import { appOf } from './helpers/appOf.js';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
+import { LlmError } from '../../src/server/llm.js';
+import { withPaidUsage } from '../../src/server/usage.js';
+import { CHECK_LIMIT_USD, type ScopeCheckView, type ScopeEstimate, type ScopePostPage } from '../../src/shared/scopeCheck.js';
+import { appOf } from '../helpers/appOf.js';
 
 /**
  * The search of a scope check (#146): a fake model suggests words, the search counts them, and Jev is
@@ -71,9 +71,9 @@ function world(list: Post[]): World {
 let reader: FakeReader;
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+  const { registerScopeChecks } = await import('../../src/server/scopeCheck/routes.js');
   app = appOf(registerScopeChecks);
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockImplementation(async () => ({
     chat: ['test/reader', 'test/reconciler', READER].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: chatPrice, completionPrice: chatPrice * 4, description: '' })),
     decisions: [{ id: 'typesafe/jev-1.14', name: 'jev', contextLength: 100_000, promptPrice: jevPrice, completionPrice: 0, description: '' }],
@@ -119,13 +119,13 @@ const call = async <T>(method: 'GET' | 'POST', url: string, payload?: object) =>
 };
 
 let projects = 0;
-async function walked(posts: Post[]) {
+async function walked(posts: Post[], scopeCheck?: { leftOut: number }) {
   setWorld(world(posts));
   const seed = db.createProject({
     name: `Search ${++projects}`,
     brief: { description: 'd', answers: [], keywords: [], topicStatement: 'harbour life', coverage: ['walls'], sections: ['What happened'], sourceNote: '', filterRules: [] },
     seeds: [{ tgId: `${worlds}`, username: 'alpha', title: 'Alpha', participants: 50_000 }],
-    settings: { depth: 1, lookbackHours: 720, postsPerChannel: 2000, maxChannelsTotal: 5, maxSimilarPerChannel: 5, language: 'en' },
+    settings: { depth: 1, lookbackHours: 720, postsPerChannel: 2000, maxChannelsTotal: 5, maxSimilarPerChannel: 5, language: 'en', scopeCheck },
   });
   const run = await waitForRun(db, (await startRun(seed.id)).runId, 60_000);
   expect(run.status, run.error ?? '').toBe('done');
@@ -195,6 +195,8 @@ describe('the search of a scope check', () => {
   });
 
   it('shows the best left-out posts with their words marked', async () => {
+    // Every post holds “Statement”: too common to search, so it isn't marked either.
+    suggesting('kestrel', 'Statement');
     const { check } = await checked(selectionId, { ...SMALL, postQuestion: 'Would this post help to answer the examples?' });
     expect(check.examples).toHaveLength(6);
     expect(check.examples[0]).toMatchObject({ channel: 'Alpha', probability: 0.9, date: expect.any(Number), url: expect.stringContaining('t.me') });
@@ -222,7 +224,7 @@ describe('what the second model read because the search found it', () => {
     let free = () => {};
     holds = new Promise<void>((resolve) => (free = resolve));
     const larger = await start(selectionId, { selected: 20, leftOut: 300 });
-    const { checkPosts } = await import('../src/server/db/scopeChecks.js');
+    const { checkPosts } = await import('../../src/server/db/scopeChecks.js');
     const sample = (id: string) => checkPosts(id).filter((r) => r.place !== null);
     const found = new Set(checkPosts(small.id).filter((r) => r.place === null && r.reader !== null).map((r) => r.postId));
     expect(found.size).toBeGreaterThan(0);
@@ -294,7 +296,7 @@ describe('a check without a search', () => {
   const own = () => ({ ...SMALL, postQuestion: `Would this post help to answer number ${++n}?` });
 
   it.each([
-    ['the request for words fails', () => (suggest = () => { throw new Error('no such model'); }), 'The model gave no search words (no such model)'],
+    ['the request for words fails', () => (suggest = () => { throw new Error('no such model'); }), 'The model gave no search words (no such model), so the check went without the search'],
     ['the answer can’t be used', () => (suggest = () => 'Sure! Here are some words.'), 'no usable search words'],
     ['no word is left of the answer', () => suggesting('a', ' ', 'of'), 'no usable search words'],
     ['no word matches', () => suggesting('zeppelin'), 'None of the search words'],
@@ -510,5 +512,88 @@ describe('the limit of a check', () => {
     expect(await estimate({})).toBeGreaterThan(await estimate({ words: [] }));
     expect(await estimate({ words: ['kestrel'] })).toBeGreaterThan(await estimate({ words: [] }));
     expect(suggestions).toEqual([]);
+  });
+
+  it('has asked the whole sample when it stops, and some matches are left', async () => {
+    // A project’s sample of 100 leaves matches outside it, and its four requests fit in the limit.
+    const selectionId = await walked([...many(10, { kept: true }), ...many(100, { says: 'A heron stood there.' }), ...many(100)], { leftOut: 100 });
+    // Dearer than its price said.
+    jevCharge = 0.007;
+    const { check } = await checked(selectionId, { words: ['heron'], commonToo: ['heron'], seed: 7 });
+    const { selected, leftOut } = check.measurement;
+    expect(check.asked).toBeGreaterThan(selected.asked + leftOut.asked);
+    expect([selected.answered, leftOut.answered]).toEqual([selected.asked, leftOut.asked]);
+    expect(check.answered).toBeLessThan(check.asked);
+  });
+
+  it('names a number of posts read and a cost that follow the price of the second model', async () => {
+    const selectionId = await walked(rare());
+    const estimate = async (price: number) => {
+      chatPrice = price;
+      return (await call<{ estimate: ScopeEstimate }>('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...QUESTION, words: [] })).body.estimate;
+    };
+    const cheap = await estimate(0.01);
+    expect(cheap.readsUpTo).toBeGreaterThan(30);
+    // Dearer: the same posts cost more, and past the limit fewer of them are read.
+    expect((await estimate(0.02)).costUsd).toBeGreaterThan(cheap.costUsd!);
+    const dear = await estimate(0.5);
+    expect(dear.readsUpTo).toBeLessThan(cheap.readsUpTo);
+    expect(dear.readsUpTo).toBeGreaterThan(0);
+    // Without a price: a few posts, and no cost is named.
+    expect(await estimate(0)).toMatchObject({ readsUpTo: 30, costUsd: null });
+  });
+});
+
+// Last in the file: each walk changes the invented posts of the ones after it.
+describe('what a search and its sample leave behind', () => {
+  it('asks no post of the sample again that got no answer, when only the words change', async () => {
+    const selectionId = await walked([...rare(), ...many(3, { match: true, says: 'An osprey too.' })]);
+    const pair = { postQuestion: 'Would this post help to answer it, once more?' };
+    const first = (await checked(selectionId, { ...SMALL, ...pair, words: ['kestrel'] })).check;
+    // Five posts of the sample got no answer, as where their request failed for good.
+    const d = (await import('../../src/server/sqlite.js')).getDb();
+    const lost = d.prepare('SELECT post_id AS id FROM scope_check_posts WHERE check_id = ? AND place IS NOT NULL ORDER BY post_id LIMIT 5').all(first.id) as { id: number }[];
+    for (const { id } of lost) d.prepare("UPDATE scope_check_posts SET probability = NULL, failure = 'jev_error' WHERE check_id = ? AND post_id = ?").run(first.id, id);
+    asks = [];
+    await checked(selectionId, { ...pair, words: ['osprey'] });
+    expect(sent().length).toBeGreaterThan(0);
+    expect(sent().every((t) => /Kestrel|osprey/.test(t))).toBe(true);
+  });
+
+  it('names fewer posts read where the sample takes more of the limit', async () => {
+    const selectionId = await walked(rare());
+    const readsUpTo = async (price: number) => {
+      jevPrice = price;
+      return (await call<{ estimate: ScopeEstimate }>('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...QUESTION, words: [] })).body.estimate.readsUpTo;
+    };
+    chatPrice = 0.5;
+    expect(await readsUpTo(1)).toBeLessThan(await readsUpTo(0.02));
+  });
+
+  it('names a cost for the larger sample that holds asking for words again, where that failed', async () => {
+    const selectionId = await walked([...many(60, { kept: true, match: true }), ...many(200)]);
+    suggest = () => {
+      throw new Error('no such model');
+    };
+    const { check } = await checked(selectionId, { selected: 60, leftOut: 10 });
+    const { selected, leftOut, costUsd } = check.larger!;
+    const estimate = async (body: object) =>
+      (await call<{ estimate: ScopeEstimate }>('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...QUESTION, selected, leftOut, ...body })).body.estimate.costUsd!;
+    expect(costUsd).toBeCloseTo(await estimate({}), 10);
+    expect(costUsd).toBeGreaterThan(await estimate({ words: [] }));
+  });
+
+  it('offers no larger sample where every post was asked, also when more of them could be read now', async () => {
+    const selectionId = await walked([...many(60, { kept: true, match: true }), ...many(2, { match: true, says: '[unsure]' }), ...many(70, { says: '[unsure]' }), ...many(30)]);
+    // Too dear to read them all, so that the result stays open for most draws: the first of those is taken.
+    chatPrice = 0.4;
+    const drawn = async (seed: number): Promise<string> => {
+      const { checkId, check } = await checked(selectionId, { selected: 2000, leftOut: 2000, words: [], seed, postQuestion: `Is it about this, ${seed}?` });
+      return check.measurement.results.length > 1 ? checkId : drawn(seed + 1);
+    };
+    const checkId = await drawn(1);
+    expect((await view(checkId)).reading).toMatchObject({ limited: true });
+    chatPrice = 0.01;
+    expect(await view(checkId)).toMatchObject({ larger: null });
   });
 });

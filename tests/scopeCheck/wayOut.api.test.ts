@@ -2,11 +2,12 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
-import type { ScopeCheckView } from '../src/shared/scopeCheck.js';
-import { fakeReader, READER } from './helpers/fakeReader.js';
-import type { NewCollectionPrefill, SelectionPrefill, WayOut } from '../src/shared/wayOut.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
+import type { ScopeCheckView } from '../../src/shared/scopeCheck.js';
+import { fakeReader, READER } from '../helpers/fakeReader.js';
+import type { NewCollectionPrefill, SelectionPrefill, WayOut } from '../../src/shared/wayOut.js';
+import { MAX_NAME_LENGTH } from '../../src/shared/names.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 /** The way out of a bad result (#149), over the HTTP API with a fake model gateway. */
 
@@ -25,7 +26,7 @@ let db: Pipeline['db'];
 let startRun: Pipeline['startRun'];
 let llm: Pipeline['llm'];
 let app: FastifyInstance;
-let sqlite: typeof import('../src/server/sqlite.js');
+let sqlite: typeof import('../../src/server/sqlite.js');
 
 type Ask = { state: { posts: { id: string; text: string }[] } };
 type Chat = { model: string; system?: string; user: string; maxTokens?: number; reasoningEffort?: string; oneTry?: boolean };
@@ -44,9 +45,10 @@ interface Post {
   rel?: number;
   match?: boolean;
   from?: 'alpha' | 'beta';
+  /** A word of the post, for a search to find. */
+  says?: string;
 }
 const many = (n: number, post: Post = {}): Post[] => Array.from({ length: n }, () => post);
-const KEPT: Post = {};
 const LEFT: Post = { rel: 0.05 };
 
 let worlds = 0;
@@ -56,7 +58,7 @@ function world(list: Post[]): World {
     list
       .map((p, i) => ({ p, i }))
       .filter(({ p }) => (p.from ?? 'alpha') === name)
-      .map(({ p, i }) => ({ text: `${p.rel === undefined ? '' : `[rel=${p.rel}] `}${p.match ? '[match] ' : ''}Statement ${seed}-${i}: ${filler(seed * 1000 + i)} ${own(seed * 1000 + i)}.`, views: 1000 }));
+      .map(({ p, i }) => ({ text: `${p.rel === undefined ? '' : `[rel=${p.rel}] `}${p.match ? '[match] ' : ''}Statement ${seed}-${i}: ${p.says ? `${p.says} ` : ''}${filler(seed * 1000 + i)} ${own(seed * 1000 + i)}.`, views: 1000 }));
   return {
     channels: { alpha: channel(`${seed}1`, 'alpha', 'Alpha'), beta: channel(`${seed}2`, 'beta', 'Beta') },
     similar: { alpha: ['beta'], beta: [] },
@@ -66,16 +68,16 @@ function world(list: Post[]): World {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
-  const { registerQuestions } = await import('../src/server/questions/routes.js');
-  const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
-  const { registerPrompts } = await import('../src/server/api/prompts.js');
-  const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
-  const { registerWayOut } = await import('../src/server/scopeCheck/wayOutRoutes.js');
-  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerNewSelection } = await import('../../src/server/api/newSelection.js');
+  const { registerQuestions } = await import('../../src/server/questions/routes.js');
+  const { registerQuestionForm } = await import('../../src/server/questions/formRoutes.js');
+  const { registerPrompts } = await import('../../src/server/api/prompts.js');
+  const { registerScopeChecks } = await import('../../src/server/scopeCheck/routes.js');
+  const { registerWayOut } = await import('../../src/server/scopeCheck/wayOutRoutes.js');
+  const { registerDeletion } = await import('../../src/server/api/deletion.js');
   app = appOf(registerNewSelection, registerQuestions(noCheck), registerQuestionForm, registerPrompts, registerScopeChecks, registerWayOut, registerDeletion);
-  sqlite = await import('../src/server/sqlite.js');
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  sqlite = await import('../../src/server/sqlite.js');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockImplementation(async () => ({
     chat: ['test/reader', 'test/reconciler', READER].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: chatPrice, completionPrice: 4 * chatPrice, description: '' })),
     decisions: [{ id: 'typesafe/jev-1.14', name: 'jev', contextLength: 100_000, promptPrice: jevPrice, completionPrice: 0, description: '' }],
@@ -186,6 +188,32 @@ describe('a selection made for something else', () => {
     expect(everything()).toBe(before);
   });
 
+  it('has none while the check or the selection isn’t done', async () => {
+    const d = sqlite.getDb();
+    try {
+      d.prepare("UPDATE scope_checks SET status = 'failed' WHERE id = ?").run(checkId);
+      expect((await wayOut(checkId)).way).toBeNull();
+      d.prepare("UPDATE scope_checks SET status = 'done' WHERE id = ?").run(checkId);
+      d.prepare("UPDATE selections SET status = 'being_made' WHERE id = ?").run(selectionId);
+      expect((await wayOut(checkId)).way).toBeNull();
+    } finally {
+      d.prepare("UPDATE scope_checks SET status = 'done' WHERE id = ?").run(checkId);
+      d.prepare("UPDATE selections SET status = 'finished' WHERE id = ?").run(selectionId);
+    }
+    expect((await wayOut(checkId)).way).toBe('wider');
+  });
+
+  it('fills the form with the model the selection was judged by', async () => {
+    const d = sqlite.getDb();
+    const was = d.prepare('SELECT snapshot FROM selections WHERE id = ?').get(selectionId) as { snapshot: string };
+    d.prepare(`UPDATE selections SET snapshot = json_set(snapshot, '$.jev.model', json('{"origin":"recorded","recorded":"typesafe/jev-0.9"}')) WHERE id = ?`).run(selectionId);
+    try {
+      expect((await prefill(checkId)).settings.model).toBe('typesafe/jev-0.9');
+    } finally {
+      d.prepare('UPDATE selections SET snapshot = ? WHERE id = ?').run(was.snapshot, selectionId);
+    }
+  });
+
   it('says that the cost of a suggestion isn’t known where the reader has no price', async () => {
     chatPrice = 0;
     expect((await prefill(checkId)).suggest).toEqual({ costUsd: null });
@@ -230,6 +258,23 @@ describe('a selection made for something else', () => {
     expect(suggestion.note).toContain('your question');
   });
 
+  it('takes no answer in another script than criteria in Latin letters, and says what it did instead', async () => {
+    criteriaAnswer = () => JSON.stringify({ coverage: ['кто говорит о стене'] });
+    const { suggestion } = await got<{ suggestion: { note: string } }>('POST', `/api/scope-checks/${checkId}/criteria`);
+    expect(suggestion.note).toContain('your question was added to the old criteria as one more line');
+  });
+
+  it('gives the old criteria and the question, and what it was charged, where the model can’t be asked', async () => {
+    const { LlmError } = await import('../../src/server/llm.js');
+    const { withPaidUsage } = await import('../../src/server/usage.js');
+    criteriaAnswer = () => {
+      throw withPaidUsage(new LlmError('the model is down'), { inputTokens: 500, outputTokens: 0, costUsd: 0.0003 });
+    };
+    const { suggestion } = await got<{ suggestion: { criteria: { coverage: string[] }; note: string; costUsd: number } }>('POST', `/api/scope-checks/${checkId}/criteria`);
+    expect(suggestion).toMatchObject({ costUsd: 0.0003, criteria: { coverage: ['walls', QUESTION.question] } });
+    expect(suggestion.note).toContain('couldn’t be asked (the model is down)');
+  });
+
   it('remembers what the new selection was made for and asks the same question of it', async () => {
     const asked = await got<{ analysisId: string; runId: string }>('POST', `/api/selections/${selectionId}/analyses`, {
       ...QUESTION,
@@ -272,7 +317,7 @@ describe('a selection made for something else', () => {
     // The same question on the new selection has the same snapshot, but for what the prompt was changed by.
     const again = await got<{ analysisId: string; runId: string }>('POST', `/api/selections/${made.selectionId}/analyses`, { ...QUESTION, language: 'de', models: { reader: 'test/reconciler' }, basedOn: { analysis: asked.analysisId } });
     await waitForRun(db, again.runId);
-    const { analysisSnapshotJson } = await import('../src/server/db/questions.js');
+    const { analysisSnapshotJson } = await import('../../src/server/db/questions.js');
     expect(JSON.parse(analysisSnapshotJson(again.analysisId)!)).toEqual(JSON.parse(analysisSnapshotJson(asked.analysisId)!));
     // What was asked is still known when the selection it was asked of is deleted.
     await deleteSelection(other);
@@ -319,6 +364,11 @@ describe('a selection whose own criteria it missed', () => {
     expect(filled.way).toBe('thresholds');
     expect(filled.settings.relevanceThreshold).toBe(0.3);
     expect(filled.suggest).toBeNull();
+    // They are the selection's own, known ones: the form takes them as what was typed.
+    expect(filled.apply).toBe(false);
+    // Criteria are no matter of thresholds: nothing is asked of a model, whatever the page posts.
+    expect((await call('POST', `/api/scope-checks/${checkId}/criteria`)).status).toBe(404);
+    expect(chats).toEqual([]);
     const { preview } = await got<{ preview: { ask: unknown; added: number } }>('POST', `/api/selections/${selectionId}/preview`, filled.settings);
     expect(preview.ask).toBeNull();
     expect(preview.added).toBeGreaterThanOrEqual(32);
@@ -364,10 +414,31 @@ describe('a question that fits, about a few posts of a large selection', () => {
     expect(await wayOut(checkId)).toMatchObject({ way: null, sentence: null });
   });
 
+  it('takes a model’s topic and subjects for the narrower selection, without the old rules', async () => {
+    const d = sqlite.getDb();
+    const was = d.prepare('SELECT snapshot FROM selections WHERE id = ?').get(selectionId) as { snapshot: string };
+    d.prepare(`UPDATE selections SET snapshot = json_set(snapshot, '$.criteria.filterRules', json('{"origin":"recorded","recorded":["no adverts"]}')) WHERE id = ?`).run(selectionId);
+    try {
+      criteriaAnswer = () => JSON.stringify({ topicStatement: 'the harbour wall', coverage: ['who speaks of it'] });
+      const { suggestion } = await got<{ suggestion: { criteria: object; added: string[]; note: string | null } }>('POST', `/api/scope-checks/${checkId}/criteria`);
+      expect(suggestion).toMatchObject({ note: null, added: ['the harbour wall', 'who speaks of it'] });
+      expect(suggestion.criteria).toEqual({ topicStatement: 'the harbour wall', coverage: ['who speaks of it'], filterRules: [] });
+    } finally {
+      d.prepare('UPDATE selections SET snapshot = ? WHERE id = ?').run(was.snapshot, selectionId);
+    }
+  });
+
+  it('says nothing where the question can’t be asked as it is, with two columns of one name', async () => {
+    const columns = ['Who', 'who'].map((name) => ({ name, description: `${name} speaks of it`, type: 'text', values: [] }));
+    const twice = await checked(selectionId, { selected: 700, leftOut: 20, columns });
+    expect(twice.check.measurement.results).toEqual(['fits']);
+    expect(await wayOut(twice.checkId)).toMatchObject({ way: null, sentence: null });
+  });
+
   // The last one here: it deletes the selection.
   it('says nothing when the selection is deleted while the question is priced', async () => {
-    const { deletePart, deletionOf } = await import('../src/server/db/deletion.js');
-    const draw = await import('../src/server/questions/draw.js');
+    const { deletePart, deletionOf } = await import('../../src/server/db/deletion.js');
+    const draw = await import('../../src/server/questions/draw.js');
     const { drawing } = draw;
     // The posts of a trial are drawn last, when all else of the price is worked out.
     const work = vi.spyOn(draw, 'drawing').mockImplementationOnce((...of) => {
@@ -403,7 +474,7 @@ describe('a selection that doesn’t say what it was made with', () => {
   it('gets thresholds worked out from its stored verdicts, and they are applied', async () => {
     const { selectionId } = await walked([...many(10, { match: true }), ...many(30), ...many(30, { rel: 0.32, match: true }), ...many(10, LEFT)]);
     sqlite.getDb().prepare('UPDATE selections SET snapshot = NULL WHERE id = ?').run(selectionId);
-    const config = (await import('../src/server/config.js')).getConfig();
+    const config = (await import('../../src/server/config.js')).getConfig();
     const said = config.selection;
     config.selection = { relevanceThreshold: 0.3, minSignal: 0.15 };
     try {
@@ -430,6 +501,100 @@ describe('a selection that doesn’t say what it was made with', () => {
   });
 });
 
+describe('a selection that misses the criteria and has no left-out post that seems to match', () => {
+  it('has no way out, and says in the form why no thresholds can be worked out', async () => {
+    const { selectionId } = await walked([...many(40, { match: true }), ...many(40), ...many(30, LEFT)]);
+    const { checkId } = await checked(selectionId);
+    // A check that isn't sure can still think the selection poor although no post was found outside it.
+    sqlite.getDb().prepare("UPDATE scope_checks SET about = 'criteria', result_json = json_set(result_json, '$.results', json('[\"fits\",\"other\"]')) WHERE id = ?").run(checkId);
+    expect(await wayOut(checkId)).toMatchObject({ way: null, quiet: false, sentence: null });
+    expect((await prefill(checkId)).note).toBe('No left-out post seems to match, so no thresholds can be worked out.');
+  });
+});
+
+describe('a selection whose left-out posts no thresholds let in', () => {
+  it('says why, for each kind of post that stays out', async () => {
+    const { selectionId } = await walked([...many(10, { match: true }), ...many(30), ...many(30, { rel: 0.32, match: true }), ...many(20, LEFT)]);
+    const { checkId } = await checked(selectionId);
+    const d = sqlite.getDb();
+    d.prepare("UPDATE scope_checks SET about = 'criteria' WHERE id = ?").run(checkId);
+    const left = d.prepare("SELECT post_id AS id FROM selection_posts WHERE selection_id = ? AND json_extract(jev_json, '$.relevance') = 0.32 ORDER BY post_id").all(selectionId) as { id: number }[];
+    const set = (from: number, to: number, path: string, value: string) =>
+      left.slice(from, to).forEach(({ id }) => d.prepare(`UPDATE selection_posts SET jev_json = json_set(jev_json, ?, ?) WHERE selection_id = ? AND post_id = ?`).run(path, value, selectionId, id));
+    set(0, 8, '$.kind', 'promotion');
+    set(8, 14, '$.kind', 'off_topic');
+    set(14, 18, '$.reason', 'jev_error');
+    const { note, apply } = await prefill(checkId);
+    expect(note).toMatch(/8 are kept out as promotions.*6 are kept out as off topic.*4 got no answer from Jev/);
+    expect(apply).toBe(false);
+  });
+});
+
+describe('a selection that doesn’t say which kinds of post it dropped', () => {
+  it('keeps the kinds that it kept a post of', async () => {
+    const { selectionId } = await walked([...many(10, { match: true }), ...many(30), ...many(30, { rel: 0.32, match: true }), ...many(10, LEFT)]);
+    const d = sqlite.getDb();
+    d.prepare('UPDATE selections SET snapshot = NULL WHERE id = ?').run(selectionId);
+    d.prepare("UPDATE selection_posts SET jev_json = json_set(jev_json, '$.kind', 'promotion') WHERE post_id = (SELECT min(post_id) FROM selection_posts WHERE selection_id = ? AND json_extract(jev_json, '$.keep'))  AND selection_id = ?").run(selectionId, selectionId);
+    const { checkId } = await checked(selectionId);
+    d.prepare("UPDATE scope_checks SET about = 'criteria' WHERE id = ?").run(checkId);
+    expect((await prefill(checkId)).settings.dropKinds).toEqual(['off_topic']);
+  });
+});
+
+describe('a new collection for a question', () => {
+  it('takes as seeds the channels that can be walked, the same ones first by title, under a name that fits', async () => {
+    const { selectionId } = await walked([...many(2, { match: true }), ...many(30), ...many(2, { ...LEFT, match: true, from: 'beta' }), ...many(30, { from: 'beta' })]);
+    const { checkId, check } = await checked(selectionId);
+    expect(check.measurement.results).toEqual(['too_little']);
+    const d = sqlite.getDb();
+    const { collectionId } = db.selectionRecord(selectionId)!;
+    const rename = (from: string, title: string, username: string | null) => d.prepare('UPDATE collection_channels SET title = ?, username = ? WHERE collection_id = ? AND title = ?').run(title, username, collectionId, from);
+    const seeds = async () => (await prefill<NewCollectionPrefill>(checkId)).seeds.map((s) => s.title);
+    rename('Beta', 'Aft', 'beta');
+    expect(await seeds()).toEqual(['Aft', 'Alpha']);
+    rename('Aft', 'Aft', null);
+    expect(await seeds()).toEqual(['Alpha']);
+    d.prepare('UPDATE scope_checks SET question = ? WHERE id = ?').run(`Who ${'speaks '.repeat(60)}`, checkId);
+    const filled = await prefill<NewCollectionPrefill>(checkId);
+    expect(filled.name.length).toBeLessThanOrEqual(MAX_NAME_LENGTH);
+    expect(filled.topicStatement.length).toBeGreaterThan(MAX_NAME_LENGTH);
+  });
+});
+
+describe('the words of a check’s search', () => {
+  it('go with the request for criteria where they found a post that matches, and no other', async () => {
+    const { selectionId } = await walked([...many(10, { match: true }), ...many(30), ...many(20, { ...LEFT, match: true, says: 'kestrel' }), ...many(20, { ...LEFT, match: true }), ...many(10, { ...LEFT, says: 'heron' })]);
+    const { checkId } = await checked(selectionId, { words: ['kestrel', 'heron'] });
+    criteriaAnswer = () => JSON.stringify({ coverage: ['who speaks about the sea wall'] });
+    await got('POST', `/api/scope-checks/${checkId}/criteria`);
+    expect(JSON.parse(chats[0]!.user)).toMatchObject({ words: ['kestrel'] });
+  });
+});
+
+describe('a new collection from many channels', () => {
+  it('suggests at most ten of them as seeds', async () => {
+    const names = Array.from({ length: 12 }, (_, i) => `gull${i}`);
+    const posts = (name: string, n: number) => ({ text: `${n < 1 ? '[match] ' : ''}Statement ${name}-${n}: ${own(n + 7000 + names.indexOf(name) * 100)}.`, views: 1000 });
+    setWorld({
+      channels: Object.fromEntries(names.map((name, i) => [name, channel(`90${i}`, name, `Gull ${i}`)])),
+      similar: Object.fromEntries(names.map((name, i) => [name, i === 0 ? names.slice(1) : []])),
+      posts: Object.fromEntries(names.map((name) => [name, Array.from({ length: 4 }, (_, n) => posts(name, n))])),
+    });
+    const project = db.createProject({
+      name: 'Gulls',
+      brief: { description: 'd', answers: [], keywords: [], sections: ['What happened'], sourceNote: '', topicStatement: 'harbour life', coverage: ['walls'], filterRules: [] },
+      seeds: [{ tgId: '900', username: 'gull0', title: 'Gull 0', participants: 50_000 }],
+      settings: { depth: 1, lookbackHours: 720, postsPerChannel: 2000, maxChannelsTotal: 20, maxSimilarPerChannel: 20, language: 'en' },
+    });
+    const run = await waitForRun(db, (await startRun(project.id)).runId, 120_000);
+    expect(run.status, run.error ?? '').toBe('done');
+    const { checkId } = await checked(run.selectionId!);
+    expect((await wayOut(checkId)).way).toBe('collection');
+    expect((await prefill<NewCollectionPrefill>(checkId)).seeds).toHaveLength(10);
+  });
+});
+
 // Last in the file: each walked selection changes the invented posts of the ones after it.
 describe('what is kept of the check a selection was made from', () => {
   it('keeps nothing of a check of another selection', async () => {
@@ -449,5 +614,21 @@ describe('what is kept of the check a selection was made from', () => {
     await waitForRun(db, made.runId);
     const { madeFor } = await got<{ madeFor: object }>('GET', `/api/selections/${made.selectionId}/made-for`);
     expect(madeFor).not.toHaveProperty('postQuestion');
+  });
+});
+
+describe('the note on thresholds that would let too few in', () => {
+  it.each([
+    ['promotions', 'promotion', 'as promotions'],
+    ['off topic', 'off_topic', 'as off topic'],
+  ])('names no other reason where all found posts are kept out as %s', async (_what, kind, words) => {
+    const { selectionId } = await walked([...many(10, { match: true }), ...many(30), ...many(30, { rel: 0.32, match: true }), ...many(10, LEFT)]);
+    const { checkId } = await checked(selectionId);
+    const d = sqlite.getDb();
+    d.prepare("UPDATE scope_checks SET about = 'criteria' WHERE id = ?").run(checkId);
+    d.prepare("UPDATE selection_posts SET jev_json = json_set(jev_json, '$.kind', ?) WHERE selection_id = ? AND json_extract(jev_json, '$.relevance') = 0.32").run(kind, selectionId);
+    const { note } = await prefill(checkId);
+    expect(note).toContain(words);
+    expect(note).not.toMatch(/\b0 |got no answer/);
   });
 });

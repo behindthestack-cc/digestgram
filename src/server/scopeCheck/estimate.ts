@@ -20,7 +20,7 @@ export interface GroupEstimate extends Range {
 }
 
 /** A group as a check saw it: its posts, the sample asked, the answers, the matching ones and those Jev refused. */
-export interface GroupCounts {
+interface GroupCounts {
   posts: number;
   asked: number;
   answered: number;

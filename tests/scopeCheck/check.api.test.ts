@@ -2,10 +2,10 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
-import { fakeReader, READER, type FakeReader } from './helpers/fakeReader.js';
-import { CHECK_LIMIT_USD, type ScopeCheckView, type ScopeEstimate, type ScopePostPage } from '../src/shared/scopeCheck.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
+import { fakeReader, READER, type FakeReader } from '../helpers/fakeReader.js';
+import { CHECK_LIMIT_USD, type ScopeCheckView, type ScopeEstimate, type ScopePostPage } from '../../src/shared/scopeCheck.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 /**
  * The scope check (#145). The main seam is the HTTP API with a fake model gateway: a made-up
@@ -27,7 +27,7 @@ let db: Pipeline['db'];
 let startRun: Pipeline['startRun'];
 let llm: Pipeline['llm'];
 let app: FastifyInstance;
-let secrets: typeof import('../src/server/secrets.js');
+let secrets: typeof import('../../src/server/secrets.js');
 
 type Ask = { model: string; state: { post_question?: string; posts: { id: string; text: string }[] }; questions: Record<string, { type: string; criteria: unknown }> };
 let asks: Ask[] = [];
@@ -68,12 +68,12 @@ function world(mix: Mix): World {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  const { registerRuns } = await import('../src/server/api/runs.js');
-  const { registerQuestions } = await import('../src/server/questions/routes.js');
-  const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
-  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerRuns } = await import('../../src/server/api/runs.js');
+  const { registerQuestions } = await import('../../src/server/questions/routes.js');
+  const { registerScopeChecks } = await import('../../src/server/scopeCheck/routes.js');
+  const { registerDeletion } = await import('../../src/server/api/deletion.js');
   app = appOf(registerRuns, registerQuestions(noCheck), registerScopeChecks, registerDeletion);
-  secrets = await import('../src/server/secrets.js');
+  secrets = await import('../../src/server/secrets.js');
   secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockResolvedValue({
     chat: ['test/reader', 'test/reconciler', READER].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.02, completionPrice: 0.1, description: '' })),
@@ -218,6 +218,8 @@ describe('a scope check', () => {
     expect(all.total).toBe(80);
     expect(all.posts).toHaveLength(50);
     expect(all.posts[0]).toMatchObject({ probability: 0.9, matches: true, channel: 'Alpha', url: expect.stringContaining('t.me'), date: expect.any(Number), text: expect.stringContaining('[match]') });
+    // Also those the second model didn't read: then Jev's answer says it.
+    expect(all.posts.filter((p) => p.matches === null)).toEqual([]);
     expect((await page('?group=left_out&match=yes')).total).toBe(2);
     expect((await page('?group=selected&match=no')).total).toBe(4);
     expect((await page('?page=2')).posts).toHaveLength(30);
@@ -248,6 +250,10 @@ describe('the four results and the one that isn’t sure', () => {
     expect(small.check.measurement.results.length).toBeGreaterThan(1);
     expect(small.check.larger).toMatchObject({ leftOut: expect.any(Number), costUsd: expect.any(Number) });
     expect(small.check.larger!.leftOut).toBeGreaterThan(20);
+    // The price of the offer is that of these sizes, with what the second model reads.
+    const { selected, leftOut, costUsd } = small.check.larger!;
+    const same = await call<{ estimate: ScopeEstimate }>('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...QUESTION, selected, leftOut });
+    expect(costUsd).toBeCloseTo(same.body.estimate.costUsd!, 10);
     asks = [];
     const larger = await checked(selectionId, { selected: 60, leftOut: 200 });
     expect(larger.check.seed).toBe(7);
@@ -312,8 +318,8 @@ describe('the second model that reads after Jev', () => {
     const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 60, missed: 0, unsure: 20 });
     reader.says = (text) => text.includes('[unsure]');
     const { check } = await checked(selectionId);
-    const { foundPosts } = await import('../src/server/scopeCheck/found.js');
-    const { checkRecord } = await import('../src/server/db/scopeChecks.js');
+    const { foundPosts } = await import('../../src/server/scopeCheck/found.js');
+    const { checkRecord } = await import('../../src/server/db/scopeChecks.js');
     const found = foundPosts(checkRecord(check.id)!);
     // Jev’s own threshold would find none of the twenty, and the second model refuses what Jev was sure of.
     expect(found.filter((f) => f.group === 'left_out')).toHaveLength(20);
@@ -378,7 +384,7 @@ describe('the second model that reads after Jev', () => {
 
   it('is left out when it is switched off', async () => {
     const before = fs.readFileSync(process.env.CONFIG_PATH!, 'utf8');
-    const { loadConfig } = await import('../src/server/config.js');
+    const { loadConfig } = await import('../../src/server/config.js');
     fs.writeFileSync(process.env.CONFIG_PATH!, before.replace('secondReader: true', 'secondReader: false'));
     loadConfig();
     try {
@@ -521,10 +527,22 @@ describe('starting', () => {
     const { selectionId } = await walked({ kept: 10, matching: 5, dropped: 10, missed: 1 });
     expect(await start(selectionId, { question: '  ' })).toMatchObject({ status: 400, body: { error: expect.stringContaining('question') } });
     expect(await start('sel_nothing')).toMatchObject({ status: 404 });
+    for (const route of ['find', 'auto']) expect(await call('POST', `/api/selections/sel_nothing/scope-checks/${route}`, QUESTION), route).toMatchObject({ status: 404 });
     expect(await start(selectionId, { leftOut: 1.5 })).toMatchObject({ status: 400 });
+    /** Why the form's button can't be used. */
+    const blocked = async () => (await call<{ estimate: ScopeEstimate }>('POST', `/api/selections/${selectionId}/scope-checks/estimate`, QUESTION)).body.estimate.blocked;
     secrets.setSecret('llm.apiKey', null);
     expect(await start(selectionId)).toMatchObject({ status: 400, body: { error: expect.stringContaining('OpenRouter key') } });
+    expect(await blocked()).toContain('OpenRouter key');
     secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+    const { getConfig } = await import('../../src/server/config.js');
+    getConfig().jev.enabled = false;
+    try {
+      expect(await start(selectionId)).toMatchObject({ status: 400, body: { error: expect.stringContaining('Jev is switched off') } });
+      expect(await blocked()).toContain('Jev is switched off');
+    } finally {
+      getConfig().jev.enabled = true;
+    }
     db.getDb().prepare("UPDATE selections SET status = 'being_made' WHERE id = ?").run(selectionId);
     expect(await start(selectionId)).toMatchObject({ status: 400, body: { error: expect.stringContaining('being made') } });
     expect(asks).toEqual([]);
@@ -570,10 +588,40 @@ describe('deletion and a stopped server', () => {
     let free = () => {};
     holds = new Promise<void>((resolve) => (free = resolve));
     const started = await start(selectionId);
-    (await import('../src/server/atStart.js')).failInterruptedRuns();
+    (await import('../../src/server/atStart.js')).failInterruptedRuns();
     expect(await view(started.body.checkId)).toMatchObject({ status: 'failed', error: 'The server stopped during this run.' });
     free();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect((await view(started.body.checkId)).answered).toBe(0);
+  });
+});
+
+// Last in the file: each walk changes the invented posts of the ones after it.
+describe('what a finished check shows of its reading', () => {
+  it('counts the posts read, those under 0.05 among them, and marks the examples the second model confirmed', async () => {
+    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 60, missed: 6, unsure: 20 });
+    const { checkId, check } = await checked(selectionId);
+    expect(check.reading).toMatchObject({ costKnown: true });
+    expect(check.examples[0]).toMatchObject({ second: true });
+    const d = (await import('../../src/server/sqlite.js')).getDb();
+    const under = d.prepare("SELECT post_id AS id FROM scope_check_posts WHERE check_id = ? AND stratum = 'left_out' AND place IS NOT NULL ORDER BY post_id LIMIT 5").all(checkId) as { id: number }[];
+    under.forEach(({ id }, i) => d.prepare('UPDATE scope_check_posts SET probability = 0.01, reader = ? WHERE check_id = ? AND post_id = ?').run(i < 2 ? 0 : null, checkId, id));
+    (await import('../../src/server/scopeCheck/view.js')).forgetView(checkId);
+    const read = d.prepare('SELECT count(*) AS n FROM scope_check_posts WHERE check_id = ? AND reader IS NOT NULL').get(checkId) as { n: number };
+    expect((await view(checkId)).reading).toMatchObject({ read: read.n, underPosts: 5, underRead: 2 });
+  });
+
+  it('is of all posts of a selection that was still being made when the form first asked', async () => {
+    const { selectionId } = await walked({ kept: 10, matching: 5, dropped: 10, missed: 1 });
+    const estimate = () => call<{ estimate: ScopeEstimate }>('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...QUESTION, words: [] });
+    const d = db.getDb();
+    // Its posts come only at the end.
+    d.prepare('CREATE TEMP TABLE late_posts AS SELECT * FROM selection_posts WHERE selection_id = ?').run(selectionId);
+    d.prepare('DELETE FROM selection_posts WHERE selection_id = ?').run(selectionId);
+    d.prepare("UPDATE selections SET status = 'being_made' WHERE id = ?").run(selectionId);
+    expect(await estimate()).toMatchObject({ status: 400, body: { error: expect.stringContaining('being made') } });
+    d.exec('INSERT INTO selection_posts SELECT * FROM late_posts; DROP TABLE late_posts');
+    d.prepare("UPDATE selections SET status = 'finished' WHERE id = ?").run(selectionId);
+    expect((await estimate()).body.estimate).toMatchObject({ selected: 10, leftOut: 10 });
   });
 });

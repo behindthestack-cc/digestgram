@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { PostRow } from '../src/server/db/scopeChecks.js';
-import { askReader, choosePosts, readingUsd, type Readable } from '../src/server/scopeCheck/reading.js';
-import { bandOf } from '../src/server/scopeCheck/secondStage.js';
+import type { PostRow } from '../../src/server/db/scopeChecks.js';
+import { askReader, choosePosts, readingPosts, readingUsd, type Readable } from '../../src/server/scopeCheck/reading.js';
+import { bandOf } from '../../src/server/scopeCheck/secondStage.js';
 
-vi.mock('../src/server/llm.js', async (original) => ({ ...(await original<typeof import('../src/server/llm.js')>()), chat: vi.fn() }));
+vi.mock('../../src/server/llm.js', async (original) => ({ ...(await original<typeof import('../../src/server/llm.js')>()), chat: vi.fn() }));
 
 /** What the reading of a scope check is expected to cost, and in which order it reads (#147). */
 
@@ -51,6 +51,17 @@ describe('the order posts are read in', () => {
     // Each request is mixed.
     expect(new Set(chosen.slice(0, 10).map((r) => r.stratum)).size).toBe(2);
   });
+
+  it('holds fewer posts where the money left is not enough for all', () => {
+    const few = choosePosts(check, rows, byId, { budgetUsd: 0.0005, price: LISTED, perRequest: 10, effort: 'low' });
+    expect(few.limited).toBe(true);
+    expect(few.rows.length).toBeLessThan(chosen.length);
+  });
+
+  it('is named for a finished check with at least as many posts as it had planned', () => {
+    const planned = { reading: JSON.stringify({ planned: 100_000 }) } as never;
+    expect(readingPosts(planned, LISTED, { model: 'test/reader', effort: 'low', postsPerRequest: 10, concurrency: 1 }, 0.1)).toBe(100_000);
+  });
 });
 
 describe('the limit of a reading', () => {
@@ -63,22 +74,29 @@ describe('the limit of a reading', () => {
   };
   const reply = { model: 'test/reader', text: JSON.stringify(Object.fromEntries(posts.slice(0, 10).map((_, i) => [`p${i}`, true]))), usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001 } };
 
+  it('asks nothing where there is no post to read', async () => {
+    const { chat } = await import('../../src/server/llm.js');
+    vi.mocked(chat).mockReset().mockResolvedValue(reply);
+    await askReader([], { question: { criteria: {}, question: 'q?', yes: 'y', no: 'n' }, settings, budgetUsd: 1, cancelled: () => false, onRequest: () => {} });
+    expect(vi.mocked(chat)).not.toHaveBeenCalled();
+  });
+
   it('starts no request that could take it over', async () => {
-    const { chat } = await import('../src/server/llm.js');
+    const { chat } = await import('../../src/server/llm.js');
     vi.mocked(chat).mockReset().mockResolvedValue(reply);
     expect(await read(0.0045)).toMatchObject({ answered: 40, stopped: true });
     expect(await read(0)).toMatchObject({ answered: 0, stopped: true, spent: 0 });
   });
 
   it('counts a request that got no answer as paid: it may have been', async () => {
-    const { chat } = await import('../src/server/llm.js');
+    const { chat } = await import('../../src/server/llm.js');
     vi.mocked(chat).mockReset().mockResolvedValueOnce(reply).mockRejectedValue(new Error('no answer in time'));
     expect(await read(0.0045)).toMatchObject({ answered: 10, stopped: true });
     expect(vi.mocked(chat)).toHaveBeenCalledTimes(4);
   });
 
   it('counts a refused request as free, and says why it was refused, not that the limit was reached', async () => {
-    const { chat, LlmError } = await import('../src/server/llm.js');
+    const { chat, LlmError } = await import('../../src/server/llm.js');
     vi.mocked(chat).mockReset().mockResolvedValueOnce(reply).mockRejectedValue(new LlmError('refused on purpose', 429));
     expect(await read(0.0045)).toMatchObject({ answered: 10, stopped: false, why: 'OpenRouter says there are too many requests' });
     expect(vi.mocked(chat)).toHaveBeenCalledTimes(10);

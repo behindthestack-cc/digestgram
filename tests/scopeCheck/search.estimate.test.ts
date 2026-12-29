@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { drawOrder } from '../src/server/scopeCheck/draw.js';
-import { groupEstimate, withKnown, type KnownPosts } from '../src/server/scopeCheck/estimate.js';
+import { drawOrder } from '../../src/server/scopeCheck/draw.js';
+import { groupEstimate, withKnown, type KnownPosts } from '../../src/server/scopeCheck/estimate.js';
 
 /**
  * What the posts a check knows to match do to the range of the left-out posts (#146). The search's
