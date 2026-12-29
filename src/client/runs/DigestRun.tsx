@@ -6,7 +6,7 @@ import { Button, Stat, formatNumber, formatUsd } from '../ui';
 import { JobPage, type JobProps } from './JobPage';
 import { digestRows, fromBefore } from './digestRows';
 import { UnreadNote } from './UnreadNote';
-import { ContinueDigest } from './ContinueDigest';
+import { ContinueDigest, useContinuation } from './ContinueDigest';
 import { WRITING_PHASES } from '../../shared/runPhases';
 import type { RunPhase, RunStats } from '../../shared/types';
 
@@ -24,6 +24,7 @@ const costHint = (before: RunStats['continues']): string =>
 
 export function DigestRun(props: JobProps) {
   const { run } = props;
+  const continuation = useContinuation(run);
   const tooLate = WRITING_PHASES.includes(run.phase);
   const f = run.stats.funnel;
   const rows = fromBefore(run.stats) ? [{ label: 'Read by the writer', value: f.postsInDigest, writer: true }] : digestRows(run.stats);
@@ -37,7 +38,7 @@ export function DigestRun(props: JobProps) {
       notice={
         <>
           <UnreadNote note={run.stats.reading?.note} />
-          <ContinueDigest run={run} />
+          <ContinueDigest run={run} continuation={continuation} />
         </>
       }
       result={

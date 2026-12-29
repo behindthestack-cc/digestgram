@@ -10,14 +10,23 @@ import { survivorsOf } from '../pipeline/digest.js';
 import { saidBefore, shapeAgain, startDigestRun } from '../pipeline/digestAgain.js';
 import { INTERRUPTED_MESSAGE } from '../runs.js';
 import { checkForDigest, digestCheckUsd } from '../scopeCheck/ofCriteria.js';
+import type { AnalysisSnapshot } from '../snapshot.js';
+import { valueOf } from '../../shared/snapshotValue.js';
 import type { Continuation } from '../../shared/continuation.js';
-import type { Id, RunSummary } from '../../shared/types.js';
+import type { Id, Project, RunSummary } from '../../shared/types.js';
 
 /** Whether the job that wrote a digest was stopped. Cancelled ones were ended by the user. */
 function wasStopped({ kind, status, digestId, stats, error }: RunSummary): boolean {
   if (kind !== 'walk' && kind !== 'digest') return false;
   return status === 'failed' && !digestId && (stats.stopped === true || error === INTERRUPTED_MESSAGE);
 }
+
+/** The digest in the making as it was begun. What it asked by is its own: a combined selection has no criteria, and the project's can have changed. */
+const shapeOf = ({ selectionId, snapshot, project }: { selectionId: Id; snapshot: AnalysisSnapshot; project: Project }) =>
+  shapeAgain(selectionId, snapshot, project, {
+    criteria: { topicStatement: valueOf(snapshot.topicStatement), coverage: valueOf(snapshot.coverage), filterRules: valueOf(snapshot.filterRules) },
+    jev: snapshot.models.jev,
+  });
 
 /** The stopped run with what it can be continued from; else what stands in the way. */
 function continuable(runId: Id) {
@@ -39,7 +48,7 @@ function continuable(runId: Id) {
 export async function continuationFor(runId: Id): Promise<Continuation> {
   const from = continuable(runId);
   if ('there' in from) return from.there;
-  const again = await shapeAgain(from.selectionId, from.snapshot, from.project);
+  const again = await shapeOf(from);
   const survivors = await survivorsOf(from.selectionId);
   const known = saidBefore(from.analysisId, survivors);
   const cost = again.range(survivors, survivors.filter((p) => !known.has(p.id!)));
@@ -59,7 +68,7 @@ export async function continueDigest(runId: Id): Promise<ContinueResult> {
   };
   const from = continuable(runId);
   if ('there' in from) return refuse(from.there);
-  const { cfg, shape } = await shapeAgain(from.selectionId, from.snapshot, from.project);
+  const { cfg, shape } = await shapeOf(from);
   const survivors = await survivorsOf(from.selectionId);
   // Both can have happened while the posts were read: the selection deleted, or a second press.
   mustStillExist('selection', from.selectionId);

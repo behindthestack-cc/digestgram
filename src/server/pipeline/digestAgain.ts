@@ -5,7 +5,7 @@ import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { readerVerdicts } from '../db/analyses.js';
 import { stageCounts } from '../db/selectionPosts.js';
-import { digestReady, shapeDigest, windowEndOf, writeDigestFrom, type DigestJob, type DigestShape } from './digest.js';
+import { digestReady, shapeDigest, windowEndOf, writeDigestFrom, type DigestJob, type DigestShape, type ShapeInput } from './digest.js';
 import { standInVerdict } from './digestCorpus.js';
 import { digestCost, digestPrices } from './digestEstimate.js';
 import { mostOutputOf } from '../models/mostOutput.js';
@@ -65,24 +65,18 @@ function withEfforts(shape: DigestShape, old: AnalysisSnapshot | null): DigestSh
   };
 }
 
-/** What a digest of this selection is written with, by what the old one recorded, and what it costs. */
-export async function shapeAgain(selectionId: Id, old: AnalysisSnapshot | null, project: Project) {
+/** What a digest of this selection is written with, by what the old one recorded, and what it costs. `asked` is what the selection asked of its posts. */
+export async function shapeAgain(selectionId: Id, old: AnalysisSnapshot | null, project: Project, asked: Pick<ShapeInput, 'criteria' | 'jev'>) {
   const selection = db.selectionRecord(selectionId)!;
   const length = lengthOf(old);
   const { cfg, owner } = recordedSetup(old, project, length);
-  const snapshot = db.selectionSnapshot(selectionId);
   const modelMaxOutput = await mostOutputOf(cfg.llm.writerModel);
   const shaped = shapeDigest({
     project: owner,
     cfg,
-    criteria: {
-      topicStatement: valueOf(snapshot?.criteria.topicStatement),
-      coverage: valueOf(snapshot?.criteria.coverage),
-      filterRules: valueOf(snapshot?.criteria.filterRules),
-    },
+    ...asked,
     since: db.collectionSnapshot(selection.collectionId)?.window.sinceUnix ?? { origin: 'unknown' },
     windowEnd: windowEndOf(selection.collectionId),
-    jev: snapshot?.jev.model ?? { origin: 'unknown' },
     length,
     modelMaxOutput,
   });
@@ -116,6 +110,7 @@ export function startDigestRun({ projectId, selectionId, cfg, shape, survivors, 
   stats.appVersion = appVersion();
   if (earlier?.analysisId) stats.continues = { runId: earlier.id, costUsd: (earlier.stats.continues?.costUsd ?? 0) + earlier.stats.cost.totalUsd };
   stats.models = { planner: '', filter: cfg.llm.filterModel, writer: cfg.llm.writerModel, jev: shape.jevModel ?? '' };
+  stats.depthReached = earlier?.stats.depthReached ?? 0;
   stats.funnel.postsFetched = stageCounts(selectionId).read;
   stats.funnel.postsAfterJev = survivors.length;
   stats.funnel.channelsFetched = db.listChannels(collectionId).filter((c) => ['fetched', 'gated_out', 'expanded'].includes(c.status)).length;

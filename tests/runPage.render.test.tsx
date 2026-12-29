@@ -75,6 +75,7 @@ describe('a digest that was stopped', () => {
     expect(page.text()).toContain('$0.12 to $0.34. Spent so far: $0.50.');
     await page.click('Continue');
     expect(window.location.hash).toBe('#/run/run_b');
+    await page.leave();
   });
 
   it.each([
@@ -83,8 +84,26 @@ describe('a digest that was stopped', () => {
   ])('leads to what goes on with it instead of offering it: %o', async (there, address) => {
     server({ 'GET /api/runs/run_a': answer(stopped('digest')), 'GET /api/runs/run_a/continue': () => there });
     const page = await mounted(<RunPage id="run_a" />);
-    expect(document.body.innerHTML).toContain(`href="${address}"`);
+    expect(page.box.innerHTML).toContain(`href="${address}"`);
     expect(page.text()).not.toContain('Continue this digest');
+    await page.leave();
+  });
+
+  const OFFERED = { costUsd: 0.12, costHighUsd: 0.34 };
+  it.each([
+    ['offers writing it anew as the lesser way, and says that every post is read again', OFFERED, 'Writing it anew from the selection reads every post again and costs the whole price.', false],
+    ['does so too where it was continued already', { runId: 'run_b' }, 'Writing it anew from the selection reads every post again and costs the whole price.', false],
+    ['leaves writing it again as the way on where it can’t be continued', {}, 'Write it again from the selection.', true],
+    ['does so too, and says so, where that can’t be asked', new Error('The database is busy.'), 'Write it again from the selection.', true],
+  ])('%s', async (_what, there, words, main) => {
+    const selection = { id: 'sel_1', projectId: 'prj_1', status: 'finished', brokeOff: false, snapshot: null, collection: { status: 'finished' }, stages: { read: 13, droppedByPrefilter: 0, withoutAnswer: 0, droppedByJev: 9, kept: 4 } };
+    server({ 'GET /api/runs/run_a': answer(stopped('walk')), 'GET /api/runs/run_a/continue': () => there, 'GET /api/selections/sel_1': () => ({ selection }) });
+    const page = await mounted(<RunPage id="run_a" />);
+    expect(page.text()).toContain(`The walk and the selection are finished and kept. ${words}`);
+    const write = [...page.box.querySelectorAll('button')].find((b) => b.textContent === 'Write digest')!;
+    expect(write.className.includes('bg-accent')).toBe(main);
+    expect(page.text().includes('The database is busy.')).toBe(there instanceof Error);
+    await page.leave();
   });
 
   it('names what it went on from beside its own cost', async () => {
@@ -92,6 +111,7 @@ describe('a digest that was stopped', () => {
     server({ 'GET /api/runs/run_a': answer(next) });
     const page = await mounted(<RunPage id="run_a" />);
     expect(page.text()).toContain('What it went on from cost $0.50');
+    await page.leave();
   });
 });
 

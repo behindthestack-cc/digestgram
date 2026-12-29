@@ -14,7 +14,8 @@ asks(async () => {
   const { registerDigests } = await import('../src/server/analyses/digestRoutes.js');
   const { registerQuestions } = await import('../src/server/questions/routes.js');
   const { registerRefresh } = await import('../src/server/refresh/routes.js');
-  return appOf(registerProjects, registerStartRun, registerNewSelection, registerRuns, registerAnalyses, registerDigests, registerQuestions(noCheck), registerRefresh);
+  const { registerCombine } = await import('../src/server/combined/routes.js');
+  return appOf(registerProjects, registerStartRun, registerNewSelection, registerRuns, registerAnalyses, registerDigests, registerQuestions(noCheck), registerRefresh, registerCombine);
 });
 
 /** A digest whose readers were stopped can be continued (#181). */
@@ -36,10 +37,26 @@ function refuseFrom(at: 'digest-reader' | 'writer', nth: number, status: number)
   };
 }
 
+/** Never answers the `nth` request of this kind from now on; settles once it was sent. */
+const hangAt = (at: 'digest-reader' | 'reader' | 'writer', nth: number) =>
+  new Promise<void>((sent) => {
+    let count = 0;
+    broken.during = (what) => {
+      if (what !== at || ++count < nth) return;
+      sent();
+      return new Promise<void>(() => {});
+    };
+  });
+
 const done = (runId: string) => waitForRun(db, runId);
 const state = async (runId: string) => (await call<Continuation>('GET', `/api/runs/${runId}/continue`)).body;
 const goOn = (runId: string) => call<{ runId: string }>('POST', `/api/runs/${runId}/continue`);
 const readPosts = () => seen.digestReaders.flat();
+/** What the readers of a digest were told beside the posts, once for each wording. */
+const told = () => {
+  const requests = vi.mocked(llm.chat).mock.calls.map(([o]) => o).filter((o) => o.system?.startsWith('You are the filtering editor'));
+  return [...new Set(requests.map((o) => JSON.stringify({ ...JSON.parse(o.user), posts: [] })))];
+};
 const written = () => vi.mocked(llm.chat).mock.calls.filter(([o]) => o.model === 'test/writer').map(([o]) => o);
 
 /** A walk that writes its digest, stopped by whatever `broken` does. */
@@ -79,6 +96,8 @@ describe('a digest stopped while reading', () => {
     expect(readPosts()).toHaveLength(2);
     expect(readPosts()).not.toContain(sent[0]);
     expect(written()).toHaveLength(1);
+    // The walk's, which the digest names.
+    expect(db.getDigest(next.digestId!)!.meta.depth).toBe(1);
     expect(next.stats.continues).toEqual({ runId: first.id, costUsd: first.stats.cost.totalUsd });
     expect(await state(first.id)).toEqual({ runId: next.id });
   });
@@ -110,8 +129,6 @@ describe('a digest stopped while reading', () => {
     refuseFrom('digest-reader', 2, 401);
     const started = await call<{ runId: string }>('POST', `/api/selections/${selectionId}/digests`, { length: 'short' });
     const first = await done(started.body.runId);
-    const before = written();
-    expect(before).toEqual([]);
 
     const cfg = (await import('../src/server/config.js')).getConfig();
     const was = { writer: cfg.llm.writerModel, reader: cfg.llm.readerModel };
@@ -144,34 +161,54 @@ describe('a digest stopped while reading', () => {
     expect(db.listRuns(first.projectId).filter((r) => r.stats.continues?.runId === first.id)).toHaveLength(1);
   });
 
-  it('by a restart of the server is continued', async () => {
+  it('of a combined selection still asks for what both sides asked, not for the project’s topic', async () => {
     await onePostAPart();
-    let count = 0;
-    let hung = false;
-    broken.during = (what) => {
-      if (what !== 'digest-reader' || ++count < 2) return;
-      hung = true;
-      return new Promise<void>(() => {});
-    };
     const { selectionId } = await walked();
-    const started = await call<{ runId: string }>('POST', `/api/selections/${selectionId}/digests`);
-    while (!hung) await new Promise((r) => setTimeout(r, 10));
-    // A question stopped by the same restart has its own way on.
-    hung = false;
-    broken.during = (what) => {
-      if (what !== 'reader') return;
-      hung = true;
-      return new Promise<void>(() => {});
-    };
-    const question = await call<{ runId: string }>('POST', `/api/selections/${selectionId}/analyses`, { question: 'What of the quay?', columns: [] });
-    while (!hung) await new Promise((r) => setTimeout(r, 10));
-    await restart();
-    expect(await state(question.body.runId)).toEqual({});
-    await onePostAPart();
-    expect(await state(started.body.runId)).toMatchObject({ costUsd: expect.any(Number) });
-    const next = await continued(started.body.runId);
+    const gate = await call<{ runId: string; selectionId: string }>('POST', `/api/selections/${selectionId}/selections`, { criteria: { coverage: ['the gate'] }, name: 'Gate' });
+    await done(gate.body.runId);
+    const combined = await call<{ runId: string }>('POST', '/api/combine', { first: selectionId, second: gate.body.selectionId, operation: 'either', names: ['Quay', 'Gate'] });
+    const { selectionId: both } = await done(combined.body.runId);
+    refuseFrom('digest-reader', 2, 401);
+    vi.mocked(llm.chat).mockClear();
+    const first = await done((await call<{ runId: string }>('POST', `/api/selections/${both}/digests`)).body.runId);
+    const before = told();
+    expect(before).toHaveLength(1);
+    expect(before[0]).toContain('the gate');
+
+    const next = await continued(first.id);
     expect(next.status, next.error ?? '').toBe('done');
+    expect(told()).toEqual(before);
+  });
+
+  it('by a restart of the server is continued, and so is a continuation that was only not written', async () => {
+    await onePostAPart();
+    const { selectionId } = await walked();
+    let hung = hangAt('digest-reader', 2);
+    const first = (await call<{ runId: string }>('POST', `/api/selections/${selectionId}/digests`)).body.runId;
+    await hung;
+    // A question stopped by the same restart has its own way on.
+    hung = hangAt('reader', 1);
+    const question = await call<{ runId: string }>('POST', `/api/selections/${selectionId}/analyses`, { question: 'What of the quay?', columns: [] });
+    await hung;
+    await restart();
+    await onePostAPart();
+    expect(await state(question.body.runId)).toEqual({});
+    expect(await state(first)).toMatchObject({ costUsd: expect.any(Number) });
+
+    seen.digestReaders = [];
+    hung = hangAt('writer', 1);
+    const second = (await goOn(first)).body.runId;
+    await hung;
     expect(readPosts()).toHaveLength(2);
+    await restart();
+    await onePostAPart();
+    expect(await state(first)).toEqual({ runId: second });
+    const third = await continued(second);
+    expect(third.status, third.error ?? '').toBe('done');
+    expect(readPosts()).toEqual([]);
+    // One request of the first attempt was answered and two of the second.
+    expect(third.stats.continues!.costUsd).toBeCloseTo(db.getRun(first)!.stats.cost.totalUsd + db.getRun(second)!.stats.cost.totalUsd, 10);
+    expect(third.stats.continues!.costUsd).toBeGreaterThan(db.getRun(second)!.stats.cost.totalUsd);
   });
 
   it('is not offered where the user cancelled it, or it failed for another reason', async () => {

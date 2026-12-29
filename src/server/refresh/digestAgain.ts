@@ -41,7 +41,15 @@ function assumedFor({ snapshot }: DigestShape, old: AnalysisSnapshot | null): As
 
 /** What a digest of this selection is written with, by what the old one recorded, and what it costs. */
 export async function digestFor(selectionId: Id, old: AnalysisSnapshot | null, projectId: Id) {
-  const again = await shapeAgain(selectionId, old, projectOf(projectId));
+  const snapshot = db.selectionSnapshot(selectionId);
+  const again = await shapeAgain(selectionId, old, projectOf(projectId), {
+    criteria: {
+      topicStatement: valueOf(snapshot?.criteria.topicStatement),
+      coverage: valueOf(snapshot?.criteria.coverage),
+      filterRules: valueOf(snapshot?.criteria.filterRules),
+    },
+    jev: snapshot?.jev.model ?? { origin: 'unknown' },
+  });
   return { ...again, assumed: assumedFor(again.shape, old) };
 }
 

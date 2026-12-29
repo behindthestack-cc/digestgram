@@ -25,7 +25,7 @@ import { digestRows } from '../runs/digestRows';
 import { UnreadNote } from '../runs/UnreadNote';
 import { AfterRun, useMadeSelection } from '../runs/AfterRun';
 import { RunResults } from '../runs/RunResults';
-import { ContinueDigest } from '../runs/ContinueDigest';
+import { ContinueDigest, useContinuation } from '../runs/ContinueDigest';
 import { AfterSelection } from '../runs/AfterSelection';
 import { WRITING_PHASES } from '../../shared/runPhases';
 import { useFollow } from '../runs/useFollow';
@@ -92,6 +92,7 @@ function PageOfRun({ id }: { id: string }) {
   useEffect(() => (stream.current = listen(id, (ev) => setEvents((prev) => withEvent(prev, ev)), () => void ask())), [id]);
 
   const made = useMadeSelection(run && run.kind === 'walk' ? run.selectionId : null, run?.status === 'running');
+  const continuation = useContinuation(run?.kind === 'walk' ? run : null);
 
   // posts tab
   useEffect(() => {
@@ -265,9 +266,9 @@ function PageOfRun({ id }: { id: string }) {
 
       <PhaseStrip status={run.status} phase={run.phase} events={events} digest={digest} selected={made?.status === 'finished' && made.collection.status === 'finished'} />
       <UnreadNote note={run.stats.reading?.note} />
-      <ContinueDigest run={run} />
+      <ContinueDigest run={run} continuation={continuation} />
       {made ? <AfterRun selection={made} /> : null}
-      {made ? <AfterSelection run={run} selection={made} /> : null}
+      {made ? <AfterSelection run={run} selection={made} goesOn={continuation !== null && !(continuation instanceof Error)} /> : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">

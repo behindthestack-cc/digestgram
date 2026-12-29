@@ -7,27 +7,28 @@ import { costWords } from '../questions/EstimateStart';
 import type { Continuation } from '../../shared/continuation';
 import type { RunSummary } from '../../shared/types';
 
-export function ContinueDigest({ run }: { run: RunSummary }) {
-  const [continuation, setContinuation] = useState<Continuation>({});
-  const [starting, setStarting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+/** What can be done with the run's digest, or why that can't be said; null while it isn't known and where there is nothing. */
+export function useContinuation(run: RunSummary | null): Continuation | Error | null {
+  const [continuation, setContinuation] = useState<Continuation | Error | null>(null);
   // Only a run that failed after its reading began can have anything here.
-  const asks = run.status === 'failed' && Boolean(run.analysisId) && !run.digestId;
+  const id = run?.status === 'failed' && run.analysisId && !run.digestId ? run.id : null;
   useEffect(() => {
-    if (!asks) return;
+    if (!id) return;
     let left = false;
-    api.continuation(run.id).then(
-      (c) => {
-        if (!left) setContinuation(c);
-      },
-      () => {
-        /* without it the page offers nothing more than the selection does */
-      },
-    );
+    const show = (found: Continuation | Error) => {
+      if (!left) setContinuation(found instanceof Error || Object.keys(found).length > 0 ? found : null);
+    };
+    api.continuation(id).then(show, show);
     return () => {
       left = true;
     };
-  }, [run.id, asks]);
+  }, [id]);
+  return continuation;
+}
+
+export function ContinueDigest({ run, continuation }: { run: RunSummary; continuation: Continuation | Error | null }) {
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const go = async () => {
     setStarting(true);
@@ -40,8 +41,9 @@ export function ContinueDigest({ run }: { run: RunSummary }) {
     }
   };
 
-  if (!asks) return null;
-  const { runId, refreshId, costUsd, costHighUsd } = continuation;
+  if (!continuation) return null;
+  if (continuation instanceof Error) return <Callout tone="bad" title="Whether this digest can be continued isn’t known">{continuation.message}</Callout>;
+  const { runId, refreshId, costUsd, costHighUsd = null } = continuation;
   if (runId) return <Led title="This digest was continued" href={`#/run/${runId}`} link="Open that run" />;
   if (refreshId) return <Led title="This digest is a step of a refresh" href={`#/refresh/${refreshId}`} link="Go on there" />;
   if (costUsd === undefined) return null;
@@ -50,7 +52,7 @@ export function ContinueDigest({ run }: { run: RunSummary }) {
       <CardHeader title="Continue this digest" subtitle="What the readers read is kept, and the models and settings are those it started with." />
       <div className="space-y-3 p-5">
         <p className="text-[13px] text-ink">
-          Only what wasn’t read is asked, then the digest is written: {costWords(costUsd, costHighUsd ?? null)}. Spent so far:{' '}
+          Only what wasn’t read is asked, then the digest is written: {costWords(costUsd, costHighUsd)}. Spent so far:{' '}
           {formatUsd(run.stats.cost.totalUsd + (run.stats.continues?.costUsd ?? 0))}.
         </p>
         {error ? <Callout tone="bad">{error}</Callout> : null}
