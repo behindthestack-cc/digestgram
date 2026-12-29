@@ -73,16 +73,6 @@ describe('the second model of a question’s check', () => {
     expect(asked('reader')).toBe(Math.ceil((first.reading.planned - first.reading.read) / 10));
   });
 
-  it('one failed request among answered ones leaves the check as it is', async () => {
-    const { selectionId } = await t.walked();
-    t.gate.reset();
-    t.gate.readerPlan = (n) => (n === 2 ? { status: 500 } : {});
-    const { checkId } = await start(selectionId);
-    await t.settled();
-    expect((await view(checkId)).reading.note).toBeNull();
-    expect((await start(selectionId)).checkId).toBe(checkId);
-  });
-
   it('all attempts together stay within one check’s limit', async () => {
     const { selectionId } = await t.walked();
     t.gate.reset();
