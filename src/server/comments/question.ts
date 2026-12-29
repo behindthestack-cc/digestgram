@@ -10,7 +10,7 @@ import type { CommentQuestion, StoredAnswer } from '../../shared/comments.js';
 
 /**
  * The number of the wording: what a request says apart from the texts. Raise it with every change of
- * that wording (tests/commentsQuestion.test.ts notices one). It is stored with each answer.
+ * that wording (tests/comments/question.test.ts notices one). It is stored with each answer.
  */
 export const COMMENTS_WORDING = 4;
 

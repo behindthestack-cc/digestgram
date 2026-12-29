@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { reliabilityOf } from '../src/server/comments/reliability.js';
-import measurement from '../src/shared/commentMeasurement.json' with { type: 'json' };
-import type { CommentSetView } from '../src/shared/comments.js';
-import { commentsApp } from './helpers/commentsApp.js';
-import { seedSelection } from './helpers/commentedSelection.js';
-import type { CommentSpec } from './helpers/fake-comments-telegram.js';
-import { fakeGateway, KEY } from './helpers/fakeGateway.js';
-import { parseCsv, unmarked } from './helpers/parseCsv.js';
-import { unzip } from './helpers/unzip.js';
-import { appOf } from './helpers/appOf.js';
+import { reliabilityOf } from '../../src/server/comments/reliability.js';
+import measurement from '../../src/shared/commentMeasurement.json' with { type: 'json' };
+import type { CommentSetView } from '../../src/shared/comments.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import { seedSelection } from '../helpers/commentedSelection.js';
+import type { CommentSpec } from '../helpers/fake-comments-telegram.js';
+import { fakeGateway, KEY } from '../helpers/fakeGateway.js';
+import { parseCsv, unmarked } from '../helpers/parseCsv.js';
+import { unzip } from '../helpers/unzip.js';
+import { appOf } from '../helpers/appOf.js';
 
 /** What the export of a comment set (#126) says of sets that are cut short, not judged, or only partly. */
 
@@ -25,9 +25,9 @@ const thread = (size: number, sender: CommentSpec['sender'] = 'person') => ({
 
 beforeAll(async () => {
   t = await commentsApp(async () => {
-    const { registerRuns } = await import('../src/server/api/runs.js');
-    const { registerComments } = await import('../src/server/comments/routes.js');
-    const { registerCommentExport } = await import('../src/server/export/commentRoutes.js');
+    const { registerRuns } = await import('../../src/server/api/runs.js');
+    const { registerComments } = await import('../../src/server/comments/routes.js');
+    const { registerCommentExport } = await import('../../src/server/export/commentRoutes.js');
     return appOf(registerRuns, registerComments, registerCommentExport);
   }, { comments: { perPost: 1000 }, llm: { maxConcurrency: 1 } });
   gateway.install();
@@ -113,7 +113,7 @@ describe('a judged set', () => {
 
 it('calls a share of 0 beside a count “under 1 %”', async () => {
   const { setId } = await t.fetchComments(selectionId, { perPost: 1000 });
-  const db = (await import('../src/server/db.js')).getDb();
+  const db = (await import('../../src/server/db.js')).getDb();
   const all = "set_id = ? AND question = 'stance' AND answer IS NOT NULL";
   const say = (choice: string, more = '') =>
     db.prepare(`UPDATE comment_answers SET answer = json_set(answer, '$.choice', ?, '$.confidence', 1) WHERE ${all}${more}`).run(choice, setId).changes;

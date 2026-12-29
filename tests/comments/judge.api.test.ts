@@ -1,11 +1,11 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CommentPage, CommentSetView } from '../src/shared/comments.js';
-import { commentsApp } from './helpers/commentsApp.js';
-import { answerPlaces, seedSelection, type SeedPost } from './helpers/commentedSelection.js';
-import { fakeGateway, KEY } from './helpers/fakeGateway.js';
-import { appOf } from './helpers/appOf.js';
+import type { CommentPage, CommentSetView } from '../../src/shared/comments.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import { answerPlaces, seedSelection, type SeedPost } from '../helpers/commentedSelection.js';
+import { fakeGateway, KEY } from '../helpers/fakeGateway.js';
+import { appOf } from '../helpers/appOf.js';
 
 /** Jev judges every comment together with its post, as the second step of the fetch (#121). */
 
@@ -13,10 +13,10 @@ let t: Awaited<ReturnType<typeof commentsApp>>;
 const gateway = fakeGateway();
 beforeAll(async () => {
   t = await commentsApp(async () => {
-    const { registerRuns } = await import('../src/server/api/runs.js');
-    const { registerDeletion } = await import('../src/server/api/deletion.js');
-    const { registerComments } = await import('../src/server/comments/routes.js');
-    const { registerCommentJudging } = await import('../src/server/comments/judgeRoutes.js');
+    const { registerRuns } = await import('../../src/server/api/runs.js');
+    const { registerDeletion } = await import('../../src/server/api/deletion.js');
+    const { registerComments } = await import('../../src/server/comments/routes.js');
+    const { registerCommentJudging } = await import('../../src/server/comments/judgeRoutes.js');
     return appOf(registerRuns, registerDeletion, registerComments, registerCommentJudging);
   });
   gateway.install();
@@ -177,8 +177,8 @@ describe('a fetch with a key', () => {
     gateway.fail = (_n, request) => (request.body.includes('two') ? 400 : null);
     const { run, setId } = await t.fetchComments(selectionId);
     // What a server that was killed leaves behind: a run that says it is running.
-    const { failInterruptedRuns } = await import('../src/server/atStart.js');
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { failInterruptedRuns } = await import('../../src/server/atStart.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     getDb().prepare("UPDATE runs SET status = 'running', phase = 'judge' WHERE id = ?").run(run.id);
     expect((await t.json('POST', `/api/comments/${setId}/judgement`)).status).toBe(400);
     failInterruptedRuns();
@@ -342,7 +342,7 @@ describe('what the rough cost before a fetch is made of', () => {
   });
 
   it('has the requests the judgement takes, with questions of the user and with little room in a request', async () => {
-    const { getConfig } = await import('../src/server/config.js');
+    const { getConfig } = await import('../../src/server/config.js');
     const room = getConfig().jev.maxCharsPerRequest;
     const comments = Array.from({ length: 90 }, () => person('x'.repeat(100)));
     const questions = Array.from({ length: 10 }, (_, i) => ({ kind: 'yesno', words: `Question ${i}?`, options: [] }));
@@ -364,7 +364,7 @@ describe('what the rough cost before a fetch is made of', () => {
   });
 
   it('adds what Jev charges for each question, before a fetch and for a stored set', async () => {
-    const { listModels } = await import('../src/server/llm.js');
+    const { listModels } = await import('../../src/server/llm.js');
     const { selectionId } = await selection([{ msgId: 1, text: 'ferry', comments: 40, thread: thread(Array.from({ length: 40 }, () => person('word'))) }]);
     delete process.env.OPENROUTER_API_KEY;
     const { setId } = await t.fetchComments(selectionId);

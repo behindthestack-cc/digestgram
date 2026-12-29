@@ -4,23 +4,23 @@ import { DatabaseSync } from 'node:sqlite';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { CommentSets } from '../src/client/comments/CommentSetsCard.js';
-import { Comments } from '../src/client/comments/CommentList.js';
-import { MarkPosts } from '../src/client/comments/MarkPosts.js';
-import { DeletionDialogBody } from '../src/client/deletion/DeletionDialogBody.js';
-import { CommentSetPage } from '../src/client/pages/Comments.js';
-import { CommentsRun } from '../src/client/runs/CommentsRun.js';
-import { ExampleGroups } from '../src/client/comments/Examples.js';
-import { NO_FIND, READY } from '../src/shared/commentFind.js';
-import { SHOWN_BY, type CommentExamples, type CommentPage, type CommentPostView } from '../src/shared/comments.js';
-import { fakeGateway } from './helpers/fakeGateway.js';
-import { commentsApp } from './helpers/commentsApp.js';
-import { makeZip } from '../src/server/export/zip.js';
-import { ROLES } from './helpers/fake-comments-telegram.js';
-import { seedSelection } from './helpers/commentedSelection.js';
-import type { SetQuestion } from '../src/shared/commentQuestions.js';
-import { answersOf, captureOutput, leaks, type Looked } from './helpers/privacyOracle.js';
-import { wholeApp } from './helpers/wholeApp.js';
+import { CommentSets } from '../../src/client/comments/CommentSetsCard.js';
+import { Comments } from '../../src/client/comments/CommentList.js';
+import { MarkPosts } from '../../src/client/comments/MarkPosts.js';
+import { DeletionDialogBody } from '../../src/client/deletion/DeletionDialogBody.js';
+import { CommentSetPage } from '../../src/client/pages/Comments.js';
+import { CommentsRun } from '../../src/client/runs/CommentsRun.js';
+import { ExampleGroups } from '../../src/client/comments/Examples.js';
+import { NO_FIND, READY } from '../../src/shared/commentFind.js';
+import { SHOWN_BY, type CommentExamples, type CommentPage, type CommentPostView } from '../../src/shared/comments.js';
+import { fakeGateway } from '../helpers/fakeGateway.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import { makeZip } from '../../src/server/export/zip.js';
+import { ROLES } from '../helpers/fake-comments-telegram.js';
+import { seedSelection } from '../helpers/commentedSelection.js';
+import type { SetQuestion } from '../../src/shared/commentQuestions.js';
+import { answersOf, captureOutput, leaks, type Looked } from '../helpers/privacyOracle.js';
+import { wholeApp } from '../helpers/wholeApp.js';
 
 /** After a fetch and a judgement, nobody's name, username or account number is anywhere (#119, #121). */
 
@@ -107,7 +107,7 @@ beforeAll(async () => {
   await t.json('DELETE', `/api/comments/${setId}`, { token: body.token });
 
   // Two collections of a line, so that what says how their comments compare can be asked (#163).
-  const { setRefreshOf } = await import('../src/server/db/refreshLine.js');
+  const { setRefreshOf } = await import('../../src/server/db/refreshLine.js');
   setRefreshOf('collection', others.collectionId, { id: collectionId, name: null, createdAt: new Date().toISOString() });
   const found = await answersOf(t.app, database);
   // It takes the two selections in its query, which the routes don't name.
@@ -133,7 +133,7 @@ afterEach(() => new Promise<void>((resolve) => setImmediate(resolve)));
 
 /** The pages of the comments, drawn from what the API answered: what a browser would show. */
 async function drawnPages(): Promise<Record<string, string>> {
-  const db = await import('../src/server/db.js');
+  const db = await import('../../src/server/db.js');
   const get = async (url: string) => (await t.json('GET', url)).body;
   const pages: Record<string, string> = {};
   const [selection] = (await get('/api/runs')).runs.filter((r: { kind: string }) => r.kind === 'comments');
@@ -321,7 +321,7 @@ describe('the oracle for privacy', { timeout: 60_000 }, () => {
   });
 
   it('finds what a route answers and what the stream of the events sends', async () => {
-    const db = await import('../src/server/db.js');
+    const db = await import('../../src/server/db.js');
     const { run } = (await t.json('GET', `/api/runs/${(await t.json('GET', '/api/runs')).body.runs[0].id}`)).body;
     db.appendEvent(run.id, { type: 'log', level: 'info', message: who().name });
     let connections = 0;

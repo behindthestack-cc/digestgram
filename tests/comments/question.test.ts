@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { commentRequests, COMMENTS_WORDING, parseCommentAnswers, type CommentRequest, type PostThread, type ThreadComment } from '../src/server/comments/question.js';
-import { roughTokens } from '../src/server/selections/estimate.js';
+import { commentRequests, COMMENTS_WORDING, parseCommentAnswers, type CommentRequest, type PostThread, type ThreadComment } from '../../src/server/comments/question.js';
+import { roughTokens } from '../../src/server/selections/estimate.js';
 import { createHash } from 'node:crypto';
-import type { OwnQuestion } from '../src/shared/commentQuestions.js';
+import type { OwnQuestion } from '../../src/shared/commentQuestions.js';
 
 /** What Jev is asked about the comments of a post, and how its answers are read (#121). */
 

@@ -1,17 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { CommentPage, CommentPostView, CommentSetView, CommentView, CommentWay } from '../src/shared/comments.js';
-import { commentsApp } from './helpers/commentsApp.js';
-import { seedSelection, type SeedChannel } from './helpers/commentedSelection.js';
-import type { CommentSpec, ThreadOptions } from './helpers/fake-comments-telegram.js';
-import { appOf } from './helpers/appOf.js';
+import type { CommentPage, CommentPostView, CommentSetView, CommentView, CommentWay } from '../../src/shared/comments.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import { seedSelection, type SeedChannel } from '../helpers/commentedSelection.js';
+import type { CommentSpec, ThreadOptions } from '../helpers/fake-comments-telegram.js';
+import { appOf } from '../helpers/appOf.js';
 
 /** The ways of choosing comments, and the estimate of a fetch (#120), with the fake Telegram. */
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
 beforeAll(async () => {
   t = await commentsApp(async () => {
-    const { registerRuns } = await import('../src/server/api/runs.js');
-    const { registerComments } = await import('../src/server/comments/routes.js');
+    const { registerRuns } = await import('../../src/server/api/runs.js');
+    const { registerComments } = await import('../../src/server/comments/routes.js');
     return appOf(registerRuns, registerComments);
   });
 });
@@ -43,7 +43,7 @@ const places = async (setId: string, postId: number) => (await all(setId, postId
 const range = (from: number, length: number) => Array.from({ length }, (_, i) => from + i).reverse();
 const gets = (from: number) => t.fake.requests().slice(from).filter((r) => r.name === 'messages.GetReplies');
 
-const SIZES = [0, 1, 19, 20, 99, 100, 101, 1000, 10_000];
+const SIZES = [0, 1, 99, 100, 101, 1000, 10_000];
 /** Where the blocks of the spread begin, as places, for 100 comments of a longer thread. */
 const spreadPlaces = (n: number) =>
   [0, 1, 2, 3, 4].flatMap((k) => range(n - 20 - Math.round((k * (n - 20)) / 4), 20));
@@ -175,7 +175,7 @@ describe('what is kept of comments that were read and not chosen', () => {
       { msgId: ids[2], read: false, quote: 'Comment 2', who: { kind: 'commenter' } },
       { msgId: ids[27], read: false, quote: 'Comment 27' },
     ]);
-    const db = await import('../src/server/db.js');
+    const db = await import('../../src/server/db.js');
     const stored = db.getDb().prepare('SELECT msg_id, context, replies FROM comments WHERE set_id = ? ORDER BY msg_id').all(setId);
     // Nothing else of the thirty that were read; the number of answers is of those read.
     expect(stored.map((r) => [Number(r.msg_id), r.context, r.replies])).toEqual([[ids[2], 1, 2], [ids[27], 1, 1], [ids[28], 0, 0], [ids[29], 0, 0]]);

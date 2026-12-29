@@ -678,22 +678,22 @@
       "count": 1
     }
   },
-  "tests/comments.api.test.ts": {
+  "tests/comments/adapter.test.ts": {
     "no-unused-vars": {
       "count": 1
     }
   },
-  "tests/commentsAdapter.test.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/commentsExport.api.test.ts": {
+  "tests/comments/export.api.test.ts": {
     "no-control-regex": {
       "count": 1
     }
   },
-  "tests/commentsWays.api.test.ts": {
+  "tests/comments/fetch.api.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/comments/ways.api.test.ts": {
     "no-unused-vars": {
       "count": 1
     }

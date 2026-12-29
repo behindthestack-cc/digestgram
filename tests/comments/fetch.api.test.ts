@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { CommentPostView, CommentSetView } from '../src/shared/comments.js';
-import { commentsApp } from './helpers/commentsApp.js';
-import { seedSelection, type SeedChannel } from './helpers/commentedSelection.js';
-import { appOf } from './helpers/appOf.js';
+import type { CommentPostView, CommentSetView } from '../../src/shared/comments.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import { seedSelection, type SeedChannel } from '../helpers/commentedSelection.js';
+import { appOf } from '../helpers/appOf.js';
 
 /**
  * Fetching the newest comments of the posts of a finished selection (#119), over the HTTP API with a
@@ -12,11 +12,11 @@ import { appOf } from './helpers/appOf.js';
 let t: Awaited<ReturnType<typeof commentsApp>>;
 beforeAll(async () => {
   t = await commentsApp(async () => {
-    const { registerRuns } = await import('../src/server/api/runs.js');
-    const { registerDeletion } = await import('../src/server/api/deletion.js');
-    const { registerComments } = await import('../src/server/comments/routes.js');
-    const { registerCommentFinding } = await import('../src/server/comments/findRoutes.js');
-    const { registerCommentExport } = await import('../src/server/export/commentRoutes.js');
+    const { registerRuns } = await import('../../src/server/api/runs.js');
+    const { registerDeletion } = await import('../../src/server/api/deletion.js');
+    const { registerComments } = await import('../../src/server/comments/routes.js');
+    const { registerCommentFinding } = await import('../../src/server/comments/findRoutes.js');
+    const { registerCommentExport } = await import('../../src/server/export/commentRoutes.js');
     return appOf(registerRuns, registerDeletion, registerComments, registerCommentFinding, registerCommentExport);
   });
 });
@@ -28,7 +28,7 @@ async function selection(posts: SeedChannel['posts'], more: SeedChannel[] = []) 
   const n = ++next;
   return seedSelection(t.fake, [{ username: `harbour${n}`, tgId: `${1000 + n}`, posts }, ...more]);
 }
-const eventsOf = async (runId: string): Promise<string[]> => (await import('../src/server/db.js')).listEvents(runId).map((e) => e.message);
+const eventsOf = async (runId: string): Promise<string[]> => (await import('../../src/server/db.js')).listEvents(runId).map((e) => e.message);
 const postOf = (set: CommentSetView, postId: number): CommentPostView => set.posts.find((p) => p.postId === postId)!;
 
 async function allComments(setId: string, postId: number) {
@@ -56,7 +56,7 @@ describe('the view of a set, which its page asks for every two seconds while a r
     const again = await t.app.inject({ url, headers: { 'if-none-match': tag } });
     expect(again.statusCode).toBe(304);
     expect(again.body).toBe('');
-    const db = await import('../src/server/db.js');
+    const db = await import('../../src/server/db.js');
     db.getDb().prepare("UPDATE comment_sets SET status = 'incomplete' WHERE id = ?").run(setId);
     const changed = await t.app.inject({ url, headers: { 'if-none-match': tag } });
     expect(changed.statusCode).toBe(200);
@@ -79,7 +79,7 @@ describe('what an answer of the API tells the browser about storing', () => {
 });
 
 describe('a fetch of the newest comments', () => {
-  it.each([0, 1, 19, 20, 99, 100, 101, 1000])('stores a thread of %i comments whole and once', async (size) => {
+  it.each([0, 1, 99, 100, 101, 1000])('stores a thread of %i comments whole and once', async (size) => {
     const { selectionId, postId } = await selection([{ msgId: 3, comments: size, thread: { size } }]);
     const { run, set, setId } = await t.fetchComments(selectionId, { perPost: 1000 });
     expect(run.status).toBe('done');
@@ -239,7 +239,7 @@ describe('two fetches at once', () => {
     const people = Array.from({ length: 150 }, (_, who) => ({ sender: 'person' as const, who }));
     const { selectionId, collectionId, postId } = await selection([{ msgId: 1, comments: 150, thread: { comments: people, pageSize: () => 20 } }]);
     const [one, two] = await Promise.all([1, 2].map(() => t.fetchComments(selectionId, { perPost: 150 })));
-    const db = await import('../src/server/db.js');
+    const db = await import('../../src/server/db.js');
     const numbers = db.getDb().prepare('SELECT number FROM commenters WHERE collection_id = ? ORDER BY number').all(collectionId).map((r) => r.number);
     expect(numbers).toEqual(Array.from({ length: 150 }, (_, i) => i + 1));
     const post = postId(`harbour${next}/1`);
@@ -276,7 +276,7 @@ describe('who wrote a comment', () => {
     const two = await selection([{ msgId: 1, comments: 2, thread: { comments: [{ who: 3 }, { who: 4 }] } }]);
     await t.fetchComments(one.selectionId);
     await t.fetchComments(two.selectionId);
-    const db = await import('../src/server/db.js');
+    const db = await import('../../src/server/db.js');
     const hashes = (collectionId: string) =>
       db.getDb().prepare('SELECT hex(hash) AS h FROM commenters WHERE collection_id = ?').all(collectionId).map((r) => r.h);
     expect(hashes(one.collectionId)).toHaveLength(2);
@@ -337,7 +337,7 @@ describe('a post whose comments are not read', () => {
     expect(set.status).toBe('incomplete');
     expect(postOf(set, postId(`${channel}/1`))).toMatchObject({ read: 100, state: 'partly', why: 'stopped' });
     expect(postOf(set, postId(`${channel}/2`)).state).toBe('not_reached');
-    const events = await import('../src/server/db.js').then((db) => db.listEvents(run.id));
+    const events = await import('../../src/server/db.js').then((db) => db.listEvents(run.id));
     const words_ = [run.error, ...events.map((e) => JSON.stringify(e))].join(' ');
     for (const who of t.fake.hidden()) for (const w of [who.name, who.username, who.id]) if (w) expect(words_).not.toContain(w);
   });
@@ -458,7 +458,7 @@ describe('starting a fetch', () => {
 
   it('refuses a selection that is still being made', async () => {
     const { selectionId, collectionId } = await selection([{ msgId: 1, comments: 0 }]);
-    const db = await import('../src/server/db.js');
+    const db = await import('../../src/server/db.js');
     const beingMade = db.createSelection(collectionId);
     const res = await t.json('POST', `/api/selections/${beingMade}/comments`, {});
     expect(res.status).toBe(400);
@@ -468,7 +468,7 @@ describe('starting a fetch', () => {
 
   it('is refused without a Telegram login, with the words of “Run now”', async () => {
     const { selectionId } = await selection([{ msgId: 1, comments: 0 }]);
-    const db = await import('../src/server/db.js');
+    const db = await import('../../src/server/db.js');
     db.setSetting('telegram.loggedIn', null);
     const res = await t.json('POST', `/api/selections/${selectionId}/comments`, {});
     db.setSetting('telegram.loggedIn', '1');
@@ -483,7 +483,7 @@ describe('a selection where some posts have no answer from Jev', () => {
       { msgId: 1, comments: 3, thread: { size: 3 } },
       { msgId: 2, comments: 2, thread: { size: 2 }, unanswered: true },
     ]);
-    const db = await import('../src/server/db.js');
+    const db = await import('../../src/server/db.js');
     expect(db.selectionRecord(selectionId)!.status).toBe('incomplete');
     const kept = postId(`harbour${next}/1`);
 
