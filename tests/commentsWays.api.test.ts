@@ -223,7 +223,10 @@ describe('two sets with different settings', () => {
 describe('a thread that changed since the walk', () => {
   it.each(['spread', 'newest', 'most'] as const)('for %s goes by the number of the first answer', async (way) => {
     const { selectionId, id } = await selection([{ msgId: 1, comments: 900, thread: plain(1500) }]);
+    const before = t.fake.requests().length;
     const { set, setId } = await t.fetchComments(selectionId, { choose: way });
+    // The newest are one page, which the first request brought whatever the walk had counted.
+    if (way === 'newest') expect(gets(before)).toHaveLength(1);
     const stored = await places(setId, id(1));
     expect(set.posts[0]).toMatchObject({ read: 100, total: 1500 });
     if (way === 'spread') expect(stored).toEqual(spreadPlaces(1500));
