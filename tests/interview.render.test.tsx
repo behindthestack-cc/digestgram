@@ -96,6 +96,11 @@ describe('lookup panel', () => {
     expect(html).toContain('Planner spend');
     expect(html).toContain('$0.05');
   });
+  it('shows the tokens of a lookup and of the spend on the Claude subscription, and no price of nothing', () => {
+    const html = renderToStaticMarkup(<LookupPanel lookup={{ ...LOOKUP, costUsd: 0, subscriptionTokens: 19_866 }} spendUsd={0} spendTokens={21_000} />);
+    expect(html).toContain('lookup cost 19,866 tokens on your Claude subscription');
+    expect(html).toContain('Planner spend 21,000 tokens on your Claude subscription');
+  });
   it('links a source that has no excerpt, by its address where it has no title either', () => {
     const sources = [{ url: 'https://example.com/untitled', title: '', content: '' }];
     const html = renderToStaticMarkup(<LookupPanel lookup={{ ...LOOKUP, sources }} spendUsd={0} />);

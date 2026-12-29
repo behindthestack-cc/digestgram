@@ -19,6 +19,7 @@ import { valueOf } from '../../shared/snapshotValue.js';
 import type { PartView, ReadingState } from '../../shared/reading.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import { NOT_COUNTABLE } from '../../shared/analysisWords.js';
+import { tokensOf } from '../../shared/subscription.js';
 
 /** A new run that asks a question of a selection, with its analysis and every part not yet reached. */
 export function createQuestionRun(job: {
@@ -403,7 +404,7 @@ export function storedAnalysis(analysisId: Id): StoredAnalysis | null {
   const parts = getDb()
     .prepare('SELECT number, posts, state, error, cause, pieces, post_ids FROM analysis_parts WHERE analysis_id = ? ORDER BY number')
     .all(analysisId) as Row[];
-  const { answer, cost, excluded, excluded_since, taken_back_since } = getDb()
+  const { answer, cost, tokens, excluded, excluded_since, taken_back_since } = getDb()
     .prepare(
       `SELECT answer,
          (SELECT count(*) FROM findings WHERE analysis_id = a.id AND excluded = 1) AS excluded,
@@ -412,7 +413,8 @@ export function storedAnalysis(analysisId: Id): StoredAnalysis | null {
          -- In this order the answer is read once, and not for every finding.
          (SELECT count(*) FROM json_each(a.answer, '$.heldBack') h CROSS JOIN findings f
             WHERE f.analysis_id = a.id AND f.number = h.value AND f.excluded = 0 AND f.verified = 1) AS taken_back_since,
-         (SELECT COALESCE(sum(json_extract(stats_json, '$.cost.totalUsd')), 0) FROM runs r WHERE r.analysis_id = a.id AND ${OF_ITS_OWN('r')}) AS cost
+         (SELECT COALESCE(sum(json_extract(stats_json, '$.cost.totalUsd')), 0) FROM runs r WHERE r.analysis_id = a.id AND ${OF_ITS_OWN('r')}) AS cost,
+         (SELECT sum(json_extract(stats_json, '$.cost.subscriptionTokens')) FROM runs r WHERE r.analysis_id = a.id AND ${OF_ITS_OWN('r')}) AS tokens
        FROM analyses a WHERE a.id = ?`,
     )
     .get(analysisId) as Row;
@@ -447,6 +449,7 @@ export function storedAnalysis(analysisId: Id): StoredAnalysis | null {
     excludedSince: Number(excluded_since),
     takenBackSince: Number(taken_back_since),
     costUsd: Number(cost),
+    ...tokensOf({ subscriptionTokens: Number(tokens) }),
     reading: reading ? { status: reading.status, error: reading.error } : null,
   };
 }

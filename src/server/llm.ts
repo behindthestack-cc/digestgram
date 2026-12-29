@@ -515,6 +515,7 @@ export async function chat(opts: ChatOptions, patience?: Patience): Promise<Chat
       outputTokens: Number(usage.completion_tokens ?? 0),
       costUsd: Number(usage.cost ?? 0),
       ...(thinking == null ? {} : { thinkingTokens: Number(thinking) }),
+      ...(claude ? { subscriptionTokens: Number(usage.prompt_tokens ?? 0) + Number(usage.completion_tokens ?? 0) } : {}),
     });
     searches += Number(usage.server_tool_use_details?.web_search_requests ?? 0);
     cutOff = choice?.finish_reason === 'length' ? { maxTokens } : undefined;

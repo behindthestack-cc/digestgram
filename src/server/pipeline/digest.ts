@@ -11,7 +11,7 @@ import { inTransaction } from '../db/parts.js';
 import { jevGaveNoAnswer, survivingPostIds } from '../db/selectionPosts.js';
 import { inTurns, slices, type Turns } from '../readers/turns.js';
 import { valueOf } from '../../shared/snapshotValue.js';
-import { effortSent, onSubscription } from '../../shared/subscription.js';
+import { effortSent, modelName, onSubscription, spentOf, tokensOf } from '../../shared/subscription.js';
 import type { Id, LlmVerdict, PostRecord, Project, ReasoningEffort, RunStats } from '../../shared/types.js';
 import { topicForProject, type BriefFields } from '../filter/brief.js';
 import { digestModels, hasOwnRoom, inputBudget, writerRoom, type DigestModels } from './digestLimits.js';
@@ -297,11 +297,11 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
     stats.funnel.postsInFull = writerPosts.length;
     stats.funnel.postsAsGist = gists.length;
   });
-  ledger.event('llm', 'success', `Digest written by ${written.model}${written.repaired ? ' (after one repair round)' : ''}`, {
+  ledger.event('llm', 'success', `Digest written by ${modelName(written.model)}${written.repaired ? ' (after one repair round)' : ''}`, {
     model: written.model,
     posts: writerPosts.length,
     gists: gists.length,
-    costUsd: written.usage.costUsd,
+    ...spentOf(written.usage),
   });
   const quotes = written.quotes && quotesLine(written.quotes);
   if (quotes) ledger.event('llm', 'info', quotes);
@@ -324,9 +324,9 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
       });
       doc = proofread.doc;
       ledger.chargeChat(1, proofread.usage);
-      ledger.event('llm', 'success', `Digest proofread by ${proofread.model}`, {
+      ledger.event('llm', 'success', `Digest proofread by ${modelName(proofread.model)}`, {
         model: proofread.model,
-        costUsd: proofread.usage.costUsd,
+        ...spentOf(proofread.usage),
       });
     } catch (err) {
       chargeFailedCall(err);
@@ -360,6 +360,7 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
     ...digestOriginRecord(selectionId, survivors, { read: read.map(postKey), full: writerPosts.map((p) => p.key), gists: gists.map((g) => g.key) }, doc),
     ...(shape.length !== DEFAULT_LENGTH ? { length: shape.length } : {}),
     costUsd: stats.cost.totalUsd,
+    ...tokensOf(stats.cost),
     generatedAt: formatUtc(new Date()),
     depth: stats.depthReached,
     appVersion: appVersion(),
@@ -446,7 +447,7 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled, known
     });
   if (verdicts.size > 0) countPart(verdicts.size, 0);
   ledger.phase('read');
-  ledger.event('llm', 'info', `Reading ${countWords(survivors.length, 'post', 'posts')} in ${countWords(parts.length, 'part', 'parts')} with ${task.model}`);
+  ledger.event('llm', 'info', `Reading ${countWords(survivors.length, 'post', 'posts')} in ${countWords(parts.length, 'part', 'parts')} with ${modelName(task.model)}`);
   ledger.checkpoint();
 
   const { stopped, gaveUp } = await readParts(parts, task, readersAtOnce(shape.cfg.llm.maxConcurrency), {

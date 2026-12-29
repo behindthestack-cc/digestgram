@@ -31,6 +31,7 @@ export interface LookupResult {
   channels: LookupChannel[];
   searchCount: number;
   costUsd: number;
+  subscriptionTokens?: number;
   warnings: string[];
   model: string | null;
 }
@@ -90,11 +91,12 @@ export interface InterviewSummary {
 }
 
 export type RoundResponse =
-  | { done: false; round: number; questions: RoundQuestion[]; costUsd: number; model: string | null }
+  | { done: false; round: number; questions: RoundQuestion[]; costUsd: number; subscriptionTokens?: number; model: string | null }
   | {
       done: true;
       summary: InterviewSummary;
       costUsd: number;
+      subscriptionTokens?: number;
       model: string | null;
       /** True when the planner could not write the summary: it was built from the answers. */
       builtWithoutPlanner: boolean;
@@ -114,6 +116,7 @@ export interface SampleRequest {
 export interface SampleResponse {
   paragraph: string;
   costUsd: number;
+  subscriptionTokens?: number;
   postsUsed: number;
   note?: string;
 }

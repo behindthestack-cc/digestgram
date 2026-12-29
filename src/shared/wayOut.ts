@@ -97,6 +97,7 @@ export interface CriteriaSuggestion {
   criteria: Criteria;
   added: string[];
   costUsd: number;
+  subscriptionTokens?: number;
   /** Set when the model's answer couldn't stand and the code's criteria are given. */
   note: string | null;
 }

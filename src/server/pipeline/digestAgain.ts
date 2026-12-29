@@ -1,7 +1,7 @@
 // Writing a digest again with the models and settings that an earlier one recorded, and with what its
 // readers already said: a refresh does this, and so does continuing a digest that was stopped.
 
-import { effortSent } from '../../shared/subscription.js';
+import { effortSent, spentWithBefore } from '../../shared/subscription.js';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { readerVerdicts } from '../db/analyses.js';
@@ -120,7 +120,7 @@ export function startDigestRun({ projectId, selectionId, cfg, shape, survivors, 
   const { collectionId } = db.selectionRecord(selectionId)!;
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
-  if (earlier?.analysisId) stats.continues = { runId: earlier.id, costUsd: (earlier.stats.continues?.costUsd ?? 0) + earlier.stats.cost.totalUsd };
+  if (earlier?.analysisId) stats.continues = { runId: earlier.id, ...spentWithBefore(earlier.stats) };
   stats.models = { planner: '', filter: modelOf('filter', cfg), writer: shape.models.writer, jev: shape.jevModel ?? '' };
   stats.depthReached = earlier?.stats.depthReached ?? 0;
   stats.funnel.postsFetched = stageCounts(selectionId).read;

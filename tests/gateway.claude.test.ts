@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -147,6 +148,9 @@ describe('a request on the Claude subscription', () => {
     const res = await ask();
     expect(res).toMatchObject({ text: 'ok', allowance });
     expect(res.usage.costUsd).toBe(0);
+    // One number of used tokens: everything read, cached or not, and everything written.
+    expect(res.usage.subscriptionTokens).toBe(res.usage.inputTokens + res.usage.outputTokens);
+    expect(res.usage.subscriptionTokens).toBeGreaterThan(0);
   });
 
   it('costs a known zero and has no longest answer known, without any list being asked', async () => {
@@ -211,6 +215,13 @@ describe('a request on the Claude subscription', () => {
     expect(sent[0]).toBe('harbour ferry');
     expect(sent.slice(1).filter((s) => s.startsWith('harbour') && !s.includes('ferry')).length).toBeGreaterThan(0);
     expect(sent.slice(1).filter((s) => s.startsWith('ferry')).length).toBeGreaterThan(0);
+  });
+
+  it('says of a writer’s answer that stays cut off what its calls used, not that they cost nothing', async () => {
+    claude.play({ answers: [{ fixture: 'cutoff' }] });
+    const { chatJsonWithWriterLimit } = await import('../src/server/writerLimit.js');
+    const err = await failure(chatJsonWithWriterLimit({ model: MODEL, user: 'Say ok.' }, z.object({}), { who: "The writer's" }));
+    expect(err.message).toMatch(/Its calls cost [\d,]+ tokens on your Claude subscription\./);
   });
 
   it('stops all where Claude Code isn’t installed', async () => {

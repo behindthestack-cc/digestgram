@@ -38,7 +38,7 @@ import {
 } from '../../shared/analysisWords.js';
 import { ANSWER_BEFORE_DAYS, holdsDays, isDayMarked, markName, writtenBeforeDays } from '../../shared/dayMark.js';
 import { sideWords } from '../../shared/commentSide.js';
-import { formatNumber, formatUsd } from '../../shared/format.js';
+import { formatNumber } from '../../shared/format.js';
 import { temperatureShown, valueText } from '../../shared/snapshotWords.js';
 import { COMMENT_FINDINGS_TRANSLATION_NOTE, FINDINGS_TRANSLATION_NOTE } from '../../shared/translationNote.js';
 import { countWords } from '../../shared/words.js';
@@ -59,6 +59,7 @@ import { changeAnswerBlocks, NEWS_HEADER, newsCell, newsNote, onlyEarlierCsv } f
 import type { News } from '../findingNews/compare.js';
 import type { ChangeAnswerView } from '../../shared/findingNews.js';
 import { modelTextDirection } from '../../shared/textDirection.js';
+import { modelName, priceWords } from '../../shared/subscription.js';
 
 const NOT_VERIFIED: Record<UnverifiedReason, string> = {
   not_in_post: 'the quote isn’t in the post',
@@ -230,7 +231,7 @@ function settingsBlocks(a: AnalysisView, snapshot: QuestionSnapshot): Block[] {
         ['Prompt', a.prompt ? `${a.prompt.name}${promptDetails(a.prompt, at)}` : 'none, the question was typed'],
         ['Instructions to the readers', valueText(snapshot.instructions)],
         ['Language of the answer and the translations', a.language],
-        ['Reader model', a.reader],
+        ['Reader model', modelName(a.reader)],
         ['Reader effort', valueText(snapshot.reasoningEffort, effort)],
         ['Reader temperature', valueText(temperatureShown(snapshot.temperature, snapshot.models.reader))],
         ['Characters per request to a reader', valueText(snapshot.limits.partChars, formatNumber)],
@@ -247,7 +248,7 @@ function settingsBlocks(a: AnalysisView, snapshot: QuestionSnapshot): Block[] {
         ...(nothingToWrite(a)
           ? []
           : ([
-              ['Reconciler model', a.answer?.model ?? a.reconciler],
+              ['Reconciler model', modelName(a.answer?.model ?? a.reconciler)],
               ['Instructions to the reconciler', valueText(snapshot.reconciler.instructions)],
               ['Reconciler effort', valueText(snapshot.reconciler.reasoningEffort, effort)],
               ['Reconciler temperature', valueText(temperatureShown(snapshot.reconciler.temperature, snapshot.models.reconciler))],
@@ -315,7 +316,7 @@ export function questionNote(a: AnalysisView, findings: FindingView[], check: Li
     {
       facts: [
         ['State', STATE_WORDS[a.status]],
-        ['Cost', `${formatUsd(a.costUsd)}${estimatedWords(a)}`],
+        ['Cost', `${priceWords(a.costUsd, a.subscriptionTokens)}${estimatedWords(a)}`],
         ['Answer written', nothingToWrite(a) ? 'no, there was nothing to write it from' : a.answer ? at(a.answer.writtenAt) : 'no'],
       ],
     },

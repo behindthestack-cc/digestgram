@@ -54,7 +54,7 @@ const filled = (extra: Partial<SelectionPrefill>): SelectionPrefill => ({
   ...extra,
 });
 const from = (prefill: SelectionPrefill, props: Partial<React.ComponentProps<typeof FromCheckView>> = {}) =>
-  renderToStaticMarkup(<FromCheckView prefill={prefill} added={prefill.added} note={prefill.note} costUsd={null} busy={false} onSuggest={() => {}} {...props} />);
+  renderToStaticMarkup(<FromCheckView prefill={prefill} added={prefill.added} note={prefill.note} spent={null} busy={false} onSuggest={() => {}} {...props} />);
 
 describe('the form of a new selection filled in from a check', () => {
   it('shows what was added and the button that asks a model, with its cost', () => {
@@ -65,7 +65,7 @@ describe('the form of a new selection filled in from a check', () => {
   });
 
   it('no longer says that nothing was asked once a suggestion was paid for', () => {
-    const html = from(filled({}), { costUsd: 0.0004 });
+    const html = from(filled({}), { spent: { costUsd: 0.0004 } });
     expect(html).not.toContain('Nothing was asked');
     expect(html).toContain('The selection is not made yet.');
   });
@@ -73,7 +73,8 @@ describe('the form of a new selection filled in from a check', () => {
     expect(from(filled({ suggest: { costUsd: null } }))).toContain('Suggest criteria from the question · cost unknown');
   });
   it('says what was paid once it was asked', () => {
-    expect(from(filled({}), { costUsd: 0.0004 })).toContain('cost under $0.01 so far');
+    expect(from(filled({}), { spent: { costUsd: 0.0004 } })).toContain('cost under $0.01 so far');
+    expect(from(filled({}), { spent: { costUsd: 0, subscriptionTokens: 700 } })).toContain('Suggestions cost 700 tokens on your Claude subscription so far.');
   });
   it('has no model’s button for thresholds', () => {
     const html = from(filled({ way: 'thresholds', added: [], suggest: null, note: 'These thresholds let in 8 of the 10 left-out posts that seem to match.' }));

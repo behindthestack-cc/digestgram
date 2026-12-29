@@ -2,8 +2,9 @@
 
 import React from 'react';
 import { Table2 } from 'lucide-react';
-import { Button, Stat, formatNumber, formatUsd } from '../ui';
+import { Button, Stat, formatNumber } from '../ui';
 import { JobPage, type JobProps } from './JobPage';
+import { priceWords } from '../../shared/subscription';
 
 export function QuestionRun(props: JobProps) {
   const { run } = props;
@@ -30,7 +31,7 @@ export function QuestionRun(props: JobProps) {
               <Stat label="Findings" value={formatNumber(reading?.findings)} />
             </>
           )}
-          <Stat label="Cost" value={formatUsd(run.stats.cost.totalUsd)} hint="For this question only." />
+          <Stat label="Cost" value={priceWords(run.stats.cost.totalUsd, run.stats.cost.subscriptionTokens)} hint="For this question only." />
         </>
       }
     />

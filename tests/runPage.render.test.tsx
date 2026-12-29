@@ -106,11 +106,28 @@ describe('a digest that was stopped', () => {
     await page.leave();
   });
 
-  it('names what it went on from beside its own cost', async () => {
-    const next = run({ kind: 'digest', status: 'done', phase: 'done', stats: counted({ continues: { runId: 'run_a', costUsd: 0.5 } }) });
+  const onClaude = { subscriptionTokens: 1500 };
+  it('says what all attempts so far took, on both model sources', async () => {
+    const before = { continues: { runId: 'run_0', costUsd: 0.25, subscriptionTokens: 500 }, cost: { ...stats().cost, totalUsd: 0.5, ...onClaude } };
+    server({
+      'GET /api/runs/run_a': answer({ ...stopped('digest'), stats: counted(before) }),
+      'GET /api/runs/run_a/continue': () => ({ costUsd: 0.12, costHighUsd: 0.34 }),
+    });
+    const page = await mounted(<RunPage id="run_a" />);
+    expect(page.text()).toContain('Spent so far: $0.75 · 2,000 tokens on your Claude subscription.');
+    await page.leave();
+  });
+
+  it.each([
+    ['both on OpenRouter', 0.5, {}, 0.2, {}, 'What it went on from cost $0.50', '$0.20For going on'],
+    ['both on the Claude subscription', 0, onClaude, 0, onClaude, 'What it went on from cost 1,500 tokens on your Claude subscription', '1,500 tokens on your Claude subscriptionFor going on'],
+    ['one of each', 0.5, {}, 0, onClaude, 'What it went on from cost $0.50', '1,500 tokens on your Claude subscriptionFor going on'],
+  ] as const)('names what it went on from beside its own cost, %s', async (_name, beforeUsd, beforeTokens, ownUsd, ownTokens, before, own) => {
+    const next = run({ kind: 'digest', status: 'done', phase: 'done', stats: counted({ continues: { runId: 'run_a', costUsd: beforeUsd, ...beforeTokens }, cost: { ...stats().cost, totalUsd: ownUsd, ...ownTokens } }) });
     server({ 'GET /api/runs/run_a': answer(next) });
     const page = await mounted(<RunPage id="run_a" />);
-    expect(page.text()).toContain('What it went on from cost $0.50');
+    expect(page.text()).toContain(before);
+    expect(page.text()).toContain(own);
     await page.leave();
   });
 });

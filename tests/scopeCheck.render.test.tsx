@@ -56,6 +56,8 @@ describe('the card on the form', () => {
     expect(card(view(['fits']))).toContain('The check cost $0.01.');
     expect(card(view([], { status: 'failed', error: 'The server stopped during this run.' }))).toContain('The check cost $0.01.');
     expect(card(view([], { status: 'cancelled', costUsd: 0 }))).not.toContain('The check cost');
+    // On the Claude subscription alone it cost no dollar, and is said all the same.
+    expect(card(view([], { status: 'cancelled', costUsd: 0, subscriptionTokens: 1500 }))).toContain('The check cost 1,500 tokens on your Claude subscription.');
   });
 
   it('says so when each post was asked a sentence of the user’s own', () => {
