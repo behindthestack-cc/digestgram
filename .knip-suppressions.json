@@ -426,6 +426,25 @@
         "ScopeAsk": {}
       }
     },
+    "tests/helpers/fake-comments-telegram.ts": {
+      "exports": {
+        "SAMPLE_TEXTS": {}
+      },
+      "types": {
+        "Request": {},
+        "Role": {},
+        "SenderKind": {}
+      }
+    },
+    "tests/helpers/fakeGateway.ts": {
+      "exports": {
+        "CHAT_PRICE": {},
+        "PRICE": {}
+      },
+      "types": {
+        "GatewayRequest": {}
+      }
+    },
     "tests/helpers/mergeWorld.ts": {
       "exports": {
         "DAY": {}

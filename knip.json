@@ -9,7 +9,8 @@
     "scripts/mistakes/{ci,pickPlugin,vitest.config}.ts",
     "tests/**/*.test.{ts,tsx}",
     "tests/helpers/*.setup.ts",
-    "tests/helpers/{fake,preload,hanging}*.ts",
+    // By name, not as fake*: most fakes are imported, and of an entry knip reports no unused export.
+    "tests/helpers/{fake-llm,fake-telegram,hangingConversion,preloadFakeComments,preloadFakeRun}.ts",
     "modules.mjs"
   ],
   "project": ["src/**/*.{ts,tsx,css}", "scripts/**/*.{ts,mjs}", "tests/**/*.{ts,tsx}"],

@@ -1,6 +1,6 @@
 // `npm run typecheck`: the three runs of tsc, the check of the modules, the linter (what `npm run lint` runs), the
-// check for unused code (knip, `knip.json`) and the guard of the lists of old problems, side by side. Red when any one of them is red; each one's output is printed in
-// one piece when it ends.
+// check for unused code (knip, `knip.json`) and the guard of the lists of old problems, side by side. Red when any one
+// of them is red; each one's output is printed in one piece when it ends.
 import { spawn } from 'node:child_process';
 
 const tsc = (project) => ['node_modules/typescript/bin/tsc', '--noEmit', ...(process.stdout.isTTY ? ['--pretty'] : []), '-p', `tsconfig.${project}.json`];
