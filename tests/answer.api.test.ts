@@ -65,7 +65,7 @@ beforeAll(async () => {
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
-    const answer = opts.model === 'test/reader' ? reader : opts.model === 'test/reconciler' ? (req: Asked) => staged(req, reconciler) : null;
+    const answer = opts.model === 'test/reader' ? reader : opts.model === 'test/reconciler' || opts.model === 'test/writer' ? (req: Asked) => staged(req, reconciler) : null;
     if (!answer) return fallback(opts);
     const req = bodyOf(opts.user);
     (answer === reader ? readerCalls : reconcilerCalls).push(req);
@@ -167,7 +167,8 @@ describe('the written answer of a question', () => {
     expect(analysis.parts.some((p) => p.state === 'failed')).toBe(true);
     expect(analysis).toMatchObject({ status: 'incomplete', answer: { model: 'test/reconciler' } });
     // It has its answer: there is nothing to write again.
-    expect((await writeAnswer(analysisId)).status).toBe(409);
+    const refused = await writeAnswer(analysisId);
+    expect([refused.status, refused.body.error]).toEqual([409, expect.stringContaining('written already')]);
   });
 
   it('is not asked for after a cancel, a refused key, or when no part could be read', async () => {
@@ -229,13 +230,16 @@ describe('the written answer of a question', () => {
     const cfg = getConfig();
     const before = cfg.llm.reconcilerModel;
     cfg.llm.reconcilerModel = '';
-    cfg.llm.writerModel = 'test/reconciler';
+    // Another model than the one the analysis was asked with.
+    const writerBefore = cfg.llm.writerModel;
+    cfg.llm.writerModel = 'test/writer';
     try {
       reconciler = goodReconciler;
       await waitForRun(db, (await writeAnswer(analysisId)).body.runId);
-      expect(await analysisOf(analysisId)).toMatchObject({ status: 'finished', reconciler: 'test/reconciler' });
+      expect(await analysisOf(analysisId)).toMatchObject({ status: 'finished', reconciler: 'test/writer' });
     } finally {
       cfg.llm.reconcilerModel = before;
+      cfg.llm.writerModel = writerBefore;
     }
   });
 

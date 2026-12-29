@@ -344,7 +344,9 @@ describe('reading the missing parts', () => {
 
   it('says of each half why it wasn’t read', async () => {
     reader = (req, maxTokens) => (isBeta(req) ? cutOff(maxTokens) : goodReader(req));
-    const { analysisId } = await ask();
+    const { analysisId, run } = await ask();
+    // A part of which both halves fail is one failed part.
+    expect(run.stats.reading!.partsFailed).toBe((await analysisOf(analysisId)).parts.filter((p) => p.state === 'failed').length);
     const cut = (await analysisOf(analysisId)).parts.find((p) => p.state === 'failed')!;
     expect(cut.unread!.length).toBeGreaterThan(2);
     // Each part has a limit of its own, but the page says the reason once.
@@ -492,6 +494,50 @@ describe('reading the missing parts', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('Ask the question again');
     expect(readerCalls).toEqual([]);
+  });
+
+  it('asks nothing without a key, and says why', async () => {
+    reader = failBeta;
+    const { analysisId } = await ask();
+    const { setSecret } = await import('../src/server/secrets.js');
+    readerCalls = [];
+    setSecret('llm.apiKey', null);
+    try {
+      const res = await complete(analysisId);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('No OpenRouter key');
+      expect(readerCalls).toEqual([]);
+    } finally {
+      setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+    }
+  });
+
+  it('starts nothing where every post was read and only the answer is missing', async () => {
+    reconciler = () => 'broken';
+    const { analysisId } = await ask();
+    const res = await complete(analysisId);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('Every post was read');
+  });
+
+  it('halves a stored cut part of two posts instead of asking it whole again', async () => {
+    const { getConfig } = await import('../src/server/config.js');
+    const { partChars } = getConfig().analysis;
+    // Two posts to a part.
+    getConfig().analysis.partChars = 450;
+    try {
+      reader = failBeta;
+      const { analysisId } = await ask();
+      const failed = (await analysisOf(analysisId)).parts.filter((p) => p.state !== 'read');
+      expect(Math.max(...failed.map((p) => p.posts))).toBe(2);
+      await storedBefore130(analysisId);
+      reader = goodReader;
+      readerCalls = [];
+      expect((await completed(analysisId)).status).toBe('done');
+      expect(Math.max(...readerCalls.map((c) => c.posts.length))).toBe(1);
+    } finally {
+      getConfig().analysis.partChars = partChars;
+    }
   });
 
   it('says what reading them costs at most, or that it isn’t known', async () => {

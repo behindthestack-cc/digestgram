@@ -3,7 +3,7 @@
 import { getConfig } from '../config.js';
 import { analysisSnapshotJson, storedAnalysis } from '../db/questions.js';
 import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS } from '../reconciler/prompt.js';
-import { parseQuestionSnapshot } from '../snapshot.js';
+import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { LANGUAGES, LANGUAGE_CODES } from '../../shared/languages.js';
 import type { QuestionFrom } from '../../shared/questionForm.js';
 import { valueOf } from '../../shared/snapshotValue.js';
@@ -11,23 +11,9 @@ import type { Id } from '../../shared/types.js';
 import { DEFAULT_INSTRUCTIONS } from './prompt.js';
 import { defaultReader, defaultReconciler, POSTS_OWN, QUESTIONS_OWN } from './snapshotFor.js';
 
-/** Null when the analysis doesn't exist. */
-export function fromAnalysis(id: Id): QuestionFrom | null {
-  const view = storedAnalysis(id);
-  if (!view) return null;
-  const snapshot = parseQuestionSnapshot(analysisSnapshotJson(id));
-  const languageName = valueOf(snapshot.language) ?? '';
-  const code =
-    languageName === QUESTIONS_OWN || languageName.endsWith(POSTS_OWN) ? 'auto' : LANGUAGE_CODES.find((c) => LANGUAGES[c].label === languageName);
-  const { comments } = snapshot;
-  // Where every post had some of the comments, there was nothing to choose.
-  const chosen = comments && (comments.only || comments.postsWithComments < view.posts) ? { onlyCommented: Boolean(comments.only) } : {};
-  const prompt = snapshot.prompt ? valueOf(snapshot.prompt) : undefined;
+/** Instructions, models and part size; what a snapshot doesn't know is what would be taken today. */
+function askedValues(snapshot: QuestionSnapshot): Pick<QuestionFrom, 'instructions' | 'models' | 'partChars'> {
   return {
-    question: valueOf(snapshot.question) ?? '',
-    columns: valueOf(snapshot.columns) ?? [],
-    language: code ?? null,
-    languageName,
     instructions: {
       reader: valueOf(snapshot.instructions) ?? DEFAULT_INSTRUCTIONS,
       reconciler: valueOf(snapshot.reconciler.instructions) ?? RECONCILER_INSTRUCTIONS,
@@ -37,8 +23,34 @@ export function fromAnalysis(id: Id): QuestionFrom | null {
       reconciler: valueOf(snapshot.models.reconciler) ?? defaultReconciler(),
     },
     partChars: valueOf(snapshot.limits.partChars) ?? getConfig().analysis.partChars,
+  };
+}
+
+/** The set whose comments were read, and whether only the posts with some of them were. */
+function commentChoice({ comments }: QuestionSnapshot, posts: number): Pick<QuestionFrom, 'commentSet' | 'onlyCommented'> {
+  if (!comments) return {};
+  // Where every post had some of the comments, there was nothing to choose.
+  const chosen = comments.only || comments.postsWithComments < posts ? { onlyCommented: Boolean(comments.only) } : {};
+  return { commentSet: comments.setId, ...chosen };
+}
+
+/** Null when the analysis doesn't exist. */
+export function fromAnalysis(id: Id): QuestionFrom | null {
+  const view = storedAnalysis(id);
+  if (!view) return null;
+  const snapshot = parseQuestionSnapshot(analysisSnapshotJson(id));
+  const languageName = valueOf(snapshot.language) ?? '';
+  const code =
+    languageName === QUESTIONS_OWN || languageName.endsWith(POSTS_OWN) ? 'auto' : LANGUAGE_CODES.find((c) => LANGUAGES[c].label === languageName);
+  const prompt = snapshot.prompt ? valueOf(snapshot.prompt) : undefined;
+  return {
+    question: valueOf(snapshot.question) ?? '',
+    columns: valueOf(snapshot.columns) ?? [],
+    language: code ?? null,
+    languageName,
+    ...askedValues(snapshot),
     ...(prompt ? { prompt } : {}),
-    ...(comments ? { commentSet: comments.setId, ...chosen } : {}),
+    ...commentChoice(snapshot, view.posts),
     ...(snapshot.origins?.hidden ? { hideOrigin: true } : {}),
   };
 }

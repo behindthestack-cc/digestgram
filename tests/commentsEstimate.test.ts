@@ -350,6 +350,32 @@ describe('a trial of a question with comments', () => {
     expect(after.assumedFindingsHigh - after.assumedFindings).toBeLessThan(before.assumedFindingsHigh - before.assumedFindings);
   });
 
+  it('costs more at most where the trial’s reader thought more than is assumed', async () => {
+    const { listModels } = await import('../src/server/llm.js');
+    const { getConfig } = await import('../src/server/config.js');
+    const { readerModel, filterModel, reconcilerModel, writerModel } = getConfig().llm;
+    const chat = [readerModel || filterModel, reconcilerModel || writerModel].map((id) => ({ id, name: id, promptPrice: 1, completionPrice: 4 }));
+    vi.mocked(listModels).mockResolvedValue({ chat, decisions: [] } as never);
+    try {
+      const mostAfter = async (thinking: number) => {
+        reader.charged = { perPost: 1, perComment: [1, 1, 1], thinking };
+        const { after } = await triedOn([Array<number>(30).fill(50)]);
+        return after.costHighUsd!;
+      };
+      // What is assumed is 0.65 or 0.9 of what the reader is given, by its effort.
+      expect(await mostAfter(2)).toBeGreaterThan(await mostAfter(0.1));
+    } finally {
+      vi.mocked(listModels).mockResolvedValue({ chat: [], decisions: [] });
+    }
+  });
+
+  it('still has a price where the trial found nothing in 30 comments', async () => {
+    reader.charged = { perPost: 1, perComment: [0, 0, 0], thinking: 0 };
+    const { after } = await triedOn([Array<number>(20).fill(50), Array<number>(10).fill(50)]);
+    // The two posts as they were assumed, and one of all the comments: never none.
+    expect(after).toMatchObject({ fromTrial: true, assumedFindings: 1 + 1, assumedFindingsHigh: 7 + 1 });
+  });
+
   it('narrows nothing below 30 comments and 5 posts', async () => {
     const { before, after } = await triedOn([Array<number>(29).fill(50)]);
     expect(after).toEqual(before);

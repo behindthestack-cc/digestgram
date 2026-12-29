@@ -158,7 +158,7 @@ describe('the list of prompts', () => {
 
   it('refuses a name that is taken, a supplied one too, and what the form would refuse', async () => {
     await saved({ name: 'Harbour wall', values: MINE });
-    for (const name of ['harbour  WALL', positions.name]) {
+    for (const name of ['harbour  WALL', positions.name, positions.name.toUpperCase().replace(' ', '  ')]) {
       const res = await save({ name, values: MINE });
       expect([res.status, res.body.error]).toEqual([409, 'Another prompt already has this name.']);
     }
@@ -176,6 +176,8 @@ describe('the list of prompts', () => {
     const copy = await saved({ name: 'My positions', copyOf: positions.id });
     expect(copy.copiedFrom).toEqual({ id: positions.id, name: positions.name, wording: positions.wording, improved: false });
     expect((await page(copy.id)).differences).toEqual([]);
+    // A copy of the copy still knows the original it comes from.
+    expect((await saved({ name: 'My positions again', copyOf: copy.id })).copiedFrom).toEqual(copy.copiedFrom);
     await call('PATCH', `/api/prompts/${copy.id}`, { values: { ...copy.values, question: 'Who wants the wall?', partChars: 900 } });
     const shown = await page(copy.id);
     expect(shown.differences.map((d) => d.key)).toEqual(['question', 'partChars']);

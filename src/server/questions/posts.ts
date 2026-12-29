@@ -61,7 +61,7 @@ export function keptPosts(selectionId: Id): Promise<KeptSelection> {
     selectionId,
     () => {
       const made = inTurns(loading(selectionId));
-      made.then(
+      void made.then(
         (kept) => loaded.set(made, kept),
         () => {},
       );
@@ -81,7 +81,7 @@ export function keptOf(selectionId: Id): KeptSelection {
     const made = Promise.resolve(kept);
     loaded.set(made, kept);
     selections.forget(selectionId);
-    selections.get(selectionId, () => made);
+    void selections.get(selectionId, () => made);
   }
   return kept;
 }
