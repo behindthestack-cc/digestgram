@@ -42,6 +42,8 @@ export interface Result {
   mistakes: Mistake[];
   /** Tests that were red once without any mistake, and green when run again. */
   redOnce?: string[];
+  /** Tests that noticed something and were red alone without any mistake; see `alone.ts`. */
+  redAlone?: string[];
 }
 
 export const isNoticed = (m: Mistake) => m.status === 'noticed' || m.status === 'timeout' || m.status === 'error';
@@ -67,7 +69,7 @@ export const counts = (r: Result) => {
 
 export function summary(r: Result): string {
   const c = counts(r);
-  return `${r.module} at ${r.commit.slice(0, 8)}: ${c.all} mistakes, ${c.noticed} noticed (${c.timeouts} by timeout, ${c.errors} by error), ${c.notNoticed + c.notReached} not noticed (${c.notReached} no test reaches). ${r.tests.length} tests, ${Math.round(r.seconds / 60)} min.${r.redOnce ? `\nRed once without any mistake, green when run again: ${r.redOnce.join('; ')}` : ''}`;
+  return `${r.module} at ${r.commit.slice(0, 8)}: ${c.all} mistakes, ${c.noticed} noticed (${c.timeouts} by timeout, ${c.errors} by error), ${c.notNoticed + c.notReached} not noticed (${c.notReached} no test reaches). ${r.tests.length} tests, ${Math.round(r.seconds / 60)} min.${r.redOnce ? `\nRed once without any mistake, green when run again: ${r.redOnce.join('; ')}` : ''}${r.redAlone ? `\nRed alone without any mistake, so their red counts only where their whole file is red with it: ${r.redAlone.join('; ')}` : ''}`;
 }
 
 export const place = (m: Pick<Mistake, 'file' | 'line' | 'kind' | 'was' | 'now'>) => `${m.file}:${m.line} ${m.kind} \`${m.was}\` -> \`${m.now}\``;
