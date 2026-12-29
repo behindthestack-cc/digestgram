@@ -106,10 +106,12 @@ function compare(first: Result, second: Result): number {
 function whyFailed(job: number): string {
   try {
     const log = execFileSync('gh', ['api', `repos/{owner}/{repo}/actions/jobs/${job}/logs`], { encoding: 'utf8', maxBuffer: 1 << 26 });
-    const lines = log.split('\n').map((l) => stripVTControlCharacters(l).replace(/^\S+Z /, ''));
+    const all = log.split('\n').map((l) => stripVTControlCharacters(l).replace(/^\S+Z /, ''));
+    // What was red once and green when run again is not why it failed.
+    const lines = all.slice(all.findLastIndex((l) => /^(Green in a second run|Stryker broke off before any mistake)/.test(l)) + 1);
     const red = lines.filter((l) => l.startsWith('RED WITHOUT ANY MISTAKE'));
     if (red.length) return red.join('\n');
-    const first = lines.findLastIndex((l) => l.includes('tests failed in the initial test run'));
+    const first = lines.findLastIndex((l) => l.includes('ERROR DryRunExecutor'));
     if (first >= 0) {
       const said = lines.slice(first);
       return said.slice(0, said.findIndex((l) => l.includes('ERROR Stryker'))).slice(0, 20).join('\n');

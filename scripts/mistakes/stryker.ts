@@ -135,6 +135,8 @@ export function strykerSettings(picks: Planned[], kinds: string[], report: strin
     coverageAnalysis: 'perTest',
     disableBail: true,
     timeoutMS: 60_000,
+    // For the whole first run, in which each test may take 5 minutes (`vitest.config.ts`). Stryker's own limit is 5 for all.
+    dryRunTimeoutMinutes: 30,
     concurrency,
     reporters: ['json', 'progress-append-only'],
     jsonReporter: { fileName: report },

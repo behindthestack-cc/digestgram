@@ -92,8 +92,14 @@ function runUnchanged(testFiles: string[]): { seconds: Map<string, number>; test
     const again = red.length ? vitestRun(red) : undefined;
     if (!again?.green) throw new Error(`The tests are red without any mistake: ${red.join(', ') || 'see the log'}`);
     console.log(`Green in a second run, so the run goes on: ${red.join(', ')}`);
-    results = [...results.filter((f) => f.status === 'passed'), ...again.results];
+    // By name: vitest takes `a.test.ts` for `a.test.tsx` too, and a file must not count twice.
+    const anew = new Set(again.results.map((f) => f.name));
+    results = [...results.filter((f) => !anew.has(f.name)), ...again.results];
   }
+  // A file that broke off is no red one in the report. Nothing would miss its tests later.
+  const whole = new Set(results.filter((f) => f.assertionResults.length > 0 && f.assertionResults.every((t) => t.status !== 'pending')).map((f) => path.relative('.', f.name)));
+  const brokenOff = testFiles.filter((f) => !whole.has(f));
+  if (brokenOff.length) throw new Error(`These test files did not run to their end: ${brokenOff.join(', ')}`);
   const seconds = new Map<string, number>();
   const tests = new Map<string, Plan['tests'][number]>();
   for (const f of results) {
@@ -204,8 +210,9 @@ function part(n: number) {
   // the mistakes is written down only after that run.
   if (run.status !== 0 && !(fs.existsSync(tried) && fs.readFileSync(tried, 'utf8').includes('{"plan"'))) {
     const said = stripVTControlCharacters(fs.readFileSync(log, 'utf8')).split('tests failed in the initial test run:')[1];
-    const names = [...(said?.split('ERROR')[0] ?? '').matchAll(/^\t(?!\t)(.+)$/gm)].map((m) => m[1]!.trim());
-    redOnce = (names.length ? names : ['its first run broke off, no test named']).map((name) => `part ${n}: ${name}`);
+    // A name has one tab before it, its error on the next line has two.
+    const names = [...(said ?? '').matchAll(/^\t(?!\t)(.+)\n\t\t/gm)].map((m) => m[1]!.trim());
+    redOnce = (names.length ? names : ['its first run broke off, no test named (see its log)']).map((name) => `part ${n}: ${name}`);
     console.log(`Stryker broke off before any mistake: part ${n} starts once more. Red: ${redOnce.join('; ')}`);
     run = stryker();
   }
