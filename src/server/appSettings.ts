@@ -136,7 +136,7 @@ const USAGE_STOP = { on: 'config:usage.stop', percent: 'config:usage.stopPercent
 /** The usage stop: on, at 80% of the weekly limit, unless Settings says otherwise. */
 export const usageStop = (): { on: boolean; percent: number } => ({
   on: getSetting(USAGE_STOP.on) !== 'off',
-  percent: Number(getSetting(USAGE_STOP.percent) ?? 80),
+  percent: Number(getSetting(USAGE_STOP.percent)) || 80,
 });
 
 export function setUsageStop({ on, percent }: { on?: boolean; percent?: number }): void {

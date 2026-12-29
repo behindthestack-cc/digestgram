@@ -1,10 +1,11 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { unzip } from './helpers/unzip.js';
-import { app, asked, asks, broken, call, db, llm, post as aPost, refresh, walked, world } from './helpers/refreshApp.js';
+import { app, asked, asks, broken, call, db, llm, post as aPost, refresh, settled, walked, world } from './helpers/refreshApp.js';
 import { NEW } from './helpers/refreshInvestigation.js';
 import { setWorld, waitForRun } from './fixtures/bubble.js';
 import { appOf, noCheck } from './helpers/appOf.js';
 import { claudeSwitchedOn, switchChatModels, writeGlobalSettings } from '../src/server/appSettings.js';
+import { getConfig } from '../src/server/config.js';
 import { madeFromOfDigest } from '../src/server/db/analyses.js';
 import { analysisSnapshotJson } from '../src/server/db/questions.js';
 import { parseQuestionSnapshot } from '../src/server/snapshot.js';
@@ -185,6 +186,75 @@ describe('a job that repeats what an earlier one recorded', () => {
     expect(models.length).toBeGreaterThan(0);
     expect(onClaudeIds()).toEqual(onClaude ? models : []);
     switchChatModels(false);
+  });
+});
+
+describe('a refresh while a limit of the Claude subscription is reached', () => {
+  const UNTIL = '2030-03-17 17:46 UTC';
+  const reached = (is: boolean) => db.setSetting('usage:reached', is ? JSON.stringify({ resetsAt: 1900000000 }) : null);
+  const goOn = async (refreshId: string) => {
+    await call('POST', `/api/refreshes/${refreshId}/go-on`, {});
+    return settled(refreshId);
+  };
+  /** What the readers of the new collection haven't read. */
+  const morePosts = (...texts: string[]) => {
+    const next = world();
+    next.posts.beta = texts.map(aPost);
+    setWorld(next);
+  };
+  const runs = () => db.getDb().prepare('SELECT count(*) n FROM runs').get()!.n as number;
+
+  const { partChars } = getConfig().analysis;
+  beforeEach(() => switchChatModels(true));
+  afterEach(() => {
+    getConfig().analysis.partChars = partChars;
+    reached(false);
+    switchChatModels(false);
+  });
+
+  it.each([
+    ['question', (selectionId: string) => asked(selectionId)],
+    ['digest', (selectionId: string) => post(`/api/selections/${selectionId}/digests`)],
+  ])('walks, starts no %s and says why, and goes on when it has passed', async (_kind, begin) => {
+    const { collectionId, selectionId } = await walked();
+    await begin(selectionId);
+    morePosts(NEW);
+    reached(true);
+    models = [];
+    const before = runs();
+    const view = await refresh(collectionId);
+    expect(view.steps.map((s) => s.state)).toEqual(['done', 'done', 'failed']);
+    expect(view.steps[2]!.error).toContain(UNTIL);
+    // The walk's, whose own selection is the one that is needed.
+    expect(runs() - before).toBe(1);
+    expect((await goOn(view.id)).steps[2]!.error).toContain(UNTIL);
+    expect(models).toEqual([]);
+
+    reached(false);
+    const later = await goOn(view.id);
+    expect(later.state, JSON.stringify(later.steps)).toBe('done');
+    expect(onClaudeIds()).toEqual(models);
+    expect(models.length).toBeGreaterThan(0);
+  });
+
+  it('waits with a question that was read in part, instead of having OpenRouter answer it from that part', async () => {
+    const { collectionId, selectionId } = await walked();
+    getConfig().analysis.partChars = 100;
+    await asked(selectionId);
+    morePosts(`${NEW} One.`, `${NEW} Two, about the ferry.`);
+    let readers = 0;
+    broken.during = (what) => {
+      if (what === 'reader' && ++readers === 2) throw Object.assign(new Error('the limit is reached'), { stopsAll: true });
+    };
+    const view = await refresh(collectionId);
+    broken.during = null;
+    expect(view.steps[2]).toMatchObject({ state: 'failed', error: expect.stringContaining('the limit is reached') });
+
+    reached(true);
+    switchChatModels(false);
+    models = [];
+    expect((await goOn(view.id)).steps[2]!.error).toContain(UNTIL);
+    expect(models).toEqual([]);
   });
 });
 

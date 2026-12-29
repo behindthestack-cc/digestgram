@@ -1,44 +1,57 @@
 // What Claude Code last said of the user's plan, and whether it holds back further requests (#180). Stored,
 // so that it survives a restart; each entry counts until its reset time.
 
+import { z } from 'zod';
 import { usageStop } from '../appSettings.js';
+import { getConfig } from '../config.js';
 import { getSetting, openedReadOnly, setSetting } from '../db.js';
 import { reachedWords, stopWords } from '../failureWords.js';
 import { onSubscription } from '../../shared/subscription.js';
 import type { UsageStop } from '../../shared/types.js';
+import { readersAtOnce } from '../util.js';
 import type { ClaudeReply, UsageLimit } from './claudeCode.js';
 
 const WEEK = 'usage:week';
 const REACHED = 'usage:reached';
 
-/** Seconds since 1970. */
-interface Week {
-  used: number;
-  resetsAt: number;
-}
+/** `resetsAt` is in seconds since 1970. */
+const week = z.object({ used: z.number(), resetsAt: z.number() });
+type Week = z.infer<typeof week>;
 
 /** A limit of the plan that is reached, or one past which it goes on and charges dollars. */
-interface Reached {
-  resetsAt: number;
-  window?: string;
-  paidExtra?: boolean;
-}
+const reachedLimit = z.object({ resetsAt: z.number(), window: z.string().optional(), paidExtra: z.boolean().optional() });
+type Reached = z.infer<typeof reachedLimit>;
 
 /** Where paid extra usage says no reset time, it is held this long. */
 const UNKNOWN_RESET_SECONDS = 5 * 3600;
+
+/** Reset times closer than this are of the same week: nothing promises that two answers say the same second. */
+const SAME_WEEK_SECONDS = 3600;
 
 const now = () => Date.now() / 1000;
 
 /** What a script that opened the database read-only was told: it holds until the script ends. */
 const unstored = new Map<string, string>();
 
-/** The stored entry, unless its time has passed. */
-function holding<T extends { resetsAt: number }>(key: string): T | null {
-  const stored = unstored.get(key) ?? getSetting(key);
-  if (stored === null) return null;
-  const entry = JSON.parse(stored) as T;
-  return entry.resetsAt > now() ? entry : null;
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
+
+/** The stored entry, unless its time has passed. One that can't be read says nothing, and the next answer replaces it. */
+function holding<T extends { resetsAt: number }>(key: string, schema: z.ZodType<T>): T | null {
+  const entry = schema.safeParse(parsed(unstored.get(key) ?? getSetting(key) ?? '')).data;
+  return entry && entry.resetsAt > now() ? entry : null;
+}
+
+const weekNow = () => holding(WEEK, week);
+const reachedNow = () => holding(REACHED, reachedLimit);
+
+/** How many requests of jobs can be on their way when the stop comes. */
+const atOnce = () => readersAtOnce(getConfig().llm.maxConcurrency);
 
 function store(key: string, entry: Week | Reached): void {
   if (openedReadOnly()) unstored.set(key, JSON.stringify(entry));
@@ -47,13 +60,14 @@ function store(key: string, entry: Week | Reached): void {
 
 /** Within a week the share can only grow, and answers can come in another order than they were asked. */
 function keepWeek({ used, resetsAt }: Week): void {
-  const before = holding<Week>(WEEK);
-  store(WEEK, { used: before?.resetsAt === resetsAt ? Math.max(used, before.used) : used, resetsAt });
+  const before = weekNow();
+  const same = before !== null && Math.abs(before.resetsAt - resetsAt) < SAME_WEEK_SECONDS;
+  store(WEEK, { used: same ? Math.max(used, before.used) : used, resetsAt });
 }
 
 /** The one that lasts longest stays. */
 function keepReached(reached: Reached): void {
-  if ((holding<Reached>(REACHED)?.resetsAt ?? 0) <= reached.resetsAt) store(REACHED, reached);
+  if ((reachedNow()?.resetsAt ?? 0) <= reached.resetsAt) store(REACHED, reached);
 }
 
 function paidExtra(reached: UsageLimit | undefined, weekResetsAt: number | undefined): Reached {
@@ -79,12 +93,12 @@ export function clearUsage(): void {
 
 /** Why `model`, as it is called, can't be asked now, with the limit that says so; null when it can. */
 export function heldBack(model: string): { words: string; limit: UsageLimit } | null {
-  const reached = holding<Reached>(REACHED);
-  if (reached) return { words: reachedWords(model, reached), limit: { window: reached.window, resetsAt: reached.resetsAt } };
+  const reached = reachedNow();
+  if (reached) return { words: reachedWords(model, reached, atOnce()), limit: { window: reached.window, resetsAt: reached.resetsAt } };
   const { on, percent } = usageStop();
-  const week = holding<Week>(WEEK);
-  if (!on || !week || week.used < percent / 100) return null;
-  return { words: stopWords(model, week.used, percent, week.resetsAt), limit: { window: 'seven_day', resetsAt: week.resetsAt } };
+  const said = weekNow();
+  if (!on || !said || said.used < percent / 100) return null;
+  return { words: stopWords(model, said.used, percent, said.resetsAt), limit: { window: 'seven_day', resetsAt: said.resetsAt } };
 }
 
 /** Why a job that asks `id` isn't started now: without its chat model nothing useful would come out. Null when it can be. */
@@ -94,6 +108,6 @@ export function refusedStart(id: string | undefined): string | null {
 }
 
 export function usageStopView(): UsageStop {
-  const week = holding<Week>(WEEK);
-  return { ...usageStop(), used: week?.used ?? null, resetsAt: week?.resetsAt ?? null };
+  const said = weekNow();
+  return { ...usageStop(), used: said?.used ?? null, resetsAt: said?.resetsAt ?? null, reachedUntil: reachedNow()?.resetsAt ?? null, atOnce: atOnce() };
 }

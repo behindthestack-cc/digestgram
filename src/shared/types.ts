@@ -46,6 +46,10 @@ export interface UsageStop {
   used: number | null;
   /** Seconds since 1970. */
   resetsAt: number | null;
+  /** Until when a reached limit, or paid extra usage, holds back every request, in seconds since 1970; null while none does. */
+  reachedUntil: number | null;
+  /** How many requests of jobs can be on their way when the stop comes. */
+  atOnce: number;
 }
 
 export interface SetupStatus {

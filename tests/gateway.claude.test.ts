@@ -319,11 +319,30 @@ describe('what holds back a request to the subscription', () => {
     await ask();
   });
 
-  it('keeps the highest share of a week, whatever order the answers come in', async () => {
-    claude.play({ answers: [{ fixture: 'haiku', weekUsed: 0.6 }, { fixture: 'haiku', weekUsed: 0.5 }] });
+  it.each([
+    ['keeps the highest share of a week, whatever order the answers come in', RESETS, 0.6],
+    ['also where they say its reset time a second apart', RESETS + 1, 0.6],
+    ['begins anew with the next week', RESETS + 7 * 86_400, 0.5],
+  ])('%s', async (_name, resetsAt, used) => {
+    claude.play({ answers: [{ fixture: 'haiku', weekUsed: 0.6 }, { fixture: 'haiku', weekUsed: 0.5, resetsAt }] });
     await ask();
     await ask();
-    expect(usageStopView().used).toBe(0.6);
+    expect(usageStopView()).toMatchObject({ used, resetsAt });
+  });
+
+  it.each([
+    ['usage:week', 'nonsense'],
+    ['usage:week', '{"used":"most","resetsAt":1900000000}'],
+    ['usage:reached', 'null'],
+    ['usage:reached', '{"until":1900000000}'],
+    ['config:usage.stopPercent', 'eighty'],
+  ])('is as if nothing was stored where %s holds %s', async (key, value) => {
+    claude.play({ answers: [{ fixture: 'haiku', weekUsed: 0.42 }] });
+    setSetting(key, value);
+    expect(usageStopView()).toMatchObject({ on: true, percent: 80, used: null, reachedUntil: null });
+    await ask();
+    expect(usageStopView().used).toBe(0.42);
+    await ask();
   });
 
   it('is looked at again when a request that waited has its place, and the ones on their way finish', async () => {

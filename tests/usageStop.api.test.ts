@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
 import { appOf } from './helpers/appOf.js';
 import { ANY_ANSWER, claudeStandIn } from './helpers/claudeStandIn.js';
+import { utcTime } from '../src/shared/snapshotWords.js';
 import type { Continuation } from '../src/shared/continuation.js';
 import type { UsageStop } from '../src/shared/types.js';
 
@@ -89,7 +90,8 @@ const test = () => call('POST', '/api/setup/claude-code/test');
 
 beforeEach(async () => {
   posted = [];
-  await usageStop({ on: true, percent: 80 });
+  // As on a new install.
+  for (const key of ['config:usage.stop', 'config:usage.stopPercent']) db.setSetting(key, null);
   (await import('../src/server/models/usageStop.js')).clearUsage();
   (await import('../src/server/appSettings.js')).switchChatModels(true);
 });
@@ -113,17 +115,17 @@ async function walked() {
 const ask = (selectionId: string) => call<{ runId: string; analysisId: string }>('POST', `/api/selections/${selectionId}/analyses`, { question: 'What is said about the harbour?', columns: [] });
 const digest = (selectionId: string) => call<{ runId: string }>('POST', `/api/selections/${selectionId}/digests`);
 const ended = (runId: string) => waitForRun(db, runId);
+const continuation = (runId: string) => call<Continuation>('GET', `/api/runs/${runId}/continue`);
 
 describe('the usage stop in the settings', () => {
   it('is on at 80% until it is changed, and knows no share before an answer said one', async () => {
     const fresh = await usageStop();
-    expect(fresh).toEqual({ on: true, percent: 80, used: null, resetsAt: null });
+    expect(fresh).toEqual({ on: true, percent: 80, used: null, resetsAt: null, reachedUntil: null, atOnce: 1 });
     expect(await usageStop({ on: false })).toMatchObject({ on: false, percent: 80 });
     expect(await usageStop({ percent: 90 })).toMatchObject({ on: false, percent: 90 });
     expect((await call('POST', '/api/settings/usage-stop', { percent: 0 })).status).toBe(400);
     expect((await call('POST', '/api/settings/usage-stop', { percent: 101 })).status).toBe(400);
   });
-
 });
 
 describe('a job while the Claude subscription is used up', () => {
@@ -153,13 +155,15 @@ describe('a job while the Claude subscription is used up', () => {
     expect(claude.asked()).toHaveLength(1);
     expect(first).toMatchObject({ status: 'failed', stats: { stopped: true } });
     expect(first.error).toContain('usage stop');
-    expect((await call<Continuation>('GET', `/api/runs/${first.id}/continue`)).body).toHaveProperty('costUsd');
+    expect((await continuation(first.id)).body).toHaveProperty('costUsd');
 
     claude.play({});
     const refused = await call('POST', `/api/runs/${first.id}/continue`);
     expect(refused.status).toBe(400);
     expect(refused.body.error).toContain('usage stop');
+    expect(refused.body.error).toContain('2030-03-17 17:46 UTC');
     expect(claude.calls()).toEqual([]);
+    expect((await continuation(first.id)).body).toHaveProperty('costUsd');
 
     await usageStop({ on: false });
     at(0.9);
@@ -178,6 +182,8 @@ describe('a job while the Claude subscription is used up', () => {
     expect(run.error).toContain(words);
     expect(run.error).toContain(until);
     expect(posted).toEqual([]);
+    expect(utcTime((await usageStop()).reachedUntil!)).toBe(until);
+    expect((await continuation(run.id)).body).toHaveProperty('costUsd');
 
     claude.play({});
     for (const refused of [await ask(selectionId), await digest(selectionId)]) {
@@ -205,11 +211,20 @@ describe('a job while the Claude subscription is used up', () => {
     expect(claude.asked()).toHaveLength(1);
     expect(run.stats.reading).toMatchObject({ postsRead: 1 });
     expect(run.error).toContain('extra usage');
-    expect((await ask(selectionId)).body.error).toContain('extra usage');
+    // One request at a time is set above.
+    expect((await ask(selectionId)).body.error).toMatch(/extra usage.*at most 1, may still be paid/);
     // The test of the connection that is paid as extra usage clears nothing.
     claude.play({ answers: [{ fixture: 'overage' }] });
     await test();
     expect((await ask(selectionId)).status).toBe(400);
+
+    claude.play({});
+    await test();
+    claude.play({ answers: [{ fixture: 'overage', text: ANY_ANSWER }] });
+    const stopped = await ended((await digest(selectionId)).body.runId);
+    expect(claude.asked()).toHaveLength(1);
+    expect(stopped).toMatchObject({ status: 'failed', error: expect.stringContaining('extra usage'), stats: { stopped: true, reading: { postsRead: 1 } } });
+    expect((await continuation(stopped.id)).body).toHaveProperty('costUsd');
   });
 });
 

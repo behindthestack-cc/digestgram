@@ -66,7 +66,8 @@ export function ChatModelsCard() {
           see that it answers.
         </p>
         <p className="text-muted">A job that is running keeps the models it began with.</p>
-        {current?.source === 'claude' ? <UsageStopSettings /> : null}
+        {/* Anew after a switch, whose connection test can have said the share. */}
+        {current ? <UsageStopSettings key={current.source} onClaude={current.source === 'claude'} /> : null}
       </div>
     </Card>
   );

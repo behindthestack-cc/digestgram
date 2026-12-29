@@ -6,7 +6,7 @@ import { mounted } from './helpers/mounted.js';
 
 /** The switch “Chat models” on the Settings page (#176). */
 
-const UNKNOWN: UsageStop = { on: true, percent: 80, used: null, resetsAt: null };
+const UNKNOWN: UsageStop = { on: true, percent: 80, used: null, resetsAt: null, reachedUntil: null, atOnce: 6 };
 
 async function card(refusal: string | null, { start = 'openrouter', usage = UNKNOWN }: { start?: ChatModels['source']; usage?: UsageStop } = {}) {
   const posted: ChatModels[] = [];
@@ -53,11 +53,23 @@ describe('the switch of the chat models on the Settings page', () => {
   ])('%s', async (_name, usage, words) => {
     const { shown, stops } = await card(null, { start: 'claude', usage });
     expect(shown.text()).toContain(words);
+    expect(shown.text()).toContain('Up to 6 requests');
     expect(shown.text()).toContain('may be paid');
 
     await shown.enter(shown.box.querySelector<HTMLInputElement>('input[type=number]')!, '70');
     await shown.act(() => shown.box.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
     expect(stops).toEqual([{ percent: 70 }, { on: false }]);
+    await shown.leave();
+  });
+
+  it.each<[string, Partial<UsageStop>, string | null]>([
+    ['nothing of a plan that was never used', {}, null],
+    ['the usage stop while a share is known', { used: 0.63, resetsAt: 1900000000 }, '63% of the weekly usage limit is used'],
+    ['the usage stop while a limit is reached', { reachedUntil: 1899600000 }, 'Claude isn’t asked until 2030-03-13 02:40 UTC'],
+  ])('shows on OpenRouter %s', async (_name, known, words) => {
+    const { shown } = await card(null, { usage: { ...UNKNOWN, ...known } });
+    expect(shown.text().includes('Stop before the limit')).toBe(words !== null);
+    if (words) expect(shown.text()).toContain(words);
     await shown.leave();
   });
 

@@ -17,7 +17,10 @@ import { estimateOf, pricesOf } from './estimate.js';
 import { BUSY, NO_KEY, read } from './job.js';
 import type { Work } from './reading.js';
 
-export type StartReadResult = { ok: true; runId: Id } | { ok: false; error: string; status: number };
+export type StartReadResult =
+  | { ok: true; runId: Id }
+  /** `held`: the reader can be asked later. */
+  | { ok: false; error: string; status: number; held?: true };
 
 const FINISHED = 'This analysis is finished and never changes. For another answer, ask the question again.';
 const OTHER_PARTS = `${PARTS_NO_LONGER_FIT}, so the missing ones can’t be read. Ask the question again.`;
@@ -73,7 +76,7 @@ export function startReadJob(analysisId: Id): StartReadResult {
   if (!openRouterKey()) return { ok: false, error: NO_KEY, status: 400 };
   const { view } = got;
   const held = refusedStart(view.reader);
-  if (held) return { ok: false, error: held, status: 400 };
+  if (held) return { ok: false, error: held, status: 400, held: true };
   const { snapshot, parts } = got.missing;
   const work = workOf(got.missing);
   // With comments a post stands in the work once for each of its entries.
