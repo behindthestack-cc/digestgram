@@ -33,7 +33,7 @@ export function LookupPanel({ lookup, spendUsd, spendTokens }: { lookup: LookupR
             lookup cost {priceWords(lookup.costUsd, lookup.subscriptionTokens)}
           </>
         }
-        action={<Pill tone="accent">Planner spend {priceWords(spendUsd, spendTokens)}</Pill>}
+        action={<Pill tone="accent" wrap>Planner spend {priceWords(spendUsd, spendTokens)}</Pill>}
       />
       <div className="space-y-4 p-5">
         {lookup.warnings.map((w) => (

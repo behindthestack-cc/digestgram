@@ -67,7 +67,7 @@ export function LibraryPage() {
                     <Pill>{countWords(d.meta.channelsCount, 'channel')}</Pill>
                     <Pill>{countWords(d.meta.postsInDigest, 'post')}</Pill>
                     <Pill>depth {d.meta.depth}</Pill>
-                    <Pill>{priceWords(d.meta.costUsd, d.meta.subscriptionTokens)}</Pill>
+                    <Pill wrap>{priceWords(d.meta.costUsd, d.meta.subscriptionTokens)}</Pill>
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">

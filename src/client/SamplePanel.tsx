@@ -41,7 +41,7 @@ export function SamplePanel({
         }
         action={
           <div className="flex items-center gap-2">
-            <Pill tone="accent">Planner spend {priceWords(spendUsd, spendTokens)}</Pill>
+            <Pill tone="accent" wrap>Planner spend {priceWords(spendUsd, spendTokens)}</Pill>
             <Button size="sm" onClick={onRegenerate} loading={loading} disabled={!canRegenerate && error === null} icon={<RefreshCw className="h-3.5 w-3.5" />}>
               Regenerate
             </Button>
