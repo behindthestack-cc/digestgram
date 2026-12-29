@@ -268,6 +268,19 @@ describe('beside the comparison', () => {
     expect(await view(await ask(sides.id))).toMatchObject({ of: 'sides', incomplete: [0], sharedTime: 1 });
   });
 
+  it('names a side as incomplete where a side inside it is', async () => {
+    const project = w.project();
+    const north = w.collection(project, { posts: posts('1', 1) });
+    const south = w.collection(project, { posts: posts('2', 1) });
+    const east = w.collection(project, { posts: posts('3', 1) });
+    // A selection that stopped early, of a collection with nothing missing: only the side inside says so.
+    const stopped = w.select(south, 'b', { kept: ['2:1'] });
+    (await import('../src/server/sqlite.js')).getDb().prepare("UPDATE selections SET status = 'incomplete' WHERE id = ?").run(stopped);
+    const inner = await w.combine(w.select(north, 'a', { kept: ['1:1'] }), stopped, 'either', { names: ['N', 'S'] });
+    const { id } = await w.combine(inner.id, w.select(east, 'c', { kept: ['3:1'] }), 'either', { names: NAMES });
+    expect(await view(await ask(id))).toMatchObject({ incomplete: [0] });
+  });
+
   it('compares no time of two selections of one merged collection', async () => {
     const project = w.project();
     const merged = await w.merge(project, [

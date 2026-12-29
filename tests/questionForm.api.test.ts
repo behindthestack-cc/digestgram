@@ -580,6 +580,13 @@ describe('suggested columns', () => {
     });
   });
 
+  it('suggests for a question of the longest length', async () => {
+    const selectionId = await walked();
+    suggestion = { columns: [{ name: 'Who', description: '', type: 'text' }] };
+    const res = await call('POST', `/api/selections/${selectionId}/column-suggestion`, { question: 'x'.repeat(2000) });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+  });
+
   it('checks the answer like the user’s own columns', async () => {
     const selectionId = await walked();
     suggestion = {

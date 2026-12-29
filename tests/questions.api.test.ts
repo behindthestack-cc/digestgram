@@ -236,12 +236,31 @@ describe('asking a question of a selection', () => {
     expect((await findingsOf(analysisId))[0]!.values).toEqual([]);
   });
 
+  it('refuses a selection that is still being made', async () => {
+    const selectionId = await walked();
+    db.getDb().prepare("UPDATE selections SET status = 'being_made' WHERE id = ?").run(selectionId);
+    const res = await call<{ error: string }>('POST', `/api/selections/${selectionId}/analyses`, { question: 'q' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('still being made');
+    expect(readerCalls).toEqual([]);
+  });
+
+  it('says how many posts Jev gave no answer for, where that left none to read', async () => {
+    const selectionId = await walked();
+    const d = db.getDb();
+    d.prepare("UPDATE selection_posts SET prefilter = 'drop', jev_json = NULL WHERE selection_id = ?").run(selectionId);
+    d.prepare(`UPDATE selection_posts SET jev_json = '{"reason":"jev_error","keep":false}' WHERE selection_id = ?1 AND post_id IN (SELECT post_id FROM selection_posts WHERE selection_id = ?1 LIMIT 2)`).run(selectionId);
+    const res = await call<{ error: string }>('POST', `/api/selections/${selectionId}/analyses`, { question: 'q' });
+    expect(res.body.error).toContain('2 posts are without an answer from Jev.');
+  });
+
   it('says that there is nothing to read when no post survived', async () => {
     const selectionId = await walked();
     db.getDb().prepare("UPDATE selection_posts SET prefilter = 'drop' WHERE selection_id = ?").run(selectionId);
     const res = await call<{ error: string }>('POST', `/api/selections/${selectionId}/analyses`, { question: 'q' });
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/No post survived/);
+    expect(res.body.error).not.toContain('without an answer');
   });
 });
 

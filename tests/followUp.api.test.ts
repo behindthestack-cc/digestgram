@@ -242,6 +242,28 @@ describe('a new selection from findings', () => {
     }
   });
 
+  it('refuses while the answer is being written', async () => {
+    let free = () => {};
+    const held = new Promise<void>((go) => (free = go));
+    reconciler = async (req) => ('posts' in req ? (await held, nameAll(req)) : nameAll(req));
+    const started = await call<{ runId: string; analysisId: string }>('POST', `/api/selections/${selectionId}/analyses`, { question: 'q', columns: COLUMNS });
+    await vi.waitFor(async () => expect((await findingsOf(started.body.analysisId)).length).toBeGreaterThan(0));
+    const refused = await choose(started.body.analysisId, { ids: [(await findingsOf(started.body.analysisId))[0]!.id] });
+    free();
+    await waitForRun(db, started.body.runId);
+    expect(refused.status).toBe(409);
+  });
+
+  it('says what is wrong with a choice, and keeps a name that was given', async () => {
+    const { analysisId } = await ask();
+    const [first] = await findingsOf(analysisId);
+    expect((await choose(analysisId, { ids: [999999] })).body.error).toBe('No finding was chosen.');
+    expect((await choose(analysisId, { ids: [first!.id], filter: '' })).body.error).toBe('Send the marked findings or a filter.');
+    const made = await choose(analysisId, { ids: [first!.id], name: 'For the harbour' });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect((await selectionOf(made.body.selectionId)).name).toBe('For the harbour');
+  });
+
   it('refuses while the question is read, and without findings to take', async () => {
     const { analysisId } = await ask();
     expect((await choose(analysisId, {})).status).toBe(400);
@@ -368,6 +390,26 @@ describe('a question on only the posts a result cites', () => {
     expect(readerCalls.flatMap((x) => x.posts)).toHaveLength(3);
     expect((await analysisOf(asked.analysisId)).only).toMatchObject({ kind: 'digest', id: run.digestId, name: 'Harbour week', posts: 3 });
     expect(keysOfPosts((await findingsOf(asked.analysisId)).map((f) => f.postId!)).filter((k, i, a2) => a2.indexOf(k) === i)).toEqual(want);
+  });
+
+  const formAfter = (query: string) => call<{ form: { after: { answered?: boolean } }; error?: string }>('GET', `/api/selections/${selectionId}/question-form?${query}`);
+
+  it('says of an earlier analysis whether it has an answer, whose findings it then cites', async () => {
+    const answered = await ask();
+    reconciler = () => 'broken';
+    const without = await ask();
+    expect((await formAfter(`after=analysis:${answered.analysisId}`)).body.form.after.answered).toBe(true);
+    expect((await formAfter(`after=analysis:${without.analysisId}`)).body.form.after.answered).toBe(false);
+  });
+
+  it('says why the form can’t start from what the address names', async () => {
+    for (const [query, status, said] of [
+      ['after=nonsense:x', 400, 'There is no such result.'],
+      ['from=ana_nothing', 404, 'The analysis this form was to start from doesn’t exist any more.'],
+    ] as const) {
+      const res = await formAfter(query);
+      expect([res.status, res.body.error], query).toEqual([status, said]);
+    }
   });
 
   it('refuses a result of another selection and one that isn’t there', async () => {

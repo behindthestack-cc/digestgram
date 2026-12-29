@@ -449,6 +449,26 @@ describe('a trial', () => {
     expect(await estimate('Who speaks about the pier?')).toMatchObject({ fromTrial: false });
   });
 
+  it('says of no post why it wasn’t read while its turn is still to come', async () => {
+    const own = await walked();
+    let free = () => {};
+    const held = new Promise<void>((go) => (free = go));
+    during = () => held;
+    const res = await call<{ runId: string; trialId: string }>('POST', `/api/selections/${own.selectionId}/trials`, { question: 'q', draw: 1 });
+    const running = await view(res.body.trialId);
+    free();
+    await waitForRun(db, res.body.runId);
+    expect(running).toMatchObject({ status: 'running', postsRead: 0, unread: [] });
+  });
+
+  it('narrows nothing by a trial whose model reported no tokens', async () => {
+    const own = await walked();
+    const { runId } = await tryIt(own.selectionId);
+    db.getDb().prepare("UPDATE runs SET stats_json = json_set(stats_json, '$.cost.chatOutputTokens', 0) WHERE id = ?").run(runId);
+    const res = await call<{ estimate: QuestionEstimate }>('POST', `/api/selections/${own.selectionId}/question-estimate`, { question: 'Who speaks about the wall?', columns: [], draw: 1 });
+    expect(res.body.estimate.fromTrial).toBe(false);
+  });
+
   it('takes the tokens for a post from the posts that were asked about, also after a cancel', async () => {
     const own = await walked();
     calls = [];

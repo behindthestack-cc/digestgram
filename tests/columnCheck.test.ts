@@ -22,6 +22,12 @@ describe('what is wrong with each column', () => {
     expect(columnProblems([col({ name: 'Who says it' }), col({ name: ' who  says it' })])[1]).toBe('Two columns have the same name.');
   });
 
+  it('takes a list of the most values there are', () => {
+    const columns = [col({ type: 'list', values: Array.from({ length: 30 }, (_, i) => `v${i}`) })];
+    expect(columnProblems(columns)).toEqual([null]);
+    expect(parseQuestion({ question: 'Q?', columns }).ok).toBe(true);
+  });
+
   it('is the server’s own wording', () => {
     for (const columns of [
       [col({ name: '' })],

@@ -429,3 +429,25 @@ describe('a selection that doesn’t say what it was made with', () => {
     }
   });
 });
+
+// Last in the file: each walked selection changes the invented posts of the ones after it.
+describe('what is kept of the check a selection was made from', () => {
+  it('keeps nothing of a check of another selection', async () => {
+    const { selectionId: other } = await walked([...many(10, { match: true }), ...many(30), ...many(40, { ...LEFT, match: true })]);
+    const { checkId: check } = await checked(other);
+    const { settings } = await prefill(check);
+    const { selectionId } = await walked(many(30));
+    const made = await got<{ runId: string; selectionId: string }>('POST', `/api/selections/${selectionId}/selections`, { ...settings, madeFor: { checkId: check } });
+    await waitForRun(db, made.runId);
+    expect((await got<{ madeFor: unknown }>('GET', `/api/selections/${made.selectionId}/made-for`)).madeFor).toBeNull();
+  });
+
+  it('names no other question of the posts where the check used the one that was asked', async () => {
+    const { selectionId: other } = await walked([...many(10, { match: true }), ...many(30), ...many(40, { ...LEFT, match: true })]);
+    const { checkId: check } = await checked(other);
+    const made = await got<{ runId: string; selectionId: string }>('POST', `/api/selections/${other}/selections`, { ...(await prefill(check)).settings, madeFor: { checkId: check } });
+    await waitForRun(db, made.runId);
+    const { madeFor } = await got<{ madeFor: object }>('GET', `/api/selections/${made.selectionId}/made-for`);
+    expect(madeFor).not.toHaveProperty('postQuestion');
+  });
+});

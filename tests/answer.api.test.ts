@@ -167,7 +167,8 @@ describe('the written answer of a question', () => {
     expect(analysis.parts.some((p) => p.state === 'failed')).toBe(true);
     expect(analysis).toMatchObject({ status: 'incomplete', answer: { model: 'test/reconciler' } });
     // It has its answer: there is nothing to write again.
-    expect((await writeAnswer(analysisId)).status).toBe(409);
+    const refused = await writeAnswer(analysisId);
+    expect([refused.status, refused.body.error]).toEqual([409, expect.stringContaining('written already')]);
   });
 
   it('is not asked for after a cancel, a refused key, or when no part could be read', async () => {

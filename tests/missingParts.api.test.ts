@@ -512,6 +512,34 @@ describe('reading the missing parts', () => {
     }
   });
 
+  it('starts nothing where every post was read and only the answer is missing', async () => {
+    reconciler = () => 'broken';
+    const { analysisId } = await ask();
+    const res = await complete(analysisId);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('Every post was read');
+  });
+
+  it('halves a stored cut part of two posts instead of asking it whole again', async () => {
+    const { getConfig } = await import('../src/server/config.js');
+    const { partChars } = getConfig().analysis;
+    // Two posts to a part.
+    getConfig().analysis.partChars = 450;
+    try {
+      reader = failBeta;
+      const { analysisId } = await ask();
+      const failed = (await analysisOf(analysisId)).parts.filter((p) => p.state !== 'read');
+      expect(Math.max(...failed.map((p) => p.posts))).toBe(2);
+      await storedBefore130(analysisId);
+      reader = goodReader;
+      readerCalls = [];
+      expect((await completed(analysisId)).status).toBe('done');
+      expect(Math.max(...readerCalls.map((c) => c.posts.length))).toBe(1);
+    } finally {
+      getConfig().analysis.partChars = partChars;
+    }
+  });
+
   it('says what reading them costs at most, or that it isn’t known', async () => {
     reader = failBeta;
     const { analysisId } = await ask();
