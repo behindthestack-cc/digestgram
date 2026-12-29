@@ -344,7 +344,9 @@ describe('reading the missing parts', () => {
 
   it('says of each half why it wasn’t read', async () => {
     reader = (req, maxTokens) => (isBeta(req) ? cutOff(maxTokens) : goodReader(req));
-    const { analysisId } = await ask();
+    const { analysisId, run } = await ask();
+    // A part of which both halves fail is one failed part.
+    expect(run.stats.reading!.partsFailed).toBe((await analysisOf(analysisId)).parts.filter((p) => p.state === 'failed').length);
     const cut = (await analysisOf(analysisId)).parts.find((p) => p.state === 'failed')!;
     expect(cut.unread!.length).toBeGreaterThan(2);
     // Each part has a limit of its own, but the page says the reason once.

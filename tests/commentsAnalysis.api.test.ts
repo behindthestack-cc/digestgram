@@ -306,7 +306,9 @@ describe('a question that reads comments', () => {
   it('takes one finding from a text that stands in several entries, whatever the readers make of it', async () => {
     const made = await commented();
     models.instead = () => 'careless';
-    const { id } = await ask(made.selectionId, { comments: { set: made.setId } });
+    const { id, run } = await ask(made.selectionId, { comments: { set: made.setId } });
+    // What the store didn't add isn't counted either.
+    expect(run.stats.reading!.findings).toBe(3 + made.asked.length);
     const once = (findings: FindingView[]) => {
       expect(findings).toHaveLength(3 + made.asked.length);
       expect(new Set(findings.map((f) => `${f.postId} ${f.comment?.msgId}`)).size).toBe(findings.length);
