@@ -49,7 +49,6 @@ interface Post {
   says?: string;
 }
 const many = (n: number, post: Post = {}): Post[] => Array.from({ length: n }, () => post);
-const KEPT: Post = {};
 const LEFT: Post = { rel: 0.05 };
 
 let worlds = 0;

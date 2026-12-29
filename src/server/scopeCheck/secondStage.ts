@@ -113,7 +113,7 @@ export const DRAWS = 4000;
 const SEED = 68;
 
 /** One band of a group: the sampled posts Jev answered into it, those the reader read and confirmed. */
-export interface StageBand {
+interface StageBand {
   answered: number;
   read: number;
   confirmed: number;
@@ -158,7 +158,12 @@ export function planReading(selected: StageGroup, leftOut: StageGroup, budget: n
   let left = Math.max(0, Math.floor(budget));
   // First a few of every unclear band of both groups, so that none rests on the prior alone.
   for (let round = 0; round < FEW && left > 0; round++) {
-    for (const c of cells) if (left > 0 && isUnclear(c.h) && c.take < c.room && c.had + c.take < FEW) (c.take++, left--);
+    for (const c of cells) {
+      if (left > 0 && isUnclear(c.h) && c.take < c.room && c.had + c.take < FEW) {
+        c.take++;
+        left--;
+      }
+    }
   }
   let open = cells.filter((c) => c.room > c.take);
   while (left > 0 && open.length > 0) {
@@ -353,6 +358,12 @@ function missedBy(random: Random): number[] {
   return finds.map((f) => Math.max(1, finds.at(-1)! / Math.max(0.1, f)));
 }
 
+/** What is supposed of a band's share before anything of it was read. A band that nobody read may be anything; under 0.15 the measurement says that it holds little. */
+function priorOf(h: number, read: number): [number, number] {
+  if (h < 2 || (h === 6 && read > 0)) return [PRIOR_POSTS[h]! * PRIOR[h]!, PRIOR_POSTS[h]! * (1 - PRIOR[h]!)];
+  return read > 0 ? [0.5, 0.5] : [1, 1];
+}
+
 /** One collection that could have given what was seen. */
 function simulate(group: StageGroup, { off, falsely, missed, tells, denies }: ReaderError, random: Random, slips?: Slips): Simulated {
   const rest = spread(group, random);
@@ -367,8 +378,7 @@ function simulate(group: StageGroup, { off, falsely, missed, tells, denies }: Re
   group.bands.forEach((read, h) => {
     const band = asJudged(read);
     const all = band.answered + rest[h]!;
-    // A band that nobody read may be anything; under 0.15 the measurement says that it holds little.
-    const [a, b] = h < 2 || (h === 6 && band.read > 0) ? [PRIOR_POSTS[h]! * PRIOR[h]!, PRIOR_POSTS[h]! * (1 - PRIOR[h]!)] : band.read > 0 ? [0.5, 0.5] : [1, 1];
+    const [a, b] = priorOf(h, band.read);
     // A post read in the sample stands for so many of its band, and so does a slip about it.
     const stands = (all + a + b) / (band.read + a + b);
     const gained = (slips?.more[h] ?? 0) * stands;
@@ -420,6 +430,37 @@ const sorted = (values: number[]) => Float64Array.from(values).sort();
 const at = (values: Float64Array, p: number): number => values[Math.min(values.length - 1, Math.max(0, Math.round(p * (values.length - 1))))]!;
 
 /**
+ * What is known to match raises the lower end of the left-out posts (#146). The share only moves where
+ * the sample was shown to be wrong: else a “yes” of the reader that the range allows to be wrong would
+ * be taken for certain again.
+ */
+function raisedByKnown(posts: number, sampled: StageEstimate['leftOut'], share: Range | null, asAnswered: number, selected: GroupEstimate, known: KnownPosts, slipped: number): { leftOut: StageEstimate['leftOut']; share: Range | null } {
+  // Whether the sample was shown to be wrong is asked as if no answer were a slip, and the higher upper
+  // end counts: else the allowance could hide that it was, and make the range narrower.
+  const { high, missed } = withKnown(posts, { low: sampled.low, high: asAnswered }, known);
+  const leftOut = { ...sampled, low: Math.max(sampled.low, (known.surely ?? known.matching) - slipped), high: Math.max(sampled.high, high), missed };
+  if (!leftOut.missed || !share) return { leftOut, share };
+  return { leftOut, share: { low: Math.min(share.low, selected.low / (selected.low + leftOut.high || 1)), high: share.high } };
+}
+
+/**
+ * The share no lower than without what a person dismissed, and no higher than what they say matters
+ * leaves room for: that is certain, also of the search’s posts (#167). `said` of `certain` posts remain
+ * once a slip is allowed for.
+ */
+function bounded(share: Range | null, shareFrom: number, selectedHigh: number, said: number, certain: number): Range | null {
+  if (!share) return share;
+  const from = shareFrom > share.low ? { low: Math.min(shareFrom, share.high), high: share.high } : share;
+  if (said <= 0) return from;
+  const most = (matter: number) => selectedHigh / (selectedHigh + matter);
+  // The bound holds the lower end down too: a slip allowed for mustn't raise that.
+  return { low: Math.min(from.low, most(said)), high: Math.min(from.high, certain > 0 ? most(certain) : 1) };
+}
+
+/** Of the posts a person says matter, how many don't stay certain. */
+const slippedOf = (answers: Answer[], slips: Slips[] | undefined, tail: number): number => (slips ? answers.filter((a) => a.matters).length - at(sorted(slips.map((s) => s.left)), tail) : 0);
+
+/**
  * `again`: an earlier check of the same question drew other or fewer posts, so this one is another look
  * (see AGAIN_TAIL). A complete first stage, or any other first look, leaves it out.
  * `byJev`: Jev's own answers made the groups (see `missedBy`).
@@ -435,8 +476,7 @@ export function estimateStages(selected: StageGroup, leftOut: StageGroup, limits
   const chances = randoms(SEED + 1);
   const slips = answers.length > 0 ? Array.from({ length: draws }, () => slipsOf(answers, BANDS.length, chances.uniform)) : undefined;
   const { ranges, share, total, asAnswered } = simulated(selected, leftOut, nothingRead, draws, tail, byJev, slips);
-  // Of the posts a person says matter, so many stay certain.
-  const slipped = slips ? answers.filter((a) => a.matters).length - at(sorted(slips.map((s) => s.left)), tail) : 0;
+  const slipped = slippedOf(answers, slips, tail);
   const [a, sampled] = groups.map((g, i): GroupEstimate => {
     const point = pointOf(g, nothingRead);
     // By the measured shares it can lie a little outside what Jev's own answers allow.
@@ -444,24 +484,10 @@ export function estimateStages(selected: StageGroup, leftOut: StageGroup, limits
   });
   let b: StageEstimate['leftOut'] = sampled!;
   let shown = share;
-  if (known) {
-    // What is known to match raises the lower end of the left-out posts (#146). The share only moves
-    // where the sample was shown to be wrong: else a “yes” of the reader that the range allows to be
-    // wrong would be taken for certain again.
-    // Whether the sample was shown to be wrong is asked as if no answer were a slip, and the higher upper
-    // end counts: else the allowance could hide that it was, and make the range narrower.
-    const { high, missed } = withKnown(leftOut.posts, { low: b.low, high: asAnswered }, known);
-    b = { ...b, low: Math.max(b.low, (known.surely ?? known.matching) - slipped), high: Math.max(b.high, high), missed };
-    if (b.missed && shown) shown = { low: Math.min(shown.low, a!.low / (a!.low + b.high || 1)), high: shown.high };
-  }
-  if (shown && shareFrom > shown.low) shown = { low: Math.min(shareFrom, shown.high), high: shown.high };
-  // What a person says matters is certain, also of the search’s posts: the share is no higher than it leaves room for (#167).
-  const byHand = Math.max(0, (known?.byHand ?? 0) - slipped);
-  if ((known?.byHand ?? 0) > 0 && shown) {
-    const most = (matter: number) => a!.high / (a!.high + matter);
-    // The bound holds the lower end down too: a slip allowed for mustn't raise that.
-    shown = { low: Math.min(shown.low, most(known!.byHand!)), high: Math.min(shown.high, byHand > 0 ? most(byHand) : 1) };
-  }
+  if (known) ({ leftOut: b, share: shown } = raisedByKnown(leftOut.posts, b, shown, asAnswered, a!, known, slipped));
+  const said = known?.byHand ?? 0;
+  const byHand = Math.max(0, said - slipped);
+  shown = bounded(shown, shareFrom, a!.high, said, byHand);
   return {
     state: measured ? 'measured' : 'not_measured',
     selected: a!,

@@ -484,44 +484,8 @@
       "count": 1
     }
   },
-  "src/server/scopeCheck/job.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/server/scopeCheck/judged.ts": {
-    "unicorn/no-new-array": {
-      "count": 1
-    }
-  },
-  "src/server/scopeCheck/ofCriteria.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/server/scopeCheck/question.ts": {
-    "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/server/scopeCheck/routes.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/server/scopeCheck/search.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/server/scopeCheck/secondStage.ts": {
     "complexity": {
-      "count": 2
-    },
-    "no-unused-expressions": {
       "count": 1
     }
   },
@@ -763,17 +727,7 @@
       "count": 3
     }
   },
-  "tests/scopeCheck.words.test.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/trials.api.test.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/wayOut.api.test.ts": {
     "no-unused-vars": {
       "count": 1
     }

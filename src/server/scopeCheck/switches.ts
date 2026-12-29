@@ -9,7 +9,7 @@ import type { Project } from '../../shared/types.js';
  * Whether a digest’s check starts by itself where the user didn’t say: it doesn’t, because for a
  * selection’s own criteria it often can’t tell (#151). A question’s check does.
  */
-export const DIGEST_CHECK_STARTS_BY_ITSELF = false;
+const DIGEST_CHECK_STARTS_BY_ITSELF = false;
 
 const KEY = 'config:scopeCheck.automatic';
 const DIGEST_KEY = 'config:scopeCheck.automaticDigest';
