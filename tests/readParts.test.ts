@@ -156,6 +156,12 @@ describe('a reading that never fits', () => {
     return { ...outcome, results };
   };
 
+  it('names a model on the Claude subscription by its name, and no money', async () => {
+    answering((o) => cut(o.maxTokens));
+    const { gaveUp } = await readParts(partsOf(4, 1), { ...room, model: 'claude-subscription/claude-haiku-5-5' }, 1, hooks());
+    expect(gaveUp).toContain('every answer of Claude Haiku 5.5 was cut off, empty or unreadable, so this would use your subscription and give nothing');
+  });
+
   it.each([
     [100, 15, 0],
     // Parts of few posts go down to single posts, which are asked once more with double the room.

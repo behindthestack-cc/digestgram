@@ -27,13 +27,16 @@ async function onePostAPart() {
   cfg.llm.maxConcurrency = 1;
 }
 
-const refused = (status: number) => Object.assign(new Error(`refused with ${status}`), { status });
+/** A status of OpenRouter's, or an error that says itself that it stops all, as Claude Code's do. */
+type Refusal = number | 'stops all';
+
+const refused = (how: Refusal) => Object.assign(new Error(`refused with ${how}`), how === 'stops all' ? { stopsAll: true } : { status: how });
 
 /** Throws at the `nth` request of this kind from now on. */
-function refuseFrom(at: 'digest-reader' | 'writer', nth: number, status: number) {
+function refuseFrom(at: 'digest-reader' | 'writer', nth: number, how: Refusal) {
   let count = 0;
   broken.during = (what) => {
-    if (what === at && ++count >= nth) throw refused(status);
+    if (what === at && ++count >= nth) throw refused(how);
   };
 }
 
@@ -102,10 +105,10 @@ describe('a digest stopped while reading', () => {
     expect(await state(first.id)).toEqual({ runId: next.id });
   });
 
-  it('of a selection is continued too, and a refused writer reads nothing again', async () => {
+  it.each([402, 'stops all'] as const)('of a selection is continued too, and a writer refused with %s reads nothing again', async (how) => {
     await onePostAPart();
     const { selectionId } = await walked();
-    refuseFrom('writer', 1, 402);
+    refuseFrom('writer', 1, how);
     const started = await call<{ runId: string }>('POST', `/api/selections/${selectionId}/digests`);
     const first = await done(started.body.runId);
     expect(first.status).toBe('failed');

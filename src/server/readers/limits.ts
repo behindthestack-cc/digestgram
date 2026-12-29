@@ -12,13 +12,6 @@ export const PART_POSTS = 100;
 export const READER_MAX_TOKENS = 16_000;
 
 /**
- * How many readers' requests are on their way at once: twice llm.maxConcurrency, for the reading is
- * what takes the time and the reader's endpoint takes it. 1 stays 1: whoever sets it wants one request
- * at a time.
- */
-export const readersAtOnce = (maxConcurrency: number): number => (maxConcurrency > 1 ? 2 * maxConcurrency : 1);
-
-/**
  * The most comments of one entry and of one part that are asked about (#125). A comment can cause
  * findings as a post does, and most are far shorter than a post, so a part would hold thousands by its
  * characters and its answer would never fit. A part holds as many comments as it may hold posts, which

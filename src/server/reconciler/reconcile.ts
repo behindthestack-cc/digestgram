@@ -4,7 +4,7 @@
 
 import type { z } from 'zod';
 import { getConfig } from '../config.js';
-import { moreTime } from '../failureWords.js';
+import { moreTime, stopsAll } from '../failureWords.js';
 import type { ChatOptions, NoAnswer } from '../llm.js';
 import type { CutOff } from '../outputLimit.js';
 import { chatJson, repairFor } from '../structuredChat.js';
@@ -176,10 +176,10 @@ export async function reconcile(
     } catch (err) {
       const paid = paidUsage(err);
       if (paid) hooks.charge(paid);
-      const { cutOff, noAnswer, status } = err as { cutOff?: CutOff; noAnswer?: NoAnswer; status?: number };
+      const { cutOff, noAnswer } = err as { cutOff?: CutOff; noAnswer?: NoAnswer };
       if (cutOff) return { broke: { chars: 0, begun: 0 } };
       const why = errorMessage(err) + (noAnswer === 'timed_out' ? moreTime('llm.writerTimeoutMs') : '');
-      if (status === 401 || status === 402) throw new Stopped(why);
+      if (stopsAll(err)) throw new Stopped(why);
       return without(stage, why);
     }
     hooks.charge(res.usage);

@@ -33,6 +33,10 @@ type Request = { groups: Record<'new' | 'gone', { why: string; count: number; fi
 const sent: { system: string; user: string }[] = [];
 /** What happens while the answer is on its way. */
 let during: (() => Promise<void> | void) | null = null;
+/** The translation of every finding. */
+let translation = 'T';
+/** What the check of new findings against known ones is refused with. */
+let refusal: Error | null = null;
 
 beforeAll(() => {
   const chat = vi.mocked(llm.chat).getMockImplementation()!;
@@ -41,7 +45,7 @@ beforeAll(() => {
     if (o.model === 'test/reader' && !o.system?.startsWith('You are the filtering editor')) {
       const { posts } = JSON.parse(o.user) as { posts: { post: number; text: string }[] };
       readers.texts.push(...posts.map((p) => p.text));
-      return { model: o.model, usage, text: JSON.stringify({ findings: posts.map((p) => ({ post: p.post, quote: p.text, translation: 'T', values: {} })) }) };
+      return { model: o.model, usage, text: JSON.stringify({ findings: posts.map((p) => ({ post: p.post, quote: p.text, translation, values: {} })) }) };
     }
     if (o.system?.includes('Two readings of the same question')) {
       sent.push({ system: o.system, user: o.user });
@@ -52,6 +56,7 @@ beforeAll(() => {
     }
     if (o.system?.startsWith('You check sets') && o.model === 'test/reconciler') {
       sent.push({ system: o.system, user: o.user });
+      if (refusal) throw refusal;
       const { sets } = JSON.parse(o.user) as { sets: { set: number; findings: { finding: number }[] }[] };
       return { model: o.model, usage, text: JSON.stringify({ sets: sets.map((s) => ({ set: s.set, same: s.findings.slice(1).map((f) => f.finding) })) }) };
     }
@@ -177,6 +182,22 @@ describe('the written answer to what changed', () => {
     expect(after.runs.error).toContain('broken on purpose');
     expect(after.runs.costUsd).toBeGreaterThan(0);
     expect(await answers(second)).toHaveLength(1);
+  });
+
+  it.each([
+    ['a refused key', () => new llm.LlmError('No more.', 401)],
+    ['a failure that says that it stops all', () => Object.assign(new llm.LlmError('No more.'), { stopsAll: true })],
+  ])('fails with %s at the check of its new findings', async (_name, refused) => {
+    // A new finding that shares words with a known one is checked against it.
+    translation = 'The cranes were moved';
+    const { second } = await chain(changes);
+    refusal = refused();
+    const { body } = await call<{ runId: string }>('POST', `/api/analyses/${second}/news/answer`, {});
+    const run = await ended(body.runId);
+    refusal = null;
+    translation = 'T';
+    expect(sent.at(-1)!.system).toMatch(/^You check sets/);
+    expect(run).toMatchObject({ status: 'failed', error: 'No more.' });
   });
 
   it('is cancelled before its request, and then asks nothing', async () => {

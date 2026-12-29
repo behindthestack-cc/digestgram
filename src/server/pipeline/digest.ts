@@ -4,13 +4,14 @@ import * as db from '../db.js';
 import { recorded, reconstructed, type DigestSnapshot, type Value } from '../snapshot.js';
 import { paidUsage } from '../usage.js';
 import { appVersion } from '../version.js';
-import { errorMessage, formatUtc } from '../util.js';
+import { errorMessage, formatUtc, readersAtOnce } from '../util.js';
 import { stopsAll } from '../failureWords.js';
 import { citedKeys } from '../db/cited.js';
 import { inTransaction } from '../db/parts.js';
 import { jevGaveNoAnswer, survivingPostIds } from '../db/selectionPosts.js';
 import { inTurns, slices, type Turns } from '../readers/turns.js';
 import { valueOf } from '../../shared/snapshotValue.js';
+import { onSubscription } from '../../shared/subscription.js';
 import type { Id, LlmVerdict, PostRecord, Project, ReasoningEffort, RunStats } from '../../shared/types.js';
 import { topicForProject, type BriefFields } from '../filter/brief.js';
 import { hasOwnRoom, inputBudget, writerRoom } from './digestLimits.js';
@@ -27,7 +28,6 @@ import {
 } from './digestCorpus.js';
 import { digestOriginRecord } from './digestOrigins.js';
 import { DIGEST_INSTRUCTIONS, DIGEST_PART_POSTS, digestParts, digestReaderTask, verdictOf } from './digestTask.js';
-import { readersAtOnce } from '../readers/limits.js';
 import { readParts, TOO_MANY_REQUESTS } from '../readers/read.js';
 import { readerPosts } from '../readers/split.js';
 import { countWords } from '../../shared/words.js';
@@ -283,7 +283,7 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
   const written = await writeDigest(writerInput, { model: cfg.llm.writerModel, temperature: cfg.llm.temperature }).catch((err: unknown) => {
     chargeFailedCall(err);
     // What the readers said is kept, and the digest can be continued.
-    if (stopsAll((err as { status?: unknown }).status)) ledger.count(markStopped);
+    if (stopsAll(err)) ledger.count(markStopped);
     throw err;
   });
   ledger.chargeChat(1, written.usage);
@@ -384,6 +384,12 @@ interface ReadSelection {
   ledger: RunLedger;
   cancelled?: () => boolean;
   known?: Map<number, LlmVerdict>;
+}
+
+/** A reader's model, and where another one is chosen. */
+function whereChosen(model: string): string {
+  const claude = onSubscription(model);
+  return claude ? `${claude.name}, in Settings` : `${model}, llm.readerModel in config.yaml`;
 }
 
 /** Why posts weren't read by a reader: the parts that failed and the posts the answers left out. */
@@ -494,7 +500,7 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled, known
     if (unread === survivors.length && inFull() < survivors.length) {
       throw new Error(
         `No post was read by a reader: ${why}. No digest was written, but the posts and the selection are kept: ` +
-          `check the readers’ model (${task.model}, llm.readerModel in config.yaml), open the selection and choose “Write digest”; nothing is walked again.`,
+          `check the readers’ model (${whereChosen(task.model)}), open the selection and choose “Write digest”; nothing is walked again.`,
       );
     }
     const note = unreadNote(unread, why);

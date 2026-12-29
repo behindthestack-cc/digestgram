@@ -61,3 +61,10 @@ export function errorMessage(err: unknown): string {
 export function formatUtc(d: Date): string {
   return d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 }
+
+/**
+ * How many readers' requests are on their way at once: twice llm.maxConcurrency, for the reading is
+ * what takes the time and the reader's endpoint takes it. 1 stays 1: whoever sets it wants one request
+ * at a time.
+ */
+export const readersAtOnce = (maxConcurrency: number): number => (maxConcurrency > 1 ? 2 * maxConcurrency : 1);

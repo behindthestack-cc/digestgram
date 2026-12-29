@@ -11,6 +11,7 @@ import { chatJson, repairFor } from '../structuredChat.js';
 import { paidUsage, type Usage } from '../usage.js';
 import { errorMessage, mapPool } from '../util.js';
 import type { ReadingState } from '../../shared/reading.js';
+import { onSubscription } from '../../shared/subscription.js';
 import type { PartResult } from '../db/partResult.js';
 import { halfway, type ReaderPost } from './split.js';
 
@@ -54,9 +55,13 @@ export const MOST_HALVINGS = 3;
 export const NEVER_FITS_PARTS = 3;
 
 /** The reason of the second: what happened and what to do. */
-export const neverFits = (model: string): string =>
-  `No more was asked, because every answer of ${model} was cut off, empty or unreadable, so this would cost money and give nothing. ` +
-  'Ask again with another reader model, or with a lower effort for readers (Settings → Reasoning effort).';
+export function neverFits(model: string): string {
+  const claude = onSubscription(model);
+  return (
+    `No more was asked, because every answer of ${claude?.name ?? model} was cut off, empty or unreadable, so this would ${claude ? 'use your subscription' : 'cost money'} and give nothing. ` +
+    'Ask again with another reader model, or with a lower effort for readers (Settings → Reasoning effort).'
+  );
+}
 
 /** Posts `from` to `to` (excluded) of a part, as `readParts` was given it. */
 export interface Span {
@@ -162,7 +167,7 @@ async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: 
     const { cutOff, status, empty } = err as Partial<LlmError>;
     const came = cutOff ? { chars: 0, begun: 0 } : undefined;
     return failed(cutOff ? tooLong(cutOff) : errorMessage(err), {
-      stop: stopsAll(status),
+      stop: stopsAll(err),
       cutOff: Boolean(cutOff),
       refused: refusesRequest(status),
       came,

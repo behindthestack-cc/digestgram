@@ -8,7 +8,7 @@ import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { addMatchPosts, answersOfPair, checkPosts, checkRecord, checksOf, createCheckRun, readerAnswersOfPair, REFUSED, saveAnswers, saveResult, stands, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
 import { stopsAll } from '../failureWords.js';
-import { decide, type LlmError } from '../llm.js';
+import { decide } from '../llm.js';
 import { buildBatches, failureWords, jevSettings, type JevInput, type JevSettings } from '../filter/jev.js';
 import { runCheckJob } from './runCheck.js';
 import type { RunLedger } from '../runs.js';
@@ -32,7 +32,7 @@ import { buildCheckRequest, makePostQuestion, parseCheckAnswers, SCOPE_WORDING }
 import type { CheckRequest } from './request.js';
 import { jevLimit, sampleSizes } from './sizes.js';
 import { isMeasured, unjudgedMeasurement } from './view.js';
-import { budgetOf, keepLeft, leftOf, readingUsd, readUnclear, unread, UNPRICED_POSTS } from './reading.js';
+import { budgetOf, keepLeft, leftOf, leftPostsOf, mostPosts, readingUsd, readUnclear, UNPRICED_POSTS, unread } from './reading.js';
 import type { ReaderSettings } from '../filter/secondReader.js';
 import { scopeValues } from './values.js';
 
@@ -114,6 +114,7 @@ interface Planned {
   sizes: { selected: number; leftOut: number; smaller: boolean };
   /** What earlier attempts left of the limit, where this one goes on from a check whose second model stopped. */
   leftUsd?: number;
+  leftPosts?: number;
   /** The app chose the sizes, so the check may not cost more than its limit; false when the user asked for a size. */
   limited: boolean;
   known: Map<number, number>;
@@ -161,8 +162,8 @@ const covers = (c: CheckRecord, request: CheckRequest): boolean =>
 const stoppedOf = (earlier: CheckRecord[], request: CheckRequest): CheckRecord | undefined => earlier.find((c) => leftOf(c) !== undefined && covers(c, request));
 
 /** What an attempt that goes on keeps to: what was left, also where the user chose the sizes of the first. */
-const goingOn = (stopped: CheckRecord | undefined, limited: boolean): Pick<Planned, 'limited' | 'leftUsd'> =>
-  stopped ? { limited: true, leftUsd: leftOf(stopped) } : { limited };
+const goingOn = (stopped: CheckRecord | undefined, limited: boolean): Pick<Planned, 'limited' | 'leftUsd' | 'leftPosts'> =>
+  stopped ? { limited: true, leftUsd: leftOf(stopped), leftPosts: leftPostsOf(stopped) } : { limited };
 
 function sizesOf(groups: Groups, request: CheckRequest, base: CheckRecord | undefined, limited: boolean, auto: Planned['sizes']): Planned['sizes'] {
   return {
@@ -316,6 +317,8 @@ function readingAtMost(p: Planned, spentUsd: number): { posts: number; usd: numb
     ({ postId }) => !p.read.drawn.has(postId) && !p.read.searched.has(postId) && !p.lost.has(postId),
   );
   if (!settings || sampled.length === 0) return { posts: 0, usd: 0 };
+  const most = mostPosts(settings.model, p.limited, p.leftPosts);
+  if (most !== undefined) return { posts: Math.min(sampled.length, most), usd: 0 };
   if (!p.readerPrice) return { posts: Math.min(sampled.length, UNPRICED_POSTS), usd: null };
   const all = readingUsd(sampled, p.postQuestion, p.readerPrice, settings.postsPerRequest, settings.effort);
   const usd = Math.min(all, budgetOf({ ...p, spentUsd }));
@@ -410,7 +413,7 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): P
   let why = '';
   let underWay = 0;
   let spentUsd = search.costUsd;
-  const keep = () => p.leftUsd !== undefined && keepLeft(checkId, p.leftUsd - spentUsd);
+  const keep = () => p.leftUsd !== undefined && keepLeft(checkId, p.leftUsd - spentUsd, p.leftPosts);
   keep();
   let dearestUsd = 0;
   let limitReached = false;
@@ -428,7 +431,7 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): P
     } catch (err) {
       failures++;
       why = failureWords(err);
-      refused ||= stopsAll((err as LlmError).status);
+      refused ||= stopsAll(err);
       saveAnswers(checkId, batch.map((b) => ({ postId: Number(b.key), probability: null, failure: 'jev_error' })));
       ledger.event('jev', 'warn', `Jev batch ${i + 1}/${batches.length} failed: ${why}.`);
       ledger.checkpoint();
@@ -468,7 +471,7 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): P
   }
   // As Jev's requests: one nobody asked for takes half of them.
   const reader = p.reader && { ...p.reader, concurrency: Math.max(1, Math.floor(p.reader.concurrency / (auto ? 2 : 1))) };
-  await readUnclear(ledger, { checkId, posts: [...byPost.values()], price: p.readerPrice, spentUsd, limited: p.limited, limitUsd: p.limitUsd, leftUsd: p.leftUsd, settings: reader, searched: p.read.searched });
+  await readUnclear(ledger, { checkId, posts: [...byPost.values()], price: p.readerPrice, spentUsd, limited: p.limited, limitUsd: p.limitUsd, leftUsd: p.leftUsd, leftPosts: p.leftPosts, settings: reader, searched: p.read.searched });
   if (ledger.cancelRequested()) return ledger.cancelled();
   const check = checkRecord(checkId);
   if (!check) return ledger.fail('The selection was deleted while it was checked.');

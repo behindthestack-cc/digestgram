@@ -5,7 +5,6 @@
 
 import { materialOf, mixingOf } from './origins.js';
 import { getConfig } from '../config.js';
-import { readersAtOnce } from '../readers/limits.js';
 import { MOST_HALVINGS, readerRequest } from '../readers/read.js';
 import type { EntryComment, ReaderPost } from '../readers/split.js';
 import { amongAsked, chosenPosts, type KeptSelection } from './posts.js';
@@ -30,6 +29,7 @@ import { shared } from './shared.js';
 import { Kept } from '../selections/kept.js';
 import { measuredByTrial, type Measured } from './fromTrial.js';
 import { chatTokens, findingsByLength, findingTokens } from './assumed.js';
+import { readersAtOnce } from '../util.js';
 
 export { chatTokens };
 

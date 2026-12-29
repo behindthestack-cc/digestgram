@@ -4,6 +4,7 @@ import { formatNumber } from './format.js';
 import { countWords } from './words.js';
 import { type GroupView, type ScopeCheckView, type ScopeMeasurement, type ScopeReading, type ScopeResult } from './scopeCheck.js';
 import type { ScopeExample } from './scopeSearch.js';
+import { onSubscription } from './subscription.js';
 import type { CheckAbout } from './wayOut.js';
 
 const HEADLINES: Record<ScopeResult, string> = {
@@ -209,19 +210,21 @@ const underWords = ({ underPosts, underRead }: ScopeReading): string => {
 /** What the second model did (#147); null where there is nothing to say yet. */
 export function readingSentence(reading: ScopeReading | null, state?: ScopeMeasurement['state']): string | null {
   if (!reading) return null;
-  // Without a result there are no counts to speak of, only why there is none.
-  if (state === 'not_measured') return reading.limited ? 'The check reached the limit of what it may cost.' : null;
+  const inPosts = onSubscription(reading.model) !== null;
+  // Without a result there are no counts to speak of, only why there is none. A limit in posts is never why.
+  if (state === 'not_measured') return reading.limited && !inPosts ? 'The check reached the limit of what it may cost.' : null;
   if (reading.note === 'off') return 'No second model reads after Jev here (it is switched off), so the ranges are wide.';
   if (reading.note !== null && reading.read === 0) {
     return `The second model couldn’t be asked${reading.why ? ` (${reading.why})` : ''}, so the numbers rest on Jev’s answers alone and the ranges are wide.`;
   }
   if (reading.read === 0) {
-    return reading.limited ? 'The check reached the limit of what it may cost before a second model could read, so the numbers rest on Jev’s answers alone and the ranges are wide.' : null;
+    const limit = inPosts ? 'its limit in posts on your Claude subscription' : 'the limit of what it may cost';
+    return reading.limited ? `The check reached ${limit} before a second model could read, so the numbers rest on Jev’s answers alone and the ranges are wide.` : null;
   }
   const unanswered = reading.planned - reading.read;
   return [
     `A second model read ${formatNumber(reading.read)} of the posts that were asked. It is often wrong about a single post, and its count can be a third too high or too low; the ranges allow for that.`,
-    reading.limited && reading.costKnown ? 'It read fewer than it would have, because of the cost.' : '',
+    reading.limited && reading.costKnown ? `It read fewer than it would have, because of ${inPosts ? 'the limit in posts of a check on your Claude subscription' : 'the cost'}.` : '',
     reading.costKnown ? '' : 'Its price isn’t known, so it read only a few, and the cost shown may be too low.',
     unanswered > 0 && !reading.limited ? `${countWords(unanswered, 'post')} it was to read got no answer${reading.why ? ` (${reading.why})` : ''}.` : '',
     // At the limit nobody counts which of the others were asked at all.

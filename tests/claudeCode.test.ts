@@ -61,10 +61,10 @@ describe('a request to Claude Code', () => {
       Object.assign(process.env, kept);
     }
 
-    expect(reply).toEqual({ ok: true, text: 'ok' });
+    expect(reply).toEqual({ ok: true, text: 'ok', usage: { inputTokens: 688, outputTokens: 4, thinkingTokens: 0 }, allowance: { weekUsed: 0.42, weekResetsAt: 1900000000, paidExtra: false } });
     const [call] = claude.asked();
     expect(call!.args).toEqual([
-      '-p', '--tools', '', '--system-prompt', 'You are a test.', '--restricted', '--strict-mcp-config',
+      '-p', '--tools', '', '--system-prompt-file', call!.systemFile, '--restricted', '--strict-mcp-config',
       '--disable-slash-commands', '--no-session-persistence', '--effort', 'low', '--model', 'claude-haiku-5-5',
       '--output-format', 'stream-json', '--verbose',
     ]);
@@ -79,9 +79,34 @@ describe('a request to Claude Code', () => {
     });
     expect(call!.stdin).toBe('Say ok.');
     expect(call!.files).toEqual([]);
-    expect(path.dirname(call!.cwd)).toBe(temporary);
-    expect(path.basename(call!.cwd)).toMatch(/^claude-[A-Za-z0-9]{6}$/);
-    expect(fs.existsSync(call!.cwd)).toBe(false);
+    // Neither path says anything about the user or the project.
+    const own = path.dirname(call!.systemFile);
+    expect(path.dirname(own)).toBe(temporary);
+    expect(path.basename(own)).toMatch(/^claude-[A-Za-z0-9]{6}$/);
+    expect([call!.systemFile, call!.cwd]).toEqual([path.join(own, 'system.txt'), path.join(own, 'empty')]);
+    expect(call!.system).toBe('You are a test.');
+    expect(call!.rights).toEqual(['700', '600']);
+    expect(fs.existsSync(own)).toBe(false);
+  });
+
+  it('hands over a system prompt of 140,000 characters whole, and apart from the prompt', async () => {
+    const system = 'Rule. '.repeat(24_000).slice(0, 140_000);
+
+    expect(await askClaudeCode({ system, prompt: 'Say ok.', model: 'claude-haiku-5-5', timeoutMs: 30_000 })).toMatchObject({ ok: true });
+    const [call] = claude.asked();
+    expect(call!.system === system).toBe(true);
+    expect(call!.stdin).toBe('Say ok.');
+  });
+
+  it('is a failure and no error where the file with the system prompt can’t be written', async () => {
+    const kept = process.env.TMPDIR;
+    process.env.TMPDIR = path.join(claude.folder, 'missing');
+    try {
+      expect(await ask()).toEqual({ ok: false, failure: 'failed' });
+    } finally {
+      if (kept === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = kept;
+    }
   });
 
   it.each([false, true])('ends a program over its time limit and what it started (it ignores SIGTERM: %s)', async (ignoreSigterm) => {
@@ -92,6 +117,7 @@ describe('a request to Claude Code', () => {
     const [call] = claude.asked();
     expect(running(call!.pid)).toBe(false);
     // Killed, it is there until the system has taken note of its end.
-    await vi.waitFor(() => expect(running(call!.childPid!)).toBe(false));
+    await vi.waitFor(() => expect(running(call!.childPid!)).toBe(false), { timeout: 10_000 });
+    expect(fs.existsSync(path.dirname(call!.systemFile))).toBe(false);
   });
 });
