@@ -140,8 +140,25 @@ async function run(module: string, files: string[], out: string): Promise<number
       if (there) console.error(`COULD NOT REMOVE the tag on GitHub. Remove it with: git push origin :refs/tags/${tag}\n${(err as Error).message}`);
     }
   };
+  let id: number | undefined;
+  let over = false;
+  // A run that nobody waits for would hold up the next mistake run: only one goes at a time.
+  const cancelRun = () => {
+    if (over) return;
+    if (!id) {
+      console.log(`The number of the run isn't known yet. Look with: gh run list --workflow mistakes.yml --branch ${tag}\nand cancel what is there with: gh run cancel <id>`);
+      return;
+    }
+    try {
+      sh('gh', ['run', 'cancel', String(id)]);
+      console.log(`Cancelled run ${id} on GitHub.`);
+    } catch (err) {
+      console.error(`COULD NOT CANCEL run ${id} on GitHub. Cancel it with: gh run cancel ${id}\n${(err as Error).message}`);
+    }
+  };
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
     process.on(signal, () => {
+      cancelRun();
       removeTag();
       process.exit(130);
     });
@@ -150,7 +167,6 @@ async function run(module: string, files: string[], out: string): Promise<number
   try {
     console.log(`Pushing ${commit.slice(0, 8)} as tag ${tag}. It and the commits below it become public.`);
     sh('git', ['push', 'origin', `${commit}:refs/tags/${tag}`]);
-    let id: number | undefined;
     for (let i = 0; i < 36 && !id; i++) {
       await sleep(5000);
       const runs: { databaseId: number; headBranch: string }[] = JSON.parse(sh('gh', ['run', 'list', '--commit', commit, '--json', 'databaseId,headBranch']));
@@ -169,6 +185,7 @@ async function run(module: string, files: string[], out: string): Promise<number
         if (++failures === 10) throw err;
       }
     }
+    over = true;
     if (state.conclusion !== 'success') {
       const red = state.jobs.filter((j) => j.conclusion !== 'success').map((j) => `${j.name}: ${j.conclusion}`);
       throw new Error(`The run is red, there is no result (${state.conclusion}). ${red.join(', ')}\n${state.url}`);
@@ -178,6 +195,10 @@ async function run(module: string, files: string[], out: string): Promise<number
     const file = path.join(target, 'result.json');
     console.log(`${summary(readResult(file))}\nResult: ${file}`);
     return 0;
+  } catch (err) {
+    // Ctrl-C also ends the `git` or `gh` that is running, which throws before the signal is heard here.
+    await sleep(100);
+    throw err;
   } finally {
     removeTag();
   }
