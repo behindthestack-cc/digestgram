@@ -1,6 +1,7 @@
 // The check of what a request asks a new selection to be made with. It is apart from the settings
 // themselves, which the pages use too, so that they don't load the checking library.
 
+import { namesOpenRouter, TYPED_REFUSED } from '../../shared/subscription.js';
 import { z } from 'zod';
 import { cleaned } from '../../shared/brief.js';
 import { cleanedRules, refusedPatterns, type PrefilterSettings } from '../../shared/prefilterSettings.js';
@@ -33,7 +34,7 @@ const changes = z.strictObject({
   minSignal: limit,
   dropKinds: z.array(z.enum(SWITCHABLE_KINDS)).refine((kinds) => new Set(kinds).size === kinds.length, 'A kind is listed twice.'),
   criteria,
-  model: z.string().trim().min(1, 'Name a model.').max(200),
+  model: z.string().trim().min(1, 'Name a model.').max(200).refine(namesOpenRouter, TYPED_REFUSED),
   prefilter: ruleChanges,
 }).partial();
 

@@ -15,6 +15,11 @@ export const CLAUDE_MODELS = {
 
 export type Role = keyof typeof CLAUDE_MODELS;
 
+/** A user names OpenRouter's models only: one of the subscription would send a single role around the switch. */
+export const namesOpenRouter = (id: string): boolean => !id.trim().startsWith(PREFIX);
+
+export const TYPED_REFUSED = 'The Claude subscription is chosen with the switch in Settings, not by a model’s name. Name an OpenRouter model, or leave it out.';
+
 export interface SubscriptionModel {
   /** What Claude Code is asked for. */
   model: string;

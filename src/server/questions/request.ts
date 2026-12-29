@@ -15,6 +15,7 @@ import {
 } from '../../shared/questions.js';
 import { fold, namedValues, SOMETHING_TO_SEE } from '../../shared/columnCheck.js';
 import { MAX_INSTRUCTIONS, MAX_MODEL_ID, MAX_PART_CHARS } from '../../shared/questionForm.js';
+import { namesOpenRouter, TYPED_REFUSED } from '../../shared/subscription.js';
 import { MAX_DRAW } from '../../shared/trials.js';
 
 export const visible = (what: string, max: number) =>
@@ -63,8 +64,8 @@ const request = z.strictObject({
     .optional(),
   models: z
     .strictObject({
-      reader: visible('The readers’ model', MAX_MODEL_ID).optional(),
-      reconciler: visible('The reconciler’s model', MAX_MODEL_ID).optional(),
+      reader: visible('The readers’ model', MAX_MODEL_ID).refine(namesOpenRouter, TYPED_REFUSED).optional(),
+      reconciler: visible('The reconciler’s model', MAX_MODEL_ID).refine(namesOpenRouter, TYPED_REFUSED).optional(),
     })
     .optional(),
   partChars: z
