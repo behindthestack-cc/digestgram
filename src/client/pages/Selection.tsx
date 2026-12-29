@@ -62,7 +62,6 @@ export function SelectionView({
   selection: SelectionDetail;
   onRename?: (name: string) => Promise<void>;
 }) {
-  const onClaude = useOnClaude();
   const madeFrom = sourceSelectionId(s.snapshot);
   const found = s.fromFindings;
   const combined = s.combination;
@@ -135,7 +134,7 @@ export function SelectionView({
               >
                 Ask a question
               </a>
-              <p className="mt-1 text-[12.5px] text-muted">Every kept post is read; you get a table of quotes. {onClaude ? 'It uses your Claude subscription.' : 'It costs money.'}</p>
+              <p className="mt-1 text-[12.5px] text-muted">Every kept post is read; you get a table of quotes. <AskingCosts /></p>
             </div>
             <div>
               <a
@@ -288,6 +287,9 @@ export function SelectionView({
     </div>
   );
 }
+
+/** On the subscription a question costs no dollars, only tokens, which its form names. */
+const AskingCosts = () => <>{useOnClaude() ? 'It uses your Claude subscription.' : 'It costs money.'}</>;
 
 /** A combined selection has no criteria to change: those of its sides are, where they are still there. */
 function SideForms({ combination: c }: { combination: NonNullable<SelectionDetail['combination']> }) {
