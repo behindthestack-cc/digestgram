@@ -1,5 +1,5 @@
 import { formatNumber, formatUsd } from '../../shared/format';
-import type { ScopeCheckView, ScopeEstimate } from '../../shared/scopeCheck';
+import { madeAgain, type ScopeCheckView, type ScopeEstimate } from '../../shared/scopeCheck';
 import { countWords } from '../../shared/words';
 
 /** What starting costs, in words. */
@@ -11,9 +11,9 @@ export function costWords(estimate: (Pick<ScopeEstimate, 'costUsd'> & { readsUpT
   return /^\d|^\$/.test(cost) ? `${estimate.readsUpTo ? 'at most' : 'about'} ${cost}` : cost;
 }
 
-/** Whether a check that ended is worth starting anew: it has no result, or the second model couldn’t be asked. */
+/** Whether a check that ended is worth starting anew: it has no result, or the second model couldn’t read it all. */
 export const wantsAgain = ({ status, measurement, reading }: ScopeCheckView): boolean =>
-  status !== 'running' && (status !== 'done' || measurement.state === 'not_measured' || reading?.note === 'failed');
+  status !== 'running' && (status !== 'done' || measurement.state === 'not_measured' || madeAgain(reading));
 
 /** Where a running check is: Jev first, then the second model. */
 export function runningWords({ answered, asked }: Pick<ScopeCheckView, 'answered' | 'asked'>): string {

@@ -34,8 +34,10 @@ export interface Gate {
   hold(): () => void;
   /** Requests whose question holds this text fail. */
   fails: string | null;
-  /** The second model's requests are refused with this status. */
-  readerStatus: number | null;
+  /** The second model's requests are refused with this status, or find no connection. */
+  readerStatus: number | 'not_connected' | null;
+  /** What the second model's n-th request (from 1) costs, is refused with and waits for longer. */
+  readerPlan: ((n: number) => { usd?: number; status?: number; waitMs?: number }) | null;
   /** Whether the second model says that a text matches; null: where it holds “[match]”, as Jev. */
   readerSays: ((text: string) => boolean) | null;
   /** Jev's requests of a check are refused with this status. */
@@ -98,6 +100,7 @@ export async function scopeApp(build: () => Promise<FastifyInstance>): Promise<S
     asks: [],
     fails: null,
     readerStatus: null,
+    readerPlan: null,
     readerSays: null,
     jevStatus: null,
     atOnce: 0,
@@ -114,6 +117,7 @@ export async function scopeApp(build: () => Promise<FastifyInstance>): Promise<S
       this.asks = [];
       this.fails = null;
       this.readerStatus = null;
+      this.readerPlan = null;
       this.readerSays = null;
       this.jevStatus = null;
       this.atOnce = 0;
@@ -141,13 +145,16 @@ export async function scopeApp(build: () => Promise<FastifyInstance>): Promise<S
     if (String(opts.system).includes('a first filter was not sure about')) {
       gate.asks.push({ kind: 'reader', question: '', posts: [] });
       gate.readerAtOnce = Math.max(gate.readerAtOnce, ++reading);
+      const planned = gate.readerPlan?.(gate.asks.filter((a) => a.kind === 'reader').length) ?? {};
       await held;
-      await new Promise((r) => setTimeout(r, 5));
+      await new Promise((r) => setTimeout(r, 5 + (planned.waitMs ?? 0)));
       reading--;
-      if (gate.readerStatus) throw new llm.LlmError('The account has no credit', gate.readerStatus);
+      const status = planned.status ?? gate.readerStatus;
+      if (status === 'not_connected') throw new llm.LlmError('OpenRouter wasn’t reached', undefined, undefined, 'not_connected');
+      if (status) throw new llm.LlmError('The account has no credit', status);
       const says = gate.readerSays ?? ((text: string) => text.includes('[match]'));
       const verdicts = Object.fromEntries((JSON.parse(opts.user) as { id: string; text: string }[]).map((p) => [p.id, says(p.text)]));
-      return { text: JSON.stringify(verdicts), usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.0001 }, model: opts.model } as never;
+      return { text: JSON.stringify(verdicts), usage: { inputTokens: 100, outputTokens: 20, costUsd: planned.usd ?? 0.0001 }, model: opts.model } as never;
     }
     // The readers of a question find nothing here.
     const forWords = String(opts.system).includes('search words');

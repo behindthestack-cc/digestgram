@@ -17,7 +17,7 @@ import { costOfRequests, roughTokens, type Price } from '../selections/estimate.
 import { appVersion } from '../version.js';
 import { mapPool } from '../util.js';
 import { changesOf, fromFindingsOf } from '../../shared/madeFrom.js';
-import { type ScopeEstimate, type ScopeGroup, type ScopeLimits } from '../../shared/scopeCheck.js';
+import { madeAgain, type ScopeEstimate, type ScopeGroup, type ScopeLimits } from '../../shared/scopeCheck.js';
 import { MAX_MATCHES } from '../../shared/scopeSearch.js';
 import { MAX_DRAW } from '../../shared/trials.js';
 import { countWords } from '../../shared/words.js';
@@ -32,7 +32,7 @@ import { buildCheckRequest, makePostQuestion, parseCheckAnswers, SCOPE_WORDING }
 import type { CheckRequest } from './request.js';
 import { jevLimit, sampleSizes } from './sizes.js';
 import { isMeasured, unjudgedMeasurement } from './view.js';
-import { readingBudget, readingUsd, readUnclear, UNPRICED_POSTS, type StoredReading } from './reading.js';
+import { leftOf, readingBudget, readingUsd, readUnclear, UNPRICED_POSTS, type StoredReading } from './reading.js';
 import type { ReaderSettings } from '../filter/secondReader.js';
 import { scopeValues } from './values.js';
 
@@ -112,6 +112,8 @@ interface Planned {
   seed: number;
   ordered: Record<SampledGroup, GroupablePost[]>;
   sizes: { selected: number; leftOut: number; smaller: boolean };
+  /** What earlier attempts left of the limit, where this one goes on from a check whose second model stopped. */
+  leftUsd?: number;
   /** The app chose the sizes, so the check may not cost more than its limit; false when the user asked for a size. */
   limited: boolean;
   known: Map<number, number>;
@@ -145,6 +147,23 @@ function lostOf(base: CheckRecord | undefined, known: Map<number, number>): Map<
   );
 }
 
+/** Whether a check answers the request: the same words and seed, and no sample smaller than asked for. */
+const covers = (c: CheckRecord, request: CheckRequest): boolean =>
+  sameWords(c, request) &&
+  (request.seed === undefined || request.seed === c.seed) &&
+  (request.selected === undefined || Math.min(request.selected, c.groups.selected) <= c.selectedSize) &&
+  (request.leftOut === undefined || Math.min(request.leftOut, c.groups.leftOut) <= c.leftOutSize);
+
+/**
+ * The attempt that the next one goes on from: with its sample, and with no more than it left. Without
+ * this a sample could be drawn larger, because the posts answered before cost nothing.
+ */
+const stoppedOf = (earlier: CheckRecord[], request: CheckRequest): CheckRecord | undefined => earlier.find((c) => leftOf(c) !== undefined && covers(c, request));
+
+/** What an attempt that goes on keeps to: what was left, also where the user chose the sizes of the first. */
+const goingOn = (stopped: CheckRecord | undefined, limited: boolean): Pick<Planned, 'limited' | 'leftUsd'> =>
+  stopped ? { limited: true, leftUsd: leftOf(stopped) } : { limited };
+
 function sizesOf(groups: Groups, request: CheckRequest, base: CheckRecord | undefined, limited: boolean, auto: Planned['sizes']): Planned['sizes'] {
   return {
     selected: Math.min(groups.selected.length, request.selected ?? base?.selectedSize ?? auto.selected),
@@ -165,7 +184,8 @@ function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatP
   const { own, limits, limitUsd, reader } = scopeValues(selection.projectId);
   const earlier = checksOf(selectionId, key);
   const limited = request.selected === undefined && request.leftOut === undefined;
-  const base = baseOf(earlier, request, limited);
+  const stopped = stoppedOf(earlier, request);
+  const base = stopped ?? baseOf(earlier, request, limited);
   const seed = request.seed ?? (base ?? earlier[0])?.seed ?? (estimate ? facts.seed : randomInt(1, MAX_DRAW));
   const mixedDraw = (posts: GroupablePost[], group: SampledGroup) => mixByOrigin(drawOrder(posts, seed, group), (p) => p.origins);
   const ordered = { selected: mixedDraw(groups.selected, 'selected'), left_out: mixedDraw(groups.leftOut, 'left_out') };
@@ -196,7 +216,7 @@ function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatP
     limits,
     limitUsd,
     reader,
-    collectionId: selection.collectionId, projectId: selection.projectId, columns: request.columns, madeQuestion, postQuestion, key, cfg, groups, seed, ordered, sizes, limited, known, requests,
+    collectionId: selection.collectionId, projectId: selection.projectId, columns: request.columns, madeQuestion, postQuestion, key, cfg, groups, seed, ordered, sizes, ...goingOn(stopped, limited), known, requests,
     search: { ...search, places: costs.places },
     lost,
     searchUsd: costs.usd,
@@ -215,14 +235,11 @@ function there(selectionId: Id, key: string, request: CheckRequest): CheckRecord
   return (
     checks.find(
       (c) =>
-        sameWords(c, request) &&
-        // One whose second model couldn't be asked is made again; Jev's answers are there already.
-        !(c.reading && (JSON.parse(c.reading) as StoredReading).note === 'failed' && reader()) &&
+        covers(c, request) &&
+        // Jev's answers are there already, so only what the second model has left is asked.
+        !(c.reading && madeAgain(JSON.parse(c.reading) as StoredReading) && reader()) &&
         c.status === 'done' &&
-        isMeasured(c) &&
-        (request.seed === undefined || request.seed === c.seed) &&
-        (request.selected === undefined || Math.min(request.selected, c.groups.selected) <= c.selectedSize) &&
-        (request.leftOut === undefined || Math.min(request.leftOut, c.groups.leftOut) <= c.leftOutSize),
+        isMeasured(c),
     ) ?? null
   );
 }
@@ -300,7 +317,7 @@ function readingAtMost(p: Planned, spentUsd: number): { posts: number; usd: numb
   if (!settings || sampled.length === 0) return { posts: 0, usd: 0 };
   if (!p.readerPrice) return { posts: Math.min(sampled.length, UNPRICED_POSTS), usd: null };
   const all = readingUsd(sampled, p.postQuestion, p.readerPrice, settings.postsPerRequest, settings.effort);
-  const usd = Math.min(all, readingBudget(spentUsd, p.limited, p.limitUsd));
+  const usd = Math.min(all, p.leftUsd === undefined ? readingBudget(spentUsd, p.limited, p.limitUsd) : Math.max(0, p.leftUsd - spentUsd));
   return { posts: Math.floor((sampled.length * usd) / all), usd };
 }
 
@@ -398,7 +415,7 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): P
   const askBatch = async (batch: JevInput[], i: number) => {
     if (ledger.cancelRequested() || refused) return;
     // The sizes keep to the limit by the listed price; what is charged may be more.
-    limitReached ||= p.limited && spentUsd + (underWay + 1) * dearestUsd > p.limitUsd;
+    limitReached ||= p.limited && spentUsd + (underWay + 1) * dearestUsd > (p.leftUsd ?? p.limitUsd);
     if (limitReached) return;
     const req = buildCheckRequest(batch, p.postQuestion, p.cfg);
     let res: Awaited<ReturnType<typeof decide>>;
@@ -447,7 +464,7 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): P
   }
   // As Jev's requests: one nobody asked for takes half of them.
   const reader = p.reader && { ...p.reader, concurrency: Math.max(1, Math.floor(p.reader.concurrency / (auto ? 2 : 1))) };
-  await readUnclear(ledger, { checkId, posts: [...byPost.values()], price: p.readerPrice, spentUsd, limited: p.limited, limitUsd: p.limitUsd, settings: reader, searched: p.read.searched });
+  await readUnclear(ledger, { checkId, posts: [...byPost.values()], price: p.readerPrice, spentUsd, limited: p.limited, limitUsd: p.limitUsd, leftUsd: p.leftUsd, settings: reader, searched: p.read.searched });
   if (ledger.cancelRequested()) return ledger.cancelled();
   const check = checkRecord(checkId);
   if (!check) return ledger.fail('The selection was deleted while it was checked.');

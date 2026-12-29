@@ -143,6 +143,10 @@ describe('the details page', () => {
     expect(details(view(['fits', 'may_miss'], { reading }))).toContain('Check again');
     expect(details(view(['fits', 'may_miss'], { reading, larger }))).toContain('Check again');
     expect(wantsAgain(view(['fits', 'may_miss'], { reading }))).toBe(true);
+    // Stopped halfway: again while the check's limit leaves something to spend.
+    const stopped = { ...reading, read: 30, note: 'stopped' as const };
+    expect(details(view(['fits', 'may_miss'], { reading: { ...stopped, leftUsd: 0.02 } }))).toContain('Check again');
+    expect(details(view(['fits', 'may_miss'], { reading: { ...stopped, leftUsd: 0 } }))).not.toContain('Check again');
     expect(details(view(['fits', 'may_miss'], { reading: { ...reading, read: 90, note: null } }))).not.toContain('Check again');
     expect(details(view(['fits', 'may_miss'], { about: 'criteria', reading }))).not.toContain('Check again');
   });
