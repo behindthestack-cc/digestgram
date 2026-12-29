@@ -46,7 +46,13 @@ const STATES: Record<Exclude<ClaudeCodeStatus['state'], 'not-answering'>, Said> 
     commands: ['curl -fsSL https://claude.ai/install.sh | bash', 'irm https://claude.ai/install.ps1 | iex', LOG_IN],
     after: 'Restart Digestgram if it still does not find it.',
   },
-  'not-logged-in': { pill: 'Not logged in', tone: 'warn', text: 'Claude Code is installed, but nobody is logged in.', commands: [LOG_IN] },
+  'not-logged-in': {
+    pill: 'Not logged in',
+    tone: 'warn',
+    text: 'Claude Code is installed, but nobody is logged in.',
+    commands: [LOG_IN],
+    after: 'If Digestgram runs in Docker, run “claude setup-token” on your computer and start the container with CLAUDE_CODE_OAUTH_TOKEN.',
+  },
   untested: { pill: 'Not tested', tone: 'neutral', text: 'Claude Code is installed and logged in. Test the connection to see that it answers.' },
   working: { pill: 'Working', tone: 'ok', text: 'Claude Code answers.' },
 };
