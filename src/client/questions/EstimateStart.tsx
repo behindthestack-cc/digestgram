@@ -93,6 +93,7 @@ export function EstimateStart({
       <Button
         type="submit"
         variant="primary"
+        className="max-w-full text-left whitespace-normal!"
         loading={busy}
         icon={<MessageCircleQuestion className="h-4 w-4" />}
         onClick={(e) => {

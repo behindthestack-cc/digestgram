@@ -522,7 +522,7 @@ function Unread({
           ) : null}
           {a.comments?.deleted ? null : (
             <>
-              <Button variant={a.readerRefused ? 'secondary' : 'primary'} size="sm" onClick={onRead} loading={busy} icon={<BookOpen className="h-3.5 w-3.5" />}>
+              <Button variant={a.readerRefused ? 'secondary' : 'primary'} size="sm" className="max-w-full text-left whitespace-normal!" onClick={onRead} loading={busy} icon={<BookOpen className="h-3.5 w-3.5" />}>
                 Read the missing parts{cost === undefined ? '' : ` · ${costWords(cost?.costUsd ?? null, cost?.costHighUsd ?? null, cost ?? {})}`}
               </Button>
               <p className="text-[12.5px]">
