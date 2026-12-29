@@ -60,8 +60,9 @@ afterEach(() => {
 });
 
 describe('a digest that was stopped', () => {
+  const counted = (more: object) => ({ ...stats(), ...more }) as unknown as RunSummary['stats'];
   const stopped = (kind: 'walk' | 'digest') =>
-    run({ kind, status: 'failed', phase: 'failed', error: 'Reading stopped: no credit', analysisId: 'ana_1', selectionId: 'sel_1', stats: { ...stats(), cost: { ...stats().cost, totalUsd: 0.5 } } });
+    run({ kind, status: 'failed', phase: 'failed', error: 'Reading stopped: no credit', analysisId: 'ana_1', selectionId: 'sel_1', stats: counted({ cost: { ...stats().cost, totalUsd: 0.5 } }) });
 
   it.each(['walk', 'digest'] as const)('says why on the page of its %s run and offers to continue at a price', async (kind) => {
     server({
@@ -87,7 +88,7 @@ describe('a digest that was stopped', () => {
   });
 
   it('names what it went on from beside its own cost', async () => {
-    const next = run({ kind: 'digest', status: 'done', phase: 'done', stats: { ...stats(), continues: { runId: 'run_a', costUsd: 0.5 } } });
+    const next = run({ kind: 'digest', status: 'done', phase: 'done', stats: counted({ continues: { runId: 'run_a', costUsd: 0.5 } }) });
     server({ 'GET /api/runs/run_a': answer(next) });
     const page = await mounted(<RunPage id="run_a" />);
     expect(page.text()).toContain('What it went on from cost $0.50');
