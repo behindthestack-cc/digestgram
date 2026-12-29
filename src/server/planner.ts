@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { plannerEffort } from './appSettings.js';
+import { modelOf, onClaude } from './models/roles.js';
 import { getConfig } from './config.js';
 import { chatJson, repairFor, UnusableAnswer } from './structuredChat.js';
 import { paidUsage } from './usage.js';
@@ -52,6 +53,12 @@ function descriptionKeywords(description: string): string[] {
   return [...new Set(words)].slice(0, 6);
 }
 
+/** Whether the lookup searches the web. The Claude subscription is asked without a search for now, and the user is told. */
+function searches(wanted: boolean, warnings: string[]): boolean {
+  if (wanted && onClaude()) warnings.push('The lookup ran without web search, which the Claude subscription doesn’t have here yet.');
+  return wanted && !onClaude();
+}
+
 /**
  * What the planner finds out on its own before the first round: one planner call with web search
  * (keywords and a fact sheet), then the largest channels those keywords find on Telegram and
@@ -71,7 +78,7 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
   const ask = async (webSearch: boolean) => {
     const res = await chatJson(
       {
-        model: cfg.llm.plannerModel,
+        model: modelOf('planner', cfg),
         reasoningEffort: plannerEffort(),
         system: [
           'You look up a Telegram "bubble" (a cluster of channels with overlapping audiences) before the user is interviewed about it.',
@@ -97,7 +104,7 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
 
   try {
     let res;
-    if (cfg.llm.plannerWebSearch) {
+    if (searches(cfg.llm.plannerWebSearch, warnings)) {
       try {
         res = await ask(true);
         sources = res.citations ?? [];
@@ -314,7 +321,7 @@ export async function suggestSeeds(input: {
   if (candidates.length > 0) {
     try {
       const res = await chatJson({
-        model: cfg.llm.plannerModel,
+        model: modelOf('planner', cfg),
         system: [
           'You choose entry-point channels for walking a Telegram bubble.',
           'Given a brief and a list of channels found by keyword search, mark the ones that look like genuine hubs of that bubble (large, on-topic, active) and explain each pick in one short sentence.',

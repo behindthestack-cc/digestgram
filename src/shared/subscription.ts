@@ -1,6 +1,20 @@
 /** A model's id that names the Claude subscription as its source (ADR 0013). A user never sees it. */
 const PREFIX = 'claude-subscription/';
 
+/** The model of each chat role while the switch is on the Claude subscription, in exact versions. */
+export const CLAUDE_MODELS = {
+  planner: `${PREFIX}claude-sonnet-5-5`,
+  /** What a walk's numbers name as its filter; no request is made with it. */
+  filter: `${PREFIX}claude-haiku-5-5`,
+  reader: `${PREFIX}claude-haiku-5-5`,
+  reconciler: `${PREFIX}claude-sonnet-5-5`,
+  writer: `${PREFIX}claude-sonnet-5-5`,
+  proofreader: `${PREFIX}claude-haiku-5-5`,
+  second: `${PREFIX}claude-sonnet-5-5`,
+} as const;
+
+export type Role = keyof typeof CLAUDE_MODELS;
+
 export interface SubscriptionModel {
   /** What Claude Code is asked for. */
   model: string;

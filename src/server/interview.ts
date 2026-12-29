@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { plannerEffort } from './appSettings.js';
-import { getConfig } from './config.js';
+import { modelOf } from './models/roles.js';
 import { chatJson, repairFor, UnusableAnswer } from './structuredChat.js';
 import { paidUsage } from './usage.js';
 import { channelsForQuestions } from '../shared/silentChannel.js';
@@ -273,7 +273,7 @@ async function askRound(req: RoundRequest, rounds: RoundRecord[], lead: RoundQue
   );
   const res = await chatJson(
     {
-      model: getConfig().llm.plannerModel,
+      model: modelOf('planner'),
       reasoningEffort: plannerEffort(),
       system: ROUND_SYSTEM,
       user,
@@ -354,7 +354,7 @@ async function summarize(req: RoundRequest, rounds: RoundRecord[], { correction,
       1,
     );
     const res = await chatJson(
-      { model: getConfig().llm.plannerModel, reasoningEffort: plannerEffort(), system: summarySystem(language), user, temperature: 0.2 },
+      { model: modelOf('planner'), reasoningEffort: plannerEffort(), system: summarySystem(language), user, temperature: 0.2 },
       SummarySchema,
       { repair: repairFor(user) },
     );

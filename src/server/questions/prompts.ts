@@ -16,14 +16,14 @@ import type { Project } from '../../shared/types.js';
 import { DEFAULT_INSTRUCTIONS } from './prompt.js';
 import { parseQuestion, type QuestionRequest } from './request.js';
 import { fromAnalysis } from './from.js';
-import { defaultReader, defaultReconciler } from './snapshotFor.js';
+import { namedModel } from '../models/roles.js';
 import { SUPPLIED, type Supplied } from './supplied.js';
 
 const GONE = 'This prompt was deleted meanwhile. Your question is still in the form: ask again to ask it without the prompt.';
 
 const defaults = () => ({
   instructions: { reader: DEFAULT_INSTRUCTIONS, reconciler: RECONCILER_INSTRUCTIONS } satisfies ByRole,
-  models: { reader: defaultReader(), reconciler: defaultReconciler() } satisfies ByRole,
+  models: { reader: namedModel('reader'), reconciler: namedModel('reconciler') } satisfies ByRole,
   partChars: getConfig().analysis.partChars,
 });
 

@@ -4,6 +4,7 @@
 import { readerEffort, reconcilerEffort } from '../appSettings.js';
 import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS, RECONCILER_TEMPERATURE, RECONCILER_WORDING } from '../reconciler/prompt.js';
 import { getConfig } from '../config.js';
+import { modelOf, onClaude } from '../models/roles.js';
 import { PREFILTER_CODE_RULES } from '../../shared/sameText.js';
 import { PART_POSTS } from '../readers/limits.js';
 import { recorded, type QuestionSnapshot } from '../snapshot.js';
@@ -57,16 +58,10 @@ function answerLanguage(code: string, question: string, asked: ReaderPost[], kno
 }
 
 /** The reader that reads when the request names none. */
-export function defaultReader(): string {
-  const { llm } = getConfig();
-  return llm.readerModel || llm.filterModel;
-}
+export const defaultReader = (): string => modelOf('reader');
 
-/** The model that writes the answer when the request names none. */
-export function defaultReconciler(): string {
-  const { llm } = getConfig();
-  return llm.reconcilerModel || llm.writerModel;
-}
+/** The model a role is asked with: the request's or analysis's own at OpenRouter, the role's Claude model on the subscription. */
+const askedModel = (role: 'reader' | 'reconciler', own: string | undefined): string => (onClaude() ? modelOf(role) : (own ?? modelOf(role)));
 
 interface AskedModels {
   reader: string;
@@ -78,15 +73,15 @@ interface AskedModels {
  * before, so that what is priced is what reads: a default can be changed meanwhile.
  */
 export const modelsAsked = (named: QuestionRequest['models']): AskedModels => ({
-  reader: named?.reader ?? defaultReader(),
-  reconciler: named?.reconciler ?? defaultReconciler(),
+  reader: askedModel('reader', named?.reader),
+  reconciler: askedModel('reconciler', named?.reconciler),
 });
 
 /** What shapes the reconciler's requests, as it is now, apart from the instructions. */
 export function reconcilerNow(model: string | undefined) {
   const { llm, prefilter } = getConfig();
   return {
-    model: recorded(model ?? defaultReconciler()),
+    model: recorded(askedModel('reconciler', model)),
     settings: {
       temperature: recorded(RECONCILER_TEMPERATURE),
       reasoningEffort: recorded(reconcilerEffort()),
@@ -106,7 +101,8 @@ function versionOf(origins: unknown, comments: unknown): 3 | 4 | 5 {
 function reconcilerBlock(request: QuestionRequest, settings: ReturnType<typeof reconcilerNow>['settings']): QuestionSnapshot['reconciler'] {
   return {
     instructions: recorded(request.instructions?.reconciler ?? RECONCILER_INSTRUCTIONS),
-    ownModel: recorded(request.models?.reconciler !== undefined),
+    // A model that the Claude subscription replaces isn't one of the user's own.
+    ownModel: recorded(!onClaude() && request.models?.reconciler !== undefined),
     ...settings,
   };
 }

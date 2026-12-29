@@ -4,6 +4,7 @@
 
 import { hash } from 'node:crypto';
 import { getConfig } from '../config.js';
+import { modelOf, onClaude } from '../models/roles.js';
 import { checkPosts, checkRecord, saveReader, saveReading, type CheckRecord, type GroupablePost, type PostRow } from '../db/scopeChecks.js';
 import { readerPrompt, readPosts, type ReaderOutcome, type ReaderPost, type ReaderQuestion, type ReaderRequest, type ReaderSettings } from '../filter/secondReader.js';
 import type { RunLedger } from '../runs.js';
@@ -75,8 +76,10 @@ const stoppedReading = (request: ReaderRequest | undefined): boolean => !!reques
 /** The model that reads and how, `own` being a project's model; null when none does. */
 export function readerSettings(own?: string): ReaderSettings | null {
   const cfg = getConfig().scopeCheck;
-  const model = (own || cfg.readerModel).trim();
-  if (!cfg.secondReader || model === '') return null;
+  const named = (own || cfg.readerModel).trim();
+  if (!cfg.secondReader || named === '') return null;
+  // The subscription's own second model stands for a project's.
+  const model = onClaude() ? modelOf('second') : named;
   return { model, effort: cfg.readerEffort, postsPerRequest: cfg.postsPerRequest, concurrency: Math.max(1, getConfig().llm.maxConcurrency) };
 }
 

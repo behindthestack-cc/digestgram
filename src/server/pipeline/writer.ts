@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { modelOf } from '../models/roles.js';
 import { getConfig } from '../config.js';
 import { type Usage } from '../llm.js';
 import { UnusableAnswer, type ParseFailure } from '../structuredChat.js';
@@ -415,7 +416,7 @@ export async function writeDigest(input: WriterInput, options: WriteDigestOption
 
   const res = await chatJsonWithWriterLimit(
     {
-      model: options.model ?? cfg.llm.writerModel,
+      model: options.model ?? modelOf('writer', cfg),
       system,
       user,
       temperature: options.temperature ?? cfg.llm.temperature,

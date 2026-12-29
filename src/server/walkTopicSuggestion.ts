@@ -3,7 +3,7 @@
 
 import { z } from 'zod';
 import { plannerEffort } from './appSettings.js';
-import { getConfig } from './config.js';
+import { modelOf } from './models/roles.js';
 import { chatJson, repairFor } from './structuredChat.js';
 import { paidUsage } from './usage.js';
 import { LANGUAGES, type LanguageCode } from '../shared/languages.js';
@@ -49,7 +49,7 @@ export async function suggestWalkTopic(req: {
   );
   try {
     const res = await chatJson(
-      { model: getConfig().llm.plannerModel, reasoningEffort: plannerEffort(), system: system(req.summary.language), user, temperature: 0.2 },
+      { model: modelOf('planner'), reasoningEffort: plannerEffort(), system: system(req.summary.language), user, temperature: 0.2 },
       answerSchema,
       { repair: repairFor(user) },
     );

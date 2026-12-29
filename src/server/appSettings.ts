@@ -123,3 +123,10 @@ export function writeGlobalSettings(patch: {
   }
   return readGlobalSettings();
 }
+
+const CLAUDE_SWITCH = 'config:llm.modelSource';
+
+/** The switch “Chat models” of Settings: off, which is OpenRouter, unless it was turned on. */
+export const claudeSwitchedOn = (): boolean => getSetting(CLAUDE_SWITCH) === 'claude';
+
+export const switchChatModels = (toClaude: boolean): void => setSetting(CLAUDE_SWITCH, toClaude ? 'claude' : null);

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { modelOf } from './models/roles.js';
 import { getConfig } from './config.js';
 import { telegramConnected } from './planner.js';
 import { repairFor, UnusableAnswer } from './structuredChat.js';
@@ -92,7 +93,7 @@ export async function writeSample(input: SampleRequest): Promise<SampleResponse>
 
   const res = await chatJsonWithWriterLimit(
     {
-      model: cfg.llm.writerModel,
+      model: modelOf('writer', cfg),
       system: sampleSystemPrompt(language),
       user,
       temperature: cfg.llm.temperature,

@@ -4,8 +4,8 @@
 
 import { z } from 'zod';
 import { plannerEffort } from '../appSettings.js';
+import { modelOf } from '../models/roles.js';
 import { criteriaOfSelection, criteriaWithoutSides } from '../combined/criteria.js';
-import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { chatJson, repairFor } from '../structuredChat.js';
 import { withPaidUsage } from '../usage.js';
@@ -108,7 +108,7 @@ export async function suggestColumns(selectionId: Id, question: string, hideOrig
   let res;
   try {
     res = await chatJson(
-      { model: getConfig().llm.plannerModel, reasoningEffort: plannerEffort(), system: SYSTEM, user, temperature: 0.2 },
+      { model: modelOf('planner'), reasoningEffort: plannerEffort(), system: SYSTEM, user, temperature: 0.2 },
       answerSchema,
       { repair: repairFor(user) },
     );

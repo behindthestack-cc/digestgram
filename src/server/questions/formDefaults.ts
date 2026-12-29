@@ -5,7 +5,7 @@ import { getConfig } from '../config.js';
 import { DEFAULT_INSTRUCTIONS as RECONCILER_INSTRUCTIONS, systemPrompt as reconcilerPrompt, type Stage } from '../reconciler/prompt.js';
 import type { QuestionFormData } from '../../shared/questionForm.js';
 import { DEFAULT_INSTRUCTIONS, FIXED } from './prompt.js';
-import { defaultReader, defaultReconciler } from './snapshotFor.js';
+import { namedModel } from '../models/roles.js';
 
 /** Without instructions a prompt is the two line breaks before the fixed part, and that part. */
 const fixedOf = (stage: Stage): string => reconcilerPrompt(stage, '').trimStart();
@@ -19,7 +19,7 @@ export function formDefaults(projectLanguage: string): QuestionFormData['default
       reader: FIXED,
       reconciler: { group: fixedOf('group'), names: fixedOf('names'), merge: fixedOf('merge'), check: fixedOf('check'), write: fixedOf('write') } satisfies Record<Stage, string>,
     },
-    models: { reader: defaultReader(), reconciler: defaultReconciler() },
+    models: { reader: namedModel('reader'), reconciler: namedModel('reconciler') },
     partChars: cfg.analysis.partChars,
     projectLanguage: projectLanguage || cfg.digest.language,
   };

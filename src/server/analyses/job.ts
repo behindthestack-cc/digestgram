@@ -7,6 +7,7 @@ import { stageCounts } from '../db/selectionPosts.js';
 import { checkForDigest } from '../scopeCheck/ofCriteria.js';
 import { digestReady, shapeDigest, windowEndOf, writeDigestFrom } from '../pipeline/digest.js';
 import { runJob } from '../runs.js';
+import { modelOf } from '../models/roles.js';
 import { recorded, reconstructed, unknown, type SelectionSnapshot, type Value } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
@@ -88,7 +89,7 @@ export function startDigestJob(selectionId: Id, requested?: unknown, modelMaxOut
 
   const stats = statsOf(selection.collectionId, selectionId);
   stats.appVersion = appVersion();
-  stats.models = { planner: '', filter: cfg.llm.filterModel, writer: cfg.llm.writerModel, jev: shape.jevModel ?? '' };
+  stats.models = { planner: '', filter: modelOf('filter', cfg), writer: shape.models.writer, jev: shape.jevModel ?? '' };
   const runId = db.createDigestRun({ projectId: project.id, collectionId: selection.collectionId, selectionId, stats });
   const { collectionId } = selection;
   runJob(runId, async (ledger) => {

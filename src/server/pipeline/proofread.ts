@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { modelOf } from '../models/roles.js';
 import { effectiveEffort } from '../appSettings.js';
 import { getConfig } from '../config.js';
 import { type Usage } from '../llm.js';
@@ -117,7 +118,7 @@ export async function proofreadDigest(
   const cfg = getConfig();
   const res = await chatJsonWithWriterLimit(
     {
-      model: opts.model ?? (cfg.llm.proofreadModel || cfg.llm.filterModel),
+      model: opts.model ?? modelOf('proofreader', cfg),
       system: proofreadSystemPrompt(opts.language),
       user: JSON.stringify(shown(doc)),
       temperature: 0,
