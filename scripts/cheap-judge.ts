@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import * as db from '../src/server/db.js';
-import { listModels } from '../src/server/llm.js';
+import { priceOf } from '../src/server/selections/estimate.js';
 import { topicForProject } from '../src/server/filter/brief.js';
 import { questionFromBrief, readerPrompt, readPosts, type ReaderPost, type ReaderQuestion, type ReaderSettings } from '../src/server/filter/secondReader.js';
 import { briefLanguage } from './jevLanguages/judge.js';
@@ -215,8 +215,10 @@ const run = (runs[id] ??= { model: values.model!, effort, batch, verdicts: {}, r
 const open = setOf(setName).filter((p) => run.verdicts[p.key] === undefined);
 const spent = ledgerTotal(readFile(out('costs.md')) ?? '');
 
-const price = (await listModels()).chat.find((m) => m.id === values.model);
-if (!price) throw new Error(`OpenRouter doesn't list ${values.model}.`);
+// The app's rule for what is priced: a model of the Claude subscription costs nothing, and one that
+// no price is known for couldn't be held to the limit.
+const price = await priceOf(values.model!, 'chat');
+if (!price) throw new Error(`No price is known for ${values.model}.`);
 // From what this run cost so far; before that, from list prices and a guess at the answer with its thinking.
 const paid = run.requests.reduce((s, r) => s + r.usd, 0);
 const tried = Object.keys(run.verdicts).length;
@@ -225,7 +227,7 @@ const listed = groups.reduce((sum, { question, posts: some }) => {
   for (let at = 0; at < some.length; at += batch) {
     const { system, user } = readerPrompt(some.slice(at, at + batch), question);
     const outputTokens = (effort === 'none' ? 0 : 300) + 10 * batch;
-    sum += ((system.length / 4 + user.length / 2.5) * (price.promptPrice ?? 0) + outputTokens * (price.completionPrice ?? 0)) / 1_000_000;
+    sum += ((system.length / 4 + user.length / 2.5) * price.prompt + outputTokens * price.completion) / 1_000_000;
   }
   return sum;
 }, 0);
