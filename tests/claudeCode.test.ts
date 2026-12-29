@@ -66,7 +66,9 @@ describe('a request to Claude Code', () => {
       '--disable-slash-commands', '--no-session-persistence', '--effort', 'low', '--model', 'claude-haiku-5-5',
       '--output-format', 'stream-json', '--verbose',
     ]);
-    const { NODE_OPTIONS, TEST_OUTSIDE_ATTEMPTS, ...env } = call!.env;
+    const env = { ...call!.env };
+    delete env.NODE_OPTIONS;
+    delete env.TEST_OUTSIDE_ATTEMPTS;
     expect(env).toEqual({
       ...passedOn,
       CLAUDE_CODE_MAX_RETRIES: '0',

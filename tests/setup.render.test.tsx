@@ -1,13 +1,22 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AppContext } from '../src/client/appState.js';
 import { SetupPage } from '../src/client/pages/Setup.js';
-import type { SetupStatus } from '../src/shared/types.js';
+import type { ClaudeCodeStatus, SetupStatus } from '../src/shared/types.js';
 import { mounted } from './helpers/mounted.js';
 
-/** The setup page's login step (#139): a pause can leave the app logged in without knowing the name. */
+/**
+ * The setup page's login step (#139): a pause can leave the app logged in without knowing the name.
+ * And what it says of the Claude subscription (#175).
+ */
 
-async function page(authorized: boolean) {
+/** Answers the page's two requests about Claude Code: what it finds on opening, and what the test finds. */
+function claudeCode(found: ClaudeCodeStatus, tested: ClaudeCodeStatus = found) {
+  vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => new Response(JSON.stringify(init?.method === 'POST' ? tested : found)));
+}
+
+async function page(authorized: boolean, found: ClaudeCodeStatus = { state: 'not-installed', plan: null }, tested?: ClaudeCodeStatus) {
+  claudeCode(found, tested);
   const status = {
     telegram: { hasCredentials: true, credentialsSource: 'file', authorized, phone: null, user: null, pendingAuth: false },
     openrouter: { hasKey: false },
@@ -40,6 +49,34 @@ describe('the setup page', () => {
 
     expect(shown.text()).toContain('Phone number');
     expect(shown.text()).not.toContain('Connected');
+    await shown.leave();
+  });
+});
+
+describe('the setup page: the Claude subscription', () => {
+  it.each<[ClaudeCodeStatus, string[]]>([
+    [{ state: 'not-installed', plan: null }, ['not installed', 'https://claude.ai/install.sh', 'claude auth login']],
+    [{ state: 'not-logged-in', plan: null }, ['nobody is logged in', 'claude auth login']],
+    [{ state: 'untested', plan: 'pro' }, ['installed and logged in', 'Plan: Pro']],
+    [{ state: 'working', plan: null }, ['Claude Code answers']],
+    [{ state: 'not-answering', why: 'refused', plan: null }, ['refused', 'claude auth login', 'claude setup-token']],
+    [{ state: 'not-answering', why: 'outdated', plan: null }, ['too old', 'claude update']],
+    [{ state: 'not-answering', why: 'paid-login', plan: null }, ['costs dollars', 'claude auth login']],
+    [{ state: 'not-answering', why: 'no-reply', plan: 'max' }, ['did not answer', 'claude -p "ok?"', 'Plan: Max']],
+  ])('says what %j means and what to run', async (found, words) => {
+    const shown = await page(false, found);
+
+    for (const word of words) expect(shown.text()).toContain(word);
+    await shown.leave();
+  });
+
+  it('shows what the test request found', async () => {
+    const shown = await page(false, { state: 'untested', plan: 'pro' }, { state: 'working', plan: 'pro' });
+    expect(shown.text()).not.toContain('Claude Code answers');
+
+    await shown.click('Test connection');
+
+    expect(shown.text()).toContain('Claude Code answers');
     await shown.leave();
   });
 });

@@ -6,6 +6,7 @@ import type { SelectionSettings } from '../shared/selectionSettings';
 import type {
   ChannelCandidate,
   ChannelRecord,
+  ClaudeCodeStatus,
   Digest,
   DigestSummary,
   EffortChoice,
@@ -94,6 +95,8 @@ export const api = {
   version: () => request<{ version: string }>('/api/version'),
 
   // setup
+  claudeCode: () => request<ClaudeCodeStatus>('/api/setup/claude-code'),
+  testClaudeCode: () => post<ClaudeCodeStatus>('/api/setup/claude-code/test'),
   saveTelegramCredentials: (apiId: string, apiHash: string) =>
     post<SetupStatus>('/api/setup/telegram/credentials', { apiId, apiHash }),
   sendCode: (phone: string) => post<{ ok: boolean; isCodeViaApp: boolean }>('/api/setup/telegram/send-code', { phone }),

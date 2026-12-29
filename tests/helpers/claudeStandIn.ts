@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export type Answer =
+type Answer =
   | {
       fixture: string;
       /** In place of the `none` of the `init` event. */

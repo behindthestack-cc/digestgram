@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, ExternalLink, KeyRound, LogOut, Phone, ShieldCheck, Sparkles, ArrowRight, RefreshCw } from 'lucide-react';
 import { api } from '../api';
+import { ClaudeCodeCard } from '../ClaudeCodeCard';
 import { useApp } from '../appState';
 import { navigate } from '../navigation/route';
 import { Button, Callout, Card, CardHeader, Field, Input, Pill, Spinner, Stepper, formatUsd } from '../ui';
@@ -537,6 +538,8 @@ export function SetupPage() {
           </div>
         </div>
       ) : null}
+
+      <ClaudeCodeCard />
 
       {/* step navigation for already-completed steps */}
       <div className="flex flex-wrap gap-2 pt-1">
