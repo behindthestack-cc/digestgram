@@ -368,6 +368,10 @@ export interface RunStats {
   models: { planner: string; filter: string; writer: string; jev: string; reader?: string; reconciler?: string };
   /** The app version that ran this run. Absent on runs stored before the stamp. */
   appVersion?: string;
+  /** Of a digest that wasn't written because no further request would be answered. */
+  stopped?: true;
+  /** Of a digest that goes on from a stopped one: that run, and what it and those before it cost. */
+  continues?: { runId: Id; costUsd: number };
   /** The window this run read, in hours. Absent on runs stored before it was recorded. */
   lookbackHours?: number;
   /** What a job that asks Jev expected before it started; absent on other runs. */

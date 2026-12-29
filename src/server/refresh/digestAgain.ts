@@ -53,11 +53,11 @@ export async function beginDigest(chain: Chain, step: StoredStep, spec: SpecOf<'
     return { done: true };
   }
   const { cfg, shape, range } = await digestFor(selectionId, spec.snapshot, chain.projectId);
-  const earlier = step.runId ? db.getRun(step.runId)?.analysisId : null;
+  const earlier = step.runId ? db.getRun(step.runId) : null;
   const survivors = await survivorsOf(selectionId);
   // It can be deleted while they are read, and then nothing below says so in words.
   mustStillExist('selection', selectionId);
-  const known = earlier ? saidBefore(earlier, survivors) : undefined;
+  const known = earlier?.analysisId ? saidBefore(earlier.analysisId, survivors) : undefined;
 
   const cost = range(survivors);
   const check = await digestCheckUsd(selectionId);
@@ -65,5 +65,5 @@ export async function beginDigest(chain: Chain, step: StoredStep, spec: SpecOf<'
   const asking = gate(step, { nowUsd: plus(cost.costUsd, check), nowHighUsd: plus(cost.costHighUsd, check) });
   if (asking) return asking;
 
-  return { run: startDigestRun({ projectId: chain.projectId, selectionId, cfg, shape, survivors, known, startCheck: checkForDigest }) };
+  return { run: startDigestRun({ projectId: chain.projectId, selectionId, cfg, shape, survivors, known, startCheck: checkForDigest, earlier }) };
 }

@@ -15,7 +15,7 @@ import { recorded, type AnalysisSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { DEFAULT_LENGTH, DIGEST_LENGTHS, type DigestLength } from '../../shared/digestLength.js';
 import { valueOf } from '../../shared/snapshotValue.js';
-import type { Id, LlmVerdict, PostRecord, Project } from '../../shared/types.js';
+import type { Id, LlmVerdict, PostRecord, Project, RunSummary } from '../../shared/types.js';
 
 const lengthOf = (old: AnalysisSnapshot | null): DigestLength => (old?.version === 3 ? valueOf(old.length) : undefined) ?? DEFAULT_LENGTH;
 
@@ -88,8 +88,8 @@ export async function shapeAgain(selectionId: Id, old: AnalysisSnapshot | null, 
   });
   const shape = withEfforts(shaped, old);
   const prices = await digestPrices(cfg);
-  const range = (posts: PostRecord[]) =>
-    digestCost(cfg, prices, { snapshot: shape.snapshot, length, instructions: shape.writerInstructions, room: writerRoom(cfg, length, modelMaxOutput), posts });
+  const range = (posts: PostRecord[], unread?: PostRecord[]) =>
+    digestCost(cfg, prices, { snapshot: shape.snapshot, length, instructions: shape.writerInstructions, room: writerRoom(cfg, length, modelMaxOutput), posts, unread });
   return { cfg, shape, selection, range };
 }
 
@@ -100,7 +100,7 @@ export function saidBefore(analysisId: Id, posts: PostRecord[]): Map<number, Llm
 }
 
 /** Starts the run that writes the digest from the selection; `known` holds what needn't be read again. */
-export function startDigestRun({ projectId, selectionId, cfg, shape, survivors, known, startCheck }: {
+export function startDigestRun({ projectId, selectionId, cfg, shape, survivors, known, startCheck, earlier }: {
   projectId: Id;
   selectionId: Id;
   cfg: ReturnType<typeof getConfig>;
@@ -108,10 +108,13 @@ export function startDigestRun({ projectId, selectionId, cfg, shape, survivors, 
   survivors: PostRecord[];
   known?: Map<number, LlmVerdict>;
   startCheck: DigestJob['startCheck'];
+  /** The run whose attempt this one goes on from. */
+  earlier?: RunSummary | null;
 }): Id {
   const { collectionId } = db.selectionRecord(selectionId)!;
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
+  if (earlier?.analysisId) stats.continues = { runId: earlier.id, costUsd: (earlier.stats.continues?.costUsd ?? 0) + earlier.stats.cost.totalUsd };
   stats.models = { planner: '', filter: cfg.llm.filterModel, writer: cfg.llm.writerModel, jev: shape.jevModel ?? '' };
   stats.funnel.postsFetched = stageCounts(selectionId).read;
   stats.funnel.postsAfterJev = survivors.length;

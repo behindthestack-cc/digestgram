@@ -25,6 +25,7 @@ import { digestRows } from '../runs/digestRows';
 import { UnreadNote } from '../runs/UnreadNote';
 import { AfterRun, useMadeSelection } from '../runs/AfterRun';
 import { RunResults } from '../runs/RunResults';
+import { ContinueDigest } from '../runs/ContinueDigest';
 import { AfterSelection } from '../runs/AfterSelection';
 import { WRITING_PHASES } from '../../shared/runPhases';
 import { useFollow } from '../runs/useFollow';
@@ -264,6 +265,7 @@ function PageOfRun({ id }: { id: string }) {
 
       <PhaseStrip status={run.status} phase={run.phase} events={events} digest={digest} selected={made?.status === 'finished' && made.collection.status === 'finished'} />
       <UnreadNote note={run.stats.reading?.note} />
+      <ContinueDigest run={run} />
       {made ? <AfterRun selection={made} /> : null}
       {made ? <AfterSelection run={run} selection={made} /> : null}
 

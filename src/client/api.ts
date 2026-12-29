@@ -20,6 +20,7 @@ import type {
   SetupStatus,
 } from '../shared/types';
 import type { Comparison } from '../shared/compare';
+import type { Continuation } from '../shared/continuation';
 import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../shared/collections';
 import type { MadeFrom } from '../shared/analyses';
 import type { ChoiceRequest } from '../shared/findingChoice';
@@ -239,6 +240,8 @@ export const api = {
     request<{ posts: PostRecord[] }>(
       `/api/runs/${id}/posts?stage=${stage}${channel ? `&channel=${encodeURIComponent(channel)}` : ''}`,
     ),
+  continuation: (id: Id) => request<Continuation>(`/api/runs/${id}/continue`),
+  continueRun: (id: Id) => post<{ runId: Id }>(`/api/runs/${id}/continue`),
   cancelRun: (id: Id) => post<{ ok: boolean }>(`/api/runs/${id}/cancel`),
 
   // digests

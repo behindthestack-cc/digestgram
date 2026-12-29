@@ -59,6 +59,41 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('a digest that was stopped', () => {
+  const stopped = (kind: 'walk' | 'digest') =>
+    run({ kind, status: 'failed', phase: 'failed', error: 'Reading stopped: no credit', analysisId: 'ana_1', selectionId: 'sel_1', stats: { ...stats(), cost: { ...stats().cost, totalUsd: 0.5 } } });
+
+  it.each(['walk', 'digest'] as const)('says why on the page of its %s run and offers to continue at a price', async (kind) => {
+    server({
+      'GET /api/runs/run_a': answer(stopped(kind)),
+      'GET /api/runs/run_a/continue': () => ({ costUsd: 0.12, costHighUsd: 0.34 }),
+      'POST /api/runs/run_a/continue': () => ({ runId: 'run_b' }),
+    });
+    const page = await mounted(<RunPage id="run_a" />);
+    expect(page.text()).toContain('Reading stopped: no credit');
+    expect(page.text()).toContain('$0.12 to $0.34, on top of the $0.50 spent so far');
+    await page.click('Continue');
+    expect(window.location.hash).toBe('#/run/run_b');
+  });
+
+  it.each([
+    [{ runId: 'run_b' }, '#/run/run_b'],
+    [{ refreshId: 'ref_1' }, '#/refresh/ref_1'],
+  ])('leads to what goes on with it instead of offering it: %o', async (there, address) => {
+    server({ 'GET /api/runs/run_a': answer(stopped('digest')), 'GET /api/runs/run_a/continue': () => there });
+    const page = await mounted(<RunPage id="run_a" />);
+    expect(document.body.innerHTML).toContain(`href="${address}"`);
+    expect(page.text()).not.toContain('Continue this digest');
+  });
+
+  it('names what it went on from beside its own cost', async () => {
+    const next = run({ kind: 'digest', status: 'done', phase: 'done', stats: { ...stats(), continues: { runId: 'run_a', costUsd: 0.5 } } });
+    server({ 'GET /api/runs/run_a': answer(next) });
+    const page = await mounted(<RunPage id="run_a" />);
+    expect(page.text()).toContain('What it went on from cost $0.50');
+  });
+});
+
 /** As the server refuses a digest's cancel. */
 const refusal = "The writer has started, so this digest can't be cancelled any more.";
 

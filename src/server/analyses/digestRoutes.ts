@@ -4,8 +4,17 @@ import type { FastifyInstance } from 'fastify';
 import * as db from '../db.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from '../http/fail.js';
+import { continuationFor, continueDigest } from './continue.js';
 
 export function registerDigests(app: FastifyInstance): void {
+  // ---------------------------------------------------------------- continuing a stopped digest
+  app.get('/api/runs/:id/continue', async (req, reply) => reply.send(await continuationFor((req.params as { id: Id }).id)));
+
+  app.post('/api/runs/:id/continue', async (req, reply) => {
+    const started = await continueDigest((req.params as { id: Id }).id);
+    return started.ok ? reply.code(202).send({ runId: started.runId }) : fail(reply, started.error, started.status);
+  });
+
   // ---------------------------------------------------------------- digests
   app.get('/api/digests', async (req, reply) => {
     const projectId = (req.query as { projectId?: string }).projectId;
