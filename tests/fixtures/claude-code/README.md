@@ -20,3 +20,19 @@ Outputs of Claude Code 2.1.356 in print mode with `--output-format stream-json -
 | `refused-2` | No connection: `connection_failed`, after two repeats. Simulated |
 | `refused` | The program was ended from outside while it repeated, so there is no `result` event |
 | `version-and-auth.json` | What `claude --version` and `claude auth status` say, and an unknown option |
+
+## How they were made
+
+The prompt on standard input, an empty folder as working directory, and only the variables of an allow-list:
+
+```
+claude -p --tools "" --system-prompt "<system>" --restricted --strict-mcp-config --disable-slash-commands --no-session-persistence --effort low --model claude-haiku-5-5 --output-format stream-json --verbose
+```
+
+- `sonnet55`, `sonnet56`, `badmodel`: the same with that model; `badmodel` asked for `claude-nonsense-9`.
+- `search`: `--tools WebSearch`, `--allowedTools WebSearch` at the end, and `claude-sonnet-5-5`. It wasn't tried without `--allowedTools`.
+- `cutoff`: `CLAUDE_CODE_MAX_OUTPUT_TOKENS=20`. `resume-default`: 250. `resume-turn1`, `sonnet-turn1`: 250 and `--max-turns 1`. `ok-turn1`, `json-turn1`: `--max-turns 1`. That option made no difference, so the app doesn't use it.
+- `badtoken`: an invented `CLAUDE_CODE_OAUTH_TOKEN` and an empty `CLAUDE_CONFIG_DIR`. `nologin`: only the empty folder. `token`: a real token and the empty folder.
+- Simulated: `ANTHROPIC_BASE_URL` to a local server and an invented token. `-0` and `-2` are the value of `CLAUDE_CODE_MAX_RETRIES`, with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`.
+
+The app differs in this: it always sets `CLAUDE_CODE_MAX_RETRIES=0`, because the chat gateway repeats by itself, together with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and `DISABLE_AUTOUPDATER=1` (this last one wasn't tried). It sets `CLAUDE_CODE_MAX_OUTPUT_TOKENS` where a request has a length limit, and it ends the program at the first "Output token limit hit". So `resume-*` and `sonnet-turn1` show what would follow, and `e500-2`, `e529-2` and `refused-2` hold two `api_retry` events that the app wouldn't get.
