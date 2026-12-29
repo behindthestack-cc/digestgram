@@ -20,7 +20,8 @@ asks(async () => {
   const { registerChanges } = await import('../src/server/changes/routes.js');
   const { registerDeletion } = await import('../src/server/api/deletion.js');
   const { registerRefresh } = await import('../src/server/refresh/routes.js');
-  return appOf(registerProjects, registerStartRun, registerNewSelection, registerQuestions(noCheck), registerExport, registerSelections, registerChanges, registerDeletion, registerRefresh);
+  const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+  return appOf(registerProjects, registerStartRun, registerNewSelection, registerQuestions(noCheck), registerExport, registerSelections, registerChanges, registerDeletion, registerRefresh, registerScopeChecks);
 });
 
 const alpha = () => telegram.channels[0]!;
@@ -93,6 +94,8 @@ describe('the groups of a comparison', () => {
 
     // It asks no other criteria, and works where a selection from findings does.
     expect((await call('POST', `/api/selections/${made.body.selectionId}/preview`, {})).body.error).toContain('group of a comparison');
+    const check = await call('POST', `/api/selections/${made.body.selectionId}/scope-checks`, { question: 'Who?', columns: [] });
+    expect([check.status, check.body.error]).toEqual([400, expect.stringContaining('group of a comparison')]);
     const analysisId = await ask(made.body.selectionId);
     const exported = await app.inject({ method: 'GET', url: `/api/analyses/${analysisId}/export?files=method.md` });
     const files = exported.rawPayload;

@@ -226,3 +226,19 @@ describe('the answers beside what else a check knows', () => {
     expect((await linked()).toRead).toBeUndefined();
   });
 });
+
+describe('that a larger sample wouldn’t settle a check', () => {
+  it('is said no longer where a person’s answers change that', async () => {
+    // Every left-out post is in the sample, and the result is open near a border.
+    const { selectionId } = await t.walked({ kept: 80, matching: 60, dropped: 160, missed: 20 });
+    const checkId = await checked(selectionId, { seed: 5 });
+    let check = await view(checkId);
+    expect(check).toMatchObject({ moreWontSettle: true, larger: null });
+    const said = [];
+    for (const { postId } of check.toJudge!) {
+      check = (await answer(checkId, postId, false)).body.check;
+      if (check.measurement.results.length > 1) said.push(check.moreWontSettle);
+    }
+    expect(said).toContain(false);
+  });
+});

@@ -6,7 +6,7 @@ import { createHash, randomInt } from 'node:crypto';
 import { setImmediate as turn } from 'node:timers/promises';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
-import { addMatchPosts, answersOfPair, checkPosts, checkRecord, checksOf, createCheckRun, postsOfSelection, readerAnswersOfPair, REFUSED, saveAnswers, saveResult, stands, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
+import { addMatchPosts, answersOfPair, checkPosts, checkRecord, checksOf, createCheckRun, readerAnswersOfPair, REFUSED, saveAnswers, saveResult, stands, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
 import { stopsAll } from '../failureWords.js';
 import { decide, type LlmError } from '../llm.js';
 import { buildBatches, failureWords, jevSettings, type JevInput, type JevSettings } from '../filter/jev.js';
@@ -36,7 +36,7 @@ import { readingBudget, readingUsd, readUnclear, UNPRICED_POSTS, type StoredRead
 import type { ReaderSettings } from '../filter/secondReader.js';
 import { scopeValues } from './values.js';
 
-export const NO_KEY = 'No OpenRouter key is set, so Jev can’t be asked. Add one in Setup.';
+const NO_KEY = 'No OpenRouter key is set, so Jev can’t be asked. Add one in Setup.';
 const BY_HAND = 'This selection was chosen from findings, so it left nothing out by Jev that a check could ask about. Make a check of the selection the findings came from.';
 const JEV_OFF = 'Jev is switched off in the config file, so no post can be asked.';
 
@@ -130,6 +130,29 @@ interface Planned {
 /** Of a sample whose check stopped at the limit before it asked them. */
 const NOT_ASKED = 'not_asked';
 
+/** The check whose sample stays: other words for a measured check, so that only new matches are asked. */
+function baseOf(earlier: CheckRecord[], request: CheckRequest, limited: boolean): CheckRecord | undefined {
+  const otherWords = limited && (request.words !== undefined || request.commonToo !== undefined);
+  return earlier.find((c) => otherWords && c.status === 'done' && isMeasured(c) && (request.seed ?? c.seed) === c.seed);
+}
+
+/** The posts of the sample that stays which have no answer, with why: a change of the words doesn't ask them again. */
+function lostOf(base: CheckRecord | undefined, known: Map<number, number>): Map<number, string> {
+  return new Map(
+    (base ? checkPosts(base.id) : [])
+      .filter((r) => !known.has(r.postId) && (r.place !== null || r.failure === REFUSED))
+      .map((r) => [r.postId, r.failure ?? NOT_ASKED]),
+  );
+}
+
+function sizesOf(groups: Groups, request: CheckRequest, base: CheckRecord | undefined, limited: boolean, auto: Planned['sizes']): Planned['sizes'] {
+  return {
+    selected: Math.min(groups.selected.length, request.selected ?? base?.selectedSize ?? auto.selected),
+    leftOut: Math.min(groups.leftOut.length, request.leftOut ?? base?.leftOutSize ?? auto.leftOut),
+    smaller: limited && (base?.smaller ?? auto.smaller),
+  };
+}
+
 /** Everything a start and an estimate share. `seed` is that of the request or of the last check of the pair. */
 function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatPrice: Price | null, readerPrice: Price | null, estimate = false): Planned {
   const selection = db.selectionRecord(selectionId)!;
@@ -142,28 +165,18 @@ function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatP
   const { own, limits, limitUsd, reader } = scopeValues(selection.projectId);
   const earlier = checksOf(selectionId, key);
   const limited = request.selected === undefined && request.leftOut === undefined;
-  // Other words for a measured check: its sample stays as it is, so that only new matches are asked.
-  const otherWords = limited && (request.words !== undefined || request.commonToo !== undefined);
-  const base = earlier.find((c) => otherWords && c.status === 'done' && isMeasured(c) && (request.seed ?? c.seed) === c.seed);
+  const base = baseOf(earlier, request, limited);
   const seed = request.seed ?? (base ?? earlier[0])?.seed ?? (estimate ? facts.seed : randomInt(1, MAX_DRAW));
   const mixedDraw = (posts: GroupablePost[], group: SampledGroup) => mixByOrigin(drawOrder(posts, seed, group), (p) => p.origins);
   const ordered = { selected: mixedDraw(groups.selected, 'selected'), left_out: mixedDraw(groups.leftOut, 'left_out') };
   const known = answersOfPair(selectionId, key);
-  const lost = new Map(
-    (base ? checkPosts(base.id) : [])
-      .filter((r) => !known.has(r.postId) && (r.place !== null || r.failure === REFUSED))
-      .map((r) => [r.postId, r.failure ?? NOT_ASKED]),
-  );
+  const lost = lostOf(base, known);
   const settled = new Set([...known.keys(), ...lost.keys()]);
   const requests = costFunction(selection.collectionId, ordered, postQuestion, cfg, price, settled);
   const jevUsd = jevLimit(limitUsd);
   const search = planSearch(earlier, request, postQuestion, groups, seed, chatPrice, jevUsd, own.words);
   const auto = sampleSizes(groups.selected.length, groups.leftOut.length, requests.cost, jevUsd - search.suggestionUsd, own);
-  const sizes = {
-    selected: Math.min(groups.selected.length, request.selected ?? base?.selectedSize ?? auto.selected),
-    leftOut: Math.min(groups.leftOut.length, request.leftOut ?? base?.leftOutSize ?? auto.leftOut),
-    smaller: limited && (base?.smaller ?? auto.smaller),
-  };
+  const sizes = sizesOf(groups, request, base, limited, auto);
   const sampled = new Set(ordered.left_out.slice(0, sizes.leftOut).map((p) => p.postId));
   // The matches aren't known yet: as many posts of the draw stand for them.
   const alike = costFunction(selection.collectionId, { selected: [], left_out: ordered.left_out.slice(0, MAX_MATCHES) }, postQuestion, cfg, price, new Set());
@@ -351,7 +364,7 @@ export function findCheck(selectionId: Id, request: CheckRequest): { ok: true; c
 async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): Promise<void> {
   ledger.phase('jev');
   // The words first: what they cost counts towards the limit, and their matches are asked with the sample.
-  const search = await runSearch(ledger, checkId, p.collectionId, p.search, p.groups, p.seed);
+  const search = await runSearch(ledger, checkId, p.collectionId, p.search, p.groups);
   await turn();
   if (ledger.cancelRequested()) return ledger.cancelled();
   const sampled = new Set(checkPosts(checkId).map((r) => r.postId));

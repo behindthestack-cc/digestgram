@@ -165,6 +165,16 @@ describe('what the form is told about the check', () => {
     expect(await told(selectionId)).toEqual({ automatic: true, jevOff: false, limitUsd: 0.03, skipped: null });
     const off = await t.walked({}, { scopeCheck: { automatic: false } });
     expect(await told(off.selectionId)).toMatchObject({ automatic: false });
+    const { getConfig } = await import('../src/server/config.js');
+    getConfig().jev.enabled = false;
+    try {
+      expect(await told(selectionId)).toMatchObject({ jevOff: true });
+    } finally {
+      getConfig().jev.enabled = true;
+    }
+    const { getDb } = await import('../src/server/sqlite.js');
+    getDb().prepare("UPDATE selections SET status = 'being_made' WHERE id = ?").run(off.selectionId);
+    expect(await told(off.selectionId)).toMatchObject({ skipped: expect.stringContaining('being made') });
   });
 });
 
@@ -188,6 +198,7 @@ describe('a project’s own values', () => {
 
   it.each([
     [{ fitsShare: 0.4 }, '“Fits from” has to be above “May miss from”.'],
+    [{ fitsShare: 0.6, mayMissShare: 0.6 }, '“Fits from” has to be above “May miss from”.'],
     // What a page sends for a field with text in it.
     [{ mayMissShare: null }, '“May miss from” is a share from 0 to 1.'],
     [{ tooLittle: null }, '“Too little under” is a whole number.'],

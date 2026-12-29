@@ -154,7 +154,7 @@ export function registerScopeChecks(app: FastifyInstance): void {
     const found = askedPosts(id, { group, match }, MATCHES_FROM, SCOPE_PAGE_SIZE, (page - 1) * SCOPE_PAGE_SIZE);
     return reply.send({
       total: found.total,
-      posts: found.posts.map(({ stratum, failure: _, ...p }) => ({ ...p, group: stratum, matches: p.judged ?? p.reader ?? (p.probability === null ? null : isMatch(p.probability)) })),
+      posts: found.posts.map(({ stratum, failure: _failure, ...p }) => ({ ...p, group: stratum, matches: p.judged ?? p.reader ?? (p.probability === null ? null : isMatch(p.probability)) })),
     });
   });
 }

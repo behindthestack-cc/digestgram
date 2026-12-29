@@ -6,7 +6,7 @@ import { MAX_MODEL_ID } from '../../shared/questionForm.js';
 import { whole, words } from './request.js';
 
 /** The dearest a project can let one check be. */
-export const MAX_LIMIT_USD = 1;
+const MAX_LIMIT_USD = 1;
 
 // Said for every refusal: a page sends null for a field with text in it.
 const between = (what: string, from: number, to: number) => z.number({ error: what }).min(from, what).max(to, what);

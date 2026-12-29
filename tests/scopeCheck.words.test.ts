@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { groupEstimate } from '../src/server/scopeCheck/estimate.js';
 import { measurementOf } from '../src/server/scopeCheck/view.js';
 import { exampleHeading, numbersSentence, rangeMeans, postsToRead, rareSentence, readingSentence, resultSentence, shownExamples, wideSentence } from '../src/shared/scopeCheckWords.js';
-import { DEFAULT_LIMITS, type GroupView, type ScopeMeasurement, type ScopeReading, type ScopeResult } from '../src/shared/scopeCheck.js';
+import { type GroupView, type ScopeMeasurement, type ScopeReading, type ScopeResult } from '../src/shared/scopeCheck.js';
 
 /** What a check says (#145), from its numbers. */
 

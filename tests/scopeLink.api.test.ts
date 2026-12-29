@@ -148,6 +148,14 @@ describe('a question that starts', () => {
     expect((await linked(res.body.analysisId)).check).toMatchObject({ status: 'failed', error: expect.any(String) });
     const run = t.db.getRun(res.body.runId)!;
     expect(run.status, run.error ?? '').toBe('done');
+    // The same question again takes that check: a failed one isn't made anew by itself.
+    const made = checks().length;
+    t.gate.reset();
+    const again = await ask(selectionId, { question: 'Who speaks of the storm?' });
+    await t.settled();
+    expect((await linked(again.body.analysisId)).check).toMatchObject({ status: 'failed' });
+    expect(checks()).toHaveLength(made);
+    expect(t.gate.asks).toEqual([]);
   });
 
   it('starts although the check says the selection was made for something else', async () => {
@@ -271,11 +279,12 @@ describe('the requests at once of a check', () => {
     t.gate.reset();
     await t.call('POST', `/api/selections/${selectionId}/${path}`, { question: 'Who?', columns: [], words: ['harbour'] });
     await t.settled();
-    return t.gate.atOnce;
+    return [t.gate.atOnce, t.gate.readerAtOnce];
   };
 
   it('are half of the app’s where nobody asked for it, so that readers aren’t slowed', async () => {
-    expect(await atOnce('scope-checks/auto')).toBe(2);
-    expect(await atOnce('scope-checks')).toBe(4);
+    // Of Jev, then of the second model.
+    expect(await atOnce('scope-checks/auto')).toEqual([2, 2]);
+    expect(await atOnce('scope-checks')).toEqual([4, 4]);
   });
 });

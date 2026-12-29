@@ -54,6 +54,8 @@ describe('a digest', () => {
     expect(after.ownWriter).toBeUndefined();
     expect(t.gate.asks.filter((a) => a.kind === 'jev')).toEqual([]);
     expect(t.gate.asks.filter((a) => a.kind === 'reader').length).toBeGreaterThan(0);
+    // Half of the app’s requests at once, so that the next digest isn’t slowed.
+    expect(t.gate.readerAtOnce).toBe(2);
     const m = after.check.measurement;
     expect([m.selected.asked, m.leftOut.asked]).toEqual([m.selected.posts, m.leftOut.posts]);
     expect(after.check.postQuestion).toContain('harbour life');
@@ -258,5 +260,39 @@ describe('a check of criteria that isn’t sure', () => {
     const view = (await t.call('GET', `/api/scope-checks/${check.id}`)).body.check;
     expect(view.measurement.results.length).toBeGreaterThan(1);
     expect(view).toMatchObject({ moreWontSettle: true, larger: null });
+  });
+});
+
+describe('a digest’s check before it begins', () => {
+  it('starts none without a key, or where it is deleted before its check begins', async () => {
+    const { getDb } = await import('../src/server/sqlite.js');
+    const { checkForDigest } = await import('../src/server/scopeCheck/ofCriteria.js');
+    const { warm } = await import('../src/server/scopeCheck/facts.js');
+    /** A digest written while the check was off: none is kept of its selection. */
+    const without = async () => {
+      const { selectionId } = await t.walked();
+      await appOn(false);
+      const id = await digest(selectionId);
+      await appOn(null);
+      await warm(selectionId);
+      return { selectionId, runId: t.db.listRuns().find((r) => r.digestId === id)!.id };
+    };
+    const kept = (runId: string) => getDb().prepare('SELECT check_id, why FROM checks_of_runs WHERE run_id = ?').get(runId);
+    const first = await without();
+    const second = await without();
+
+    t.secrets.setSecret('llm.apiKey', null);
+    checkForDigest(first.runId, first.selectionId);
+    // What is kept with the digest: the route alone would name a missing key too.
+    await vi.waitFor(() => expect(kept(first.runId)).toMatchObject({ check_id: null, why: expect.stringContaining('OpenRouter key') }));
+    t.secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+
+    checkForDigest(first.runId, first.selectionId);
+    getDb().prepare('DELETE FROM checks_of_runs WHERE run_id = ?').run(first.runId); // as the deletion of its digest does
+    // Started after it, with the same steps to go: once this one has its check, the first has ended.
+    checkForDigest(second.runId, second.selectionId);
+    await vi.waitFor(() => expect(kept(second.runId)).toMatchObject({ check_id: expect.any(String) }));
+    expect(t.db.listRuns().filter((r) => r.kind === 'scope_check' && r.selectionId === first.selectionId)).toEqual([]);
+    await t.settled();
   });
 });

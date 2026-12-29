@@ -57,7 +57,7 @@ export function buildCheckRequest(batch: JevInput[], postQuestion: string, cfg: 
 }
 
 /** Jev's probability for each post of the request; null for one that Jev refused or left out. */
-export function parseCheckAnswers(answers: Record<string, any>, keys: Map<string, string>): Map<string, number | null> {
+export function parseCheckAnswers(answers: Record<string, { type?: string; noul?: unknown } | undefined>, keys: Map<string, string>): Map<string, number | null> {
   return new Map(
     [...keys].map(([id, key]) => {
       const answer = answers[`help_${id}`];
