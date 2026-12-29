@@ -13,6 +13,8 @@ How sure this is:
 - **Not sure:** in Persian it misses 30–41%. That is far from the strong model, and no candidate was clearly better.
 - **Weak:** the choice between this model and `openai/gpt-6-luna` (effort low, one post per request, 0.00011 USD). Their ranges overlap widely. DeepSeek is cheaper and faster, and unlike Luna it doesn't get worse when posts share a request.
 
+With the chat models on a Claude subscription the second model is `claude-sonnet-5-5`: [On the Claude subscription](#on-the-claude-subscription).
+
 ## Result
 
 Unclear posts, against the strong model. Brackets are 90% ranges. "Missed": relevant posts called irrelevant. "False": irrelevant posts called relevant. The recommended way was asked twice, with the posts in another order.
@@ -78,6 +80,53 @@ From 21 disagreements of the recommended way, read by the analyst (a language mo
 - **The model id is a dated snapshot**, ten days old on the day of the measurement. Its billed price varied between runs, with the provider that OpenRouter picks.
 
 - **In the app (#147), one real try:** 110 posts in 11 requests took 41,642 tokens in and 16,392 out, nearly all thinking (about 150 a post), and were billed 0.0084 USD. The listed price (0.02 and 0.10 USD per million tokens, the cheapest provider's) gives 0.0025 for that: the app counts a reading as 3.4 times the listed price. Of the nine "yes" answers, read one by one by a stronger model (Claude Opus 5.6) and by no human, three were right, two debatable and four wrong, while the sum fitted the rates above. So the app never presents a single verdict as settled.
+
+## On the Claude subscription
+
+Measured on 2026-12-29 for spec #174, where Claude Code asks the chat models and the user's plan pays for them.
+
+### Recommendation
+
+**`claude-sonnet-5-5`, reasoning effort low, 10 posts per request.** Claude Haiku 5.5 was the candidate to take DeepSeek's place and is clearly worse. A reading has no price there, so its size is limited by a number of posts instead of dollars: at most 60 per check, and 300 where the user starts a larger sample.
+
+How sure this is:
+
+- **Sure:** Haiku is worse in Persian. It calls 3 to 4 times too many posts relevant, also through OpenRouter.
+- **Not shown:** that Sonnet is as good as DeepSeek. Its agreement is 2 to 5 points lower each time, the ranges overlap, and its two Russian runs differ much (21% and 43% missed). It is good enough, and the better of the two Claude models.
+- No Persian or Russian post went to a third opinion this time.
+
+### Result
+
+The same database, project questions and script as above, with the strong model's verdicts asked anew. That is why DeepSeek's numbers differ from those above. 172 Persian unclear posts (22 relevant) and 118 Russian (28 relevant), effort low, 10 posts per request, each model on the subscription and DeepSeek asked twice. Against the strong model; brackets are 90% ranges.
+
+| | Persian: missed | False | Agreement | Russian: missed | False | Agreement |
+|---|---|---|---|---|---|---|
+| DeepSeek | 41% (30–64%) | 6% (4–10%) | 90% (85–92%) | 18% (11–36%) | 11% (7–17%) | 87% (81–90%) |
+| … asked again | 43% (31–66%) | 8% (5–12%) | 88% (83–91%) | 14% (8–31%) | 14% (10–21%) | 86% (79–89%) |
+| Haiku 5.5, subscription | 28% (17–51%) | 29% (23–35%) | 72% (65–76%) | 18% (11–35%) | 19% (13–26%) | 81% (74–86%) |
+| … asked again | 18% (9–40%) | 38% (31–45%) | 64% (57–70%) | 14% (7–30%) | 40% (32–48%) | 66% (59–73%) |
+| **Sonnet 5.5, subscription** | 38% (26–60%) | 12% (9–17%) | 85% (79–88%) | 21% (14–39%) | 13% (9–20%) | 85% (77–88%) |
+| … asked again | 25% (16–49%) | 13% (9–17%) | 86% (80–89%) | 43% (32–61%) | 11% (7–17%) | 81% (74–85%) |
+| Haiku 5.5 through OpenRouter | 11% (5–33%) | 35% (28–41%) | 68% (61–73%) | 18% (11–35%) | 19% (13–26%) | 81% (74–86%) |
+| Jev alone, threshold 0.55 | 35% (24–58%) | 21% (17–26%) | 77% (72–81%) | 25% (17–43%) | 13% (9–20%) | 84% (77–87%) |
+
+Called relevant for every 100 that the strong model calls relevant (first, second time):
+
+| | Persian | Russian |
+|---|---|---|
+| DeepSeek | 110, 121 | 118, 132 |
+| Haiku 5.5, subscription | 303, 388 | 143, 214 |
+| Sonnet 5.5, subscription | 162, 177 | 121, 93 |
+
+| | Time for 60 posts | Seconds per request (median) | Unusable or failed |
+|---|---|---|---|
+| DeepSeek | 18 s, 17 s | 5.4, 6.8 | 0 |
+| Haiku 5.5, subscription | 12 s, 10 s | 6.4, 5.0 | 0 |
+| Sonnet 5.5, subscription | 7 s, 7 s | 2.6, 3.1 | 0 |
+
+290 posts on Sonnet took 31 requests with 150,000 tokens in and 5,500 out. DeepSeek cost 0.000080 to 0.000084 USD per post.
+
+To ask a model on the subscription, give the script the model's id with the prefix `claude-subscription/` (ADR 0013). `--max-usd` counts it as free.
 
 ## Method
 
