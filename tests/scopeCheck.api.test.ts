@@ -531,9 +531,12 @@ describe('starting', () => {
     secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
     const { getConfig } = await import('../src/server/config.js');
     getConfig().jev.enabled = false;
-    expect(await start(selectionId)).toMatchObject({ status: 400, body: { error: expect.stringContaining('Jev is switched off') } });
-    expect(await blocked()).toContain('Jev is switched off');
-    getConfig().jev.enabled = true;
+    try {
+      expect(await start(selectionId)).toMatchObject({ status: 400, body: { error: expect.stringContaining('Jev is switched off') } });
+      expect(await blocked()).toContain('Jev is switched off');
+    } finally {
+      getConfig().jev.enabled = true;
+    }
     db.getDb().prepare("UPDATE selections SET status = 'being_made' WHERE id = ?").run(selectionId);
     expect(await start(selectionId)).toMatchObject({ status: 400, body: { error: expect.stringContaining('being made') } });
     expect(asks).toEqual([]);

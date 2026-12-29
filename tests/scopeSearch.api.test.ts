@@ -119,13 +119,13 @@ const call = async <T>(method: 'GET' | 'POST', url: string, payload?: object) =>
 };
 
 let projects = 0;
-async function walked(posts: Post[]) {
+async function walked(posts: Post[], scopeCheck?: { leftOut: number }) {
   setWorld(world(posts));
   const seed = db.createProject({
     name: `Search ${++projects}`,
     brief: { description: 'd', answers: [], keywords: [], topicStatement: 'harbour life', coverage: ['walls'], sections: ['What happened'], sourceNote: '', filterRules: [] },
     seeds: [{ tgId: `${worlds}`, username: 'alpha', title: 'Alpha', participants: 50_000 }],
-    settings: { depth: 1, lookbackHours: 720, postsPerChannel: 2000, maxChannelsTotal: 5, maxSimilarPerChannel: 5, language: 'en' },
+    settings: { depth: 1, lookbackHours: 720, postsPerChannel: 2000, maxChannelsTotal: 5, maxSimilarPerChannel: 5, language: 'en', scopeCheck },
   });
   const run = await waitForRun(db, (await startRun(seed.id)).runId, 60_000);
   expect(run.status, run.error ?? '').toBe('done');
@@ -489,7 +489,7 @@ describe('the limit of a check', () => {
   });
 
   it('lets the matches give way before the sample is smaller', async () => {
-    const selectionId = await walked([...many(10, { kept: true }), ...many(40, { says: 'A kestrel flew.' }), ...many(1800)]);
+    const selectionId = await walked([...many(10, { kept: true }), ...many(40, { says: 'A kestrel flew.' }), ...many(600)]);
     jevPrice = 1;
     const { check } = await checked(selectionId, { postQuestion: 'Would this post help to answer the dear one?', seed: 7 });
     expect(check.smaller).toBe(true);
@@ -515,14 +515,14 @@ describe('the limit of a check', () => {
   });
 
   it('has asked the whole sample when it stops, and some matches are left', async () => {
-    const selectionId = await walked([...many(10, { kept: true }), ...many(900, { says: 'A heron stood there.' }), ...many(900)]);
-    // A price at which the planned sample doesn't take every left-out post, and a Jev dearer than that.
-    jevPrice = 0.2115;
-    jevCharge = 0.00058;
+    // A project’s sample of 100 leaves matches outside it, and its four requests fit in the limit.
+    const selectionId = await walked([...many(10, { kept: true }), ...many(100, { says: 'A heron stood there.' }), ...many(100)], { leftOut: 100 });
+    // Dearer than its price said.
+    jevCharge = 0.007;
     const { check } = await checked(selectionId, { words: ['heron'], commonToo: ['heron'], seed: 7 });
     const { selected, leftOut } = check.measurement;
     expect(check.asked).toBeGreaterThan(selected.asked + leftOut.asked);
     expect([selected.answered, leftOut.answered]).toEqual([selected.asked, leftOut.asked]);
     expect(check.answered).toBeLessThan(check.asked);
-  }, 120_000);
+  });
 });

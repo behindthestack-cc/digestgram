@@ -265,27 +265,34 @@ describe('a check of criteria that isn’t sure', () => {
 
 describe('a digest’s check before it begins', () => {
   it('starts none without a key, or where it is deleted before its check begins', async () => {
-    const { selectionId } = await t.walked();
-    await appOn(false);
-    const id = await digest(selectionId);
-    await appOn(null);
-    const runId = t.db.listRuns().find((r) => r.digestId === id)!.id;
-    const { checkForDigest } = await import('../src/server/scopeCheck/ofCriteria.js');
     const { getDb } = await import('../src/server/sqlite.js');
-    t.gate.reset();
+    const { checkForDigest } = await import('../src/server/scopeCheck/ofCriteria.js');
+    const { warm } = await import('../src/server/scopeCheck/facts.js');
+    /** A digest written while the check was off: none is kept of its selection. */
+    const without = async () => {
+      const { selectionId } = await t.walked();
+      await appOn(false);
+      const id = await digest(selectionId);
+      await appOn(null);
+      await warm(selectionId);
+      return { selectionId, runId: t.db.listRuns().find((r) => r.digestId === id)!.id };
+    };
+    const kept = (runId: string) => getDb().prepare('SELECT check_id, why FROM checks_of_runs WHERE run_id = ?').get(runId);
+    const first = await without();
+    const second = await without();
+
     t.secrets.setSecret('llm.apiKey', null);
-    checkForDigest(runId, selectionId);
+    checkForDigest(first.runId, first.selectionId);
     // What is kept with the digest: the route alone would name a missing key too.
-    const kept = () => getDb().prepare('SELECT check_id, why FROM checks_of_runs WHERE run_id = ?').get(runId);
-    await vi.waitFor(() => expect(kept()).toMatchObject({ check_id: null, why: expect.stringContaining('OpenRouter key') }));
+    await vi.waitFor(() => expect(kept(first.runId)).toMatchObject({ check_id: null, why: expect.stringContaining('OpenRouter key') }));
     t.secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
 
-    const made = () => t.db.listRuns().filter((r) => r.kind === 'scope_check').length;
-    const before = made();
-    checkForDigest(runId, selectionId);
-    getDb().prepare('DELETE FROM checks_of_runs WHERE run_id = ?').run(runId); // as the deletion of its digest does
-    await new Promise((r) => setTimeout(r, 100));
-    expect(made()).toBe(before);
-    expect(t.gate.asks).toEqual([]);
+    checkForDigest(first.runId, first.selectionId);
+    getDb().prepare('DELETE FROM checks_of_runs WHERE run_id = ?').run(first.runId); // as the deletion of its digest does
+    // Started after it, with the same steps to go: once this one has its check, the first has ended.
+    checkForDigest(second.runId, second.selectionId);
+    await vi.waitFor(() => expect(kept(second.runId)).toMatchObject({ check_id: expect.any(String) }));
+    expect(t.db.listRuns().filter((r) => r.kind === 'scope_check' && r.selectionId === first.selectionId)).toEqual([]);
+    await t.settled();
   });
 });
