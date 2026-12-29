@@ -490,6 +490,10 @@ _Avoid_: quota, rate limit (that is about too many requests at once)
 The share of the weekly usage limit at which Digestgram asks the Claude subscription nothing further, so that the user's own work has room. The user can change it or turn it off.
 _Avoid_: usage limit (that is Anthropic's), cap
 
+**Paid extra usage**:
+What a plan can allow after its usage limit is reached: further requests, which cost the user dollars. Digestgram never goes on with it. It counts as the limit being reached.
+_Avoid_: overage, credit (that is OpenRouter's)
+
 **Cancel request**:
 A request to stop a running run. It is taken only while Digestgram is working on that run. A walk honours it while the walk is under way, while Jev is asked the criteria after a walk with a walk topic of its own, and while the digest's readers read, once the step in progress finishes; a request that arrives after the writer has started is refused.
 _Avoid_: abort, stop
