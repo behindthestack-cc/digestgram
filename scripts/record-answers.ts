@@ -2,7 +2,7 @@
  * Writes down what the app answers on a database: every route that reads stored data, the
  * replay of every run, and what is answered once digests and then projects were deleted.
  *
- *   npx tsx scripts/record-answers.ts <database file> <output folder> [--without-added-fields] [--parts]
+ *   npx tsx scripts/record-answers.ts <database file> <output folder> [--without-added-fields] [--parts] [--modules]
  *
  * The given file is never opened. It is copied, with its -wal file, to a throwaway folder, and
  * the app works on the copy. Recording one database before and after a change and comparing
@@ -12,12 +12,30 @@
  * digest was made from are recorded too (tests/recorded/api-0.5.0/; a database from before them has
  * no such answers to compare).
  *
+ * With --modules, what the app says about analyses, comments, scope checks, trials, what is new,
+ * saved prompts and exports is recorded too, into `modules/`: every GET route of these, and the
+ * POST routes that only calculate (estimates and costs), with fixed requests. No model and no
+ * Telegram is asked: the list of models and their prices are invented and every other request out
+ * of the machine fails. Left out: GET /api/models and /api/telegram/search (they ask OpenRouter
+ * and Telegram), GET /api/status (keys and login of this machine), and every POST that starts a
+ * run, asks a model or stores something.
+ *
  * With --without-added-fields, the fields listed in tests/helpers/addedFields.ts are left out, as
  * the tests need it to compare with tests/recorded/, which was made before they were added.
  * A request listed there as refused today must be refused, and its answer of then is written.
  *
  * It runs with the code of older and newer versions, whose tables differ, so it knows no table
- * and no SQL: only CONFIG_PATH and the config file, `buildApp`, `getDb` and the replay.
+ * and no SQL: only CONFIG_PATH and the config file, `buildApp`, `getDb` and the replay. The one
+ * exception, with --modules: no answer of the app names a trial, so their ids are read from the
+ * table `trials`, and none are asked for where there is no such table.
+ *
+ * To record with the code of an older version, run it in a worktree of that commit: copy this file
+ * to its `scripts/` and `tests/helpers/unzip.ts` (and, for --without-added-fields,
+ * `tests/helpers/addedFields.ts`) to its `tests/helpers/`, then run it there as above, e.g.
+ *
+ *   git worktree add /tmp/old <commit> && ln -s "$PWD/node_modules" /tmp/old/node_modules
+ *   cp scripts/record-answers.ts /tmp/old/scripts/ && cp tests/helpers/unzip.ts /tmp/old/tests/helpers/
+ *   (cd /tmp/old && npx tsx scripts/record-answers.ts <database file> <output folder> --parts --modules)
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -25,6 +43,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import type { TakingOut } from '../tests/helpers/addedFields.js';
+import { unzip } from '../tests/helpers/unzip.js';
 
 /** What config/config.yaml and .env could put into an answer; the recorder takes none of it. */
 const SECRET_ENV = ['TELEGRAM_API_ID', 'TELEGRAM_API_HASH', 'TELEGRAM_PHONE', 'OPENROUTER_API_KEY'];
@@ -91,9 +110,17 @@ class Book {
   async get(url: string, instead: (given: Answer) => Answer = (given) => given): Promise<any> {
     const res = await this.app.inject({ method: 'GET', url });
     const type = String(res.headers['content-type'] ?? '');
-    const body = type.startsWith('application/json') ? res.json() : res.payload;
+    const body = type.startsWith('application/json') ? res.json() : type === 'application/zip' ? zipped(res) : res.payload;
     // A page is kept line by line, so that a difference shows where it is.
     this.add(`GET ${url}`, instead({ status: res.statusCode, type, body: typeof body === 'string' ? body.split('\n') : body }));
+    return body;
+  }
+
+  /** Asks a route that only calculates, and writes down what it was asked with and what it said. */
+  async post(url: string, payload: object): Promise<any> {
+    const res = await this.app.inject({ method: 'POST', url, payload });
+    const body = res.json();
+    this.add(`POST ${url} ${JSON.stringify(payload)}`, { status: res.statusCode, type: String(res.headers['content-type']), body });
     return body;
   }
 
@@ -122,6 +149,12 @@ class Book {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, `${layout(this.answers, 0)}\n`);
   }
+}
+
+/** An export by its files, each with its content, so that a difference shows where it is. */
+function zipped(res: { headers: Record<string, unknown>; rawPayload: Buffer }): unknown {
+  const files = Object.entries(unzip(res.rawPayload)).sort(([a], [b]) => (a < b ? -1 : 1));
+  return { as: res.headers['content-disposition'], files: Object.fromEntries(files.map(([name, text]) => [name, text.split('\n')])) };
 }
 
 /** JSON with one post, channel, run or event to a line; a list of nothing but their numbers is one line. */
@@ -239,7 +272,269 @@ async function recordParts(
   }
 }
 
-async function recordAll(app: FastifyInstance, replay: Replay, out: string, added?: TakingOut, parts = false): Promise<void> {
+/** What the analyses, comment sets and scope checks have besides the answers of their own routes. */
+interface Named {
+  id: string;
+  [more: string]: any;
+}
+
+/** The ids that the lists of a project name, for what is asked about each of them. */
+interface Ids {
+  projects: Named[];
+  collections: Named[];
+  selections: (Named & { projectId: string })[];
+  analyses: (Named & { projectId: string })[];
+  digests: Named[];
+  sets: Named[];
+  checks: Set<string>;
+  refreshes: Set<string>;
+}
+
+const COMMENT_SHOWS = ['support', 'oppose', 'mixed', 'unrelated', 'unsure', 'hostile', 'without'];
+const CHANGE_GROUPS = ['new', 'edited', 'gone', 'same', 'nc-earlier', 'nc-later'];
+const KEPT_GROUPS = ['now-new', 'now-edited', 'now-uncomparable', 'now-otherwise', 'lost-gone', 'lost-edited', 'lost-uncomparable', 'lost-otherwise'];
+
+/** What the requests that only calculate are asked with. */
+const COMMENT_REQUESTS: object[] = [
+  {},
+  { choose: 'newest', share: 50, posts: 'most', most: 3, perPost: 5, total: 50 },
+  { choose: 'most', questions: [{ kind: 'yesno', words: 'Do they agree?' }] },
+];
+const NEW_QUESTIONS: object[] = [
+  { kind: 'yesno', words: 'Do they agree?' },
+  { kind: 'choice', words: 'Which way?', options: ['for', 'against'] },
+];
+const QUESTION = 'Who speaks of the tide?';
+const COLUMNS = [{ name: 'who', type: 'list', values: ['fishers', 'others'] }, { name: 'where', description: 'the place' }];
+const CHECK_REQUESTS: object[] = [
+  { question: QUESTION },
+  { question: QUESTION, columns: COLUMNS, selected: 3, leftOut: 3, words: ['tide'], postQuestion: 'Does it speak of the tide?' },
+];
+
+const unique = <T>(items: T[]): T[] => [...new Set(items)];
+
+/** The prompts, settings and what the lists of each project name. */
+async function recordLists(book: Book, projects: Named[]): Promise<Ids> {
+  const ids: Ids = { projects, collections: [], selections: [], analyses: [], digests: [], sets: [], checks: new Set(), refreshes: new Set() };
+  await book.get('/api/version');
+  await book.get('/api/scope-check/settings');
+  const { prompts } = await book.get('/api/prompts');
+  for (const { id } of [...prompts, { id: 'unknown' }]) await book.get(`/api/prompts/${id}`);
+  for (const { id: projectId } of [...projects, { id: 'unknown' }]) {
+    const { analyses = [] } = await book.get(`/api/projects/${projectId}/analyses`);
+    ids.analyses.push(...analyses.map((a: Named) => ({ ...a, projectId })));
+    await book.get(`/api/projects/${projectId}/digest-prompt`);
+  }
+  for (const { id: projectId } of projects) {
+    const { collections = [] } = (await book.get(`/api/projects/${projectId}/collections`)) ?? {};
+    ids.collections.push(...collections);
+    ids.selections.push(...collections.flatMap((c: Named) => c.selections.map((s: Named) => ({ ...s, projectId }))));
+    const { digests = [] } = await book.get(`/api/digests?projectId=${projectId}`);
+    ids.digests.push(...digests.map((d: Named) => ({ ...d, projectId })));
+  }
+  const { runs } = await book.get('/api/runs');
+  for (const run of runs) if (run.stats?.scopeCheckId) ids.checks.add(run.stats.scopeCheckId);
+  return ids;
+}
+
+/** What changed between two collections of a line, and the refreshes of each. */
+async function recordCollection(book: Book, id: string, ids: Ids): Promise<void> {
+  const { refreshes = [] } = await book.get(`/api/collections/${id}/line`);
+  for (const refresh of refreshes) ids.refreshes.add(refresh.id);
+  const { collections = [] } = await book.get(`/api/collections/${id}/changes`);
+  for (const other of collections) {
+    if (other.id !== id) await recordChanges(book, `/api/changes/${other.id}/${id}`);
+  }
+}
+
+async function recordChanges(book: Book, base: string): Promise<void> {
+  const compared = await book.get(base);
+  if (!compared.changes) return;
+  const reasons = compared.changes.posts.notComparable.map((n: { side: string; reason: string }) => `nc-${n.side}-${n.reason}`);
+  for (const group of unique([...CHANGE_GROUPS, ...reasons, 'unknown'])) await book.get(`${base}/posts?group=${group}`);
+  for (const first of compared.selections.earlier) {
+    for (const second of compared.selections.later) {
+      const pair = `first=${first.id}&second=${second.id}`;
+      await book.get(`${base}/selections?${pair}`);
+      for (const group of KEPT_GROUPS) await book.get(`${base}/posts?group=${group}&${pair}`);
+    }
+  }
+}
+
+/** Every analysis: its page, findings, what is new in it and its export. */
+async function recordAnalysis(book: Book, id: string, numbersOf: Map<string, number[]>, ids: Ids): Promise<void> {
+  const base = `/api/analyses/${id}`;
+  await book.get(base);
+  const numbers = numbersOf.get(id) ?? [];
+  for (const n of [...numbers, 0]) await book.get(`${base}/findings/${n}/post`);
+  for (const part of ['/deletion', '/missing-parts', '/rewrite']) await book.get(base + part);
+  const { check } = (await book.get(`${base}/scope-check`)) ?? {};
+  if (check) ids.checks.add(check.id);
+  const { news } = await book.get(`${base}/news`);
+  await book.get(`${base}/news/answer`);
+  await book.get(`${base}/export`);
+  for (const { id: since } of news?.choices ?? []) {
+    await book.get(`${base}/news?since=${since}`);
+    await book.get(`${base}/news/answer?since=${since}`);
+    await book.get(`${base}/export?since=${since}`);
+    for (const [of, found] of [['now', numbers], ['before', numbersOf.get(since) ?? []]] as const) {
+      for (const n of found) await book.get(`${base}/news/versions?since=${since}&of=${of}&finding=${n}`);
+    }
+  }
+}
+
+/** The requests for the price of a question: plain, with columns, with a set of comments, and of the posts of a result. */
+function questionRequests(selection: Ids['selections'][number], ids: Ids, sets: Named[]): object[] {
+  const results = ids.analyses.filter((a) => a.projectId === selection.projectId);
+  return [
+    {},
+    { question: QUESTION, columns: COLUMNS, draw: 7 },
+    { question: QUESTION, language: 'de', hideOrigin: true },
+    ...sets.flatMap((s) => [
+      { question: QUESTION, comments: { set: s.id } },
+      { question: QUESTION, comments: { set: s.id, onlyPosts: true } },
+    ]),
+    ...results.map((a) => ({ question: QUESTION, only: { kind: 'analysis', id: a.id } })),
+  ];
+}
+
+/** The forms of a question of a selection: plain, from an earlier one, and from the posts of a result. */
+function formQueries(selection: Ids['selections'][number], ids: Ids): string[] {
+  const results = ids.analyses.filter((a) => a.projectId === selection.projectId);
+  const digests = ids.digests.filter((d) => d.projectId === selection.projectId);
+  return [
+    '',
+    '?made=1',
+    ...results.flatMap((a) => [`?from=${a.id}`, `?after=analysis:${a.id}`]),
+    ...digests.map((d) => `?after=digest:${d.id}`),
+  ];
+}
+
+async function recordSelection(book: Book, selection: Ids['selections'][number], ids: Ids): Promise<void> {
+  const base = `/api/selections/${selection.id}`;
+  await book.get(`${base}/analyses`);
+  const { sets = [] } = await book.get(`${base}/comments`);
+  ids.sets.push(...sets);
+  for (const path of ['/comments/posts', '/comments/read', '/digest-prompt', '/made-for', '/scope-check-switch']) await book.get(base + path);
+  for (const query of formQueries(selection, ids)) await book.get(`${base}/question-form${query}`);
+  for (const body of COMMENT_REQUESTS) {
+    await book.post(`${base}/comments/estimate`, body);
+    await book.post(`${base}/comments/cost`, body);
+  }
+  for (const body of questionRequests(selection, ids, sets)) await book.post(`${base}/question-estimate`, body);
+  const asked = ids.analyses.filter((a) => a.projectId === selection.projectId).map((a) => ({ question: a.question }));
+  for (const body of [...CHECK_REQUESTS, ...asked]) {
+    // Without a seed the sample is drawn anew each time.
+    await book.post(`${base}/scope-checks/estimate`, { seed: 5, ...body });
+    const { check } = await book.post(`${base}/scope-checks/find`, body);
+    if (check) ids.checks.add(check.id);
+  }
+}
+
+async function recordComments(book: Book, id: string): Promise<void> {
+  const base = `/api/comments/${id}`;
+  const { set } = await book.get(base);
+  for (const path of ['/deletion', '/export', '/judgement', '/examples']) await book.get(base + path);
+  for (const body of NEW_QUESTIONS) await book.post(`${base}/questions/cost`, body);
+  if (!set) return;
+  const own = set.questions.flatMap((q: { id: string; values: { key: string }[] }) => [...q.values.map((v) => v.key), 'without'].map((v) => `q:${q.id}:${v}`));
+  for (const { postId } of set.posts) {
+    await book.get(`${base}/examples?post=${postId}`);
+    const { comments = [], next } = await book.get(`${base}/posts/${postId}`);
+    const before = next ?? comments.at(-1)?.msgId;
+    if (before !== undefined) await book.get(`${base}/posts/${postId}?before=${before}`);
+    for (const show of unique([...COMMENT_SHOWS, ...own])) await book.get(`${base}/posts/${postId}?show=${encodeURIComponent(show)}`);
+  }
+}
+
+async function recordCheck(book: Book, id: string): Promise<void> {
+  const base = `/api/scope-checks/${id}`;
+  for (const path of ['', '/way-out', '/prefill', '/posts', '/posts?page=2']) await book.get(base + path);
+  for (const group of ['selected', 'left_out']) await book.get(`${base}/posts?group=${group}`);
+  for (const match of ['yes', 'no', 'none', 'differ']) await book.get(`${base}/posts?match=${match}`);
+}
+
+/** The findings of each analysis by number, which the other requests about one name. */
+async function findingsNumbers(book: Book, ids: Ids): Promise<Map<string, number[]>> {
+  const numbers = new Map<string, number[]>();
+  for (const { id } of ids.analyses) {
+    const { findings = [] } = await book.get(`/api/analyses/${id}/findings`);
+    numbers.set(id, findings.map((f: { number: number }) => f.number));
+  }
+  return numbers;
+}
+
+/** The routes of analyses, comments, scope checks, trials, what is new, saved prompts and exports. */
+async function recordModules(newBook: (file: string) => Book, out: string, projects: Named[], trialIds: string[]): Promise<void> {
+  const write = async (file: string, ask: (book: Book) => Promise<unknown>) => {
+    const book = newBook(`modules/${file}`);
+    await ask(book);
+    book.write(out);
+  };
+  let ids!: Ids;
+  await write('lists.json', async (book) => (ids = await recordLists(book, projects)));
+  let numbers!: Map<string, number[]>;
+  await write('findings.json', async (book) => (numbers = await findingsNumbers(book, ids)));
+  for (const { id } of ids.collections) await write(`collections/${fileName(id)}`, (book) => recordCollection(book, id, ids));
+  for (const { id } of [...ids.analyses, { id: 'unknown' }]) {
+    await write(`analyses/${fileName(id)}`, (book) => recordAnalysis(book, id, numbers, ids));
+  }
+  for (const selection of ids.selections) await write(`selections/${fileName(selection.id)}`, (book) => recordSelection(book, selection, ids));
+  for (const id of [...ids.sets.map((s) => s.id), 'unknown']) await write(`comments/${fileName(id)}`, (book) => recordComments(book, id));
+  for (const { id } of [...ids.digests, { id: 'unknown' }]) {
+    await write(`digests/${fileName(id)}`, async (book) => {
+      await book.get(`/api/digests/${id}/changes`);
+      await book.get(`/api/digests/${id}/export`);
+      const { check } = await book.get(`/api/digests/${id}/scope-check`);
+      if (check) ids.checks.add(check.id);
+    });
+  }
+  for (const id of [...ids.checks, 'unknown']) await write(`checks/${fileName(id)}`, (book) => recordCheck(book, id));
+  for (const id of [...trialIds, 'unknown']) await write(`trials/${fileName(id)}`, (book) => book.get(`/api/trials/${id}`));
+  for (const id of [...ids.refreshes, 'unknown']) await write(`refreshes/${fileName(id)}`, (book) => book.get(`/api/refreshes/${id}`));
+}
+
+/** The model ids that the config and the stored runs name. */
+async function modelsNamed(app: FastifyInstance, config: unknown): Promise<string[]> {
+  const names = new Set<string>();
+  const look = (value: unknown, key: string): void => {
+    if (typeof value === 'string') {
+      if (value && /model|^jev$|^planner$|^filter$|^writer$|^reader$|^reconciler$/i.test(key)) names.add(value);
+    } else if (value && typeof value === 'object') {
+      for (const [k, v] of Object.entries(value)) look(v, key === 'models' ? key + k : k);
+    }
+  };
+  look(config, '');
+  const res = await app.inject({ method: 'GET', url: '/api/runs' });
+  for (const run of res.json().runs) look(run.stats?.models, 'models');
+  return [...names].sort();
+}
+
+/**
+ * Every request out of the machine fails, except for the list of models: that one is answered with
+ * invented prices, so that the costs are calculated and are the same in every recording.
+ */
+function inventedPrices(models: () => string[]): () => void {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (!/\/models(\?|$)/.test(url)) throw new Error('record-answers asks no one outside');
+    const data = models().map((id) => ({ id, name: id, context_length: 128_000, top_provider: { max_completion_tokens: 32_000 }, pricing: { prompt: '0.000001', completion: '0.000002' } }));
+    return new Response(JSON.stringify({ data }), { headers: { 'content-type': 'application/json' } });
+  };
+  return () => {
+    globalThis.fetch = real;
+  };
+}
+
+async function recordAll(
+  app: FastifyInstance,
+  replay: Replay,
+  out: string,
+  added?: TakingOut,
+  parts = false,
+  modules?: { trialIds: string[] },
+): Promise<void> {
   const newBook = (file: string, before?: Book) => new Book(app, file, before, added);
   const projects = newBook('projects.json');
   const { projects: listed } = await projects.get('/api/projects');
@@ -278,6 +573,12 @@ async function recordAll(app: FastifyInstance, replay: Replay, out: string, adde
   }
 
   if (parts) await recordParts(newBook, out, listed.map((p: { id: string }) => p.id), [...digests.keys()]);
+  if (modules) {
+    // A key, so that the app says the price of a request and not that it has none. It is never sent.
+    process.env.OPENROUTER_API_KEY = 'record-answers-invented-key';
+    await recordModules(newBook, out, listed, modules.trialIds);
+    delete process.env.OPENROUTER_API_KEY;
+  }
 
   // From here on the (copied) database changes. First: what a run answers once its digest is gone.
   const deleted = [...digests.values()].filter((d) => runIds.has(d.runId));
@@ -314,7 +615,7 @@ let used = false;
  * Records `databaseFile` into the folder `out`, which must be new or empty. Once per process:
  * the app opens one database and keeps it.
  */
-export async function record(databaseFile: string, out: string, added?: TakingOut, parts = false): Promise<void> {
+export async function record(databaseFile: string, out: string, added?: TakingOut, parts = false, modules = false): Promise<void> {
   if (used) throw new Error('record() works once per process: the app keeps the first database it opened.');
   used = true;
   if (!fs.statSync(databaseFile, { throwIfNoEntry: false })?.isFile()) throw new Error(`No database file at ${databaseFile}.`);
@@ -334,17 +635,28 @@ export async function record(databaseFile: string, out: string, added?: TakingOu
       JSON.stringify({ storage: { dbPath: copy, sessionPath: path.join(tmp, 'telegram.session') } }),
     );
 
+    let models: string[] = [];
+    const restoreFetch = modules ? inventedPrices(() => models) : undefined;
+
     const { getDb } = await import('../src/server/db.js');
     const { buildApp } = await import('../src/server/api.js');
     const { replayWriterInput } = await import('../src/server/pipeline/replay.js');
     getDb(); // opens the copy and brings it up to date
     const app = buildApp();
+    let trialIds: string[] = [];
+    if (modules) {
+      const { getConfig } = await import('../src/server/config.js');
+      models = await modelsNamed(app, getConfig());
+      const table = getDb().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'trials'").get();
+      if (table) trialIds = (getDb().prepare('SELECT id FROM trials ORDER BY id').all() as { id: string }[]).map((t) => t.id);
+    }
     // Up to 0.10.0 the app answers some odd limits with 500 and logs it. The answer is recorded, so the log is noise.
     const logError = console.error;
     console.error = (...args: unknown[]) => void (args[0] === '[api]' || logError(...args));
     try {
-      await recordAll(app, replayWriterInput, out, added, parts);
+      await recordAll(app, replayWriterInput, out, added, parts, modules ? { trialIds } : undefined);
     } finally {
+      restoreFetch?.();
       console.error = logError;
       await app.close();
       getDb().close();
@@ -360,14 +672,14 @@ export async function record(databaseFile: string, out: string, added?: TakingOu
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [databaseFile, out, ...flags] = process.argv.slice(2);
-  if (!databaseFile || !out || flags.some((f) => f !== '--without-added-fields' && f !== '--parts')) {
-    console.error('Usage: npx tsx scripts/record-answers.ts <database file> <output folder> [--without-added-fields] [--parts]');
+  if (!databaseFile || !out || flags.some((f) => !['--without-added-fields', '--parts', '--modules'].includes(f))) {
+    console.error('Usage: npx tsx scripts/record-answers.ts <database file> <output folder> [--without-added-fields] [--parts] [--modules]');
     process.exit(1);
   }
   const added = flags.includes('--without-added-fields')
     ? import('../tests/helpers/addedFields.js').then((list) => list.takingOut(flags.includes('--parts') ? list.ADDED_FIELDS_050 : list.ADDED_FIELDS, list.REFUSED))
     : Promise.resolve(undefined);
-  added.then((takeOut) => record(databaseFile, out, takeOut, flags.includes('--parts'))).then(
+  added.then((takeOut) => record(databaseFile, out, takeOut, flags.includes('--parts'), flags.includes('--modules'))).then(
     () => process.exit(0),
     (err) => {
       console.error(err);
