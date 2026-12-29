@@ -13,6 +13,7 @@ import { JudgeList } from './JudgeList';
 import { judgeWords, youWords } from '../../shared/scopeJudgeWords';
 import { runningWords } from './words';
 import { WayOut } from './WayOut';
+import { spentAnything } from '../../shared/subscription';
 
 export function ScopeCheckCard({
   check,
@@ -61,7 +62,7 @@ export function ScopeCheckCard({
     return (
       <p data-scope-card className="text-[12.5px] break-words text-muted">
         {check.status === 'cancelled' ? 'The check was cancelled.' : `The check failed: ${check.error ?? 'no reason was recorded.'}`}
-        {check.costUsd > 0 ? ` ${costSentence(check.costUsd)}` : ''} Your question can be asked as before.
+        {spentAnything(check) ? ` ${costSentence(check)}` : ''} Your question can be asked as before.
       </p>
     );
   }
@@ -110,7 +111,7 @@ export function ScopeCheckCard({
         ) : null}
         <WayOut checkId={check.id} answers={check.toJudge?.map((p) => p.matters).join()} />
         <p>
-          {costSentence(check.costUsd)}{' '}
+          {costSentence(check)}{' '}
           <a className="text-accent underline" href={`#/scope-check/${check.id}`}>
             Details of the check{check.larger ? ', and a larger sample' : ''}
           </a>

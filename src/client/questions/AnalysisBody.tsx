@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Ban, BookOpen } from 'lucide-react';
-import { Button, Callout, Card, formatDateTime, formatNumber, formatUsd } from '../ui';
+import { Button, Callout, Card, formatDateTime, formatNumber } from '../ui';
 import { SaveAsPrompt } from './SaveAsPrompt';
 import { ExportButton } from '../export/ExportButton';
 import { Findings, isDated } from './Findings';
@@ -52,6 +52,7 @@ import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import type { NewsView } from '../../shared/findingNews';
 import type { RunEvent, RunSummary } from '../../shared/types';
+import { modelName, priceWords } from '../../shared/subscription';
 
 export function AnalysisBody({
   analysis: a,
@@ -232,15 +233,15 @@ export function AnalysisBody({
           </p>
         ) : null}
         <p className="text-[12.5px] break-words text-muted">
-          Read by the model <span className="font-mono [overflow-wrap:anywhere]">{a.reader}</span>
+          Read by the model <span className="font-mono [overflow-wrap:anywhere]">{modelName(a.reader)}</span>
           {a.answer?.model ? (
             <>
               {' '}
-              · answer by <span className="font-mono [overflow-wrap:anywhere]">{a.answer.model}</span>
+              · answer by <span className="font-mono [overflow-wrap:anywhere]">{modelName(a.answer.model)}</span>
             </>
           ) : null}{' '}
           · in {a.language}
-          {run ? ` · cost ${formatUsd(a.costUsd)}${estimatedWords(a)}` : ''}
+          {run ? ` · cost ${priceWords(a.costUsd, a.subscriptionTokens)}${estimatedWords(a)}` : ''}
           {a.runId ? (
             <>
               {' · '}
@@ -507,7 +508,7 @@ function Unread({
           {a.comments?.deleted ? <p>{MISSING_PARTS_GONE}</p> : null}
           {a.readerRefused && !a.comments?.deleted ? (
             <p className="break-words [overflow-wrap:anywhere]">
-              To use another reader model than <span className="font-mono">{a.reader}</span>, choose “Ask again with changes” above: the form is
+              To use another reader model than <span className="font-mono">{modelName(a.reader)}</span>, choose “Ask again with changes” above: the form is
               filled in, and the model is under “More”.
             </p>
           ) : null}

@@ -2,8 +2,9 @@
 
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
-import { Button, Stat, formatNumber, formatUsd } from '../ui';
+import { Button, Stat, formatNumber } from '../ui';
 import { JobPage, type JobProps } from '../runs/JobPage';
+import { priceWords } from '../../shared/subscription';
 
 export function ScopeCheckRun(props: JobProps) {
   const { run } = props;
@@ -31,7 +32,7 @@ export function ScopeCheckRun(props: JobProps) {
         <>
           <Stat label={ofCriteria ? 'Posts judged' : 'Posts to ask'} value={formatNumber(estimate?.posts)} />
           <Stat label="Requests" value={formatNumber(run.stats.cost.jevCalls + run.stats.cost.chatCalls)} />
-          <Stat label="Cost" value={formatUsd(run.stats.cost.totalUsd)} hint="For this check only." />
+          <Stat label="Cost" value={priceWords(run.stats.cost.totalUsd, run.stats.cost.subscriptionTokens)} hint="For this check only." />
         </>
       }
     />

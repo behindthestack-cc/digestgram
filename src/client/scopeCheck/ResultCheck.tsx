@@ -14,6 +14,7 @@ import { asksAgain } from '../runs/follow';
 import { TRYING } from '../runs/NotLoaded';
 import { scopeApi } from './api';
 import { youWords } from '../../shared/scopeJudgeWords';
+import { spentAnything } from '../../shared/subscription';
 
 const POLL_MS = 1500;
 
@@ -66,7 +67,7 @@ export function ResultCheckView({ of, linked, onlyCommented, busy, error, onStar
       <div className="space-y-2">
         <p className="text-[13px] break-words text-muted">
           {check.status === 'cancelled' ? 'The scope check was cancelled.' : `The check failed: ${check.error ?? 'no reason was recorded.'}`}
-          {check.costUsd > 0 ? ` ${costSentence(check.costUsd)}` : ''} {linkTo(check.id)}
+          {spentAnything(check) ? ` ${costSentence(check)}` : ''} {linkTo(check.id)}
         </p>
         {button}
       </div>
@@ -85,7 +86,7 @@ export function ResultCheckView({ of, linked, onlyCommented, busy, error, onStar
           {warning.unusual} {numbers} {byHand}
         </p>
         <p className="mt-1">
-          {warning.tryThis} {costSentence(check.costUsd)} {linkTo(check.id)}
+          {warning.tryThis} {costSentence(check)} {linkTo(check.id)}
         </p>
       </Callout>
     );
@@ -106,7 +107,7 @@ export function ResultCheckView({ of, linked, onlyCommented, busy, error, onStar
       {numbers} {byHand ? `${byHand} ` : ''}
       {ownWriter ? `${OWN_WRITER} ` : ''}
       {onlyCommented ? `${ABOUT_ALL_POSTS} ` : ''}
-      {costSentence(check.costUsd)} {linkTo(check.id)}
+      {costSentence(check)} {linkTo(check.id)}
     </p>
   );
   // One whose second model couldn’t be asked can be made again: that is said right above the button.

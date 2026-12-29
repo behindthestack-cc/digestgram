@@ -36,4 +36,5 @@ export type WalkTopicCost = {
 export interface WalkTopicSuggestion {
   walkTopic: WalkTopic | null;
   costUsd: number;
+  subscriptionTokens?: number;
 }

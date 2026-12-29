@@ -361,6 +361,8 @@ export interface RunCost {
   chatOutputTokens: number;
   chatCostUsd: number;
   totalUsd: number;
+  /** Used on the Claude subscription, which costs no dollars; absent where nothing was asked there. */
+  subscriptionTokens?: number;
 }
 
 /**
@@ -392,7 +394,7 @@ export interface RunStats {
   /** Of a digest that wasn't written because no further request would be answered. */
   stopped?: true;
   /** Of a digest that goes on from a stopped one: that run, and what it and those before it cost. */
-  continues?: { runId: Id; costUsd: number };
+  continues?: { runId: Id; costUsd: number; subscriptionTokens?: number };
   /** The window this run read, in hours. Absent on runs stored before it was recorded. */
   lookbackHours?: number;
   /** What a job that asks Jev expected before it started; absent on other runs. */
@@ -523,6 +525,7 @@ export interface DigestMeta {
   /** Only of a short or a long digest, whose document says so; a medium one's is as before (#112). */
   length?: DigestLength;
   costUsd: number;
+  subscriptionTokens?: number;
   generatedAt: string;
   depth: number;
   /** Of a combined selection only (#162): what the writer had of each side, and cited. */

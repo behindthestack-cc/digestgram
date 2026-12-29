@@ -1,7 +1,9 @@
 import React from 'react';
 import { RefreshCw } from 'lucide-react';
-import { Button, Callout, Card, CardHeader, Pill, formatUsd } from './ui';
+import { Button, Callout, Card, CardHeader } from './ui';
 import type { SampleResponse } from '../shared/planner';
+import { priceWords } from '../shared/subscription';
+import { PlannerSpend } from './PlannerSpend';
 
 /**
  * The settings step's sample paragraph: what the writer drafts from a few posts of the chosen
@@ -14,6 +16,7 @@ export function SamplePanel({
   error,
   canRegenerate,
   spendUsd,
+  spendTokens,
   onRegenerate,
 }: {
   sample: SampleResponse | null;
@@ -21,6 +24,7 @@ export function SamplePanel({
   error: string | null;
   canRegenerate: boolean;
   spendUsd: number;
+  spendTokens?: number;
   onRegenerate: () => void;
 }) {
   return (
@@ -30,19 +34,22 @@ export function SamplePanel({
         subtitle={
           sample && sample.paragraph ? (
             <>
-              from {sample.postsUsed} post{sample.postsUsed === 1 ? '' : 's'} of your seeds · cost {formatUsd(sample.costUsd)}
+              from {sample.postsUsed} post{sample.postsUsed === 1 ? '' : 's'} of your seeds · cost {priceWords(sample.costUsd, sample.subscriptionTokens)}
             </>
           ) : (
             'One paragraph written from a few posts of your seeds, so you can judge the brief by its output.'
           )
         }
         action={
-          <div className="flex items-center gap-2">
-            <Pill tone="accent">Planner spend {formatUsd(spendUsd)}</Pill>
-            <Button size="sm" onClick={onRegenerate} loading={loading} disabled={!canRegenerate && error === null} icon={<RefreshCw className="h-3.5 w-3.5" />}>
-              Regenerate
-            </Button>
-          </div>
+          <PlannerSpend
+            usd={spendUsd}
+            tokens={spendTokens}
+            button={
+              <Button size="sm" onClick={onRegenerate} loading={loading} disabled={!canRegenerate && error === null} icon={<RefreshCw className="h-3.5 w-3.5" />}>
+                Regenerate
+              </Button>
+            }
+          />
         }
       />
       <div className="space-y-3 p-5">

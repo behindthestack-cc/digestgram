@@ -137,6 +137,7 @@ export interface ScopeCheckView {
   wording: number;
   limits: ScopeLimits;
   costUsd: number;
+  subscriptionTokens?: number;
   createdAt: string;
   notSampled: NotSampled;
   /** Of a combined selection (#162): how the drawn samples divide among its origins. */

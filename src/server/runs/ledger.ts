@@ -2,6 +2,7 @@ import { namedJob } from '../db/runChecks.js';
 import { emptyStats, getRun, updateRun } from '../db/runs.js';
 import { publish } from './events.js';
 import { serverIsStopping } from '../stop.js';
+import { priceWords } from '../../shared/subscription.js';
 import { formatUsd } from '../util.js';
 import type { Usage } from '../llm.js';
 import type { UsingJob } from '../../shared/deletion.js';
@@ -147,6 +148,7 @@ export function openRunLedger(runId: Id, around: Around = {}): OpenLedger {
       stats.cost.chatInputTokens += usage.inputTokens;
       stats.cost.chatOutputTokens += usage.outputTokens;
       stats.cost.chatCostUsd += usage.costUsd;
+      if (usage.subscriptionTokens) stats.cost.subscriptionTokens = (stats.cost.subscriptionTokens ?? 0) + usage.subscriptionTokens;
       stats.cost.totalUsd = stats.cost.jevCostUsd + stats.cost.chatCostUsd;
     },
 
@@ -159,7 +161,7 @@ export function openRunLedger(runId: Id, around: Around = {}): OpenLedger {
     // Once the server is stopping no run ends: the next start marks it (failRunningRuns).
     done(said, more) {
       if (serverIsStopping()) return;
-      if (more?.cost !== false) emit('cost', 'info', `Total cost ${formatUsd(stats.cost.totalUsd)}`, { cost: stats.cost });
+      if (more?.cost !== false) emit('cost', 'info', `Total cost ${priceWords(stats.cost.totalUsd, stats.cost.subscriptionTokens, formatUsd)}`, { cost: stats.cost });
       finish('done', said, more?.digestId ?? null);
     },
     fail(message) {

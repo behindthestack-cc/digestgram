@@ -18,6 +18,7 @@ import { scopeApi } from '../scopeCheck/api';
 import { criteriaWith } from '../scopeCheck/suggested';
 import { askedDraft } from '../questions/draft';
 import type { CriteriaSuggestion, SelectionPrefill } from '../../shared/wayOut';
+import { addSpent, type Spent } from '../../shared/subscription';
 
 /** How long after the last move the preview is asked for, in milliseconds. */
 const PAUSE = 250;
@@ -54,7 +55,7 @@ export function NewSelectionPage({
   const [added, setAdded] = useState<string[]>([]);
   const [note, setNote] = useState<string | null>(null);
   /** What all suggestions cost together; null before one was asked for. */
-  const [suggestedUsd, setSuggestedUsd] = useState<number | null>(null);
+  const [suggested, setSuggested] = useState<Spent | null>(null);
   /** The criteria that the check or its last suggestion filled in. */
   const filledCriteria = useRef<Criteria | null>(null);
   const [suggesting, setSuggesting] = useState(false);
@@ -172,7 +173,7 @@ export function NewSelectionPage({
   take.current = (suggestion) => {
     setAdded(suggestion.added);
     setNote(suggestion.note);
-    setSuggestedUsd((usd) => (usd ?? 0) + suggestion.costUsd);
+    setSuggested((before) => addSpent(before ?? { costUsd: 0 }, suggestion));
     if (!settings) return;
     const criteria = criteriaWith(settings.criteria, filledCriteria.current ?? settings.criteria, suggestion);
     filledCriteria.current = suggestion.criteria;
@@ -212,7 +213,7 @@ export function NewSelectionPage({
           A copy of “<span dir="auto">{selectionName(from)}</span>” in {from.projectName || 'this project'} that you can change.
         </p>
       </header>
-      {prefill ? <FromCheckView prefill={prefill} added={added} note={note} costUsd={suggestedUsd} busy={suggesting} onSuggest={suggest} /> : null}
+      {prefill ? <FromCheckView prefill={prefill} added={added} note={note} spent={suggested} busy={suggesting} onSuggest={suggest} /> : null}
       <NewSelectionForm
         preview={preview}
         settings={settings}

@@ -360,11 +360,6 @@
       "count": 1
     }
   },
-  "src/server/interview.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/server/llm.ts": {
     "complexity": {
       "count": 1
@@ -475,11 +470,6 @@
     }
   },
   "src/server/refresh/walkPlan.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/server/sample.ts": {
     "complexity": {
       "count": 1
     }

@@ -208,9 +208,12 @@ describe('a digest stopped while reading', () => {
     await restart();
     await onePostAPart();
     expect(await state(first)).toEqual({ runId: second });
+    // Both attempts used the Claude subscription too, the second one after the first.
+    db.getDb().prepare("UPDATE runs SET stats_json = json_set(stats_json, '$.continues.subscriptionTokens', 70, '$.cost.subscriptionTokens', 500) WHERE id = ?").run(second);
     const third = await continued(second);
     expect(third.status, third.error ?? '').toBe('done');
     expect(readPosts()).toEqual([]);
+    expect(third.stats.continues!.subscriptionTokens).toBe(570);
     // One request of the first attempt was answered and two of the second.
     expect(third.stats.continues!.costUsd).toBeCloseTo(db.getRun(first)!.stats.cost.totalUsd + db.getRun(second)!.stats.cost.totalUsd, 10);
     expect(third.stats.continues!.costUsd).toBeGreaterThan(db.getRun(second)!.stats.cost.totalUsd);

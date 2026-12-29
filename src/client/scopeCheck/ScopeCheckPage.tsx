@@ -4,7 +4,7 @@
 import { OriginSamplesNote } from './OriginSamplesNote';
 import React, { useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
-import { Button, Callout, Card, CardHeader, formatDay, formatDateTime, formatNumber, formatUsd, GrowingTextarea, Select, Spinner } from '../ui';
+import { Button, Callout, Card, CardHeader, formatDay, formatDateTime, formatNumber, GrowingTextarea, Select, Spinner } from '../ui';
 import { countWords } from '../../shared/words';
 import { ABOUT_ALL_POSTS, exampleHeading, knownLeads, notSampledWords, numbersSentence, rangeMeans, rareSentence, readingSentence, resultSentence, shownExamples, SMALLER_WORDS, wideSentence, WONT_SETTLE_WORDS } from '../../shared/scopeCheckWords';
 import { MATCHES_FROM, SCOPE_PAGE_SIZE, type GroupView, type ScopeAskedPost, type ScopeCheckView, type ScopeGroup, type ScopePostPage } from '../../shared/scopeCheck';
@@ -18,6 +18,7 @@ import { PostText } from './PostText';
 import { judgeWords, youWords } from '../../shared/scopeJudgeWords';
 import { SearchWords } from './SearchWords';
 import { WayOut } from './WayOut';
+import { priceWords } from '../../shared/subscription';
 
 const POLL_MS = 1000;
 /** Where `#/scope-check/<id>?posts` leads. */
@@ -329,7 +330,7 @@ export function ScopeCheckDetails({
           </form>
           )}
           <p className="text-[12.5px] break-words text-muted">
-            Seed {check.seed} · {check.model} · {formatUsd(check.costUsd)} · {formatDateTime(check.createdAt)} ·{' '}
+            Seed {check.seed} · {check.model} · {priceWords(check.costUsd, check.subscriptionTokens)} · {formatDateTime(check.createdAt)} ·{' '}
             <a className="text-accent underline" href={`#/run/${check.runId}`}>
               Run log
             </a>

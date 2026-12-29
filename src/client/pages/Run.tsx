@@ -13,7 +13,6 @@ import {
   formatDateTime,
   formatDuration,
   formatNumber,
-  formatUsd,
 } from '../ui';
 import type { ChannelRecord, PostRecord, RunEvent, RunSummary } from '../../shared/types';
 import { RunStatus } from '../runs/RunStatus';
@@ -42,6 +41,7 @@ import { ScopeCheckRun } from '../scopeCheck/ScopeCheckRun';
 import { countWords } from '../../shared/words';
 import { walkCount, type WalkState } from '../../shared/walkCounts';
 import { WalkTopicFunnelNote, funnelRows } from '../walkTopic/runWords';
+import { modelName, priceWords } from '../../shared/subscription';
 
 /**
  * The page of one run. Its state is all about that run, so another one starts it anew. The key is here
@@ -241,7 +241,7 @@ function PageOfRun({ id }: { id: string }) {
           <p className="mt-1 text-[13px] text-muted">
             started {formatDateTime(run.createdAt)}
             {run.stats.durationMs ? ` · took ${formatDuration(run.stats.durationMs)}` : ''}
-            {digest && run.stats.models.writer ? ` · writer ${run.stats.models.writer}` : ''}
+            {digest && run.stats.models.writer ? ` · writer ${modelName(run.stats.models.writer)}` : ''}
           </p>
           <RunResults run={run} />
         </div>
@@ -301,7 +301,7 @@ function PageOfRun({ id }: { id: string }) {
           <Card>
             <CardHeader title="Cost" />
             <div className="grid grid-cols-2 gap-4 p-5">
-              <MiniStat label="total" value={formatUsd(run.stats.cost.totalUsd)} />
+              <MiniStat label="total" value={priceWords(run.stats.cost.totalUsd, run.stats.cost.subscriptionTokens)} />
               <MiniStat label="jev calls" value={run.stats.cost.jevCalls} />
               <MiniStat label="jev tokens" value={formatNumber(run.stats.cost.jevInputTokens)} />
               <MiniStat label="chat calls" value={run.stats.cost.chatCalls} />

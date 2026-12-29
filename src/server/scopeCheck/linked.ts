@@ -1,6 +1,7 @@
 // What a question or a digest says of its check (#148): the check as it is, and once it has ended what
 // was kept of it, so that it can still be told when the check is gone.
 
+import { tokensOf } from '../../shared/subscription.js';
 import { checkOfRun, keepNote, runCheckOfAnalysis, runCheckOfDigest, writtenToOwnInstructions, type RunCheck } from '../db/runChecks.js';
 import type { CheckNote, LinkedCheck } from '../../shared/linkedCheck.js';
 import type { Id } from '../../shared/types.js';
@@ -13,7 +14,7 @@ export function noteOf(checkId: Id): CheckNote | null {
   const { id, runId, status, about, error, postQuestion, ownQuestion, model, limits, costUsd, createdAt, measurement, reading, smaller, toJudge = [] } = view;
   // The posts of the list on the page that nobody has answered for (#167): the others were read.
   const toRead = status === 'done' && postsToRead(measurement, toJudge.filter((p) => p.matters === null).map(() => ({ second: true })));
-  return { id, runId, status, about, error, postQuestion, ownQuestion, model, limits, costUsd, createdAt, measurement, reading, smaller, ...(toRead ? { toRead } : {}) };
+  return { id, runId, status, about, error, postQuestion, ownQuestion, model, limits, costUsd, ...tokensOf(view), createdAt, measurement, reading, smaller, ...(toRead ? { toRead } : {}) };
 }
 
 /** When the run of a check has ended. */

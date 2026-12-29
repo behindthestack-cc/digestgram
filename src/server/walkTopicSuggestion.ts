@@ -5,12 +5,13 @@ import { z } from 'zod';
 import { plannerEffort } from './appSettings.js';
 import { modelOf } from './models/roles.js';
 import { chatJson, repairFor } from './structuredChat.js';
-import { paidUsage } from './usage.js';
+import { paidUsage, zeroUsage } from './usage.js';
 import { LANGUAGES, type LanguageCode } from '../shared/languages.js';
 import { cleaned } from '../shared/brief.js';
 import { channelsForQuestions } from '../shared/silentChannel.js';
 import { walkTopicToSave, type WalkTopic, type WalkTopicSuggestion } from '../shared/walkTopic.js';
 import type { InterviewSummary, LookupResult } from '../shared/planner.js';
+import { spentOf } from '../shared/subscription.js';
 
 const system = (language: LanguageCode): string =>
   [
@@ -54,10 +55,10 @@ export async function suggestWalkTopic(req: {
       { repair: repairFor(user) },
     );
     const offered = res.ok ? walkTopicToSave(res.data.walkTopic) : null;
-    return { walkTopic: offered?.topicStatement && !sameAsCriteria(offered, req.summary) ? offered : null, costUsd: res.usage.costUsd };
+    return { walkTopic: offered?.topicStatement && !sameAsCriteria(offered, req.summary) ? offered : null, ...spentOf(res.usage) };
   } catch (err) {
     // The offer is an extra: without it the interview ends as it did.
     console.warn('[planner] no walk topic offered:', (err as Error).message);
-    return { walkTopic: null, costUsd: paidUsage(err)?.costUsd ?? 0 };
+    return { walkTopic: null, ...spentOf(paidUsage(err) ?? zeroUsage) };
   }
 }

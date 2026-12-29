@@ -253,6 +253,8 @@ describe('POST /api/planner/lookup', () => {
       claude.play({ answers: [{ fixture: 'search', text: good }] });
       const body = (await post({ description })).json();
       expect(body).toMatchObject({ keywords: ['ai news', 'llm'], factSheet: 'AI is big.', searchCount: 1, costUsd: 0, warnings: [] });
+      // Sonnet's tokens and those of the Haiku that did the searching.
+      expect(body.subscriptionTokens).toBe(4 + 1584 + 2833 + 488 + 14102 + 855);
       expect(body.sources).toHaveLength(20);
       expect(body.sources[0]).toEqual({ url: 'https://nodejs.org/id/download/releases', title: 'Node.js Releases', content: '' });
       expect(tools()).toEqual([{ tools: 'WebSearch', allowed: ['WebSearch'] }]);

@@ -25,6 +25,7 @@ import type { QuestionRequest } from './request.js';
 import { inTurns } from '../readers/turns.js';
 import { snapshotFor } from './snapshotFor.js';
 import { questionParts, questionTask } from './task.js';
+import { tokensOf } from '../../shared/subscription.js';
 
 export type StartTrialResult = { ok: true; runId: Id; trialId: Id } | { ok: false; error: string };
 
@@ -189,6 +190,7 @@ export function trialView(id: Id): TrialView | null {
     silent: silentOrigins ? silent.map((p) => ({ ...p, origins: silentOrigins.get(p.postId)?.names ?? [] })) : silent,
     unread: [...unread].map(([why, of]) => ({ why, posts: of.size })),
     costUsd: run.stats.cost.totalUsd,
+    ...tokensOf(run.stats.cost),
     ...(snapshot.comments ? { comments: { read: trial.parts.reduce((n, p) => n + (p.comments?.read ?? 0), 0) } } : {}),
   };
 }

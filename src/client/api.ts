@@ -35,6 +35,7 @@ import type { ColumnSuggestion, CostRange, QuestionBody, QuestionEstimate, Quest
 import type { PostFilter, PostPage, PostScope } from '../shared/postPages';
 import type { LookupChannel, LookupResult, RoundRequest, RoundResponse, SampleRequest, SampleResponse } from '../shared/planner';
 import type { LastPost } from '../shared/silentChannel';
+import { tokensOf, type Spent } from '../shared/subscription';
 
 export interface SeedCandidate extends ChannelCandidate {
   recommended: boolean;
@@ -57,7 +58,8 @@ export class ApiError extends Error {
 }
 
 /** What a failed call still cost, for the wizard's running planner spend. */
-export const paidCost = (err: unknown): number => (err instanceof ApiError ? (err.costUsd ?? 0) : 0);
+export const paidCost = (err: unknown): Spent =>
+  err instanceof ApiError ? { costUsd: err.costUsd ?? 0, ...tokensOf((err.body ?? {}) as Spent) } : { costUsd: 0 };
 
 /** Why a page can't show what its address names; an old link may lead to something deleted. */
 export const loadFailure = (err: unknown): string =>

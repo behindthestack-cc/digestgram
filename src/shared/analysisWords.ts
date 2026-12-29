@@ -164,8 +164,9 @@ export const uncomparedSentence = (answer: WrittenAnswer): string | null =>
   answer.uncompared ? 'Not all findings could be compared with each other, so the same statement or name may stand here twice.' : null;
 
 /** What was estimated before the start, beside the real cost. */
-export function estimatedWords({ estimate }: AnalysisView): string {
-  if (!estimate) return '';
+export function estimatedWords({ estimate, subscriptionTokens }: AnalysisView): string {
+  // The estimate is of dollars: where it expected none and the subscription was asked, it says nothing.
+  if (!estimate || (estimate.costUsd === 0 && subscriptionTokens)) return '';
   return estimate.costUsd === null ? ' (no estimate: the price wasn’t known)' : ` (estimated ${usdRange(estimate.costUsd, estimate.costHighUsd)})`;
 }
 

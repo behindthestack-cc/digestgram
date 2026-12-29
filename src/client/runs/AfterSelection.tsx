@@ -4,13 +4,14 @@
 import React, { useEffect, useState } from 'react';
 import { Ban } from 'lucide-react';
 import { api } from '../api';
-import { Button, Callout, Card, CardHeader, formatNumber, formatUsd } from '../ui';
+import { Button, Callout, Card, CardHeader, formatNumber } from '../ui';
 import { RunStatus } from './RunStatus';
 import { WriteDigest } from '../digests/WriteDigest';
 import { NOTHING, type RunThen } from '../../shared/thenRun';
 import { countWords } from '../../shared/words';
 import type { SelectionDetail } from '../../shared/collections';
 import type { RunSummary } from '../../shared/types';
+import { priceWords } from '../../shared/subscription';
 
 /** `goesOn`: the page leads to continuing the stopped digest, so writing it anew must not look like the main way. */
 export function AfterSelection({ run, selection, goesOn = false }: { run: RunSummary; selection: SelectionDetail; goesOn?: boolean }) {
@@ -118,7 +119,7 @@ export function AskedQuestion({ then, run, cancelling, onCancel }: { then: RunTh
           <RunStatus status={run.status} />
           <span>
             {reading ? `${formatNumber(reading.postsRead)} of ${countWords(reading.posts, 'post')} read · ` : ''}
-            {formatUsd(run.stats.cost.totalUsd)}
+            {priceWords(run.stats.cost.totalUsd, run.stats.cost.subscriptionTokens)}
             {running ? ' so far' : ''}, on top of the cost below
           </span>
           {running ? (

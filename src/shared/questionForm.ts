@@ -152,4 +152,5 @@ export interface QuestionEstimate {
 export interface ColumnSuggestion {
   columns: Column[];
   costUsd: number;
+  subscriptionTokens?: number;
 }
