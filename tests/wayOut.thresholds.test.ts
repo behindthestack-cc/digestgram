@@ -76,3 +76,11 @@ describe('suggested thresholds', () => {
     }
   });
 });
+
+describe('suggested thresholds, of two ways', () => {
+  it('takes the lower relevance when that one lets in fewer other posts', () => {
+    const found = [drawn(0.3, 0.9), drawn(0.9, 0.3), drawn(0.9, 0.9), drawn(0.9, 0.9), drawn(0.9, 0.9)];
+    const others = Array.from({ length: 10 }, () => verdict(0.9, 0.4));
+    expect(suggestThresholds(found, { ...NOW, relevanceThreshold: 0.95, minSignal: 0.95 }, others)).toMatchObject({ relevanceThreshold: 0.3, minSignal: 0.9 });
+  });
+});

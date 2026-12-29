@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { estimateStages, planReading, surelyMatching, type SaidBand, type StageGroup } from '../src/server/scopeCheck/secondStage.js';
+import { estimateStages, planReading, randoms, surelyMatching, type SaidBand, type StageGroup } from '../src/server/scopeCheck/secondStage.js';
+import { largerSample } from '../src/server/scopeCheck/larger.js';
 import { withKnown, type KnownPosts } from '../src/server/scopeCheck/estimate.js';
 import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
 
@@ -178,5 +179,84 @@ describe('what is known to match when models can be wrong', () => {
     const few = surelyMatching(said({ 1: { read: 25, confirmed: 1, jevYes: 0 }, 2: { read: 60, confirmed: 7, jevYes: 0 }, 3: { read: 35, confirmed: 5, jevYes: 0 } }));
     expect(few).toBeLessThanOrEqual(11);
     expect(estimateStages(selected, leftOut, DEFAULT_LIMITS, undefined, known(13, few)).results).toEqual(estimateStages(selected, leftOut, DEFAULT_LIMITS).results);
+  });
+});
+
+describe('the rules of the second stage at their edges', () => {
+  const sure = (read: number, confirmed: number) => group(1000, [0, 0, 0, 0, 0, 0, 1000], [0, 0, 0, 0, 0, 0, read], [0, 0, 0, 0, 0, 0, confirmed]);
+  const none = group(0, [0, 0, 0, 0, 0, 0, 0]);
+  const read = group(400, [40, 40, 40, 40, 40, 40, 40], [10, 30, 40, 40, 40, 40, 20], [0, 3, 10, 20, 30, 35, 19]);
+
+  it('reads more of the selected posts than of as many left-out ones', () => {
+    const [selected, leftOut] = planReading(sure(0, 0), sure(0, 0), 30);
+    expect(selected![6]).toBeGreaterThan(leftOut![6]!);
+  });
+
+  it('never draws more posts than there are', () => {
+    expect(randoms(1).binomial(30, 1)).toBe(30);
+  });
+
+  it('takes the measured share for the posts Jev is sure of where few of them were read', () => {
+    expect(estimate(sure(4, 0), none).selected.high).toBeGreaterThan(200);
+  });
+
+  it('takes Jev’s answer for all it is sure of when the reader said no to five of them and yes to none', () => {
+    expect(estimate(sure(5, 0), none).selected.high).toBe(1000);
+  });
+
+  it('counts nothing as certain when five posts under 0.05 were read and all confirmed', () => {
+    const looks = group(1000, [900, 0, 0, 0, 0, 100, 0], [5, 0, 0, 0, 0, 100], [5, 0, 0, 0, 0, 90]);
+    expect(estimate(looks, none).selected.low).toBe(0);
+  });
+
+  it('takes a slip of a person out of what is certain', () => {
+    const judged = { ...read, bands: read.bands.map((b, h) => (h === 3 ? { ...b, judged: { of: 0, change: 10 } } : b)) };
+    const answers = Array.from({ length: 10 }, () => ({ matters: true, band: 3 }));
+    const low = (said: typeof answers) => estimateStages(read, judged, DEFAULT_LIMITS, 2000, undefined, { answers: said }).leftOut.low;
+    expect(low(answers)).toBeLessThan(low([]));
+  });
+
+  it('ends the range no lower than what surely matches, not than what was said to', () => {
+    const nothing = group(1000, [100, 0, 0, 0, 0, 0, 0], [10]);
+    const known: KnownPosts = { matching: 40, surely: 10, found: 40, foundMatching: 40, foundOpen: 0, rest: { answered: 100, matching: 0, refused: 0 } };
+    expect(estimateStages(read, nothing, DEFAULT_LIMITS, 2000, known).leftOut.low).toBe(10);
+  });
+
+  it('gives no share of a collection without posts', () => {
+    expect(estimate(none, none).share).toBeNull();
+  });
+
+  it('counts a limit that the range just reaches as reached', () => {
+    const half = group(1000, [0, 0, 0, 0, 0, 100, 0], [0, 0, 0, 0, 0, 100], [0, 0, 0, 0, 0, 50]);
+    const { share } = estimate(half, half);
+    const results = (limits: Partial<typeof DEFAULT_LIMITS>) => estimateStages(half, half, { fitsShare: 0.99, mayMissShare: 0.01, tooLittle: 0, ...limits }, 2000).results;
+    expect(results({ fitsShare: share!.high })).toContain('fits');
+    expect(results({ fitsShare: share!.low })).not.toContain('may_miss');
+    expect(results({ mayMissShare: share!.low })).not.toContain('other');
+  });
+
+  it('counts as enough exactly as many matching posts as “too little” names', () => {
+    // All 100 posts were read and confirmed: there are 100 at most.
+    const full = group(100, [0, 0, 0, 0, 0, 100, 0], [0, 0, 0, 0, 0, 100], [0, 0, 0, 0, 0, 100]);
+    expect(estimateStages(full, none, { ...DEFAULT_LIMITS, tooLittle: 100 }, 2000).results).toContain('fits');
+    const known: KnownPosts = { matching: 0, byHand: 100, found: 0, foundMatching: 0, foundOpen: 0, rest: { answered: 0, matching: 0, refused: 0 } };
+    expect(estimateStages(full, none, { ...DEFAULT_LIMITS, tooLittle: 100 }, 2000, known).results).not.toContain('too_little');
+  });
+
+  it('takes a group of which nothing was read for no certain part of the share', () => {
+    const selected = group(1259, [0, 2, 375, 187, 0, 314, 3], [0, 2, 375, 0, 0, 1, 3], [0, 2, 260, 0, 0, 0, 3]);
+    const leftOut = group(610, [0, 0, 197, 0, 190, 0, 223]);
+    expect(estimateStages(selected, leftOut, DEFAULT_LIMITS, 200).share!.low).toBeGreaterThan(0.2);
+  });
+
+  it('does not call the sample wrong when as many surely match as its range allows', () => {
+    const known: KnownPosts = { matching: 13, surely: 11, found: 100, foundMatching: 13, foundOpen: 0, rest: { answered: 1100, matching: 0, refused: 0 } };
+    expect(withKnown(3423, { low: 0, high: 11 }, known).missed).toBe(false);
+  });
+
+  it('offers the first larger sample at which two of three likely outcomes would decide', async () => {
+    const selected = group(300, [0, 0, 0, 0, 0, 40, 0]);
+    const leftOut = group(200, [19, 0, 0, 0, 0, 1, 0]);
+    expect(await largerSample({ selected, leftOut }, DEFAULT_LIMITS, 0)).toEqual({ selected: 40, leftOut: 45, all: false });
   });
 });
