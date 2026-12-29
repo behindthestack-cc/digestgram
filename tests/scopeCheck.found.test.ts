@@ -28,7 +28,7 @@ describe('the posts found to match', () => {
     ];
     const [other, alsoOther, searchedFor] = [row('left_out', 0.9), row('left_out', 0.9), row('left_out', 0.9, { place: null })];
     stored = [yes, no, unread1, unread2, judged, other, alsoOther, searchedFor];
-    const found = foundPosts({ id: 'check', groups: { selected: 50, leftOut: 400 } });
+    const found = foundPosts({ id: 'check', groups: { selected: 50, leftOut: 400 } } as never);
     expect(found.map((f) => [f.postId, f.group, f.how, f.stands])).toEqual([
       [yes.postId, 'selected', 'draw', 25],
       [unread1.postId, 'selected', 'draw', 0],
