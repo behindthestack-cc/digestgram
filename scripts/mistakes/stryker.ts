@@ -110,7 +110,7 @@ function unnamedOf(m: Outcome, offered: number[], killers: Set<number>, tests: R
   return offered.filter((t) => !named.has(tests[t]!.file));
 }
 
-/** `mutate` are the source files; `dir` takes Stryker's report and its copy of the repo. */
+/** `mutate` are the source files or places in them, `tempDirName` takes Stryker's copy of the repo. */
 export function strykerSettings(mutate: string[], report: string, tempDirName: string, concurrency: number) {
   return {
     testRunner: 'vitest',

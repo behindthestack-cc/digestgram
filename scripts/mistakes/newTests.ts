@@ -11,13 +11,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { createVitest, type Vitest } from 'vitest/node';
 import { FOLDER, PROCESSES, takePlaces } from '../../tests/helpers/places.js';
-import { mistakesIn, ORDER, reach, readReport, STATUS, strykerSettings, testKey, testsOf, type Planned, type Report } from './stryker.js';
+import { mistakesIn, ORDER, reach, STATUS, strykerSettings, testKey, testsOf, type Outcome, type Planned } from './stryker.js';
 import { place, type Result } from './result.js';
 
 /** A ticket with this many new tests or fewer is read by hand (#239, D18). */
 const MOST_BY_HAND = 30;
 /** How many of the tests that notice the same are named beside a suspect. */
 const MOST_BESIDE = 4;
+/** The reviewer waits for this list: after so many seconds it says what it has (waiting for a place aside). */
+const SECONDS = 300;
+/** A mistake is taken to hang after three times the normal time of its tests, and this long at least. */
+const SLOW = { timeoutFactor: 3, timeoutMS: 5000 };
 
 type Test = Result['tests'][number] & { count: number; line: number };
 
@@ -131,9 +135,23 @@ function ranges(numbers: number[]): string {
   return out.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(', ');
 }
 
-/** Runs Stryker over the picked mistakes in a process group of its own, so that all of it can be ended at once. */
-async function runStryker(picks: Planned[], testFiles: string[], folder: string, own: string, placeFile: string, started: (child: ChildProcess) => void): Promise<Report> {
-  const report = path.join(folder, 'report.json');
+/** What Stryker said until it ended or was stopped. */
+interface Said {
+  tests: string[];
+  /** Who covers each mistake, known before any is tried. `outside`: reached outside a single test. */
+  covering: Map<string, { coveredBy?: string[]; outside?: boolean }>;
+  /** The mistakes that have a result, by their key. */
+  results: Map<string, Outcome>;
+  /** Stryker stopped before it had tried them all. */
+  cut: boolean;
+}
+
+/**
+ * Runs Stryker over the picked mistakes in a process group of its own, so that all of it can be ended at once, and
+ * stops it when the time is up.
+ */
+async function runStryker(picks: Planned[], wanted: { tests: string[]; sources: string[] }, testFiles: string[], folder: string, own: string, placeFile: string, seconds: number, started: (child: ChildProcess) => void): Promise<Said> {
+  const tried = path.join(folder, 'tried.jsonl');
   const write = (name: string, value: unknown) => {
     const file = path.join(folder, name);
     fs.writeFileSync(file, JSON.stringify(value));
@@ -145,20 +163,45 @@ async function runStryker(picks: Planned[], testFiles: string[], folder: string,
     const [, line, column, endLine, endColumn] = m.key.split('|');
     return `${m.file}:${Number(line) + 1}:${column}-${Number(endLine) + 1}:${endColumn}`;
   });
-  // The first run goes file by file in one process, on a machine that others use.
-  const settings = write('stryker.json', { ...strykerSettings(ranges, report, `${own}/sandbox`, PROCESSES), dryRunTimeoutMinutes: 20 });
+  const settings = write('stryker.json', {
+    ...strykerSettings(ranges, path.join(folder, 'report.json'), `${own}/sandbox`, PROCESSES),
+    ...SLOW,
+    reporters: ['tried', 'progress-append-only'],
+  });
   const log = path.join(folder, 'stryker.log');
   const out = fs.openSync(log, 'w');
   const child = spawn(process.execPath, [path.resolve('node_modules/@stryker-mutator/core/bin/stryker.js'), 'run', settings], {
     detached: true,
     stdio: ['ignore', out, out],
-    env: { ...process.env, MISTAKES_TESTS: write('tests.json', testFiles), MISTAKES_PICKS: write('picks.json', picks.map((m) => m.key)), DIGESTGRAM_TEST_PLACE: placeFile },
+    env: {
+      ...process.env,
+      MISTAKES_TESTS: write('tests.json', testFiles),
+      MISTAKES_PICKS: write('picks.json', picks.map((m) => m.key)),
+      MISTAKES_NEW: write('new.json', wanted),
+      MISTAKES_TRIED: tried,
+      DIGESTGRAM_TEST_PLACE: placeFile,
+    },
   });
   started(child);
+  let cut = false;
+  const timer = setTimeout(() => {
+    cut = true;
+    process.kill(-child.pid!, 'SIGKILL');
+  }, seconds * 1000);
   const [code] = await once(child, 'exit');
+  clearTimeout(timer);
   fs.closeSync(out);
-  if (code !== 0 || !fs.existsSync(report)) throw new Error(`Stryker broke off (${code}). Its last lines:\n${fs.readFileSync(log, 'utf8').split('\n').slice(-40).join('\n')}`);
-  return JSON.parse(fs.readFileSync(report, 'utf8'));
+
+  const said: { tests?: string[]; plan?: { id: string; key: string; static?: boolean; coveredBy?: string[] }[]; result?: Outcome & { id: string } }[] = [];
+  // The last line may be half written.
+  if (fs.existsSync(tried)) for (const line of fs.readFileSync(tried, 'utf8').split('\n').slice(0, -1)) said.push(JSON.parse(line));
+  const plan = said.find((l) => l.plan)?.plan;
+  if (cut && !plan) throw new Error(`Not one mistake was tried in ${SECONDS / 60} minutes: the first run of the tests, without mistakes, took longer.`);
+  if ((!cut && code !== 0) || !plan) throw new Error(`Stryker broke off (${code}). Its last lines:\n${fs.readFileSync(log, 'utf8').split('\n').slice(-40).join('\n')}`);
+  const keys = new Map(plan.map((m) => [m.id, m.key]));
+  const results = new Map(said.flatMap((l) => (l.result ? [[keys.get(l.result.id)!, l.result] as const] : [])));
+  const covering = new Map(plan.map((m) => [m.key, { coveredBy: m.coveredBy, outside: m.static }]));
+  return { tests: said.find((l) => l.tests)!.tests!, covering, results, cut };
 }
 
 /** What one test noticed, and where the run can't say whether it was the only one. */
@@ -167,26 +210,52 @@ interface Seen {
   noticed: Set<number>;
   /** Mistakes it may have noticed, without the run naming it, that no other test is named for. */
   hidden: Set<number>;
+  /** Mistakes it covers that the time didn't allow to try. */
+  untried: number;
 }
 
-function judge(mistakes: Planned[], tests: Test[], reached: Map<string, string[]>, report: Report) {
-  const { own, outcomes } = readReport(report, tests);
-  const absent = tests.filter((_, t) => ![...own.values()].includes(t));
+/** Reads what Stryker said against the tests. Only mistakes that a new test may reach are meant to be tried. */
+function judge(mistakes: Planned[], tests: Test[], reached: Map<string, string[]>, said: Said, added: Map<Test, number>) {
+  const own = new Map(said.tests.flatMap((id) => {
+    const [file, ...name] = id.split('#');
+    const test = tests.findIndex((t) => testKey(t.file, t.name) === testKey(file!, name.join('#')));
+    return test < 0 ? [] : [[id, test] as const];
+  }));
+  const found = new Set(own.values());
+  const absent = tests.filter((_, t) => !found.has(t));
   if (absent.length) throw new Error(`Stryker left out ${absent.length} tests, such as ${absent[0]!.file} > ${absent[0]!.name}`);
-  const seen: Seen[] = tests.map(() => ({ reached: false, noticed: new Set(), hidden: new Set() }));
+  const seen: Seen[] = tests.map(() => ({ reached: false, noticed: new Set(), hidden: new Set(), untried: 0 }));
   const noticers: Set<number>[] = [];
+  /** Changed places that say nothing about a new test: none reaches them, or there was no time. */
+  const unreached: number[] = [];
+  const untried: number[] = [];
   mistakes.forEach((mistake, i) => {
-    const m = outcomes.get(mistake.key);
+    noticers[i] = new Set();
+    const m = said.results.get(mistake.key);
     const status = m && STATUS[m.status];
-    if (!status) throw new Error(`Stryker did not try ${mistake.key} (${m ? m.status : 'not in its report'}).`);
-    const { offered, killers, unnamed } = status === 'notReached' ? { offered: [], killers: new Set<number>(), unnamed: [] } : testsOf(m!, own, reached.get(mistake.file)!, tests);
+    // Stryker also reports those the pick left out, as errors of compiling.
+    if (!m || !status) {
+      const covering = said.covering.get(mistake.key);
+      const by = covering?.outside ? tests.flatMap((t, at) => (reached.get(mistake.file)!.includes(t.file) ? [at] : [])) : (covering?.coveredBy ?? []).flatMap((id) => own.get(id) ?? []);
+      if (!by.some((t) => added.has(tests[t]!))) return void unreached.push(i);
+      if (!said.cut) throw new Error(`Stryker did not try ${mistake.key} (${m ? m.status : 'not in its report'}).`);
+      for (const t of by) {
+        seen[t]!.reached = true;
+        seen[t]!.untried++;
+      }
+      return void untried.push(i);
+    }
+    const { offered, killers, unnamed } = status === 'notReached' ? { offered: [], killers: new Set<number>(), unnamed: [] } : testsOf(m, own, reached.get(mistake.file)!, tests);
+    if (!offered.some((t) => added.has(tests[t]!)) && ![...killers].some((t) => added.has(tests[t]!))) unreached.push(i);
     noticers[i] = killers;
     for (const t of [...offered, ...killers]) seen[t]!.reached = true;
     for (const t of killers) seen[t]!.noticed.add(i);
     // A silence: whoever may have noticed it may be the only one, unless another is named for it.
     for (const t of unnamed) if (![...killers].some((other) => other !== t)) seen[t]!.hidden.add(i);
   });
-  return { seen, noticers };
+  const timeouts = [...said.results.values()].filter((m) => m.status === 'Timeout').length;
+  const tried = mistakes.length - unreached.length - untried.length;
+  return { seen, noticers, unreached, untried, timeouts, tried };
 }
 
 export async function newTests(since: string, all: boolean): Promise<number> {
@@ -254,19 +323,26 @@ export async function newTests(since: string, all: boolean): Promise<number> {
 
     const inSources = sources.length ? await mistakesIn(sources, ORDER) : [];
     const mistakes = inSources.filter((m) => changed.lines.get(m.file)!.includes(m.line));
-    const report = async () => {
-      if (mistakes.length === 0) return { files: {} };
-      console.log(`${mistakes.length} mistakes in changed lines of ${new Set(mistakes.map((m) => m.file)).size} files. This takes some minutes.`);
+    const newIds = tests.filter((t) => added.has(t)).map((t) => `${t.file}#${t.name}`);
+    const newFiles = new Set([...added.keys()].map((t) => t.file));
+    const wanted = { tests: newIds, sources: sources.filter((s) => reached.get(s)!.some((f) => newFiles.has(f))) };
+    let said: Said = { tests: tests.map((t) => `${t.file}#${t.name}`), covering: new Map(), results: new Map(), cut: false };
+    let waited = 0;
+    if (mistakes.length) {
+      console.log(`${mistakes.length} mistakes in changed lines of ${new Set(mistakes.map((m) => m.file)).size} files. The list comes after ${SECONDS / 60} minutes at most.`);
+      const asked = Date.now();
       const held = await takePlaces(1, FOLDER, () => console.error(`Waiting for one of the places for test runs on this machine. Who holds them: lsof ${FOLDER}/*`));
+      waited = Date.now() - asked;
       try {
-        return await runStryker(mistakes, testFiles, folder, own, held.files[0]!, (c) => (child = c));
+        const left = Math.max(1, SECONDS - (Date.now() - began - waited) / 1000);
+        said = await runStryker(mistakes, wanted, testFiles, folder, own, held.files[0]!, left, (c) => (child = c));
       } finally {
         held();
       }
-    };
-    const run = await report();
-    const judged = mistakes.length ? judge(mistakes, tests, reached, run) : { seen: tests.map(() => ({ reached: false, noticed: new Set<number>(), hidden: new Set<number>() })), noticers: [] };
+    }
+    const judged = judge(mistakes, tests, reached, said, added);
     print(tests, added, judged, mistakes, changed, testFiles);
+    console.log(`\n${judged.tried} mistakes tried, ${judged.timeouts} of them ended by time; ${judged.unreached.length} that no new test reaches, ${judged.untried.length} left out by the time limit.`);
     console.log(`\nTook ${Math.round((Date.now() - began) / 1000)} s. Load of this machine: ${os.loadavg().map((n) => n.toFixed(1)).join(' ')} on ${os.cpus().length} processors.`);
     return 0;
   } finally {
@@ -275,7 +351,7 @@ export async function newTests(since: string, all: boolean): Promise<number> {
   }
 }
 
-function print(tests: Test[], added: Map<Test, number>, { seen, noticers }: ReturnType<typeof judge>, mistakes: Planned[], changed: Changed, testFiles: string[]) {
+function print(tests: Test[], added: Map<Test, number>, { seen, noticers, unreached, untried }: ReturnType<typeof judge>, mistakes: Planned[], changed: Changed, testFiles: string[]) {
   const isNew = (t: number) => added.has(tests[t]!);
   const name = (t: number) => {
     const { file, line, name, count } = tests[t]!;
@@ -287,38 +363,49 @@ function print(tests: Test[], added: Map<Test, number>, { seen, noticers }: Retu
     return `${all.slice(0, 2).map((i) => place(mistakes[i]!)).join('; ')}${all.length > 2 ? `; and ${all.length - 2} more` : ''}`;
   };
 
-  const suspects = ours.filter((t) => {
+  const shares = ours.filter((t) => {
     const { noticed, hidden } = seen[t]!;
     return noticed.size > 0 && hidden.size === 0 && [...noticed].every((m) => [...noticers[m]!].some((other) => other !== t));
   });
-  console.log(`\nSUSPECTS: new tests whose mistakes are all noticed by another test too (${suspects.length})`);
-  console.log('Two that only have each other are both listed: after removing one, the other may be alone.');
-  for (const t of suspects) {
+  const beside = (t: number) => {
     const { noticed } = seen[t]!;
-    console.log(`  ${name(t)}  (notices ${noticed.size})`);
     console.log(`      ${where(noticed)}`);
     // The fewest tests that together notice all of its mistakes, those that share the most first.
     const open = new Set(noticed);
     const shared = (other: number, of: Set<number>) => [...of].filter((m) => seen[other]!.noticed.has(m)).length;
-    const beside: number[] = [];
-    while (open.size && beside.length < MOST_BESIDE) {
+    const others: number[] = [];
+    while (open.size && others.length < MOST_BESIDE) {
       let best = -1;
       for (let other = 0; other < tests.length; other++) {
         if (other !== t && (best < 0 || shared(other, open) > shared(best, open))) best = other;
       }
-      beside.push(best);
+      others.push(best);
       for (const m of seen[best]!.noticed) open.delete(m);
     }
-    for (const other of beside) console.log(`    also: ${name(other)}  (${shared(other, noticed)} of ${noticed.size}${isNew(other) ? ', new' : ''})`);
+    for (const other of others) console.log(`    also: ${name(other)}  (${shared(other, noticed)} of ${noticed.size}${isNew(other) ? ', new' : ''})`);
     if (open.size) console.log(`    also: further tests, for ${open.size} more of them`);
+  };
+  const suspects = shares.filter((t) => seen[t]!.untried === 0);
+  console.log(`\nSUSPECTS: new tests whose mistakes are all noticed by another test too (${suspects.length})`);
+  console.log('Two that only have each other are both listed: after removing one, the other may be alone.');
+  for (const t of suspects) {
+    console.log(`  ${name(t)}  (notices ${seen[t]!.noticed.size})`);
+    beside(t);
   }
-
+  const soFar = shares.filter((t) => seen[t]!.untried > 0);
+  console.log(`\nSO FAR NOTHING OF THEIR OWN, BUT NOT SUSPECTS: the time limit left mistakes they cover untried (${soFar.length})`);
+  for (const t of soFar) {
+    console.log(`  ${name(t)}  (notices ${seen[t]!.noticed.size}, ${seen[t]!.untried} untried)`);
+    beside(t);
+  }
   console.log("\nCOULD NOT JUDGE: that they aren't listed above says nothing about these");
   const unsure = ours.filter((t) => seen[t]!.hidden.size > 0);
-  const noticedNone = ours.filter((t) => seen[t]!.noticed.size === 0 && seen[t]!.hidden.size === 0);
+  const silent = ours.filter((t) => seen[t]!.noticed.size === 0 && seen[t]!.hidden.size === 0);
+  const noticedNone = silent.filter((t) => seen[t]!.untried === 0);
   const groups: [string, number[]][] = [
     ['new tests that no mistake reached', noticedNone.filter((t) => !seen[t]!.reached)],
     ['new tests that mistakes reached and that noticed none', noticedNone.filter((t) => seen[t]!.reached)],
+    ['new tests that noticed none of those tried, with more left untried', silent.filter((t) => seen[t]!.untried > 0)],
   ];
   for (const [title, ids] of groups) {
     console.log(`  ${title} (${ids.length})`);
@@ -331,6 +418,14 @@ function print(tests: Test[], added: Map<Test, number>, { seen, noticers }: Retu
   const bare = [...changed.lines].map(([file, lines]) => [file, lines.filter((l) => !covered.has(`${file}:${l}`))] as const).filter(([, lines]) => lines.length);
   console.log(`  changed lines without a mistake (${bare.reduce((n, [, l]) => n + l.length, 0)} of ${[...changed.lines.values()].reduce((n, l) => n + l.length, 0)}); texts and object literals get none`);
   for (const [file, lines] of bare) console.log(`    ${file}: ${ranges(lines)}`);
+  const places = (title: string, ids: number[]) => {
+    const byFile = new Map<string, number[]>();
+    for (const { file, line } of ids.map((i) => mistakes[i]!)) byFile.set(file, [...(byFile.get(file) ?? []), line]);
+    console.log(`  ${title} (${ids.length})`);
+    for (const [file, lines] of byFile) console.log(`    ${file}: ${ranges(lines.sort((a, b) => a - b))}`);
+  };
+  places('changed places not judged: no new test reaches them', unreached);
+  places('changed places not tried: the time limit', untried);
   if (changed.removals.length) console.log(`  places where lines were only removed (${changed.removals.length})\n    ${changed.removals.join(', ')}`);
   console.log(`  Only the ticket's own ${testFiles.length} test files were compared: a test of another file may do the same as a new one.`);
   console.log('  A test that only starts the app as a process of its own is not seen.');
