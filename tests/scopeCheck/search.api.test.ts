@@ -296,7 +296,7 @@ describe('a check without a search', () => {
   const own = () => ({ ...SMALL, postQuestion: `Would this post help to answer number ${++n}?` });
 
   it.each([
-    ['the request for words fails', () => (suggest = () => { throw new Error('no such model'); }), 'The model gave no search words (no such model)'],
+    ['the request for words fails', () => (suggest = () => { throw new Error('no such model'); }), 'The model gave no search words (no such model), so the check went without the search'],
     ['the answer can’t be used', () => (suggest = () => 'Sure! Here are some words.'), 'no usable search words'],
     ['no word is left of the answer', () => suggesting('a', ' ', 'of'), 'no usable search words'],
     ['no word matches', () => suggesting('zeppelin'), 'None of the search words'],
@@ -546,15 +546,6 @@ describe('the limit of a check', () => {
 
 // Last in the file: each walk changes the invented posts of the ones after it.
 describe('what a search and its sample leave behind', () => {
-  it('does not speak of the project’s own words where it has none and the request for words fails', async () => {
-    suggest = () => {
-      throw new Error('no such model');
-    };
-    const { check } = await checked(await walked(rare()), { ...SMALL });
-    expect(check.search!.note).toContain('the check went without the search');
-    expect(check.search!.note).not.toContain('own words');
-  });
-
   it('asks no post of the sample again that got no answer, when only the words change', async () => {
     const selectionId = await walked([...rare(), ...many(3, { match: true, says: 'An osprey too.' })]);
     const pair = { postQuestion: 'Would this post help to answer it, once more?' };
