@@ -54,13 +54,13 @@ describe('a run proofreads its digest', () => {
 
     const calls = proofreadCalls();
     expect(calls).toHaveLength(1);
-    expect(calls[0].model).toBe('test/filter');
-    expect(calls[0].reasoningEffort).toBe('low');
+    expect(calls[0]!.model).toBe('test/filter');
+    expect(calls[0]!.reasoningEffort).toBe('low');
     const { LANGUAGES } = await import('../src/shared/languages.js');
-    expect(calls[0].system).toContain(LANGUAGES.es.instructionSentence);
-    expect(JSON.parse(calls[0].user).title).toBe('Central banks tighten and payments shift');
+    expect(calls[0]!.system).toContain(LANGUAGES.es.instructionSentence);
+    expect(JSON.parse(calls[0]!.user).title).toBe('Central banks tighten and payments shift');
     // Besides the digest, nothing else reaches the model: not the brief, not the posts.
-    expect(calls[0].user).not.toContain('Central bank policy');
+    expect(calls[0]!.user).not.toContain('Central bank policy');
     expect(digest?.title).toBe('Central banks tighten and payments shift');
   });
 
