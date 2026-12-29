@@ -17,6 +17,11 @@ export interface Mistake {
   status: Status;
   /** Indexes into `tests` of those that noticed it. A timeout or an error names none. */
   tests: number[];
+  /**
+   * Indexes of tests that may have noticed it, too: a timeout or a broken setup of their file kept the run from naming
+   * any. Missing in results of before this was recorded, as is `count` below.
+   */
+  unnamed?: number[];
   testFiles: string[];
 }
 
@@ -32,7 +37,8 @@ export interface Result {
   partial: boolean;
   kinds: string[];
   parts: { part: number; seconds: number; testFiles: string[] }[];
-  tests: { file: string; name: string }[];
+  /** `count`: how many tests bear this name in this file. They can't be told apart. */
+  tests: { file: string; name: string; count?: number }[];
   mistakes: Mistake[];
 }
 
@@ -64,47 +70,67 @@ export function summary(r: Result): string {
 
 export const place = (m: Mistake) => `${m.file}:${m.line} ${m.kind} \`${m.was}\` -> \`${m.now}\``;
 export const testName = (t: { file: string; name: string }) => `${t.file} > ${t.name}`;
+/** Whether the result knows what no test is named for, and how many tests bear one name. */
+export const isComplete = (r: Result) => r.mistakes.every((m) => m.unnamed) && r.tests.every((t) => t.count);
 
-/** Tests by what they notice by name: those with exactly the same set, those with none, and the rest. */
+/**
+ * Tests by what they notice by name: those with exactly the same set, those with none, and the rest. Tests that differ
+ * in the mistakes they may have noticed without being named are not the same.
+ */
 export function groups(r: Result) {
-  const noticed = r.tests.map((): number[] => []);
-  r.mistakes.forEach((m, i) => m.tests.forEach((t) => noticed[t]?.push(i)));
+  const sets = r.tests.map(() => ({ named: [] as number[], unnamed: [] as number[] }));
+  r.mistakes.forEach((m, i) => {
+    for (const t of m.tests) sets[t]!.named.push(i);
+    for (const t of m.unnamed ?? []) sets[t]!.unnamed.push(i);
+  });
   const bySet = new Map<string, number[]>();
-  const notJudged: number[] = [];
-  noticed.forEach((set, t) => {
-    if (set.length === 0) return notJudged.push(t);
-    const key = set.join(',');
+  const notJudged: { test: number; unnamed: number }[] = [];
+  sets.forEach(({ named, unnamed }, t) => {
+    if (named.length === 0) return notJudged.push({ test: t, unnamed: unnamed.length });
+    const key = `${named}|${unnamed}`;
     bySet.set(key, [...(bySet.get(key) ?? []), t]);
   });
-  const same = [...bySet].filter(([, tests]) => tests.length > 1).map(([key, tests]) => ({ mistakes: key.split(',').length, tests }));
+  const same = [...bySet.values()].filter((tests) => tests.length > 1).map((tests) => ({ mistakes: sets[tests[0]!]!.named.length, unnamed: sets[tests[0]!]!.unnamed.length, tests }));
   const rest = r.tests.length - notJudged.length - same.reduce((n, g) => n + g.tests.length, 0);
   return { same, notJudged, rest };
 }
 
+function grouped(list: Mistake[], keyOf: (m: Mistake) => string) {
+  const out = new Map<string, Mistake[]>();
+  for (const m of list) out.set(keyOf(m), [...(out.get(keyOf(m)) ?? []), m]);
+  return out;
+}
+
 /**
- * Pairs each mistake of the first result with one of the second: in the same file between the same lines, then in
- * the same file on the same line, then anywhere on the same line (moved code). What finds no partner is returned too.
+ * Pairs each mistake of the first result with one of the second: in the same file between the same lines, then on the
+ * same line of the same file, then in another file (`moved`). A line that stands there several times could be a
+ * stranger, so it is paired only within its file, between the same lines, and when none was added or removed.
  */
 export function match(first: Mistake[], second: Mistake[]) {
   const what = (m: Mistake) => [m.kind, m.now, m.lineText].join('\n');
-  const passes = [
-    (m: Mistake) => [m.file, m.before, m.after, what(m)].join('\n'),
-    (m: Mistake) => [m.file, what(m)].join('\n'),
-    what,
-  ];
+  const inFile = (m: Mistake) => [m.file, what(m)].join('\n');
+  const between = (m: Mistake) => [what(m), m.before, m.after].join('\n');
   const pairs = new Map<Mistake, Mistake>();
   const taken = new Set<Mistake>();
-  for (const keyOf of passes) {
-    const open = new Map<string, Mistake[]>();
-    for (const m of second) if (!taken.has(m)) open.set(keyOf(m), [...(open.get(keyOf(m)) ?? []), m]);
-    for (const m of first) {
-      if (pairs.has(m)) continue;
-      const partner = open.get(keyOf(m))?.shift();
-      if (partner) {
-        pairs.set(m, partner);
-        taken.add(partner);
-      }
+  const pair = (from: Mistake[], to: Mistake[], keyOf: (m: Mistake) => string, most: number) => {
+    const made: Mistake[] = [];
+    const partners = grouped(to, keyOf);
+    for (const [key, mine] of grouped(from, keyOf)) {
+      const theirs = partners.get(key) ?? [];
+      if (mine.length !== theirs.length || mine.length > most) continue;
+      mine.forEach((m, i) => {
+        if (pairs.has(m) || taken.has(theirs[i]!)) return;
+        pairs.set(m, theirs[i]!);
+        taken.add(theirs[i]!);
+        made.push(m);
+      });
     }
-  }
-  return { pairs, unmatched: first.filter((m) => !pairs.has(m)) };
+    return made;
+  };
+  const open = () => [first.filter((m) => !pairs.has(m)), second.filter((m) => !taken.has(m))] as const;
+  pair(first, second, (m) => `${m.file}\n${between(m)}`, Infinity);
+  pair(...open(), inFile, 1);
+  const moved = [...pair(first, second, between, 1), ...pair(first, second, what, 1)];
+  const [unmatched, added] = open();
+  return { pairs, moved, unmatched, added };
 }

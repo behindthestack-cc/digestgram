@@ -7,8 +7,9 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { counts, groups, isNoticed, match, place, readResult, summary, testName, type Result } from './mistakes/result.js';
+import { counts, groups, isComplete, isNoticed, match, place, readResult, summary, testName, type Result } from './mistakes/result.js';
 
 const USE = `Use:
   npm run mistakes -- run <module> [source files] [--out <folder>]
@@ -17,19 +18,28 @@ const USE = `Use:
 
 const sh = (command: string, args: string[]) => execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
+const OLD = 'It is from before runs recorded which tests a timeout or a broken file hid, and how many tests bear one name.';
+type Test = Result['tests'][number];
+const several = (t: Test) => (t.count && t.count > 1 ? `  (${t.count} tests of this name, not told apart)` : '');
+const hidden = (n: number) => (n ? `, and ${n} more where a timeout or a broken setup names no test` : '');
+
+const fewer = (before: Test, now: Test) => (now.count ?? Infinity) < (before.count ?? 0);
+
 function list(r: Result) {
   console.log(summary(r));
+  if (!isComplete(r)) console.log(`CAREFUL with the groups of this result. ${OLD}`);
   const open = r.mistakes.filter((m) => !isNoticed(m));
   console.log(`\nNOT NOTICED (${open.length})`);
   for (const m of open) console.log(`  ${place(m)}${m.status === 'notReached' ? '  (no test reaches it)' : ''}`);
   const { same, notJudged, rest } = groups(r);
+  const line = (t: number) => `${testName(r.tests[t]!)}${several(r.tests[t]!)}`;
   console.log(`\nSAME SET: tests that notice exactly the same mistakes (${same.length} groups)`);
   same.forEach((g, i) => {
-    console.log(`  group ${i + 1}, ${g.mistakes} ${g.mistakes === 1 ? 'mistake' : 'mistakes'}`);
-    for (const t of g.tests) console.log(`    ${testName(r.tests[t]!)}`);
+    console.log(`  group ${i + 1}, ${g.mistakes} ${g.mistakes === 1 ? 'mistake' : 'mistakes'}${hidden(g.unnamed)}`);
+    for (const t of g.tests) console.log(`    ${line(t)}`);
   });
   console.log(`\nNOT JUDGED: tests that noticed no mistake by name (${notJudged.length})`);
-  for (const t of notJudged) console.log(`  ${testName(r.tests[t]!)}`);
+  for (const { test, unnamed } of notJudged) console.log(`  ${line(test)}${unnamed ? `  (${unnamed} where a timeout or a broken setup names no test)` : ''}`);
   console.log(`\nREST: ${rest} tests`);
 }
 
@@ -39,32 +49,53 @@ function compare(first: Result, second: Result): number {
   // A run of some files says nothing about the others.
   const asked = second.partial ? first.mistakes.filter((m) => second.sources.includes(m.file)) : first.mistakes;
   if (second.partial) console.log(`The second run covered only ${second.sources.join(', ')}: only those are compared.`);
-  const { pairs, unmatched } = match(asked, second.mistakes);
+  const { pairs, moved, unmatched, added } = match(asked, second.mistakes);
   if (pairs.size === 0) throw new Error('Broken comparison: no mistake of the first result is in the second.');
   const lost = asked.filter((m) => isNoticed(m) && pairs.has(m) && !isNoticed(pairs.get(m)!));
   const alone = unmatched.filter(isNoticed);
+  const unseen = added.filter((m) => !isNoticed(m));
   console.log(`${pairs.size} of ${asked.length} mistakes of the first are in the second.`);
-  const names = new Set(second.tests.map(testName));
+  const after = new Map(second.tests.map((t) => [testName(t), t]));
+  const nowOf = (t: Test) => after.get(testName(t));
   console.log(`\nLOST: noticed in the first, not in the second (${lost.length})`);
   for (const m of lost) {
     const now = pairs.get(m)!;
     console.log(`  ${place(m)}${now.file === m.file && now.line === m.line ? '' : `  now ${now.file}:${now.line}`}`);
     for (const t of m.tests.map((i) => first.tests[i]!)) {
-      const moved = second.tests.find((s) => s.name === t.name && s.file !== t.file);
-      const where = names.has(testName(t)) ? 'still there' : moved ? `now in ${moved.file}` : 'gone';
+      const elsewhere = second.tests.find((s) => s.name === t.name && s.file !== t.file);
+      const still = nowOf(t);
+      const where = still ? (fewer(t, still) ? `${still.count} of ${t.count} still there` : 'still there') : elsewhere ? `now in ${elsewhere.file}` : 'gone';
       console.log(`    noticed before by ${testName(t)} (${where})`);
     }
     if (m.tests.length === 0) console.log(`    noticed before by ${m.status}${m.testFiles.length ? ` in ${m.testFiles.join(', ')}` : ''}`);
   }
+  const byOthers = [...pairs].filter(([m, now]) => {
+    const names = (of: Result, ids: number[]) => ids.map((t) => of.tests[t]!.name);
+    const before = new Set(names(first, [...m.tests, ...(m.unnamed ?? [])]));
+    const noticing = names(second, now.tests);
+    return m.tests.length > 0 && noticing.length > 0 && noticing.every((name) => !before.has(name) && first.tests.some((t) => t.name === name));
+  });
+  console.log(`\nONLY BY OTHERS: noticed now only by tests that were there before and didn't notice it; they may fail now and then, check by hand (${byOthers.length})`);
+  for (const [m, now] of byOthers) console.log(`  ${place(m)}\n${now.tests.map((t) => `    noticed now by ${testName(second.tests[t]!)}`).join('\n')}`);
   console.log(`\nNO COUNTERPART: noticed in the first, not found in the second; check by hand (${alone.length})`);
   for (const m of alone) console.log(`  ${place(m)}`);
+  console.log(`\nNEW: only in the second, and not noticed there (${unseen.length})`);
+  for (const m of unseen) console.log(`  ${place(m)}`);
+  console.log(`\nMOVED: paired only because the same line is in another file; look whether it is the same code (${moved.length})`);
+  for (const m of moved) console.log(`  ${place(m)}  moved to ${pairs.get(m)!.file}:${pairs.get(m)!.line}`);
+  const less = first.tests.filter((t) => nowOf(t) && fewer(t, nowOf(t)!));
+  console.log(`\nFEWER TESTS OF ONE NAME: which of them noticed what is not known (${less.length})`);
+  for (const t of less) console.log(`  ${testName(t)}: ${t.count} before, ${nowOf(t)!.count} now`);
   const three = (r: Result) => {
     const { same, notJudged, rest } = groups(r);
     return `${same.reduce((n, g) => n + g.tests.length, 0)} same set in ${same.length} groups, ${notJudged.length} not judged, ${rest} rest`;
   };
   console.log(`\nTests, first: ${three(first)}. Second: ${three(second)}. \`list\` names them.`);
+  for (const [name, r] of [['first', first], ['second', second]] as const) if (!isComplete(r)) console.log(`CAREFUL with the ${name} result's groups. ${OLD}`);
   console.log(`Not noticed: ${counts(first).all - counts(first).noticed} in the first, ${counts(second).all - counts(second).noticed} in the second.`);
-  console.log(lost.length ? `\nRED: ${lost.length} mistakes are no longer noticed.` : `\nGREEN: every matched mistake noticed before is still noticed.`);
+  const byHand = [[alone.length, 'without a counterpart'], [byOthers.length, 'noticed only by others'], [moved.length, 'moved']].filter(([n]) => n).map(([n, why]) => `${n} ${why}`);
+  const left = byHand.length ? ` Left to check by hand: ${byHand.join(', ')}.` : '';
+  console.log(lost.length ? `\nRED: ${lost.length} mistakes are no longer noticed.${left}` : `\nGREEN: every matched mistake noticed before is still noticed.${left}`);
   return lost.length ? 1 : 0;
 }
 
@@ -79,7 +110,9 @@ async function run(module: string, files: string[], out: string): Promise<number
   if (sh('git', ['status', '--porcelain'])) throw new Error('The run takes the last commit: commit your changes first.');
   const commit = sh('git', ['rev-parse', 'HEAD']);
   const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);
-  const name = [`${stamp}-${commit.slice(0, 8)}`, ...inside].join(',');
+  // Two agents may start in the same second from the same commit.
+  const runName = `${stamp}-${commit.slice(0, 8)}-${randomBytes(3).toString('hex')}`;
+  const name = [runName, ...inside].join(',');
   if (Buffer.byteLength(name) > 240) throw new Error('Too many source files for one tag name: name fewer, or none for the whole module.');
   const tag = `mistakes/${module}/${name}`;
 
@@ -138,7 +171,7 @@ async function run(module: string, files: string[], out: string): Promise<number
       const red = state.jobs.filter((j) => j.conclusion !== 'success').map((j) => `${j.name}: ${j.conclusion}`);
       throw new Error(`The run is red, there is no result (${state.conclusion}). ${red.join(', ')}\n${state.url}`);
     }
-    const target = path.join(out, `${module}-${stamp}-${commit.slice(0, 8)}`);
+    const target = path.join(out, `${module}-${runName}`);
     sh('gh', ['run', 'download', String(id), '-n', 'mistakes-result', '-D', target]);
     const file = path.join(target, 'result.json');
     console.log(`${summary(readResult(file))}\nResult: ${file}`);

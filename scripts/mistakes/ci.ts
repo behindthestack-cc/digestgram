@@ -9,7 +9,7 @@ import path from 'node:path';
 import { Instrumenter } from '@stryker-mutator/instrumenter';
 import { createVitest } from 'vitest/node';
 import { keyOf, type Place } from './pickPlugin.js';
-import { summary, type Mistake, type Result, type Status } from './result.js';
+import { summary, testName, type Mistake, type Result, type Status } from './result.js';
 
 /** All outputs of a run, and Stryker's copy of the repo. Gitignored and no test of `npm test`. */
 const OUT = '.stryker-tmp';
@@ -48,6 +48,10 @@ interface Plan {
   partial: boolean;
   kinds: string[];
   mistakes: Planned[];
+  /** The test files that import each source file, directly or through others. */
+  reached: Record<string, string[]>;
+  /** The tests that ran on the unchanged code. Stryker takes those with the same file and full name for one. */
+  tests: { file: string; name: string; count: number }[];
   parts: Part[];
 }
 
@@ -57,6 +61,7 @@ interface Part {
   only?: number[];
 }
 
+const testKey = (file: string, name: string) => `${file}\n${name}`;
 const json = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const write = (file: string, value: unknown) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -120,15 +125,29 @@ async function reach(sources: string[]): Promise<Map<string, string[]>> {
   return out;
 }
 
-/** Seconds of each test file, from one run of them on the unchanged code. */
-function secondsOf(testFiles: string[]): Map<string, number> {
+/** One run of the test files on the unchanged code: the seconds of each and its tests. Skipped tests are left out. */
+function runUnchanged(testFiles: string[]): { seconds: Map<string, number>; tests: Plan['tests'] } {
   const report = `${OUT}/times.json`;
   const run = spawnSync('npx', ['vitest', 'run', ...testFiles, '--reporter=json', `--outputFile=${report}`], { stdio: ['ignore', 'inherit', 'inherit'] });
   if (run.status !== 0) {
     const failed = fs.existsSync(report) ? json(report).testResults.filter((f: { status: string }) => f.status !== 'passed') : [];
     throw new Error(`The tests are red without any mistake: ${failed.map((f: { name: string }) => path.relative('.', f.name)).join(', ') || 'see the log'}`);
   }
-  return new Map(json(report).testResults.map((f: { name: string; startTime: number; endTime: number }) => [path.relative('.', f.name), (f.endTime - f.startTime) / 1000]));
+  const seconds = new Map<string, number>();
+  const tests = new Map<string, Plan['tests'][number]>();
+  const results: { name: string; startTime: number; endTime: number; assertionResults: { fullName: string; status: string }[] }[] = json(report).testResults;
+  for (const f of results) {
+    const file = path.relative('.', f.name);
+    for (const { fullName, status } of f.assertionResults) {
+      if (status !== 'passed') continue;
+      seconds.set(file, (f.endTime - f.startTime) / 1000);
+      const name = fullName.trim();
+      const held = tests.get(testKey(file, name));
+      if (held) held.count++;
+      else tests.set(testKey(file, name), { file, name, count: 1 });
+    }
+  }
+  return { seconds, tests: [...tests.values()] };
 }
 
 /**
@@ -180,11 +199,15 @@ async function plan() {
   const reached = await reach(sources);
   const testFiles = [...new Set([...reached.values()].flat())].sort();
   if (testFiles.length === 0) throw new Error('No test reaches these files.');
-  const parts = cutIntoParts(reached, mistakes, secondsOf(testFiles));
+  const { seconds, tests } = runUnchanged(testFiles);
+  if (tests.length === 0) throw new Error('No test ran: all that reach these files are skipped.');
+  // A file whose tests are all skipped has nothing to notice with.
+  for (const [source, files] of reached) reached.set(source, files.filter((f) => seconds.has(f)));
+  const parts = cutIntoParts(reached, mistakes, seconds);
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  const planned: Plan = { module, commit, startedAt, sources, partial: files.length > 0, kinds, mistakes, parts: parts.map(({ testFiles, only }) => ({ testFiles, only })) };
+  const planned: Plan = { module, commit, startedAt, sources, partial: files.length > 0, kinds, mistakes, reached: Object.fromEntries(reached), tests, parts: parts.map(({ testFiles, only }) => ({ testFiles, only })) };
   write(`${OUT}/plan.json`, planned);
-  console.log(`${mistakes.length} mistakes in ${sources.length} files, ${testFiles.length} test files, ${parts.length} parts`);
+  console.log(`${mistakes.length} mistakes in ${sources.length} files, ${seconds.size} test files, ${parts.length} parts`);
   parts.forEach((p, i) => console.log(`part ${i + 1}: weight ${Math.round(p.weight)}, ${p.testFiles.length} files${p.only ? `, ${p.only.length} of the mistakes` : ''}`));
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `parts=${JSON.stringify(parts.map((_, i) => i + 1))}\n`);
 }
@@ -223,21 +246,45 @@ function part(n: number) {
   write(`${OUT}/part-${n}.json`, { part: n, seconds: (Date.now() - started) / 1000, report: json(report) });
 }
 
+interface Outcome {
+  status: string;
+  statusReason?: string;
+  /** Reached outside a single test, so every test ran whose file imports the source; otherwise those of `coveredBy`. */
+  static?: boolean;
+  testsCompleted?: number;
+  killedBy?: string[];
+  coveredBy?: string[];
+}
 interface Report {
-  files: Record<string, { mutants: (Omit<Place, 'fileName'> & { status: string; killedBy?: string[]; coveredBy?: string[] })[] }>;
+  files: Record<string, { mutants: (Omit<Place, 'fileName'> & Outcome)[] }>;
   testFiles?: Record<string, { tests: { id: string; name: string }[] }>;
 }
 
 const RANK: Status[] = ['noticed', 'timeout', 'error', 'notNoticed', 'notReached'];
 const STATUS: Record<string, Status> = { Killed: 'noticed', Timeout: 'timeout', RuntimeError: 'error', Survived: 'notNoticed', NoCoverage: 'notReached' };
 
+/**
+ * The tests of a part that may have noticed a mistake without being named. Stryker names none after a timeout, and none
+ * of a file whose setup broke; when a test of another file failed as well, only the number of tests that ran tells.
+ */
+function unnamedOf(m: Outcome, offered: number[], killers: Set<number>, tests: Result['tests']): number[] {
+  if (m.status === 'RuntimeError') {
+    const broken = offered.filter((t) => m.statusReason?.includes(`/${tests[t]!.file}: `));
+    return broken.length ? broken : offered;
+  }
+  if (m.status === 'Timeout') return offered;
+  if (m.testsCompleted! >= offered.reduce((n, t) => n + tests[t]!.count!, 0)) return [];
+  const named = new Set([...killers].map((t) => tests[t]!.file));
+  return offered.filter((t) => !named.has(tests[t]!.file));
+}
+
 function merge() {
   const planned: Plan = json(`${OUT}/plan.json`);
-  const found = new Map<string, { status: Status; tests: Set<number>; covering: Set<string> }>();
-  const tests: Result['tests'] = [];
-  const testIds = new Map<string, number>();
+  const found = planned.mistakes.map(() => ({ status: 'notReached' as Status, tests: new Set<number>(), unnamed: new Set<number>(), testFiles: new Set<string>() }));
+  const tests: Result['tests'] = planned.tests;
+  const testIds = new Map(tests.map((t, i) => [testKey(t.file, t.name), i]));
   const parts: Result['parts'] = [];
-  for (const [i, { testFiles }] of planned.parts.entries()) {
+  for (const [i, { testFiles, only }] of planned.parts.entries()) {
     const file = `${OUT}/part-${i + 1}.json`;
     if (!fs.existsSync(file)) throw new Error(`Part ${i + 1} of ${planned.parts.length} has no result: the run broke off.`);
     const { seconds, report }: { seconds: number; report: Report } = json(file);
@@ -245,36 +292,45 @@ function merge() {
     // Stryker numbers the tests anew in each part.
     const own = new Map<string, number>();
     for (const [testFile, { tests: list }] of Object.entries(report.testFiles ?? {})) {
-      const relative = path.relative('.', path.resolve(testFile));
-      for (const t of list) {
-        const name = `${relative}\n${t.name}`;
-        if (!testIds.has(name)) testIds.set(name, tests.push({ file: relative, name: t.name }) - 1);
-        own.set(t.id, testIds.get(name)!);
+      for (const { id, name } of list) {
+        const test = testIds.get(testKey(path.relative('.', path.resolve(testFile)), name));
+        if (test !== undefined) own.set(id, test);
       }
     }
+    const here = new Set(own.values());
+    const absent = tests.filter((t, at) => testFiles.includes(t.file) && !here.has(at));
+    if (absent.length) throw new Error(`Part ${i + 1} left out ${absent.length} tests, such as ${testName(absent[0]!)}`);
+    const outcomes = new Map<string, Outcome>();
     for (const [source, { mutants }] of Object.entries(report.files)) {
       for (const m of mutants) {
-        const status = STATUS[m.status];
-        if (!status) continue;
         const { start, end } = m.location;
-        const key = keyOf({ ...m, fileName: source, location: { start: { line: start.line - 1, column: start.column - 1 }, end: { line: end.line - 1, column: end.column - 1 } } });
-        const held = found.get(key) ?? { status: 'notReached' as Status, tests: new Set<number>(), covering: new Set<string>() };
-        if (RANK.indexOf(status) < RANK.indexOf(held.status)) held.status = status;
-        for (const id of m.killedBy ?? []) if (own.has(id)) held.tests.add(own.get(id)!);
-        for (const id of m.coveredBy ?? []) if (own.has(id)) held.covering.add(tests[own.get(id)!]!.file);
-        found.set(key, held);
+        outcomes.set(keyOf({ ...m, fileName: source, location: { start: { line: start.line - 1, column: start.column - 1 }, end: { line: end.line - 1, column: end.column - 1 } } }), m);
       }
     }
+    for (const [at, { key, file: source }] of planned.mistakes.entries()) {
+      if (only && !only.includes(at)) continue;
+      const m = outcomes.get(key);
+      const status = m && STATUS[m.status];
+      if (!status) throw new Error(`Part ${i + 1} did not try ${key} (${m ? m.status : 'not in its report'}).`);
+      if (status === 'notReached') continue;
+      const held = found[at]!;
+      if (RANK.indexOf(status) < RANK.indexOf(held.status)) held.status = status;
+      const known = (ids: string[] = []) => new Set(ids.flatMap((id) => own.get(id) ?? []));
+      const offered = m.static ? [...here].filter((t) => planned.reached[source]!.includes(tests[t]!.file)) : [...known(m.coveredBy)];
+      const killers = known(m.killedBy);
+      const unnamed = unnamedOf(m, offered, killers, tests);
+      for (const t of killers) held.tests.add(t);
+      for (const t of unnamed) held.unnamed.add(t);
+      // Without a name the file is known only where there is one.
+      const files = new Set(unnamed.map((t) => tests[t]!.file));
+      for (const t of killers) held.testFiles.add(tests[t]!.file);
+      if (files.size === 1) held.testFiles.add([...files][0]!);
+    }
   }
-  if (tests.length === 0) throw new Error('No test ran.');
-  const lost = planned.mistakes.filter((m) => !found.has(m.key));
-  if (lost.length) throw new Error(`${lost.length} picked mistakes are in no part's report, such as ${lost[0]!.key}`);
-  const mistakes = planned.mistakes.map(({ key, ...m }): Mistake => {
-    const { status, tests: by, covering } = found.get(key)!;
-    const noticedIn = [...by].map((t) => tests[t]!.file);
-    // A timeout or an error names no test; its file is known where only one file reaches the line.
-    const where = noticedIn.length ? noticedIn : (status === 'timeout' || status === 'error') && covering.size === 1 ? [...covering] : [];
-    return { ...m, status, tests: [...by].sort((a, b) => a - b), testFiles: [...new Set(where)].sort() };
+  const sorted = (ids: Set<number>) => [...ids].sort((a, b) => a - b);
+  const mistakes = planned.mistakes.map(({ key: _, ...m }, at): Mistake => {
+    const { status, tests: by, unnamed, testFiles } = found[at]!;
+    return { ...m, status, tests: sorted(by), unnamed: sorted(unnamed), testFiles: [...testFiles].sort() };
   });
   const finished = new Date();
   const result: Result = {
