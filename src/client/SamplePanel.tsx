@@ -1,8 +1,9 @@
 import React from 'react';
 import { RefreshCw } from 'lucide-react';
-import { Button, Callout, Card, CardHeader, Pill } from './ui';
+import { Button, Callout, Card, CardHeader } from './ui';
 import type { SampleResponse } from '../shared/planner';
 import { priceWords } from '../shared/subscription';
+import { PlannerSpend } from './PlannerSpend';
 
 /**
  * The settings step's sample paragraph: what the writer drafts from a few posts of the chosen
@@ -40,12 +41,15 @@ export function SamplePanel({
           )
         }
         action={
-          <div className="flex items-center gap-2">
-            <Pill tone="accent" wrap>Planner spend {priceWords(spendUsd, spendTokens)}</Pill>
-            <Button size="sm" onClick={onRegenerate} loading={loading} disabled={!canRegenerate && error === null} icon={<RefreshCw className="h-3.5 w-3.5" />}>
-              Regenerate
-            </Button>
-          </div>
+          <PlannerSpend
+            usd={spendUsd}
+            tokens={spendTokens}
+            button={
+              <Button size="sm" onClick={onRegenerate} loading={loading} disabled={!canRegenerate && error === null} icon={<RefreshCw className="h-3.5 w-3.5" />}>
+                Regenerate
+              </Button>
+            }
+          />
         }
       />
       <div className="space-y-3 p-5">

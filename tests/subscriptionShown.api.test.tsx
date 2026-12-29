@@ -24,6 +24,8 @@ const ANSWER = JSON.stringify({
   sections: [{ id: 'a', heading: 'A', blocks: [{ type: 'paragraph', text: 'The harbour.' }], title: 'A', statements: [{ text: 'The harbour.', findings: [1] }] }],
 });
 
+const ASKED = { question: 'What is said about the harbour?', columns: [] };
+
 // The server reads its own files by URL, which `fs` refuses where it is that of the document.
 const claude = claudeStandIn();
 let t: Awaited<ReturnType<typeof commentsApp>>;
@@ -36,6 +38,9 @@ let check: string;
 let runs: string[];
 /** The runs that asked a model: all but the seeded walk. */
 let jobs: string[];
+/** Runs that failed, whose log and page name the model. */
+let cutOff: string;
+let unknownModel: string[];
 let db: typeof import('../src/server/db.js');
 let removeDocument: ((global: unknown) => unknown) | undefined;
 let App: typeof import('../src/client/App.js').App;
@@ -63,7 +68,7 @@ beforeAll(async () => {
   // The seeded project has no language, which the app's own projects always have.
   db.getDb().prepare("UPDATE projects SET settings_json = json_set(settings_json, '$.language', 'auto')").run();
   claude.play({ answers: [{ fixture: 'haiku', text: ANSWER }] });
-  for (const [route, body] of [['analyses', { question: 'What is said about the harbour?', columns: [] }], ['digests', {}]] as const) {
+  for (const [route, body] of [['analyses', ASKED], ['digests', {}], ['trials', { ...ASKED, draw: 1 }]] as const) {
     const started = await t.json('POST', `/api/selections/${selection}/${route}`, body);
     expect(started.status, JSON.stringify(started.body)).toBe(202);
     const run = await t.ended(started.body.runId);
@@ -73,6 +78,16 @@ beforeAll(async () => {
     expect(db.listRuns().filter((r) => r.status === 'running')).toEqual([]);
     expect(db.getDb().prepare('SELECT 1 FROM checks_of_runs WHERE check_id IS NULL AND why IS NULL').get()).toBeUndefined();
   }, { timeout: 20_000 });
+  // Every answer breaks off, the writer's too; and a model that Claude Code doesn't know.
+  const failed = async (fixture: string, route: string, body: object) => {
+    claude.play({ answers: [{ fixture }] });
+    const started = await t.json('POST', `/api/selections/${selection}/${route}`, body);
+    expect(started.status, JSON.stringify(started.body)).toBe(202);
+    expect((await t.ended(started.body.runId)).status).toBe('failed');
+    return started.body.runId as string;
+  };
+  cutOff = await failed('cutoff', 'digests', {});
+  unknownModel = [await failed('badmodel', 'trials', { ...ASKED, draw: 2 }), await failed('badmodel', 'digests', {})];
   const one = (sql: string) => (db.getDb().prepare(sql).get() as { id: string }).id;
   project = one('SELECT id FROM projects');
   collection = one('SELECT id FROM collections');
@@ -80,7 +95,7 @@ beforeAll(async () => {
   digest = one('SELECT id FROM digests');
   check = one('SELECT id FROM scope_checks');
   runs = db.listRuns().map((r) => r.id);
-  jobs = db.listRuns().filter((r) => r.kind !== 'walk').map((r) => r.id);
+  jobs = db.listRuns().filter((r) => r.kind !== 'walk' && !unknownModel.includes(r.id)).map((r) => r.id);
   claude.remove();
 
   // The document comes only now: with it from the start, the server's own files would be read as a page's.
@@ -127,11 +142,13 @@ describe('a question with its check and a digest on the Claude subscription', ()
     const html: Record<string, string> = {};
     for (const page of pages) html[page] = await shown(`#/${page}`);
     for (const [page, text] of Object.entries(html)) expect(text, page).not.toContain('claude-subscription/');
-    for (const page of [`analysis/${analysis}`, `digest/${digest}`, `scope-check/${check}`, 'library', `collection/${collection}`, ...jobs.map((id) => `run/${id}`)]) {
+    for (const page of [`project/${project}`, `analysis/${analysis}`, `digest/${digest}`, `scope-check/${check}`, 'library', `collection/${collection}`, ...jobs.map((id) => `run/${id}`)]) {
       expect(html[page], page).toContain('tokens on your Claude subscription');
     }
     expect(html[`digest/${digest}`]).toContain('Claude Sonnet 5.5 on your Claude subscription');
     expect(html[`analysis/${analysis}`]).toContain('Claude Haiku 5.5 on your Claude subscription');
+    expect(html[`run/${cutOff}`]).toMatch(/Its calls cost [\d,]+ tokens on your Claude subscription/);
+    for (const id of unknownModel) expect(html[`run/${id}`]).toContain('found no model “Claude Haiku 5.5”');
   }, 120_000);
 
   it('show no prefix in any export, and say what they used', async () => {

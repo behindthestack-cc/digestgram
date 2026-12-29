@@ -30,7 +30,6 @@ describe('money', () => {
     ['OpenRouter alone', 0.08, undefined, '$0.08'],
     ['the Claude subscription alone, which is neither free nor unpriced', 0, 152000, '152,000 tokens on your Claude subscription'],
     ['both', 0.004, 152000, 'under $0.01 · 152,000 tokens on your Claude subscription'],
-    ['the subscription where no price in dollars is known', null, 900, '900 tokens on your Claude subscription'],
   ])('of %s is said with what was used', (_source, usd, tokens, words) => {
     expect(priceWords(usd, tokens)).toBe(words);
   });

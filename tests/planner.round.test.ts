@@ -517,10 +517,11 @@ describe('POST /api/planner/round', () => {
   });
 
   it('a round whose attempts all came back empty carries their cost in its 502 (#63)', async () => {
-    chatMock.mockRejectedValueOnce(Object.assign(new Error('empty response'), { usage: { inputTokens: 10, outputTokens: 5, costUsd: 0.24 } }));
+    chatMock.mockRejectedValueOnce(Object.assign(new Error('empty response'), { usage: { inputTokens: 10, outputTokens: 5, costUsd: 0.24, subscriptionTokens: 900 } }));
     const bad = await next();
     expect(bad.statusCode).toBe(502);
     expect(bad.json().costUsd).toBeCloseTo(0.24, 6);
+    expect(bad.json().subscriptionTokens).toBe(900);
   });
 
   it('a summary that falls back still reports what its failed attempts cost (#63)', async () => {

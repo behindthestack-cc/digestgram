@@ -12,7 +12,6 @@ export interface FollowCost {
   runs: number;
 }
 
-// A run on the Claude subscription says nothing of a price in dollars.
 /** The newest few: older ones were written with other models and settings. */
 const LAST = 5;
 
@@ -20,6 +19,7 @@ const LAST = 5;
 export function followCost(runs: RunSummary[], choice: string, length: DigestLength = DEFAULT_LENGTH): FollowCost | null {
   if (choice === NOTHING) return null;
   const paid = runs
+    // A run on the Claude subscription says nothing of a price in dollars.
     .filter((r) => r.status === 'done' && !r.stats.cost.subscriptionTokens)
     .map((r) => {
       if (choice !== DIGEST) return r.kind === 'question' && r.stats.promptId === choice ? r.stats.cost.totalUsd : 0;

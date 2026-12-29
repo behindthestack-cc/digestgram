@@ -53,7 +53,8 @@ beforeAll(() => {
       await during?.();
       const { groups } = JSON.parse(o.user) as Request;
       const findings = [...groups.new, ...groups.gone].flatMap((g) => g.findings.map((f) => f.finding));
-      return { model: o.model, usage, text: JSON.stringify({ sections: [{ title: 'News', statements: [{ text: 'Something changed.', findings: [...findings, 999] }] }] }) };
+      const used = o.model.startsWith('claude-subscription/') ? { ...usage, costUsd: 0, subscriptionTokens: 130 } : usage;
+      return { model: o.model, usage: used, text: JSON.stringify({ sections: [{ title: 'News', statements: [{ text: 'Something changed.', findings: [...findings, 999] }] }] }) };
     }
     if (o.system?.startsWith('You check sets') && o.model === 'test/reconciler') {
       sent.push({ system: o.system, user: o.user });
@@ -363,5 +364,21 @@ describe('the written answer to what changed', () => {
     const run = await ended(started.body.runId);
     expect(run.status, run.error ?? '').toBe('done');
     expect(vi.mocked(llm.chat).mock.calls.map(([o]) => o.model)).toEqual(['claude-subscription/claude-sonnet-5-5']);
+  });
+
+  it('says the tokens of all its jobs beside the dollars, and names the model with its source in the export', async () => {
+    const { second } = await chain(changes);
+    await writeIt(second);
+    switchChatModels(true);
+    await writeIt(second);
+    await writeIt(second);
+    switchChatModels(false);
+    const { runs, answers: written } = (await call<{ runs: ChangeRuns; answers: ChangeAnswerView[] }>('GET', `/api/analyses/${second}/news`)).body;
+    expect(runs).toMatchObject({ costUsd: 0.002, subscriptionTokens: 260 });
+    expect(written.map((a) => [a.costUsd, a.subscriptionTokens])).toContainEqual([0, 130]);
+    const zip = await app.inject({ method: 'GET', url: `/api/analyses/${second}/export` });
+    const answer = unzip(zip.rawPayload)['answer.md']!;
+    expect(answer).toContain('by Claude Sonnet 5.5 on your Claude subscription, comparing the analysis of');
+    expect(answer).not.toContain('claude-subscription/');
   });
 });

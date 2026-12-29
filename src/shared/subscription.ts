@@ -63,15 +63,18 @@ export const addSpent = (a: Spent, b: Spent): Spent => ({
   ...tokensOf({ subscriptionTokens: (a.subscriptionTokens ?? 0) + (b.subscriptionTokens ?? 0) }),
 });
 
+/** What a run took, together with those it went on from. */
+export const spentWithBefore = ({ cost, continues }: { cost: { totalUsd: number; subscriptionTokens?: number }; continues?: Spent }): Spent =>
+  addSpent(continues ?? { costUsd: 0 }, { costUsd: cost.totalUsd, ...tokensOf(cost) });
+
 /** Whether anything was used at all, in dollars or in tokens. */
 export const spentAnything = ({ costUsd, subscriptionTokens }: Spent): boolean => costUsd > 0 || Boolean(subscriptionTokens);
 
 /** A price as it is shown: the dollars, the tokens, or both. Dollars of nothing aren't said beside tokens. */
-export function priceWords(usd: number | null, subscriptionTokens?: number, dollars: (usd: number) => string = formatUsd): string {
-  const paid = usd === null ? formatUsd(usd) : dollars(usd);
-  if (!subscriptionTokens) return paid;
+export function priceWords(usd: number, subscriptionTokens?: number, dollars: (usd: number) => string = formatUsd): string {
+  if (!subscriptionTokens) return dollars(usd);
   const tokens = `${formatNumber(subscriptionTokens)} tokens on your Claude subscription`;
-  return usd ? `${paid} · ${tokens}` : tokens;
+  return usd ? `${dollars(usd)} · ${tokens}` : tokens;
 }
 
 /** The model of an id that is on the Claude subscription; null for every other id. */

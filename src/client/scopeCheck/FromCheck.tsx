@@ -5,7 +5,7 @@ import React from 'react';
 import { Sparkles } from 'lucide-react';
 import { Button, Card, CardHeader } from '../ui';
 import { costWords } from './words';
-import { priceWords } from '../../shared/subscription';
+import { priceWords, type Spent } from '../../shared/subscription';
 import type { SelectionPrefill } from '../../shared/wayOut';
 import { modelTextDirection } from '../../shared/textDirection';
 
@@ -19,8 +19,7 @@ export function FromCheckView({
   prefill,
   added,
   note,
-  costUsd,
-  tokens,
+  spent,
   busy,
   onSuggest,
 }: {
@@ -29,14 +28,13 @@ export function FromCheckView({
   added: string[];
   note: string | null;
   /** What the suggestions cost; null before one was asked for. */
-  costUsd: number | null;
-  tokens?: number;
+  spent: Spent | null;
   busy: boolean;
   onSuggest: () => void;
 }) {
   return (
     <Card>
-      <CardHeader title={TITLES[prefill.way]} subtitle={`The form is filled in. ${costUsd === null ? 'Nothing was asked, made or saved yet.' : 'The selection is not made yet.'}`} />
+      <CardHeader title={TITLES[prefill.way]} subtitle={`The form is filled in. ${spent === null ? 'Nothing was asked, made or saved yet.' : 'The selection is not made yet.'}`} />
       <div className="space-y-3 p-5 text-[13px] break-words">
         <p className="text-muted">
           For the question: <bdi className="text-ink">{prefill.question}</bdi>
@@ -59,7 +57,7 @@ export function FromCheckView({
             <Button type="button" className="max-w-full text-left whitespace-normal!" loading={busy} icon={<Sparkles className="h-4 w-4" />} onClick={onSuggest}>
               Suggest criteria from the question · {costWords(prefill.suggest)}
             </Button>
-            {costUsd !== null ? <p className="text-[12.5px] text-muted">Suggestions cost {priceWords(costUsd, tokens)} so far.</p> : null}
+            {spent !== null ? <p className="text-[12.5px] text-muted">Suggestions cost {priceWords(spent.costUsd, spent.subscriptionTokens)} so far.</p> : null}
           </div>
         ) : null}
       </div>

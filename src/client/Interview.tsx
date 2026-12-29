@@ -10,6 +10,7 @@ import type { QuestionTarget } from '../shared/types';
 import { checkBrief } from '../shared/briefCheck';
 import { BriefWarnings, Chips, TextList } from './BriefFields';
 import { priceWords } from '../shared/subscription';
+import { PlannerSpend } from './PlannerSpend';
 
 /** The language question's options are table codes: show each with its name. */
 function optionLabel(target: QuestionTarget | undefined, option: string): string {
@@ -33,7 +34,7 @@ export function LookupPanel({ lookup, spendUsd, spendTokens }: { lookup: LookupR
             lookup cost {priceWords(lookup.costUsd, lookup.subscriptionTokens)}
           </>
         }
-        action={<Pill tone="accent" wrap>Planner spend {priceWords(spendUsd, spendTokens)}</Pill>}
+        action={<PlannerSpend usd={spendUsd} tokens={spendTokens} />}
       />
       <div className="space-y-4 p-5">
         {lookup.warnings.map((w) => (

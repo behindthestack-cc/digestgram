@@ -6,13 +6,7 @@ import { Button, Callout, Card, CardHeader } from '../ui';
 import { costWords } from '../questions/EstimateStart';
 import type { Continuation } from '../../shared/continuation';
 import type { RunSummary } from '../../shared/types';
-import { addSpent, priceWords, tokensOf } from '../../shared/subscription';
-
-/** What this run and those before it took. */
-function spentSoFar({ cost, continues }: RunSummary['stats']): string {
-  const all = addSpent(continues ?? { costUsd: 0 }, { costUsd: cost.totalUsd, ...tokensOf(cost) });
-  return priceWords(all.costUsd, all.subscriptionTokens);
-}
+import { priceWords, spentWithBefore } from '../../shared/subscription';
 
 /** What can be done with the run's digest, or why that can't be said; null while it isn't known and where there is nothing. */
 export function useContinuation(run: RunSummary | null): Continuation | Error | null {
@@ -54,13 +48,15 @@ export function ContinueDigest({ run, continuation }: { run: RunSummary; continu
   if (runId) return <Led title="This digest was continued" href={`#/run/${runId}`} link="Open that run" />;
   if (refreshId) return <Led title="This digest is a step of a refresh" href={`#/refresh/${refreshId}`} link="Go on there" />;
   if (costUsd === undefined) return null;
+  /** By this run and those before it. */
+  const spent = spentWithBefore(run.stats);
   return (
     <Card>
       <CardHeader title="Continue this digest" subtitle="What the readers read is kept, and the models and settings are those it started with." />
       <div className="space-y-3 p-5">
         <p className="text-[13px] text-ink">
           Only what wasn’t read is asked, then the digest is written: {costWords(costUsd, costHighUsd)}. Spent so far:{' '}
-          {spentSoFar(run.stats)}.
+          {priceWords(spent.costUsd, spent.subscriptionTokens)}.
         </p>
         {error ? <Callout tone="bad">{error}</Callout> : null}
         <Button variant="primary" onClick={() => void go()} loading={starting}>

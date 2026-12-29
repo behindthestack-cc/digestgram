@@ -227,7 +227,7 @@ export function renderDigestHtml(input: RenderInput): string {
     ? `<ul class="themes">${doc.themes.map((t) => `<li${dirOf(t)}>${inline(t)}</li>`).join('')}</ul>`
     : '';
 
-  const models = [meta.models.writer, meta.models.filter, meta.models.reader, meta.models.jev].filter((id) => !!id).map((id) => modelName(id!)).join(' · ');
+  const models = [meta.models.writer, meta.models.filter, meta.models.reader, meta.models.jev].flatMap((id) => (id ? [modelName(id)] : [])).join(' · ');
 
   return `<!doctype html>
 <html lang="${language ?? 'en'}"${language ? ' dir="rtl"' : ''}>
