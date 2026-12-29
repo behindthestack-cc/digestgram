@@ -15,6 +15,7 @@ const ids = z.array(z.string()).max(1000);
 const choiceBody = z.object({
   channels: z.enum(['again', 'same']).default('again'),
   window: z.enum(['same', 'since']).default('same'),
+  models: z.enum(['current', 'original']).optional(),
   ticked: ids.optional(),
   comments: ids.optional(),
 });
@@ -57,6 +58,8 @@ export function registerRefresh(app: FastifyInstance): void {
     if (!body.success) return fail(reply, body.error.issues[0]!.message);
     const planned = await planRefresh(id, body.data);
     if (!planned.ok) return fail(reply, planned.error, planned.status);
+    const unusable = body.data.models === 'original' ? planned.preview.sources?.original.why : null;
+    if (unusable) return fail(reply, unusable);
     // Asked here again, with nothing awaited before the refresh is stored and going.
     const going = refreshIdsOf(id)
       .map(readRefresh)

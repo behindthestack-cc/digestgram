@@ -4,7 +4,7 @@
 import * as db from '../db.js';
 import { analysisSnapshotJson, commentsDeleted, createReadRun, storedAnalysis, type StoredAnalysis, type Piece } from '../db/questions.js';
 import { runJob } from '../runs.js';
-import { refusedStart } from '../models/usageStop.js';
+import { refusedStart, subscriptionUnusable } from '../models/usageStop.js';
 import { halfway, type ReaderPost } from '../readers/split.js';
 import { PARTS_NO_LONGER_FIT, partsWithPosts, postsAsked } from './posts.js';
 import { openRouterKey } from '../secrets.js';
@@ -69,6 +69,14 @@ function missing(analysisId: Id): { ok: true; missing: Missing; view: StoredAnal
   if (!found) return refuse(OTHER_PARTS);
   if (found.parts.length === 0) return refuse('Every post was read. Only the answer can still be written.');
   return { ok: true, missing: found, view };
+}
+
+/** Why the models that the analysis began with can't be asked now, where one is on the Claude subscription. */
+export async function missingUnusable(analysisId: Id): Promise<string | null> {
+  const got = missing(analysisId);
+  if (!got.ok) return null;
+  const { models } = got.missing.snapshot;
+  return subscriptionUnusable([valueOf(models.reader)!, valueOf(models.reconciler)!]);
 }
 
 export function startReadJob(analysisId: Id): StartReadResult {

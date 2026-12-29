@@ -50,7 +50,7 @@ function recordedSetup(old: AnalysisSnapshot | null, now: Project, length: Diges
 }
 
 /** The models the old digest recorded, at their source, whatever the switch says; else those of today. */
-function recordedModels(old: AnalysisSnapshot | null, cfg: ReturnType<typeof getConfig>): DigestModels {
+export function recordedModels(old: AnalysisSnapshot | null, cfg: ReturnType<typeof getConfig>): DigestModels {
   const now = digestModels(cfg);
   if (!old) return now;
   return {
@@ -76,17 +76,18 @@ function withEfforts(shape: DigestShape, old: AnalysisSnapshot | null): DigestSh
 }
 
 /** What a digest of this selection is written with, by what the old one recorded, and what it costs. `asked` is what the selection asked of its posts. */
-export async function shapeAgain(selectionId: Id, old: AnalysisSnapshot | null, project: Project, asked: Pick<ShapeInput, 'criteria' | 'jev'>) {
+export async function shapeAgain(selectionId: Id, old: AnalysisSnapshot | null, project: Project, asked: Pick<ShapeInput, 'criteria' | 'jev'> & { models?: DigestModels }) {
   const selection = db.selectionRecord(selectionId)!;
   const length = lengthOf(old);
   const { cfg, owner } = recordedSetup(old, project, length);
-  const models = recordedModels(old, cfg);
+  const models = asked.models ?? recordedModels(old, cfg);
   const modelMaxOutput = await mostOutputOf(models.writer);
   const shaped = shapeDigest({
     models,
     project: owner,
     cfg,
-    ...asked,
+    criteria: asked.criteria,
+    jev: asked.jev,
     since: db.collectionSnapshot(selection.collectionId)?.window.sinceUnix ?? { origin: 'unknown' },
     windowEnd: windowEndOf(selection.collectionId),
     length,

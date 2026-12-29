@@ -12,7 +12,7 @@ import { formatNumber } from '../../shared/format';
 import { countWords } from '../../shared/words';
 import { NoticeBox } from '../warnings/NoticeBox';
 import { incompleteOld } from '../../shared/combineWarnings';
-import type { RefreshChoice, RefreshPreview } from '../../shared/refresh';
+import type { RefreshChoice, RefreshModels, RefreshPreview, RefreshSources } from '../../shared/refresh';
 
 /** So many settings are listed at once; more are folded. */
 const FEW = 6;
@@ -71,7 +71,7 @@ export function RefreshPlan({ id, preview, choice, onChoice, busy, error, onStar
   onStart: () => void;
 }) {
   // The page shows the choice that the numbers belong to.
-  const stale = preview.choice.channels !== choice.channels || preview.choice.window !== choice.window || JSON.stringify([preview.choice.ticked, preview.choice.comments]) !== JSON.stringify([choice.ticked, choice.comments]);
+  const stale = preview.choice.channels !== choice.channels || preview.choice.window !== choice.window || preview.choice.models !== choice.models || JSON.stringify([preview.choice.ticked, preview.choice.comments]) !== JSON.stringify([choice.ticked, choice.comments]);
 
   const all = preview.selections.flatMap((s) => (s.why ? [] : [...(s.byWalk ? [] : [s.id]), ...s.analyses.filter((a) => !a.why).map((a) => a.id)]));
   const ticked = new Set(choice.ticked ?? all);
@@ -150,6 +150,7 @@ export function RefreshPlan({ id, preview, choice, onChoice, busy, error, onStar
           ))}
         </Callout>
       ) : null}
+      {preview.sources ? <ModelChoice sources={preview.sources} value={choice.models ?? 'current'} onChange={(models) => onChoice({ ...choice, models })} /> : null}
       {preview.blocked ? <Callout tone="warn">{preview.blocked}</Callout> : null}
       {error ? <Callout tone="bad">{error}</Callout> : null}
       <Button variant="primary" loading={busy || (stale && !error)} onClick={onStart}>
@@ -229,13 +230,44 @@ export function RefreshPlan({ id, preview, choice, onChoice, busy, error, onStar
   );
 }
 
-function Radios<T extends string>({ name, title, value, options, onChange }: { name: string; title: string; value: T; options: [T, string, string][]; onChange: (value: T) => void }) {
+/** One choice for the whole refresh, where the results are of another model source than today's (#182). */
+function ModelChoice({ sources: { current, original }, value, onChange }: { sources: RefreshSources; value: RefreshModels; onChange: (value: RefreshModels) => void }) {
+  const from = current.source === 'claude' ? 'on your Claude subscription' : 'from OpenRouter';
+  const amount = (total: RefreshSources['current']['total']) => `In all ${costWords(total)}.`;
+  const other = current.otherReader ? ' Another reader model reads every post of a question again, so some differences come from the model.' : '';
+  const why = original.why === null ? '' : ` Can’t be chosen now: ${original.why.replace(/\.?$/, '.')}`;
+  return (
+    <Card className="px-5 py-4 text-[13px]">
+      <Radios
+        name="models"
+        title="Which models"
+        value={value}
+        onChange={onChange}
+        unavailable={original.why === null ? undefined : 'original'}
+        options={[
+          ['current', `Today’s models, ${from}`, `${amount(current.total)}${other}`],
+          ['original', 'The original models', `${amount(original.total)} ${original.models.join(', ')}.${why}`],
+        ]}
+      />
+    </Card>
+  );
+}
+
+function Radios<T extends string>({ name, title, value, options, onChange, unavailable }: {
+  name: string;
+  title: string;
+  value: T;
+  options: [T, string, string][];
+  onChange: (value: T) => void;
+  /** An option that is shown and can't be chosen. */
+  unavailable?: T;
+}) {
   return (
     <fieldset>
       <legend className="font-semibold text-ink">{title}</legend>
       {options.map(([key, label, note]) => (
         <label key={key} className="mt-1.5 flex cursor-pointer items-start gap-2.5">
-          <input type="radio" name={name} className="mt-1 h-4 w-4 shrink-0 accent-(--color-accent)" checked={value === key} onChange={() => onChange(key)} />
+          <input type="radio" name={name} className="mt-1 h-4 w-4 shrink-0 accent-(--color-accent)" checked={value === key} disabled={key === unavailable} onChange={() => onChange(key)} />
           <span className="min-w-0">
             <span className="text-ink">{label}</span>
             <span className="block text-[12.5px] text-muted">{note}</span>

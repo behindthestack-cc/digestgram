@@ -28,6 +28,14 @@ export function asks(build: () => Promise<FastifyInstance>): void {
   buildOwn = build;
 }
 
+/** A model on the subscription is answered as the fake answers the OpenRouter model in its place. */
+export function standingFor(opts: { model: string; system?: string; user: string }): string {
+  if (!opts.model.startsWith('claude-subscription/')) return opts.model;
+  if (opts.system?.startsWith('You are the filtering editor') || opts.system?.startsWith('You are a proofreader')) return 'test/filter';
+  if (opts.model.includes('haiku')) return 'test/reader';
+  return opts.user.includes('"findings"') ? 'test/reconciler' : 'test/writer';
+}
+
 const usage = { inputTokens: 100, outputTokens: 30, costUsd: 0.001 };
 export const post = (text: string) => ({ text, views: 1000, comments: 1 });
 export const HARBOUR = 'The harbour council said the new quay opens in spring for every boat in the town.';

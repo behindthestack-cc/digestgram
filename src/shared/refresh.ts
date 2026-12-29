@@ -26,10 +26,14 @@ export type RefreshChannels = 'again' | 'same';
  * start of the old reading: each channel was read a little later, and nothing in between may be lost.
  */
 export type RefreshWindow = 'same' | 'since';
+/** Where the recorded models are of another source than today's: today's model of each role, or the recorded ones (#182). */
+export type RefreshModels = 'current' | 'original';
 
 export interface RefreshChoice {
   channels: RefreshChannels;
   window: RefreshWindow;
+  /** Absent means “current”. */
+  models?: RefreshModels;
   /** The ids of the selections and analyses that are applied again; absent means all that can be. */
   ticked?: Id[];
   /** The ids of the selections whose comments are fetched again. */
@@ -90,8 +94,17 @@ export interface Assumed {
   from: string;
 }
 
+/** The two ways to repeat results whose models are of another source than today's, with what each costs. */
+export interface RefreshSources {
+  current: { source: 'openrouter' | 'claude'; total: Cost; /** A question is read again in full by another reader model. */ otherReader: boolean };
+  /** `models` as they are called; `why` they can't be asked now, null when they can. */
+  original: { models: string[]; total: Cost; why: string | null };
+}
+
 export interface RefreshPreview {
   choice: RefreshChoice;
+  /** Absent where every recorded model is of today's source, so there is nothing to choose. */
+  sources?: RefreshSources;
   selections: PlanSelection[];
   lines: PlanLine[];
   /** `seconds` are those that are known, and `untimed` is how many lines say none. */

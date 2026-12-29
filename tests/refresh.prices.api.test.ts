@@ -61,7 +61,7 @@ describe('the price of a refresh', () => {
       getDb().prepare(`UPDATE analyses SET snapshot = json_set(snapshot, ${Object.entries(paths).map(([p, m]) => `'$.models.${p}.recorded', '${m}'`).join(', ')}) WHERE kind = ?`).run(kind);
     set({ reader: haiku, reconciler: sonnet }, 'question');
     set({ reader: haiku, writer: sonnet, proofread: haiku }, 'digest');
-    const claude = await preview(w.collectionId);
+    const claude = await preview(w.collectionId, { models: 'original' });
     list.mockResolvedValue(listed);
     const of = (p: typeof open, kind: string) => p.lines.find((l) => l.kind === kind)!.cost;
     expect(of(open, 'question').mostTokens).toBeUndefined();
@@ -148,7 +148,7 @@ describe('the price of a refresh', () => {
   it('counts the scope checks that start beside a question and a digest, and each is made once', async () => {
     const w = await walk(await portProject(), 'digest');
     await ask(w.selectionId);
-    const steps = async () => (await preview(w.collectionId)).lines.filter((l) => ['question', 'digest'].includes(l.kind));
+    const steps = async (choice: object = {}) => (await preview(w.collectionId, choice)).lines.filter((l) => ['question', 'digest'].includes(l.kind));
     const without = await steps();
     expect(without.map((l) => l.checkUsd)).toEqual([undefined, undefined]);
     expect((await switchCheck(true)).status).toBe(200);
@@ -161,7 +161,7 @@ describe('the price of a refresh', () => {
     withChecks.forEach((l, i) => expect(l.cost.most! - without[i]!.cost.most!).toBeCloseTo(0.03, 10));
     // On the Claude subscription Jev's part stays in dollars, and a digest's check, which doesn't ask Jev, costs none.
     switchChatModels(true);
-    const onClaude = await steps();
+    const onClaude = await steps({ models: 'original' });
     switchChatModels(false);
     expect(onClaude.map((l) => l.checkUsd)).toEqual([undefined, 0.03]);
     onClaude.forEach((l, i) => expect(l.cost.most! - without[i]!.cost.most!).toBeCloseTo([0, 0.03][i]!, 10));
