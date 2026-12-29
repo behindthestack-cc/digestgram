@@ -227,9 +227,12 @@ describe('POST /api/planner/lookup', () => {
 
   describe('with the switch on the Claude subscription', () => {
     let claude: ReturnType<typeof claudeStandIn>;
-    const onAnswer = { fixture: 'search', text: good };
-    /** The arguments of each request, without the file of the system prompt, and where the tools stand. */
-    const tools = () => claude.asked().map((c) => ({ tools: c.args[c.args.indexOf('--tools') + 1], allowed: c.args.includes('--allowedTools') ? c.args.slice(c.args.indexOf('--allowedTools') + 1) : null }));
+    /** The tools that each request got, and those it may use without being asked. */
+    const tools = () =>
+      claude.asked().map(({ args }) => ({
+        tools: args[args.indexOf('--tools') + 1],
+        allowed: args.includes('--allowedTools') ? args.slice(args.indexOf('--allowedTools') + 1) : null,
+      }));
 
     beforeAll(async () => {
       claude = claudeStandIn();
@@ -244,10 +247,10 @@ describe('POST /api/planner/lookup', () => {
     beforeEach(async () => {
       const actual = await vi.importActual<typeof import('../src/server/llm.js')>('../src/server/llm.js');
       chatMock.mockImplementation(actual.chat);
-      claude.play({ answers: [onAnswer] });
     });
 
-    it('searches the web with that tool only, asks for at most 3 searches, and shows the sources and their number', async () => {
+    it('searches the web with that tool only, asks for at most 3 searches, and gives the sources and the number of searches', async () => {
+      claude.play({ answers: [{ fixture: 'search', text: good }] });
       const body = (await post({ description })).json();
       expect(body).toMatchObject({ keywords: ['ai news', 'llm'], factSheet: 'AI is big.', searchCount: 1, costUsd: 0, warnings: [] });
       expect(body.sources).toHaveLength(20);

@@ -257,7 +257,7 @@ const roles: [string, string[], Job][] = [
 ];
 
 describe('with the switch on the Claude subscription', () => {
-  it.each(roles)('asks %s with its Claude model', async (_name, expected, prepared) => {
+  it.each(roles)('asks %s with its Claude model', async (role, expected, prepared) => {
     switchChatModels(false);
     const job = await prepared();
     switchChatModels(true);
@@ -266,6 +266,6 @@ describe('with the switch on the Claude subscription', () => {
     await job();
     switchChatModels(false);
     expect(models.filter((model, i) => model !== models[i - 1])).toEqual(expected);
-    expect(searched).toEqual(_name === 'the planner’s lookup' ? [SONNET] : []);
+    expect(searched).toEqual(role === 'the planner’s lookup' ? [SONNET] : []);
   });
 });

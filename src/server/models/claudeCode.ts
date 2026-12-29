@@ -247,10 +247,8 @@ const assistantEvent = z.object({
     usage: tokenCount.nullish(),
   }),
 });
-/** Only Claude Code's own request to go on with an answer that was cut off. */
-const askedToGoOn = z.object({ type: z.literal('user'), message: z.object({ content: z.array(z.object({ type: z.string() })) }) });
-/** What a tool gave back, as text. */
-const toolResults = z.object({ type: z.literal('user'), message: z.object({ content: z.array(z.object({ type: z.string(), content: z.unknown() })) }) });
+/** A `tool_result` is what a tool gave back; a `text` is Claude Code's own request to go on with an answer that was cut off. */
+const userEvent = z.object({ type: z.literal('user'), message: z.object({ content: z.array(z.object({ type: z.string(), content: z.unknown().optional() })) }) });
 const link = z.object({ title: z.string().catch(''), url: z.string() });
 const window = z.object({ utilization: z.number().nullish(), resetsAt: z.number().nullish() });
 const rateLimitEvent = z.object({
@@ -358,12 +356,12 @@ function searchUsage({ modelUsage, usage }: Result): { usage: ClaudeUsage; count
 }
 
 /**
- * The sources in what the search gave back: its first `Links:` line. What follows is written from strangers'
- * pages, so a later line of that look is theirs.
+ * The sources in what the search gave back: its first `Links:` line, or none where it says that it found none.
+ * What follows is written from strangers' pages, so a later line of that look is theirs.
  */
 function linksIn(content: unknown): ClaudeSearch['sources'] {
   if (typeof content !== 'string') return [];
-  const found = z.array(z.unknown()).safeParse(json(/^Links: (\[.*\])$/m.exec(content)?.[1] ?? ''));
+  const found = z.array(z.unknown()).safeParse(json(/^(?:No links found\.|Links: (.*))$/m.exec(content)?.[1] ?? ''));
   return (found.data ?? []).flatMap((entry) => {
     const source = link.safeParse(entry).data;
     return source && isWebUrl(source.url) ? [source] : [];
@@ -412,7 +410,7 @@ function readPiece(seen: Seen, event: unknown): void {
 }
 
 function readSources(seen: Seen, event: unknown): void {
-  for (const part of toolResults.safeParse(event).data?.message.content ?? []) {
+  for (const part of userEvent.safeParse(event).data?.message.content ?? []) {
     if (part.type !== 'tool_result') continue;
     for (const source of linksIn(part.content)) seen.sources.set(source.url, source);
   }
@@ -427,7 +425,7 @@ function read(seen: Seen, line: string): void {
   seen.limit = rateLimitEvent.safeParse(event).data?.rate_limit_info ?? seen.limit;
   readPiece(seen, event);
   readSources(seen, event);
-  const goesOn = askedToGoOn.safeParse(event).data?.message.content.some((part) => part.type === 'text');
+  const goesOn = userEvent.safeParse(event).data?.message.content.some((part) => part.type === 'text');
   seen.cutOff ||= goesOn || seen.result?.api_error === 'max_output_tokens';
 }
 
@@ -486,8 +484,8 @@ function replyOf(seen: Seen, ended: Ended, webSearch: boolean): ClaudeReply {
 }
 
 /**
- * One request, without settings or a saved session, and without tools unless it searches the web. `beforeStart` is called once the request has its
- * place; where it throws, nothing is started.
+ * One request, without settings or a saved session, and without tools unless it searches the web. `beforeStart` is
+ * called once the request has its place; where it throws, nothing is started.
  */
 export const askClaudeCode = (request: ClaudeRequest, beforeStart?: () => void): Promise<ClaudeReply> =>
   inAPlace(() => {

@@ -12,7 +12,7 @@ Outputs of Claude Code 2.1.356 in print mode with `--output-format stream-json -
 | `cutoff` | Cut off to the end: `max_output_tokens` |
 | `cutoff-thinking` | `cutoff` with the first piece cut off while thinking, so that it has no text. Changed by hand |
 | `search` | A web search: the tool's result with its links, and the helper model in `modelUsage` |
-| `search-strangers` | `search` with three results of the tool: links a page may not have, one address twice, a line of the summary that looks like the links. Changed by hand |
+| `search-strangers` | `search` with four results of the tool: links a page may not have, one address twice, no links found, no list, and lines of the summary that look like the links. Changed by hand; the words for no links are in the program, but weren't recorded |
 | `badtoken`, `T2-env`, `T2-helper` | The token is refused (401) |
 | `nologin` | Nobody is logged in: `no_credential`, without a status |
 | `badmodel` | An unknown model (404) |
