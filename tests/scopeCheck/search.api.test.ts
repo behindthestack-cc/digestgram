@@ -1,13 +1,13 @@
-import { fakeReader, READER, type FakeReader } from './helpers/fakeReader.js';
+import { fakeReader, READER, type FakeReader } from '../helpers/fakeReader.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
-import { LlmError } from '../src/server/llm.js';
-import { withPaidUsage } from '../src/server/usage.js';
-import { CHECK_LIMIT_USD, type ScopeCheckView, type ScopeEstimate, type ScopePostPage } from '../src/shared/scopeCheck.js';
-import { appOf } from './helpers/appOf.js';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
+import { LlmError } from '../../src/server/llm.js';
+import { withPaidUsage } from '../../src/server/usage.js';
+import { CHECK_LIMIT_USD, type ScopeCheckView, type ScopeEstimate, type ScopePostPage } from '../../src/shared/scopeCheck.js';
+import { appOf } from '../helpers/appOf.js';
 
 /**
  * The search of a scope check (#146): a fake model suggests words, the search counts them, and Jev is
@@ -71,9 +71,9 @@ function world(list: Post[]): World {
 let reader: FakeReader;
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+  const { registerScopeChecks } = await import('../../src/server/scopeCheck/routes.js');
   app = appOf(registerScopeChecks);
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockImplementation(async () => ({
     chat: ['test/reader', 'test/reconciler', READER].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: chatPrice, completionPrice: chatPrice * 4, description: '' })),
     decisions: [{ id: 'typesafe/jev-1.14', name: 'jev', contextLength: 100_000, promptPrice: jevPrice, completionPrice: 0, description: '' }],
@@ -224,7 +224,7 @@ describe('what the second model read because the search found it', () => {
     let free = () => {};
     holds = new Promise<void>((resolve) => (free = resolve));
     const larger = await start(selectionId, { selected: 20, leftOut: 300 });
-    const { checkPosts } = await import('../src/server/db/scopeChecks.js');
+    const { checkPosts } = await import('../../src/server/db/scopeChecks.js');
     const sample = (id: string) => checkPosts(id).filter((r) => r.place !== null);
     const found = new Set(checkPosts(small.id).filter((r) => r.place === null && r.reader !== null).map((r) => r.postId));
     expect(found.size).toBeGreaterThan(0);
@@ -296,7 +296,7 @@ describe('a check without a search', () => {
   const own = () => ({ ...SMALL, postQuestion: `Would this post help to answer number ${++n}?` });
 
   it.each([
-    ['the request for words fails', () => (suggest = () => { throw new Error('no such model'); }), 'The model gave no search words (no such model)'],
+    ['the request for words fails', () => (suggest = () => { throw new Error('no such model'); }), 'The model gave no search words (no such model), so the check went without the search'],
     ['the answer can’t be used', () => (suggest = () => 'Sure! Here are some words.'), 'no usable search words'],
     ['no word is left of the answer', () => suggesting('a', ' ', 'of'), 'no usable search words'],
     ['no word matches', () => suggesting('zeppelin'), 'None of the search words'],
@@ -546,21 +546,12 @@ describe('the limit of a check', () => {
 
 // Last in the file: each walk changes the invented posts of the ones after it.
 describe('what a search and its sample leave behind', () => {
-  it('does not speak of the project’s own words where it has none and the request for words fails', async () => {
-    suggest = () => {
-      throw new Error('no such model');
-    };
-    const { check } = await checked(await walked(rare()), { ...SMALL });
-    expect(check.search!.note).toContain('the check went without the search');
-    expect(check.search!.note).not.toContain('own words');
-  });
-
   it('asks no post of the sample again that got no answer, when only the words change', async () => {
     const selectionId = await walked([...rare(), ...many(3, { match: true, says: 'An osprey too.' })]);
     const pair = { postQuestion: 'Would this post help to answer it, once more?' };
     const first = (await checked(selectionId, { ...SMALL, ...pair, words: ['kestrel'] })).check;
     // Five posts of the sample got no answer, as where their request failed for good.
-    const d = (await import('../src/server/sqlite.js')).getDb();
+    const d = (await import('../../src/server/sqlite.js')).getDb();
     const lost = d.prepare('SELECT post_id AS id FROM scope_check_posts WHERE check_id = ? AND place IS NOT NULL ORDER BY post_id LIMIT 5').all(first.id) as { id: number }[];
     for (const { id } of lost) d.prepare("UPDATE scope_check_posts SET probability = NULL, failure = 'jev_error' WHERE check_id = ? AND post_id = ?").run(first.id, id);
     asks = [];

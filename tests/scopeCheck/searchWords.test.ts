@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkWords, searchTerm, uniqueWords } from '../src/server/scopeCheck/words.js';
+import { checkWords, searchTerm, uniqueWords } from '../../src/server/scopeCheck/words.js';
 
 /** The check by code of the search words a model suggested (#146). */
 

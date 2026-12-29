@@ -2,10 +2,10 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
-import { fakeReader, READER, type FakeReader } from './helpers/fakeReader.js';
-import { CHECK_LIMIT_USD, type ScopeCheckView, type ScopeEstimate, type ScopePostPage } from '../src/shared/scopeCheck.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
+import { fakeReader, READER, type FakeReader } from '../helpers/fakeReader.js';
+import { CHECK_LIMIT_USD, type ScopeCheckView, type ScopeEstimate, type ScopePostPage } from '../../src/shared/scopeCheck.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 /**
  * The scope check (#145). The main seam is the HTTP API with a fake model gateway: a made-up
@@ -27,7 +27,7 @@ let db: Pipeline['db'];
 let startRun: Pipeline['startRun'];
 let llm: Pipeline['llm'];
 let app: FastifyInstance;
-let secrets: typeof import('../src/server/secrets.js');
+let secrets: typeof import('../../src/server/secrets.js');
 
 type Ask = { model: string; state: { post_question?: string; posts: { id: string; text: string }[] }; questions: Record<string, { type: string; criteria: unknown }> };
 let asks: Ask[] = [];
@@ -68,12 +68,12 @@ function world(mix: Mix): World {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  const { registerRuns } = await import('../src/server/api/runs.js');
-  const { registerQuestions } = await import('../src/server/questions/routes.js');
-  const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
-  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerRuns } = await import('../../src/server/api/runs.js');
+  const { registerQuestions } = await import('../../src/server/questions/routes.js');
+  const { registerScopeChecks } = await import('../../src/server/scopeCheck/routes.js');
+  const { registerDeletion } = await import('../../src/server/api/deletion.js');
   app = appOf(registerRuns, registerQuestions(noCheck), registerScopeChecks, registerDeletion);
-  secrets = await import('../src/server/secrets.js');
+  secrets = await import('../../src/server/secrets.js');
   secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockResolvedValue({
     chat: ['test/reader', 'test/reconciler', READER].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.02, completionPrice: 0.1, description: '' })),
@@ -318,8 +318,8 @@ describe('the second model that reads after Jev', () => {
     const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 60, missed: 0, unsure: 20 });
     reader.says = (text) => text.includes('[unsure]');
     const { check } = await checked(selectionId);
-    const { foundPosts } = await import('../src/server/scopeCheck/found.js');
-    const { checkRecord } = await import('../src/server/db/scopeChecks.js');
+    const { foundPosts } = await import('../../src/server/scopeCheck/found.js');
+    const { checkRecord } = await import('../../src/server/db/scopeChecks.js');
     const found = foundPosts(checkRecord(check.id)!);
     // Jev’s own threshold would find none of the twenty, and the second model refuses what Jev was sure of.
     expect(found.filter((f) => f.group === 'left_out')).toHaveLength(20);
@@ -384,7 +384,7 @@ describe('the second model that reads after Jev', () => {
 
   it('is left out when it is switched off', async () => {
     const before = fs.readFileSync(process.env.CONFIG_PATH!, 'utf8');
-    const { loadConfig } = await import('../src/server/config.js');
+    const { loadConfig } = await import('../../src/server/config.js');
     fs.writeFileSync(process.env.CONFIG_PATH!, before.replace('secondReader: true', 'secondReader: false'));
     loadConfig();
     try {
@@ -535,7 +535,7 @@ describe('starting', () => {
     expect(await start(selectionId)).toMatchObject({ status: 400, body: { error: expect.stringContaining('OpenRouter key') } });
     expect(await blocked()).toContain('OpenRouter key');
     secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
-    const { getConfig } = await import('../src/server/config.js');
+    const { getConfig } = await import('../../src/server/config.js');
     getConfig().jev.enabled = false;
     try {
       expect(await start(selectionId)).toMatchObject({ status: 400, body: { error: expect.stringContaining('Jev is switched off') } });
@@ -588,7 +588,7 @@ describe('deletion and a stopped server', () => {
     let free = () => {};
     holds = new Promise<void>((resolve) => (free = resolve));
     const started = await start(selectionId);
-    (await import('../src/server/atStart.js')).failInterruptedRuns();
+    (await import('../../src/server/atStart.js')).failInterruptedRuns();
     expect(await view(started.body.checkId)).toMatchObject({ status: 'failed', error: 'The server stopped during this run.' });
     free();
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -603,10 +603,10 @@ describe('what a finished check shows of its reading', () => {
     const { checkId, check } = await checked(selectionId);
     expect(check.reading).toMatchObject({ costKnown: true });
     expect(check.examples[0]).toMatchObject({ second: true });
-    const d = (await import('../src/server/sqlite.js')).getDb();
+    const d = (await import('../../src/server/sqlite.js')).getDb();
     const under = d.prepare("SELECT post_id AS id FROM scope_check_posts WHERE check_id = ? AND stratum = 'left_out' AND place IS NOT NULL ORDER BY post_id LIMIT 5").all(checkId) as { id: number }[];
     under.forEach(({ id }, i) => d.prepare('UPDATE scope_check_posts SET probability = 0.01, reader = ? WHERE check_id = ? AND post_id = ?').run(i < 2 ? 0 : null, checkId, id));
-    (await import('../src/server/scopeCheck/view.js')).forgetView(checkId);
+    (await import('../../src/server/scopeCheck/view.js')).forgetView(checkId);
     const read = d.prepare('SELECT count(*) AS n FROM scope_check_posts WHERE check_id = ? AND reader IS NOT NULL').get(checkId) as { n: number };
     expect((await view(checkId)).reading).toMatchObject({ read: read.n, underPosts: 5, underRead: 2 });
   });

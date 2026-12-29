@@ -9,7 +9,7 @@ import { MAX_POST_QUESTION } from '../../shared/scopeCheck.js';
 
 /**
  * The number of the wording of a check's request. Raise it with every change of the wording
- * (tests/scopeCheck.wording.test.ts notices one).
+ * (tests/scopeCheck/wording.test.ts notices one).
  */
 export const SCOPE_WORDING = 1;
 

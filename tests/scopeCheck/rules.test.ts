@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { groupsOf } from '../src/server/scopeCheck/groups.js';
-import { openShare } from '../src/server/scopeCheck/judged.js';
-import { estimateOfRows } from '../src/server/scopeCheck/ofRows.js';
-import type { GroupablePost, PostRow } from '../src/server/db/scopeChecks.js';
-import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
+import { groupsOf } from '../../src/server/scopeCheck/groups.js';
+import { openShare } from '../../src/server/scopeCheck/judged.js';
+import { estimateOfRows } from '../../src/server/scopeCheck/ofRows.js';
+import type { GroupablePost, PostRow } from '../../src/server/db/scopeChecks.js';
+import { DEFAULT_LIMITS } from '../../src/shared/scopeCheck.js';
 
 /** Rules of a scope check that need no database and no model, one at a time. */
 

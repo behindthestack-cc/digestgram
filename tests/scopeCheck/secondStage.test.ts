@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { estimateStages, planReading, randoms, surelyMatching, type SaidBand, type StageGroup } from '../src/server/scopeCheck/secondStage.js';
-import { largerSample } from '../src/server/scopeCheck/larger.js';
-import { withKnown, type KnownPosts } from '../src/server/scopeCheck/estimate.js';
-import { DEFAULT_LIMITS, type ScopeMeasurement } from '../src/shared/scopeCheck.js';
-import { resultSentence } from '../src/shared/scopeCheckWords.js';
+import { estimateStages, planReading, randoms, surelyMatching, type SaidBand, type StageGroup } from '../../src/server/scopeCheck/secondStage.js';
+import { largerSample } from '../../src/server/scopeCheck/larger.js';
+import { withKnown, type KnownPosts } from '../../src/server/scopeCheck/estimate.js';
+import { DEFAULT_LIMITS, type ScopeMeasurement } from '../../src/shared/scopeCheck.js';
+import { resultSentence } from '../../src/shared/scopeCheckWords.js';
 
 /** The numbers of a check's second stage (#147), one rule at a time; the oracle has them all together. */
 
