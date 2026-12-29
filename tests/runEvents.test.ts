@@ -39,7 +39,7 @@ describe('the stream of a run’s events', () => {
     const added: number[] = [];
     let ends = 0;
     const stop = listen('r1', (e) => added.push(e.id), () => ends++);
-    const send = (data: string) => sources[0].onmessage!({ data });
+    const send = (data: string) => sources[0]!.onmessage!({ data });
     send(JSON.stringify(event(1, 'phase', 'Writing')));
     send('{broken');
     send(JSON.stringify(event(2, 'done', 'Done')));
@@ -49,7 +49,7 @@ describe('the stream of a run’s events', () => {
     expect(sources).toMatchObject([{ url: '/api/runs/r1/events', open: true }]);
     // A browser has only a few connections to one server: pages that kept theirs would stop the next ones.
     stop();
-    expect(sources[0].open).toBe(false);
+    expect(sources[0]!.open).toBe(false);
     vi.unstubAllGlobals();
   });
 });

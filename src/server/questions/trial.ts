@@ -14,7 +14,7 @@ import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { CommentAuthor, FindingView } from '../../shared/questions.js';
 import { commentsByMsg, commentUrl } from '../db/commentEntries.js';
-import type { TrialStatus, TrialView } from '../../shared/trials.js';
+import type { TrialPost, TrialStatus, TrialView } from '../../shared/trials.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import { drawing, otherDraw } from './draw.js';
 import { trialEstimateOf } from './estimate.js';
@@ -90,47 +90,46 @@ async function read(ledger: RunLedger, trialId: Id, snapshot: QuestionSnapshot, 
   if (!endedEarly(ledger, reading, trial.parts.flatMap(readIn).length, trial.parts)) ledger.done(partsRead(ledger.stats));
 }
 
-export function trialView(id: Id): TrialView | null {
-  const trial = trialRecord(id);
-  const run = trial && db.getRun(trial.runId);
-  if (!trial || !run) return null;
-  const snapshot = parseQuestionSnapshot(trial.snapshot);
-  const running = run.status === 'running';
-  // With comments a post stands in the parts once for each of its entries.
-  const entries = trial.parts.flatMap((p) => p.posts);
-  const drawn = [...new Set(entries)];
-  const posts = trialPosts(drawn);
-  const comments = snapshot.comments ? commentsByMsg(snapshot.comments.setId, drawn) : new Map<string, never>();
-  const rows = trial.parts.flatMap((p, i) => p.rows.map((row) => ({ ...row, part: i + 1 })));
-  const findings = rows.map((r, i): StoredFinding => {
-    const post = r.postId === null ? undefined : posts.get(r.postId);
-    const commentOf = (msgId: number | null | undefined) => comments.get(`${r.postId}:${msgId}`);
-    const comment = commentOf(r.commentMsgId);
-    const texts = { post: post ?? null, comment: r.commentMsgId === undefined ? undefined : (comment ?? null), answered: commentOf(comment?.replyTo) ?? null };
-    return { texts, finding: {
-      id: i + 1,
-      number: i + 1,
-      part: r.part,
-      excluded: false,
-      excludedReason: null,
-      channelId: post?.channelId ?? null,
-      postId: post?.postId ?? null,
-      quote: r.quote,
-      readerQuote: r.readerQuote,
-      quoteStart: r.quoteStart,
-      quoteEnd: r.quoteEnd,
-      translation: r.translation,
-      verified: r.verified,
-      reason: r.reason,
-      values: r.values,
-      channel: post?.channel ?? null,
-      date: post?.date ?? null,
-      url: post?.url ?? null,
-      ...(r.commentMsgId === undefined || !post ? {} : ofComment(post.url, r.commentMsgId, comment)),
-      ...(r.side === undefined ? {} : { commentSide: r.side }),
-    } };
-  });
-  const unreadEntries = trial.parts.flatMap((p) => {
+type Trial = NonNullable<ReturnType<typeof trialRecord>>;
+type TrialRow = Trial['parts'][number]['rows'][number] & { part: number };
+
+/** What a finding says of its post where it names none, or one that is gone. */
+const NO_POST = { channelId: null, postId: null, channel: null, date: null, url: null };
+
+/** A stored row as the table shows it, with the texts it was quoted from. */
+function findingOf(r: TrialRow, i: number, posts: Map<number, TrialPost>, comments: ReturnType<typeof commentsByMsg>): StoredFinding {
+  const post = r.postId === null ? undefined : posts.get(r.postId);
+  const commentOf = (msgId: number | null | undefined) => comments.get(`${r.postId}:${msgId}`);
+  const comment = commentOf(r.commentMsgId);
+  const of = post ?? NO_POST;
+  const texts = { post: post ?? null, comment: r.commentMsgId === undefined ? undefined : (comment ?? null), answered: commentOf(comment?.replyTo) ?? null };
+  return { texts, finding: {
+    id: i + 1,
+    number: i + 1,
+    part: r.part,
+    excluded: false,
+    excludedReason: null,
+    channelId: of.channelId,
+    postId: of.postId,
+    quote: r.quote,
+    readerQuote: r.readerQuote,
+    quoteStart: r.quoteStart,
+    quoteEnd: r.quoteEnd,
+    translation: r.translation,
+    verified: r.verified,
+    reason: r.reason,
+    values: r.values,
+    channel: of.channel,
+    date: of.date,
+    url: of.url,
+    ...(r.commentMsgId === undefined || !post ? {} : ofComment(post.url, r.commentMsgId, comment)),
+    ...(r.side === undefined ? {} : { commentSide: r.side }),
+  } };
+}
+
+/** The posts with an entry that wasn't read, once for each such entry. */
+function unreadEntries(trial: Trial): number[] {
+  return trial.parts.flatMap((p) => {
     const left = [...readIn(p)];
     return p.posts.filter((id) => {
       const at = left.indexOf(id);
@@ -138,17 +137,38 @@ export function trialView(id: Id): TrialView | null {
       return at < 0;
     });
   });
-  const notRead = new Set(unreadEntries);
-  const read = drawn.filter((id) => !notRead.has(id));
-  const found = new Set(rows.map((r) => r.postId));
-  const silent = read.filter((p) => !found.has(p)).map((p) => posts.get(p)!);
-  const silentOrigins = snapshot.origins && originsOfSelection(trial.selectionId, silent.map((p) => p.postId));
+}
+
+/** The posts that weren't read, by why. While the trial runs, only a part that failed has a why. */
+function whyUnread(parts: Trial['parts'], run: { status: string; error: string | null }, notRead: Set<number>): Map<string, Set<number>> {
+  const running = run.status === 'running';
   const unread = new Map<string, Set<number>>();
-  for (const part of trial.parts.filter((p) => (running ? p.state === 'failed' : p.state !== 'read'))) {
+  for (const part of parts.filter((p) => (running ? p.state === 'failed' : p.state !== 'read'))) {
     const why = part.error ?? (run.status === 'cancelled' ? 'The trial was cancelled before their turn came.' : run.error ?? 'Their turn didn’t come.');
     const of = unread.get(why) ?? unread.set(why, new Set()).get(why)!;
     for (const id of part.posts) if (notRead.has(id)) of.add(id);
   }
+  return unread;
+}
+
+export function trialView(id: Id): TrialView | null {
+  const trial = trialRecord(id);
+  const run = trial && db.getRun(trial.runId);
+  if (!trial || !run) return null;
+  const snapshot = parseQuestionSnapshot(trial.snapshot);
+  // With comments a post stands in the parts once for each of its entries.
+  const entries = trial.parts.flatMap((p) => p.posts);
+  const drawn = [...new Set(entries)];
+  const posts = trialPosts(drawn);
+  const comments = snapshot.comments ? commentsByMsg(snapshot.comments.setId, drawn) : new Map<string, never>();
+  const rows = trial.parts.flatMap((p, i) => p.rows.map((row) => ({ ...row, part: i + 1 })));
+  const findings = rows.map((r, i) => findingOf(r, i, posts, comments));
+  const notRead = new Set(unreadEntries(trial));
+  const read = drawn.filter((id) => !notRead.has(id));
+  const found = new Set(rows.map((r) => r.postId));
+  const silent = read.filter((p) => !found.has(p)).map((p) => posts.get(p)!);
+  const silentOrigins = snapshot.origins && originsOfSelection(trial.selectionId, silent.map((p) => p.postId));
+  const unread = whyUnread(trial.parts, run, notRead);
   return {
     id,
     runId: trial.runId,

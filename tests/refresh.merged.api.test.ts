@@ -71,7 +71,7 @@ describe('refreshing a merged collection', () => {
     const m = await merged();
     const next = world();
     next.posts.beta = [post(OTHER)];
-    next.posts.alpha.push(post(NEW));
+    next.posts.alpha!.push(post(NEW));
     setWorld(next);
     vi.mocked(llm.decide).mockClear();
 

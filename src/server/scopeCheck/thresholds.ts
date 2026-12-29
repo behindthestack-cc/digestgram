@@ -7,7 +7,7 @@ import type { JevVerdict } from '../../shared/types.js';
 import { isWithoutAnswer } from '../../shared/verdicts.js';
 
 /** How many of the found posts the thresholds let in at least, by number and by what they stand for. */
-export const LET_IN = 0.8;
+const LET_IN = 0.8;
 const STEP = 0.05;
 
 /** A left-out post that was found to match: the selection's answer on it, and how many posts it stands for. */
@@ -16,7 +16,7 @@ export interface FoundAnswer {
   stands: number;
 }
 
-export interface KeptOut {
+interface KeptOut {
   promotion: number;
   off_topic: number;
   unanswered: number;

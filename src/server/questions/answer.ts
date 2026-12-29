@@ -97,15 +97,17 @@ function* located(post: Asked['posts'][number], place: number, named: number | n
   return holding.length === 1 ? holding[0]! : { slot: named ?? POST, found };
 }
 
-/**
- * `finderOf` gives the search of quotes in one text of the entry at a place. Null for what is said of a
- * comment that wasn't chosen: it was sent for context only.
- */
-function* rowOf(item: unknown, { columns, posts, comments }: Asked, finderOf: Finder): Generator<void, PlacedRow | null> {
+/** What an item of the answer has to have to be a finding at all. */
+function formOf(item: unknown): { item: Record<string, unknown>; quote: string; translation: string } {
   if (!isObject(item)) throw new BadForm('a finding is not an object');
   const { quote, translation } = item;
   if (typeof quote !== 'string') throw new BadForm('a finding has no quote');
   if (typeof translation !== 'string') throw new BadForm('a finding has no translation');
+  return { item, quote, translation };
+}
+
+/** The post and the text a finding names, and where its quote stands in them. */
+function* sourceOf(item: Record<string, unknown>, quote: string, { posts, comments }: Asked, finderOf: Finder) {
   const place = placeOf(item.post, posts.length);
   const post = place < 0 ? null : posts[place]!;
   const named = post && comments ? slotOf(item.comment, post.comments?.length ?? 0) : POST;
@@ -114,22 +116,48 @@ function* rowOf(item: unknown, { columns, posts, comments }: Asked, finderOf: Fi
     : comments
       ? yield* located(post, place, named, quote, finderOf)
       : { slot: POST, found: yield* finderOf(place, POST)(quote) };
-  const comment = slot === POST ? undefined : post!.comments![slot]!;
-  if (comment?.unchosen) return null;
-  const said = (text: string) => (comments ? withoutCommenterNumbers(text) : text);
-  const notFound = !post ? 'not_in_part' : named === null ? 'no_such_comment' : comment ? 'not_in_comment' : 'not_in_post';
+  return { place: place < 0 ? posts.length : place, post, named, comment: slot === POST ? undefined : post!.comments![slot]!, found };
+}
+
+type Source = ReturnType<typeof sourceOf> extends Generator<unknown, infer R> ? R : never;
+
+/** Why a finding is not verified; null where it is. */
+function reasonOf({ post, named, comment, found }: Source): FindingRow['reason'] {
+  if (found) return found.verified ? null : 'wording_differs';
+  if (!post) return 'not_in_part';
+  if (named === null) return 'no_such_comment';
+  return comment ? 'not_in_comment' : 'not_in_post';
+}
+
+/** The quote as it stands in its text where it was found, else as the reader wrote it. */
+function quoteFields(found: Source['found'], quote: string, said: (text: string) => string) {
   return {
-    place: place < 0 ? posts.length : place,
+    quote: found?.quote ?? said(quote),
+    readerQuote: typeof found?.readerQuote === 'string' ? said(found.readerQuote) : null,
+    quoteStart: found?.start ?? null,
+    quoteEnd: found?.end ?? null,
+  };
+}
+
+/**
+ * `finderOf` gives the search of quotes in one text of the entry at a place. Null for what is said of a
+ * comment that wasn't chosen: it was sent for context only.
+ */
+function* rowOf(given: unknown, asked: Asked, finderOf: Finder): Generator<void, PlacedRow | null> {
+  const { item, quote, translation } = formOf(given);
+  const source = yield* sourceOf(item, quote, asked, finderOf);
+  const { place, post, comment, found } = source;
+  if (comment?.unchosen) return null;
+  const said = (text: string) => (asked.comments ? withoutCommenterNumbers(text) : text);
+  return {
+    place,
     row: {
       postId: post?.postId ?? null,
-      quote: found?.quote ?? said(quote),
-      readerQuote: typeof found?.readerQuote === 'string' ? said(found.readerQuote) : null,
-      quoteStart: found?.start ?? null,
-      quoteEnd: found?.end ?? null,
+      ...quoteFields(found, quote, said),
       translation: said(translation),
       verified: found?.verified ?? false,
-      reason: found ? (found.verified ? null : 'wording_differs') : notFound,
-      values: valuesOf(columns, item.values).map((v) => ({ value: said(v.value), ...(v.said === undefined ? {} : { said: said(v.said) }) })),
+      reason: reasonOf(source),
+      values: valuesOf(asked.columns, item.values).map((v) => ({ value: said(v.value), ...(v.said === undefined ? {} : { said: said(v.said) }) })),
       ...(comment ? { commentMsgId: comment.msgId, ...(comment.side ? { side: comment.side } : {}) } : {}),
     },
   };

@@ -43,10 +43,16 @@ export function questionTask(snapshot: QuestionSnapshot): ReaderTask<FindingRow>
   };
 }
 
+function withoutOrigin(post: ReaderPost): ReaderPost {
+  const rest = { ...post };
+  delete rest.origin;
+  return rest;
+}
+
 /** These posts as the readers get them: with comments, each in one entry or several (#125). */
 export function entriesFor({ comments, limits, origins }: Pick<QuestionSnapshot, 'comments' | 'limits' | 'origins'>, all: ReaderPost[]): ReaderPost[] {
   // An origin goes to a model only where the snapshot says so.
-  const posts = namesTold(origins).length > 0 ? all : all.map(({ origin: _, ...post }) => post);
+  const posts = namesTold(origins).length > 0 ? all : all.map(withoutOrigin);
   if (!comments) return posts;
   const stored = setComments(comments.setId);
   const entries = entriesOf(posts, stored, {

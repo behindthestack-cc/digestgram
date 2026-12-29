@@ -171,7 +171,7 @@ export function searchCosts(plan: {
 const GOES_WITHOUT = 'so the check went without the search';
 
 /** Asks for words where there are none, searches the collection and stores both with the check. */
-export async function runSearch(ledger: RunLedger, checkId: Id, collectionId: Id, plan: SearchPlan, groups: Groups, seed: number): Promise<{ found: number[][]; costUsd: number }> {
+export async function runSearch(ledger: RunLedger, checkId: Id, collectionId: Id, plan: SearchPlan, groups: Groups): Promise<{ found: number[][]; costUsd: number }> {
   const stored: StoredSearch = {
     words: plan.words ?? [],
     suggestions: plan.suggestions,

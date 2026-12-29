@@ -850,11 +850,12 @@ src/client/               React UI (setup wizard, project wizard, live run, dige
 CHANGELOG.md              what changed in each release (Keep a Changelog)
 docs/agents/releasing.md  the release procedure for agents
 tests/                    unit tests + a full pipeline integration test with mocks
+  comments/, questions/, scopeCheck/   the tests of these modules, one file per topic
   recorded/               frozen: what 0.3.1 and 0.5.0 answered on their frozen databases, compared by recorded.test.ts and recorded.0.5.0.test.ts, and what 0.3.1 printed at its start
   fixtures/               frozen/ (databases of version 6, with invented data, as SQL: what 0.9.0 makes of those that 0.3.1, 0.4.0 and 0.5.0 left), stored-snapshots.json (the snapshots that 0.6.0 to 0.8.0 stored, one of each shape), days-0.6.0-requests.json and writerAb050/ (what earlier releases sent and wrote), bubble.ts (the shared bubble with its Telegram and model fakes), memoryBubble.ts (the in-memory bubble for the walk's unit tests), staged.ts and scopeApp.ts (set up whole cases for tests), real-projects.json (the two real local project rows, exactly as stored)
   helpers/                shared test helpers (appOf.ts: the app of a test, with only the routes it names; wholeApp.ts: the app with all routes, for rules about every route; frozenDb.ts: builds a frozen database; databaseShape.ts: the shape of a database, to compare two; v0Database.ts: the smallest database of version 0, for the refusals; hangingConversion.ts: a conversion that a test kills in the middle; storedRows.ts: the SQL with which tests read stored channels, posts and verdicts; serverProcess.ts and the preload*.ts files: the real server as a process, with fakes loaded first; runLedgerOracle.ts: the run ledger oracle's scenarios and normalisation; runRecord.ts: the recorder of the run record oracle; walkOracle.ts: the walk oracle's scenarios and recorder; structuredChatOracle.ts: the structured chat oracle's fetch recorder, reply builders, console capture and normalisation; realProjectsOracle.ts: the real-projects oracles' throwaway config, project loader, fixed posts and golden comparison)
   golden/                 the frozen golden oracles: the expansion gate's scenario files at its root, golden/digest-readers/ for the requests to a digest's readers and writer, golden/digest-readers-run/ for the run stats and events of the same runs, golden/run-ledger/ for the run row, golden/run-record/ for the row and events of every kind of run, golden/walk/ for the walk's Telegram calls, golden/structured-chat/ for the structured chat call sites, golden/real-projects/ for the two real projects' Jev request, filter prompts, writer input and prompts and the gateway request bodies
-scripts/                  typecheck.mjs and check-modules.mjs (what `npm run typecheck` runs), test-changed.mjs (`npm run test:changed`), probe and replay diagnostics, record-answers.ts (writes down what the app answers on a database, to compare two versions), capture-golden.ts (captures all golden sets), writer-ab.ts (the writer A/B script: old vs new prompt, two models, proofread, Markdown report; needs live OpenRouter calls and reads `--db` read-only, so point it at a copy), writerAb/ (the frozen old writer prompt and the script's metrics), jev-languages.ts (measures how well the decision model judges posts in one language; live OpenRouter calls, `--db` read-only, results in docs/research/jev-languages.md), jevLanguages/ (its sample, questions, metrics and report), comment-judgement.ts (how often Jev and a strong model agree about stored comments; live OpenRouter calls, results in docs/research/comment-judgement.md), commentJudgement/ (its sample, requests and report), digest-ab.ts (the digest of release 0.5.0 beside today's), cheap-judge.ts and cheapJudge/ (a cheaper model beside Jev on the same posts), scope-check.ts and scopeMeasure/ (how the scope check does on real posts; results in docs/research/scope-check.md)
+scripts/                  typecheck.mjs, check-modules.mjs and check-lists.mjs (what `npm run typecheck` runs), test-changed.mjs (`npm run test:changed`), mistakes.ts and mistakes/ (`npm run mistakes`, see “Deliberate mistakes”), probe and replay diagnostics, record-answers.ts (writes down what the app answers on a database, to compare two versions), capture-golden.ts (captures all golden sets), writer-ab.ts (the writer A/B script: old vs new prompt, two models, proofread, Markdown report; needs live OpenRouter calls and reads `--db` read-only, so point it at a copy), writerAb/ (the frozen old writer prompt and the script's metrics), jev-languages.ts (measures how well the decision model judges posts in one language; live OpenRouter calls, `--db` read-only, results in docs/research/jev-languages.md), jevLanguages/ (its sample, questions, metrics and report), comment-judgement.ts (how often Jev and a strong model agree about stored comments; live OpenRouter calls, results in docs/research/comment-judgement.md), commentJudgement/ (its sample, requests and report), digest-ab.ts (the digest of release 0.5.0 beside today's), cheap-judge.ts and cheapJudge/ (a cheaper model beside Jev on the same posts), scope-check.ts and scopeMeasure/ (how the scope check does on real posts; results in docs/research/scope-check.md)
 ```
 
 ## Tests
@@ -862,15 +863,34 @@ scripts/                  typecheck.mjs and check-modules.mjs (what `npm run typ
 ```bash
 npm test
 npm run typecheck
+npm run lint                           # the linter alone
 npx vitest run tests/walk.test.ts      # one file
 npm run test:changed                   # the tests a change can affect
 ```
 
 `npm run test:changed` takes the files that differ from `origin/main` (or those you name after `--`) and runs the tests that import them, that start Node as a process when the server, `src/shared/` or `scripts/` changed, that read a folder of sources they lie in, or that name a changed stored file or its folder. Above a quarter of all tests it runs nothing, says so and ends with an error (`-- --anyway` runs them, `-- --list` only names them). It can't see a test that reaches a file only through the app's code, such as `config.yaml`, nor what touches every test without an import: `package-lock.json`, the `tsconfig` files, and what `vite.config.ts` and the tests' setup files import. Of a deleted source file it can't tell who imported it.
 
+**Where a test lies.** The tests of comments, questions and the scope check lie in `tests/comments/`, `tests/questions/` and `tests/scopeCheck/`, one file per topic: look there for the test of a rule before writing another. All others lie in `tests/`, also those that concern several modules. What the scope check does with comments is in its folder; what questions do with them is in theirs and in `tests/`.
+
 GitHub runs the tests, the types and the build on every push of a branch (`.github/workflows/checks.yml`).
 
-`npm run typecheck` also reads the imports in `src/` against the order of the modules (`modules.mjs`, ADR 0012), the rules of the database module (ADR 0011) and those of the client. An import against them is named with both files and what to do instead. It is also red for a file of routes that `api.ts` doesn't name.
+`npm run typecheck` runs `tsc` and is also red for:
+
+- **an import against the order of the modules** (`modules.mjs`, ADR 0012), the rules of the database module (ADR 0011) or those of the client. It names both files and what to do instead. Also for a file of routes that `api.ts` doesn't name.
+- **a lint problem** in `src/` or `tests/`, found by oxlint (`.oxlintrc.json`). `npm run lint` runs it alone.
+- **unused code**, found by knip (`knip.json`): a file, an export or a type that nothing imports, and a package that nothing uses.
+- **a list of old problems that got longer.**
+
+**The lists of old problems.** What oxlint and knip found when they were added doesn't fail. It is on `oxlint-suppressions.json`, counted per file and rule, and on `.knip-suppressions.json`, by name. Both lists may only get shorter: `scripts/check-lists.mjs` is red when a rule has more on a list than on `main`, or than at a commit you name (`node scripts/check-lists.mjs <commit>`). If `main` got a shorter list since your branch started, merge it in.
+
+| | oxlint | knip |
+|---|---|---|
+| After fixing an old problem or deleting its file, take it off the list | `npm run lint -- --prune-suppressions` | `npx knip --prune-suppressions` |
+| After moving a file on the list, or a merge conflict in it, delete the list and write it again; never merge it by hand | `npm run lint -- --suppress-all` | `npx knip --suppress-all` |
+
+A list written again also holds any new problem of yours. The check of the lists then names it.
+
+**What knip needs to know.** A file that is started or loaded by its name has to be an `entry` in `knip.json`; the tests and what lies directly in `scripts/` are entries already. Of a file that some code loads as a whole, such as `src/server/util.ts`, every export counts as used, so knip can't see what is unused there.
 
 On your machine, all test runs share one limit, also those of other checkouts: a run takes one of 4 places and at most 2 processes, and `npm test` takes all 4 places and as many processes as vitest likes. A run that finds no place says so and waits. `tests/helpers/places.ts` does this for every command that starts vitest, so `VITEST_MAX_FORKS` has no effect.
 
@@ -893,6 +913,43 @@ What a single conversion does with old rows is a test of its own. A change that 
 `tests/projects.patch.test.ts` pins the validated `PATCH /api/projects/:id` through an app of the project routes and `app.inject` on a temporary database and config. The rule (ADR 0001): each of `name`, `brief`, `seeds` and `settings` that is sent is validated as on create and replaces the stored value whole, with no deep merge; a field sent as `null`, partial settings, `seeds: []`, an out-of-range value, and a null, string, array or missing body are a 400 `{ error }` with the zod message and leave the row unchanged; an unknown id is a 404 whatever the body; `{}` is a 200 that only bumps `updatedAt`; and the six accepted changes to stored values (trimmed name, defaulted brief fields, stripped unknown keys, `null` participants, language `auto`, schema key order). It also pins the brief saves of the Project page's editor: a whole new-shape brief reloads equal to what was saved, a legacy brief is saved in the new shape (exclusions become filter rules, no `exclusions` key written), and blank list items are dropped.
 
 The version work (spec #32) adds these tests. `tests/version.test.ts` covers `appVersion()` (it returns `package.json`'s version whatever the working directory) and the startup line (version, host and port). `tests/telegram.options.test.ts` checks that the Telegram client options report the app version and keep the device model. `tests/api.test.ts` covers `GET /api/version`. `tests/versionStamp.old-rows.test.ts` reads run and digest rows stored without `appVersion` through the temporary SQLite and checks the field is absent and the rest unchanged; `tests/run.integration.test.ts` asserts that a new run and its digest are stored with the real version. The golden oracles replace the version with a placeholder, so a version bump never needs a recapture. `tests/appVersion.render.test.tsx` and `tests/digestVersion.render.test.tsx` are the first client render tests: they render the sidebar footer and the digest sidebar's version row with `react-dom/server` in node, without a document, including the absent-version cases (nothing rendered, no placeholder). Most client tests work like that. Where effects, clicks or a page whose address changes matter, a test begins with `// @vitest-environment happy-dom` and mounts the page with `tests/helpers/mounted.tsx`.
+
+## Deliberate mistakes
+
+A test run that stays green doesn't say what it would miss. So a tool, Stryker, puts small mistakes into a copy of the code, such as `>` instead of `>=`, and runs the tests against each of them.
+
+```bash
+npm run mistakes -- run <module> [source files]   # on GitHub, for example `run comments`; saves a result
+npm run mistakes -- list <result>                 # what no test noticed, and which tests notice the same
+npm run mistakes -- compare <first> <second>      # red when a mistake noticed before isn't noticed any more
+npm run mistakes -- new-tests <commit>            # on this machine, for the reviewer of a ticket: see below
+```
+
+**A run** of a whole module took 20 to 40 minutes, on at most 12 machines. Only one goes at a time, the next one waits. It needs `gh` and a clean working tree. It pushes your last commit as a tag `mistakes/<module>/…`, **which makes the commit public**, and removes the tag again. The result lies under your temporary folder, or under `--out <folder>`. Ctrl-C also cancels the run on GitHub, or says how to when it can't; when the command fails by itself, the run goes on and it says how to cancel it. A run ends at the first part that fails, and says what was red with a link to the log.
+
+**What it tries:** one mistake per line. `comments` gets every kind, the other modules only comparisons and and/or; texts and object literals are never changed. It doesn't see tests that only start the app as a process of its own (`comments/stopped`, `interrupted`, `start.database`, `recorded-start`), nor what `recorded` reads in the process it starts.
+
+**Reading a result:**
+
+- After a timeout, or when the setup of a test file breaks, no test is named. `list` says for how many mistakes that holds: such a test may protect more than its number says.
+- Some tests are red when they run alone, without any mistake. A mistake that only such tests noticed counts only if their whole files are red with it, too. `list` marks those it found; others may stand there unmarked, because not every test is tried alone.
+- A test that fails now and then can make a mistake look noticed once. The result names the tests that were red once without any mistake.
+- `compare` can't match every mistake after the code changed. Its last line says how many are left to check by hand, also when it is green.
+- To check a mistake by hand, make the change in the source file, run `npx vitest run <test file>` a few times with the test that noticed it, and take the change back with `git checkout <source file>`.
+
+### New tests that add nothing
+
+For the reviewer of a ticket with more than 30 new tests. `npm run mistakes -- new-tests <commit>`, with the commit the ticket started from, lists the new tests whose mistakes are all noticed by another test too, beside those others. With 30 new tests or fewer (a row of a table counts as one) it says so and ends; `--all` runs it all the same.
+
+**Reading the list.** It names tests to read, not to delete: which tests stay is decided by `docs/coding-standards.md`. In a trial only about 3 of 34 could go, so keep a test unless it checks the same as those named with it.
+
+**How it runs.** On this machine, in one of the places for test runs. It changes no file and needs no `gh`. It puts one mistake into each changed line of `src` and runs the test files that the ticket added or changed.
+
+**Time.** After 5 minutes, or `--minutes <n>`, it lists what it has and names the changed places it didn't try. In trials that was enough for a ticket with 60 new tests, but not for one with 41 whose changed lines run in long loops, nor for one with 104.
+
+**What it can't judge** is listed too: tests that no mistake reached or that noticed none, tests that a timeout or a broken setup may hide, and changed lines without a mistake. It compares only the ticket's own test files, and doesn't see a test that only starts the app as a process of its own.
+
+**Exit.** 0, whatever it finds. 2 when it couldn't judge anything, such as when a test of the ticket is red, or when the first run of the tests already took longer than the time it has: then give it longer or read the tests by hand.
 
 ## Live smoke probe
 

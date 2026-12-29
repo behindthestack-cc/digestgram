@@ -42,6 +42,8 @@ export interface Gate {
   jevStatus: number | null;
   /** The most Jev requests that were on their way at once. */
   atOnce: number;
+  /** The same of the second model's requests. */
+  readerAtOnce: number;
   reset(): void;
 }
 
@@ -91,6 +93,7 @@ export async function scopeApp(build: () => Promise<FastifyInstance>): Promise<S
 
   let held: Promise<void> | null = null;
   let underWay = 0;
+  let reading = 0;
   const gate: Gate = {
     asks: [],
     fails: null,
@@ -98,6 +101,7 @@ export async function scopeApp(build: () => Promise<FastifyInstance>): Promise<S
     readerSays: null,
     jevStatus: null,
     atOnce: 0,
+    readerAtOnce: 0,
     hold() {
       let release!: () => void;
       held = new Promise<void>((r) => (release = r));
@@ -113,6 +117,7 @@ export async function scopeApp(build: () => Promise<FastifyInstance>): Promise<S
       this.readerSays = null;
       this.jevStatus = null;
       this.atOnce = 0;
+      this.readerAtOnce = 0;
       held = null;
     },
   };
@@ -135,7 +140,10 @@ export async function scopeApp(build: () => Promise<FastifyInstance>): Promise<S
     if (opts.model === 'test/writer' || opts.model === 'test/filter' || String(opts.system).startsWith('You are the filtering editor')) return writing(opts);
     if (String(opts.system).includes('a first filter was not sure about')) {
       gate.asks.push({ kind: 'reader', question: '', posts: [] });
+      gate.readerAtOnce = Math.max(gate.readerAtOnce, ++reading);
       await held;
+      await new Promise((r) => setTimeout(r, 5));
+      reading--;
       if (gate.readerStatus) throw new llm.LlmError('The account has no credit', gate.readerStatus);
       const says = gate.readerSays ?? ((text: string) => text.includes('[match]'));
       const verdicts = Object.fromEntries((JSON.parse(opts.user) as { id: string; text: string }[]).map((p) => [p.id, says(p.text)]));

@@ -58,7 +58,7 @@ export function unjudged<T extends Said>(band: T): T {
  * How often an answer is a slip: 1 in 20. An assumption, not measured. Slips are single and independent,
  * unlike the model's wrong “yes”, which is one rate for all posts: among several “Matters” most stay.
  */
-export const SLIP = 0.05;
+const SLIP = 0.05;
 
 /** One answer on a left-out post, and the band it stands in where the estimate of the sample counts it. */
 export interface Answer {
@@ -78,7 +78,7 @@ export interface Slips {
 
 /** So many of these answers, chosen by chance, counted by band. */
 function chosen(of: Answer[], n: number, bands: number, uniform: () => number): number[] {
-  const counts = new Array<number>(bands + 1).fill(0);
+  const counts = Array.from({ length: bands + 1 }, (): number => 0);
   const rest = [...of];
   for (let i = 0; i < n; i++) counts[rest.splice(Math.floor(uniform() * rest.length), 1)[0]!.band ?? bands]!++;
   return counts;

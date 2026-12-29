@@ -44,14 +44,14 @@ describe('writeDigest overrides', () => {
     expect(recorded).toHaveLength(2);
     expect(recorded.map((r) => r.model)).toEqual(['other/model', 'other/model']);
     expect(recorded[0]).toMatchObject({ system: 'OLD SYSTEM', user: 'OLD USER' });
-    expect(recorded[1].user.startsWith('OLD USER\n\nYour previous answer was rejected')).toBe(true);
+    expect(recorded[1]!.user.startsWith('OLD USER\n\nYour previous answer was rejected')).toBe(true);
     expect(outcome.repaired).toBe(true);
     expect(outcome.model).toBe('other/model');
   });
 
   it('uses the config model and the live prompts without overrides', async () => {
     await writeDigest(input as never);
-    expect(recorded[0].model).toBe('minimax/minimax-m4');
-    expect(recorded[0].system).toContain('State facts directly');
+    expect(recorded[0]!.model).toBe('minimax/minimax-m4');
+    expect(recorded[0]!.system).toContain('State facts directly');
   });
 });
