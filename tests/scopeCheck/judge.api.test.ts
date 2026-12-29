@@ -1,22 +1,22 @@
 // A person says of a left-out post whether it matters (#167): the result is worked out again at once,
 // no model is asked, the answers stay with the check and the method note names them.
 
-import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
-import { unzip } from './helpers/unzip.js';
+import { scopeApp, type ScopeApp } from '../fixtures/scopeApp.js';
+import { unzip } from '../helpers/unzip.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ScopeCheckView } from '../src/shared/scopeCheck.js';
-import { appOf } from './helpers/appOf.js';
+import type { ScopeCheckView } from '../../src/shared/scopeCheck.js';
+import { appOf } from '../helpers/appOf.js';
 
 vi.setConfig({ testTimeout: 60_000 });
 
 let t: ScopeApp;
 beforeAll(async () => {
   t = await scopeApp(async () => {
-    const { registerAnalyses } = await import('../src/server/analyses/routes.js');
-    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
-    const { registerExport } = await import('../src/server/export/routes.js');
-    const { registerSelections } = await import('../src/server/selections/routes.js');
-    const { registerRefresh } = await import('../src/server/refresh/routes.js');
+    const { registerAnalyses } = await import('../../src/server/analyses/routes.js');
+    const { registerScopeChecks } = await import('../../src/server/scopeCheck/routes.js');
+    const { registerExport } = await import('../../src/server/export/routes.js');
+    const { registerSelections } = await import('../../src/server/selections/routes.js');
+    const { registerRefresh } = await import('../../src/server/refresh/routes.js');
     return appOf(registerAnalyses, registerScopeChecks, registerExport, registerSelections, registerRefresh);
   });
 });
@@ -57,7 +57,7 @@ describe('a person’s answers on the left-out posts of a check', () => {
 
   it('change the result at once, ask no model, and taking all of them back gives exactly the result from before', async () => {
     const { checkId, before } = await fresh();
-    const { llm } = await import('./fixtures/bubble.js').then((m) => m.loadPipeline());
+    const { llm } = await import('../fixtures/bubble.js').then((m) => m.loadPipeline());
     const calls = () => vi.mocked(llm.decide).mock.calls.length + vi.mocked(llm.chat).mock.calls.length;
     const made = calls();
     const ids = before.toJudge!.map((p) => p.postId);
@@ -148,7 +148,7 @@ describe('a person’s answers on the left-out posts of a check', () => {
 
     // A new process reads the same database.
     vi.resetModules();
-    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+    const { registerScopeChecks } = await import('../../src/server/scopeCheck/routes.js');
     const app = appOf(registerScopeChecks);
     const res = await app.inject({ method: 'GET', url: `/api/scope-checks/${checkId}` });
     expect(res.json().check.toJudge.find((p: { postId: number }) => p.postId === second).matters).toBe(false);
@@ -198,9 +198,9 @@ describe('the answers beside what else a check knows', () => {
     const { checkId, before } = await fresh();
     for (const [i, post] of before.toJudge!.entries()) await answer(checkId, post.postId, i % 2 === 0);
     const app = (await view(checkId)).measurement;
-    const { checkPosts, checkRecord, drawnBefore } = await import('../src/server/db/scopeChecks.js');
-    const { storedSearch } = await import('../src/server/scopeCheck/search.js');
-    const { measured } = await import('../scripts/scopeMeasure/replay.js');
+    const { checkPosts, checkRecord, drawnBefore } = await import('../../src/server/db/scopeChecks.js');
+    const { storedSearch } = await import('../../src/server/scopeCheck/search.js');
+    const { measured } = await import('../../scripts/scopeMeasure/replay.js');
     const check = checkRecord(checkId)!;
     const replayed = measured(check.limits, check.groups, check, checkPosts(checkId), storedSearch(check)?.found ?? [], drawnBefore(check)).measurement;
     expect(replayed.leftOut).toEqual(app.leftOut);

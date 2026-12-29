@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupEstimate } from '../src/server/scopeCheck/estimate.js';
+import { groupEstimate } from '../../src/server/scopeCheck/estimate.js';
 
 /** The estimate of a scope check (#145): pure numbers, no database and no model. */
 

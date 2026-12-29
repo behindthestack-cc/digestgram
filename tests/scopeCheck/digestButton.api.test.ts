@@ -2,20 +2,20 @@
 // nothing is spent on it unasked. One check for a selection, shown by each of its digests.
 
 import fs from 'node:fs';
-import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
-import { unzip } from './helpers/unzip.js';
+import { scopeApp, type ScopeApp } from '../fixtures/scopeApp.js';
+import { unzip } from '../helpers/unzip.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { appOf } from './helpers/appOf.js';
+import { appOf } from '../helpers/appOf.js';
 
 let t: ScopeApp;
 beforeAll(async () => {
   // As shipped: the check of a question starts by itself, that of a digest doesn't.
   fs.writeFileSync(process.env.CONFIG_PATH!, fs.readFileSync(process.env.CONFIG_PATH!, 'utf8').replace('\n  automaticDigest: true', ''));
   t = await scopeApp(async () => {
-    const { registerRuns } = await import('../src/server/api/runs.js');
-    const { registerAnalyses } = await import('../src/server/analyses/routes.js');
-    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
-    const { registerExport } = await import('../src/server/export/routes.js');
+    const { registerRuns } = await import('../../src/server/api/runs.js');
+    const { registerAnalyses } = await import('../../src/server/analyses/routes.js');
+    const { registerScopeChecks } = await import('../../src/server/scopeCheck/routes.js');
+    const { registerExport } = await import('../../src/server/export/routes.js');
     return appOf(registerRuns, registerAnalyses, registerScopeChecks, registerExport);
   });
 });
@@ -47,7 +47,7 @@ describe('a digest’s check', () => {
   it('is not made by “Run now” either', async () => {
     const { projectId } = await t.walked();
     t.gate.reset();
-    const { startRun } = await import('../src/server/runNow.js');
+    const { startRun } = await import('../../src/server/runNow.js');
     const run = await startRun(projectId, { thenRun: 'digest' });
     await vi.waitFor(() => expect(t.db.getRun(run.runId)!.status).toBe('done'), { timeout: 30_000 });
     await t.settled();
@@ -81,7 +81,7 @@ describe('a digest’s check', () => {
   it('is offered for a digest of a version without the check', async () => {
     const { selectionId } = await t.walked();
     const id = await digest(selectionId);
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     getDb().prepare('DELETE FROM checks_of_runs').run();
     expect(await linked(id)).toMatchObject({ known: false, offer: { limitUsd: 0.03 } });
     await press(id);
@@ -114,7 +114,7 @@ describe('a digest’s check', () => {
     expect(await linked(id)).toMatchObject({ check: { status: 'done', reading: { note: 'failed' } }, offer: { limitUsd: 0.03 } });
     expect(await note(id)).toContain('The second model couldn’t be asked');
     // With the second model switched off since, there is nothing to make it again with.
-    const { getConfig } = await import('../src/server/config.js');
+    const { getConfig } = await import('../../src/server/config.js');
     getConfig().scopeCheck.secondReader = false;
     try {
       expect((await linked(id)).offer).toBeUndefined();
@@ -138,7 +138,7 @@ describe('a digest’s check', () => {
     t.secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
     expect(without.offer).toBeUndefined();
     expect(without.why).toMatch(/OpenRouter/);
-    const { getConfig } = await import('../src/server/config.js');
+    const { getConfig } = await import('../../src/server/config.js');
     getConfig().scopeCheck.secondReader = false;
     try {
       expect((await linked(id)).offer).toEqual({ limitUsd: 0 });
@@ -154,7 +154,7 @@ describe('a digest’s check', () => {
 
   it('has no button where none is possible, and says why', async () => {
     const { selectionId } = await t.walked();
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     getDb().prepare(`UPDATE selections SET snapshot = json_set(snapshot, '$.jev.enabled', json('{"origin":"recorded","recorded":false}')) WHERE id = ?`).run(selectionId);
     const id = await digest(selectionId);
     const after = await linked(id);
@@ -192,7 +192,7 @@ describe('a digest’s check', () => {
 describe('what a digest’s check is made with', () => {
   it('takes the limit of the selection’s project for its button and for its cost', async () => {
     const { selectionId } = await t.walked({}, { scopeCheck: { limitUsd: 0.07, automaticDigest: true } });
-    const { digestCheckUsd } = await import('../src/server/scopeCheck/ofCriteria.js');
+    const { digestCheckUsd } = await import('../../src/server/scopeCheck/ofCriteria.js');
     expect(await digestCheckUsd(selectionId)).toBe(0.07);
     const other = await t.walked({}, { scopeCheck: { limitUsd: 0.07 } });
     expect(await linked(await digest(other.selectionId))).toMatchObject({ offer: { limitUsd: 0.07 } });
@@ -200,11 +200,11 @@ describe('what a digest’s check is made with', () => {
 
   it('says nothing of covered subjects where the criteria name none', async () => {
     const { selectionId } = await t.walked();
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     getDb().prepare(`UPDATE selections SET snapshot = json_set(snapshot, '$.criteria.coverage', json('{"origin":"recorded","recorded":[]}')) WHERE id = ?`).run(selectionId);
     const { body } = await press(await digest(selectionId));
     await t.settled();
-    const { checkRecord } = await import('../src/server/db/scopeChecks.js');
+    const { checkRecord } = await import('../../src/server/db/scopeChecks.js');
     expect(checkRecord(body.checkId)!.postQuestion).toContain('harbour life');
     expect(checkRecord(body.checkId)!.postQuestion).not.toContain('Covered');
   });

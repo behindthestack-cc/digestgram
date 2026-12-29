@@ -1,15 +1,15 @@
 // The second model refuses or the server stops, while a question's check is read (#68, the last review):
 // Jev's result stays, the reason is said, and what was paid for is asked again by nobody.
 
-import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
+import { scopeApp, type ScopeApp } from '../fixtures/scopeApp.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readingSentence } from '../src/shared/scopeCheckWords.js';
-import { appOf } from './helpers/appOf.js';
+import { readingSentence } from '../../src/shared/scopeCheckWords.js';
+import { appOf } from '../helpers/appOf.js';
 
 let t: ScopeApp;
 beforeAll(async () => {
   t = await scopeApp(async () => {
-    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
+    const { registerScopeChecks } = await import('../../src/server/scopeCheck/routes.js');
     return appOf(registerScopeChecks);
   });
 });
@@ -75,8 +75,8 @@ describe('the second model of a question’s check', () => {
     };
     const first = await start(selectionId);
     await vi.waitFor(() => expect(asked('reader')).toBeGreaterThan(1), { timeout: 10_000 });
-    (await import('../src/server/atStart.js')).failInterruptedRuns(); // what the next start does
-    const { getDb } = await import('../src/server/sqlite.js');
+    (await import('../../src/server/atStart.js')).failInterruptedRuns(); // what the next start does
+    const { getDb } = await import('../../src/server/sqlite.js');
     const answers = (id: string) =>
       new Map((getDb().prepare('SELECT post_id, reader FROM scope_check_posts WHERE check_id = ? AND reader IS NOT NULL').all(id) as { post_id: number; reader: number }[]).map((r) => [r.post_id, r.reader]));
     const stopped = answers(first.checkId);

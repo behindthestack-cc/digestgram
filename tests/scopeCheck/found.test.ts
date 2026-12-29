@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
-import type { PostRow } from '../src/server/db/scopeChecks.js';
+import { DEFAULT_LIMITS } from '../../src/shared/scopeCheck.js';
+import type { PostRow } from '../../src/server/db/scopeChecks.js';
 
 /** What a scope check found to match, from the rows of its posts alone. */
 
 let stored: PostRow[] = [];
-vi.mock('../src/server/db/scopeChecks.js', async (original) => ({ ...(await original<object>()), checkPosts: () => stored, drawnBefore: () => false }));
+vi.mock('../../src/server/db/scopeChecks.js', async (original) => ({ ...(await original<object>()), checkPosts: () => stored, drawnBefore: () => false }));
 
-const { foundPosts } = await import('../src/server/scopeCheck/found.js');
-const { knownPosts, newMatches, searched } = await import('../src/server/scopeCheck/search.js');
-const { countsOf, measurementOf } = await import('../src/server/scopeCheck/view.js');
+const { foundPosts } = await import('../../src/server/scopeCheck/found.js');
+const { knownPosts, newMatches, searched } = await import('../../src/server/scopeCheck/search.js');
+const { countsOf, measurementOf } = await import('../../src/server/scopeCheck/view.js');
 
 let ids = 0;
 const row = (stratum: PostRow['stratum'], probability: number, over: Partial<PostRow> = {}): PostRow => {

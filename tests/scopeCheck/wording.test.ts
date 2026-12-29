@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { MAX_POST_QUESTION } from '../src/shared/scopeCheck.js';
-import { buildCheckRequest, makePostQuestion, SCOPE_WORDING } from '../src/server/scopeCheck/question.js';
+import { MAX_POST_QUESTION } from '../../src/shared/scopeCheck.js';
+import { buildCheckRequest, makePostQuestion, SCOPE_WORDING } from '../../src/server/scopeCheck/question.js';
 
 /**
  * What a scope check asks Jev (#145). The wording of the request is part of when two questions are

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { examplesOf } from '../src/server/scopeCheck/examples.js';
+import { examplesOf } from '../../src/server/scopeCheck/examples.js';
 
 /** The examples of a scope check (#146): which left-out posts are shown, and what of their text. */
 

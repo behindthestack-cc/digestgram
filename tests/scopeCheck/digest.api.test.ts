@@ -1,25 +1,25 @@
 // The check of a digest (#148): of the selection's own criteria, from Jev's stored answers, beside
 // the digest, which it changes in nothing.
 
-import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
-import { unzip } from './helpers/unzip.js';
+import { scopeApp, type ScopeApp } from '../fixtures/scopeApp.js';
+import { unzip } from '../helpers/unzip.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { appOf } from './helpers/appOf.js';
+import { appOf } from '../helpers/appOf.js';
 
 let t: ScopeApp;
 let sent: { model: string; system: string; user: string }[] = [];
 beforeAll(async () => {
   t = await scopeApp(async () => {
-    const { registerNewSelection } = await import('../src/server/api/newSelection.js');
-    const { registerAnalyses } = await import('../src/server/analyses/routes.js');
-    const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
-    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
-    const { registerWayOut } = await import('../src/server/scopeCheck/wayOutRoutes.js');
-    const { registerDigests } = await import('../src/server/analyses/digestRoutes.js');
-    const { registerExport } = await import('../src/server/export/routes.js');
+    const { registerNewSelection } = await import('../../src/server/api/newSelection.js');
+    const { registerAnalyses } = await import('../../src/server/analyses/routes.js');
+    const { registerQuestionForm } = await import('../../src/server/questions/formRoutes.js');
+    const { registerScopeChecks } = await import('../../src/server/scopeCheck/routes.js');
+    const { registerWayOut } = await import('../../src/server/scopeCheck/wayOutRoutes.js');
+    const { registerDigests } = await import('../../src/server/analyses/digestRoutes.js');
+    const { registerExport } = await import('../../src/server/export/routes.js');
     return appOf(registerNewSelection, registerAnalyses, registerQuestionForm, registerScopeChecks, registerWayOut, registerDigests, registerExport);
   });
-  const llm = await import('../src/server/llm.js');
+  const llm = await import('../../src/server/llm.js');
   const chat = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
     // The requests of the check are counted by the gate; these are the digest's own.
@@ -99,7 +99,7 @@ describe('a digest', () => {
 
   it('has the check when “Run now” writes it', async () => {
     const { projectId } = await t.walked();
-    const { startRun } = await import('../src/server/runNow.js');
+    const { startRun } = await import('../../src/server/runNow.js');
     const run = await startRun(projectId, { thenRun: 'digest' });
     await vi.waitFor(() => expect(t.db.getRun(run.runId)!.status).toBe('done'), { timeout: 30_000 });
     await t.settled();
@@ -122,7 +122,7 @@ describe('a digest', () => {
   it('forgets what it kept of the check when it is deleted', async () => {
     const { selectionId } = await t.walked();
     const id = await digest(selectionId);
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     const runId = t.db.listRuns().find((r) => r.digestId === id)!.id;
     const kept = () => getDb().prepare('SELECT count(*) AS n FROM checks_of_runs WHERE run_id = ?').get(runId);
     expect(kept()).toMatchObject({ n: 1 });
@@ -164,7 +164,7 @@ describe('a digest', () => {
       expect(t.gate.asks.some((a) => a.kind === 'reader')).toBe(true);
     }, { timeout: 10_000 });
     const id = t.db.getRun(res.body.runId)!.digestId!;
-    (await import('../src/server/atStart.js')).failInterruptedRuns(); // what the next start does
+    (await import('../../src/server/atStart.js')).failInterruptedRuns(); // what the next start does
     const stopped = (await linked(id)).check;
     expect(stopped).toMatchObject({ status: 'failed' });
     release();
@@ -176,7 +176,7 @@ describe('a digest', () => {
 
   it('counts no post as answered that Jev gave no answer for', async () => {
     const { selectionId } = await t.walked();
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     const lost = (reason: string, posts: number) =>
       getDb()
         .prepare(
@@ -193,7 +193,7 @@ describe('a digest', () => {
 
   it('doesn’t name a model where nobody knows which one judged', async () => {
     const { selectionId } = await t.walked();
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     getDb().prepare(`UPDATE selections SET snapshot = json_set(snapshot, '$.jev.model', json('{"origin":"unknown"}')) WHERE id = ?`).run(selectionId);
     expect((await linked(await digest(selectionId))).check.model).toBe('Jev');
   });
@@ -201,7 +201,7 @@ describe('a digest', () => {
   it('pays for no post a second time when its check is made again', async () => {
     const { selectionId } = await t.walked();
     const { check } = await linked(await digest(selectionId));
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     getDb().prepare("UPDATE scope_checks SET status = 'failed', result_json = NULL WHERE id = ?").run(check.id);
     t.gate.reset();
     const again = (await linked(await digest(selectionId))).check;
@@ -212,9 +212,9 @@ describe('a digest', () => {
 
   it('two at once have one check', async () => {
     const { selectionId } = await t.walked();
-    const { checkForDigest } = await import('../src/server/scopeCheck/ofCriteria.js');
+    const { checkForDigest } = await import('../../src/server/scopeCheck/ofCriteria.js');
     const ids = [await digest(selectionId), await digest(selectionId)];
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     getDb().prepare('DELETE FROM checks_of_runs').run();
     getDb().prepare('DELETE FROM scope_checks').run();
     for (const id of ids) checkForDigest(t.db.listRuns().find((r) => r.digestId === id)!.id, selectionId);
@@ -265,9 +265,9 @@ describe('a check of criteria that isn’t sure', () => {
 
 describe('a digest’s check before it begins', () => {
   it('starts none without a key, or where it is deleted before its check begins', async () => {
-    const { getDb } = await import('../src/server/sqlite.js');
-    const { checkForDigest } = await import('../src/server/scopeCheck/ofCriteria.js');
-    const { warm } = await import('../src/server/scopeCheck/facts.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
+    const { checkForDigest } = await import('../../src/server/scopeCheck/ofCriteria.js');
+    const { warm } = await import('../../src/server/scopeCheck/facts.js');
     /** A digest written while the check was off: none is kept of its selection. */
     const without = async () => {
       const { selectionId } = await t.walked();

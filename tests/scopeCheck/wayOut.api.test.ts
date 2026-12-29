@@ -2,12 +2,12 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
-import type { ScopeCheckView } from '../src/shared/scopeCheck.js';
-import { fakeReader, READER } from './helpers/fakeReader.js';
-import type { NewCollectionPrefill, SelectionPrefill, WayOut } from '../src/shared/wayOut.js';
-import { MAX_NAME_LENGTH } from '../src/shared/names.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
+import type { ScopeCheckView } from '../../src/shared/scopeCheck.js';
+import { fakeReader, READER } from '../helpers/fakeReader.js';
+import type { NewCollectionPrefill, SelectionPrefill, WayOut } from '../../src/shared/wayOut.js';
+import { MAX_NAME_LENGTH } from '../../src/shared/names.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 /** The way out of a bad result (#149), over the HTTP API with a fake model gateway. */
 
@@ -26,7 +26,7 @@ let db: Pipeline['db'];
 let startRun: Pipeline['startRun'];
 let llm: Pipeline['llm'];
 let app: FastifyInstance;
-let sqlite: typeof import('../src/server/sqlite.js');
+let sqlite: typeof import('../../src/server/sqlite.js');
 
 type Ask = { state: { posts: { id: string; text: string }[] } };
 type Chat = { model: string; system?: string; user: string; maxTokens?: number; reasoningEffort?: string; oneTry?: boolean };
@@ -68,16 +68,16 @@ function world(list: Post[]): World {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
-  const { registerQuestions } = await import('../src/server/questions/routes.js');
-  const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
-  const { registerPrompts } = await import('../src/server/api/prompts.js');
-  const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
-  const { registerWayOut } = await import('../src/server/scopeCheck/wayOutRoutes.js');
-  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerNewSelection } = await import('../../src/server/api/newSelection.js');
+  const { registerQuestions } = await import('../../src/server/questions/routes.js');
+  const { registerQuestionForm } = await import('../../src/server/questions/formRoutes.js');
+  const { registerPrompts } = await import('../../src/server/api/prompts.js');
+  const { registerScopeChecks } = await import('../../src/server/scopeCheck/routes.js');
+  const { registerWayOut } = await import('../../src/server/scopeCheck/wayOutRoutes.js');
+  const { registerDeletion } = await import('../../src/server/api/deletion.js');
   app = appOf(registerNewSelection, registerQuestions(noCheck), registerQuestionForm, registerPrompts, registerScopeChecks, registerWayOut, registerDeletion);
-  sqlite = await import('../src/server/sqlite.js');
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  sqlite = await import('../../src/server/sqlite.js');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'listModels').mockImplementation(async () => ({
     chat: ['test/reader', 'test/reconciler', READER].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: chatPrice, completionPrice: 4 * chatPrice, description: '' })),
     decisions: [{ id: 'typesafe/jev-1.14', name: 'jev', contextLength: 100_000, promptPrice: jevPrice, completionPrice: 0, description: '' }],
@@ -265,8 +265,8 @@ describe('a selection made for something else', () => {
   });
 
   it('gives the old criteria and the question, and what it was charged, where the model can’t be asked', async () => {
-    const { LlmError } = await import('../src/server/llm.js');
-    const { withPaidUsage } = await import('../src/server/usage.js');
+    const { LlmError } = await import('../../src/server/llm.js');
+    const { withPaidUsage } = await import('../../src/server/usage.js');
     criteriaAnswer = () => {
       throw withPaidUsage(new LlmError('the model is down'), { inputTokens: 500, outputTokens: 0, costUsd: 0.0003 });
     };
@@ -317,7 +317,7 @@ describe('a selection made for something else', () => {
     // The same question on the new selection has the same snapshot, but for what the prompt was changed by.
     const again = await got<{ analysisId: string; runId: string }>('POST', `/api/selections/${made.selectionId}/analyses`, { ...QUESTION, language: 'de', models: { reader: 'test/reconciler' }, basedOn: { analysis: asked.analysisId } });
     await waitForRun(db, again.runId);
-    const { analysisSnapshotJson } = await import('../src/server/db/questions.js');
+    const { analysisSnapshotJson } = await import('../../src/server/db/questions.js');
     expect(JSON.parse(analysisSnapshotJson(again.analysisId)!)).toEqual(JSON.parse(analysisSnapshotJson(asked.analysisId)!));
     // What was asked is still known when the selection it was asked of is deleted.
     await deleteSelection(other);
@@ -437,8 +437,8 @@ describe('a question that fits, about a few posts of a large selection', () => {
 
   // The last one here: it deletes the selection.
   it('says nothing when the selection is deleted while the question is priced', async () => {
-    const { deletePart, deletionOf } = await import('../src/server/db/deletion.js');
-    const draw = await import('../src/server/questions/draw.js');
+    const { deletePart, deletionOf } = await import('../../src/server/db/deletion.js');
+    const draw = await import('../../src/server/questions/draw.js');
     const { drawing } = draw;
     // The posts of a trial are drawn last, when all else of the price is worked out.
     const work = vi.spyOn(draw, 'drawing').mockImplementationOnce((...of) => {
@@ -474,7 +474,7 @@ describe('a selection that doesn’t say what it was made with', () => {
   it('gets thresholds worked out from its stored verdicts, and they are applied', async () => {
     const { selectionId } = await walked([...many(10, { match: true }), ...many(30), ...many(30, { rel: 0.32, match: true }), ...many(10, LEFT)]);
     sqlite.getDb().prepare('UPDATE selections SET snapshot = NULL WHERE id = ?').run(selectionId);
-    const config = (await import('../src/server/config.js')).getConfig();
+    const config = (await import('../../src/server/config.js')).getConfig();
     const said = config.selection;
     config.selection = { relevanceThreshold: 0.3, minSignal: 0.15 };
     try {

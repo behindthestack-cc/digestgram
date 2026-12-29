@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { estimateStages, planReading, type StageGroup } from '../src/server/scopeCheck/secondStage.js';
-import { groupEstimate } from '../src/server/scopeCheck/estimate.js';
-import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
-import { FAR, NEAR, REAL_LEFT, REAL_SELECTED, madeGroup, randomFrom, seen, usualSizes, type MadeGroup, type MadePost, type Reader } from './helpers/madeUpChecks.js';
+import { estimateStages, planReading, type StageGroup } from '../../src/server/scopeCheck/secondStage.js';
+import { groupEstimate } from '../../src/server/scopeCheck/estimate.js';
+import { DEFAULT_LIMITS } from '../../src/shared/scopeCheck.js';
+import { FAR, NEAR, REAL_LEFT, REAL_SELECTED, madeGroup, randomFrom, seen, usualSizes, type MadeGroup, type MadePost, type Reader } from '../helpers/madeUpChecks.js';
 
 /**
  * The oracle for the estimate of a check with a second reader (#147): made-up collections where the
