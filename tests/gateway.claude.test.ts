@@ -147,6 +147,9 @@ describe('a request on the Claude subscription', () => {
     const res = await ask();
     expect(res).toMatchObject({ text: 'ok', allowance });
     expect(res.usage.costUsd).toBe(0);
+    // One number of used tokens: everything read, cached or not, and everything written.
+    expect(res.usage.subscriptionTokens).toBe(res.usage.inputTokens + res.usage.outputTokens);
+    expect(res.usage.subscriptionTokens).toBeGreaterThan(0);
   });
 
   it('costs a known zero and has no longest answer known, without any list being asked', async () => {

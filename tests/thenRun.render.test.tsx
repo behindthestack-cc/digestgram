@@ -33,6 +33,12 @@ describe('what follows the selection may cost', () => {
     expect(followCost(runs, 'digest')).toEqual({ min: 0.09, max: 0.09, runs: 1 });
   });
 
+  it('doesn’t go by a run on the Claude subscription, whose dollars are Jev’s alone', () => {
+    const onClaude = run('question', 0.02, {}, { promptId: 'positions' });
+    onClaude.stats.cost = { ...onClaude.stats.cost, chatCostUsd: 0, totalUsd: 0.001, subscriptionTokens: 4000 };
+    expect(followCost([onClaude], 'positions')).toBeNull();
+  });
+
   it('doesn’t go by digests from before the readers, which left most posts unread', () => {
     expect(followCost([run('walk', 0.03), run('digest', 0.02)], 'digest')).toBeNull();
     expect(followCost([run('walk', 0.09, {}, { reading }), run('walk', 0.03)], 'digest')).toEqual({ min: 0.09, max: 0.09, runs: 1 });

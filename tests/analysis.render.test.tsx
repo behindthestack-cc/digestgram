@@ -70,6 +70,19 @@ const html = (a: AnalysisView, findings: FindingView[]) => renderToStaticMarkup(
 const count = (text: string, part: string) => text.split(part).length - 1;
 
 describe('the page of a question', () => {
+  it.each([
+    ['OpenRouter', { costUsd: 0.012 }, '· cost $0.01'],
+    ['the Claude subscription', { costUsd: 0, subscriptionTokens: 152000 }, '· cost 152,000 tokens on your Claude subscription'],
+    ['both sources', { costUsd: 0.012, subscriptionTokens: 152000 }, '· cost $0.01 · 152,000 tokens on your Claude subscription'],
+  ])('says what an analysis on %s cost, and names its models with their source', (_source, cost: { costUsd: number; subscriptionTokens?: number }, words) => {
+    const onClaude = cost.subscriptionTokens ? { reader: 'claude-subscription/claude-haiku-5-5' } : {};
+    const run = { status: 'done', stats: {} } as unknown as RunSummary;
+    const page = renderToStaticMarkup(<AnalysisBody analysis={analysis({ ...cost, ...onClaude })} findings={[]} run={run} />);
+    expect(page).toContain(words);
+    expect(page).toContain(cost.subscriptionTokens ? 'Claude Haiku 5.5 on your Claude subscription' : 'test/reader');
+    expect(page).not.toContain('claude-subscription/');
+  });
+
   it('says once how much of its findings the answer rests on, and nothing where it rests on all', () => {
     const written = (from?: number) => ({
       sections: [{ title: '', statements: [{ text: 'a', findings: [1, 2], takenOut: 0 }, { text: 'b', findings: [2], takenOut: 0 }] }],

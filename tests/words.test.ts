@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { priceWords } from '../src/shared/subscription.js';
 import { countWords } from '../src/shared/words.js';
 import { formatDay, formatDateTime, formatUsd } from '../src/client/ui.js';
 import { expectedCost, usdWords } from '../src/client/selection/words.js';
@@ -25,6 +26,15 @@ describe('a date', () => {
 });
 
 describe('money', () => {
+  it.each([
+    ['OpenRouter alone', 0.08, undefined, '$0.08'],
+    ['the Claude subscription alone, which is neither free nor unpriced', 0, 152000, '152,000 tokens on your Claude subscription'],
+    ['both', 0.004, 152000, 'under $0.01 · 152,000 tokens on your Claude subscription'],
+    ['the subscription where no price in dollars is known', null, 900, '900 tokens on your Claude subscription'],
+  ])('of %s is said with what was used', (_source, usd, tokens, words) => {
+    expect(priceWords(usd, tokens)).toBe(words);
+  });
+
   it('is written with a dollar sign everywhere', () => {
     expect(formatUsd(0.08)).toBe('$0.08');
     expect(usdWords(0.08)).toBe('$0.08');
