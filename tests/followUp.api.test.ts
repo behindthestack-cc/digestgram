@@ -419,6 +419,7 @@ describe('a question on only the posts a result cites', () => {
     for (const only of [{ kind: 'analysis', id: analysisId }, { kind: 'analysis', id: 'ana_nothing' }, { kind: 'digest', id: 'dig_nothing' }]) {
       const res = await call<{ error: string }>('POST', `/api/selections/${only.id === analysisId ? other : selectionId}/analyses`, { question: 'q', only });
       expect(res.status, JSON.stringify(res.body)).toBe(400);
+      expect(res.body.error).toContain(`That ${only.kind} `);
     }
   });
 });

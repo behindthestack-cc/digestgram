@@ -322,13 +322,30 @@ describe('a question that reads comments', () => {
 
   it('can be tried on a few posts', async () => {
     const made = await commented();
-    const { body } = await t.json('POST', `/api/selections/${made.selectionId}/trials`, { question: 'What about the pier?', draw: 1, comments: { set: made.setId } });
+    const columns = [{ name: 'echo', type: 'text', description: 'e', values: [] }];
+    const { body } = await t.json('POST', `/api/selections/${made.selectionId}/trials`, { question: 'What about the pier?', columns, draw: 1, comments: { set: made.setId } });
     expect((await t.ended(body.runId)).status).toBe('done');
     const trial = (await t.json('GET', `/api/trials/${body.trialId}`)).body.trial;
+    expect(trial.columns).toEqual(columns);
+    const ofComments = trial.findings.filter((f: FindingView) => f.comment);
+    expect(ofComments.every((f: FindingView) => f.url!.endsWith(`?comment=${f.comment!.msgId}`) && f.date !== null)).toBe(true);
     expect(trial).toMatchObject({ posts: 3, postsRead: 3, postsWithFindings: 3, unread: [], silent: [], comments: { read: made.asked.length } });
     expect(trial.findings).toHaveLength(3 + made.asked.length);
     expect(trial.findings.filter((f: FindingView) => f.comment?.by).length).toBe(made.asked.length);
     expectComplete(readerCalls(), made.asked);
+  });
+
+  it('counts no post of a trial as read where one of its entries wasn’t', async () => {
+    const made = await commented();
+    models.instead = (call) => {
+      const texts = askedIn([call as Call]);
+      // The first part holds two entries of the first post: it is halved, and one half fails.
+      if (texts.length > 60) return 'cut';
+      return texts.some((text) => text.startsWith('Comment 2 under post 1')) ? 'broken' : undefined;
+    };
+    const { body } = await t.json('POST', `/api/selections/${made.selectionId}/trials`, { question: 'What about the pier?', draw: 1, comments: { set: made.setId } });
+    await t.ended(body.runId);
+    expect((await t.json('GET', `/api/trials/${body.trialId}`)).body.trial).toMatchObject({ posts: 3, postsRead: 2 });
   });
 
   it('keeps which comment a finding is of when the answer is written again', async () => {
@@ -557,6 +574,7 @@ describe('every way of choosing comments', () => {
     // A reader that also notes what is there for context.
     models.instead = () => 'careless';
     const { id } = await ask(made.selectionId, { comments: { set: setId } });
+    expect((await snapshotOf(id)).comments.share).toBe('share' in choice ? choice.share : null);
     expect([...askedIn(readerCalls())].sort()).toEqual([...rows.texts].sort());
     // Comments that are only there for context are sent beside and never asked about.
     const context = readerCalls().flatMap((c) => c.posts!.flatMap((p) => (p.comments ?? []).filter((x) => x.context).map((x) => x.text)));

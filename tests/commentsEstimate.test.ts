@@ -334,8 +334,17 @@ describe('a trial of a question with comments', () => {
     const { body } = await t.json('POST', `/api/selections/${selectionId}/trials`, { question: 'Who?', columns: [], draw: 1, comments: { set: setId } });
     expect((await t.ended(body.runId)).status).toBe('done');
   };
+  let tried = '';
+  const thinkingMeasured = async () => {
+    const { measuredByTrial } = await import('../src/server/questions/fromTrial.js');
+    const { parseQuestionSnapshot } = await import('../src/server/snapshot.js');
+    const db = await import('../src/server/db.js');
+    const { snapshot } = db.getDb().prepare('SELECT snapshot FROM trials WHERE selection_id = ?').get(tried) as { snapshot: string };
+    return measuredByTrial(tried, parseQuestionSnapshot(snapshot))!.withComments!.thinkingShare;
+  };
   const triedOn = async (lengths: number[][]) => {
     const made = await commented(lengths);
+    tried = made.selectionId;
     const before = await formEstimate(made.selectionId, made.setId);
     await tryIt(made.selectionId, made.setId);
     return { before, after: await formEstimate(made.selectionId, made.setId) };
@@ -345,6 +354,8 @@ describe('a trial of a question with comments', () => {
   it('narrows the comments from 30 comments on, however few the posts are', async () => {
     const { before, after } = await triedOn([Array<number>(20).fill(50), Array<number>(10).fill(50)]);
     expect(before.fromTrial).toBe(false);
+    // The trial's model reported its tokens, so what it thought is measured too.
+    expect(await thinkingMeasured()).not.toBeNull();
     // The two posts stay as they were assumed: 0.7 and 3.5 each. The 30 comments give 0.65 to 1.6.
     expect(after).toMatchObject({ fromTrial: true, assumedFindingsHigh: 7 + 48 });
     expect(after.assumedFindingsHigh - after.assumedFindings).toBeLessThan(before.assumedFindingsHigh - before.assumedFindings);

@@ -268,6 +268,28 @@ describe('the estimate of a question', () => {
     }
   });
 
+  it('counts the translations of a supplied question in the letters of the posts', async () => {
+    const selectionId = await walked('russian');
+    const { SUPPLIED } = await import('../src/server/questions/supplied.js');
+    const { question, columns } = SUPPLIED[0]!.values;
+    const priceIn = async (language: string) => (await estimate(selectionId, { question, columns, language })).costUsd!;
+    // The posts are Russian: the answer in their language costs about what one asked for in Russian does.
+    expect(await priceIn('auto')).toBeGreaterThan(0.99 * (await priceIn('ru')));
+  });
+
+  it('names the posts’ language for a supplied question also where the caller hasn’t looked for it', async () => {
+    const id = await walked('russian');
+    const { SUPPLIED } = await import('../src/server/questions/supplied.js');
+    const { parseQuestion } = await import('../src/server/questions/request.js');
+    const { snapshotFor } = await import('../src/server/questions/snapshotFor.js');
+    const { valueOf } = await import('../src/shared/snapshotValue.js');
+    const { question, columns } = SUPPLIED[0]!.values;
+    const parsed = parseQuestion({ question, columns, language: 'auto' });
+    if (!parsed.ok) throw new Error(parsed.error);
+    const project = db.getProject(db.selectionRecord(id)!.projectId)!;
+    expect(valueOf(snapshotFor(parsed.question, project, id).language)).toBe('Russian, the language most of the posts are written in');
+  });
+
   it('counts a check only where findings may be put together: never for those of one post', async () => {
     const { expectedRequests } = await import('../src/server/questions/estimate.js');
     const { analysisSnapshotJson } = await import('../src/server/db/questions.js');
@@ -542,6 +564,7 @@ describe('asking with own instructions, model and part size', () => {
     const selectionId = await walked();
     const { body } = await call<{ form: QuestionFormData }>('GET', `/api/selections/${selectionId}/question-form`);
     expect(body.form.from).toBeNull();
+    expect(body.form).not.toHaveProperty('commentSets');
     expect(body.form.defaults.projectLanguage).toBe('ru');
     expect(body.form.defaults.models.reader).toBe('test/reader');
     const { systemPrompt } = await import('../src/server/questions/prompt.js');

@@ -28,6 +28,8 @@ describe('the language most posts are written in', () => {
 
   it('is not told by posts that show none', () => {
     expect(mostWrittenIn(['👍', '', 'OK', '2026', RU])).toBe('Russian');
+    // Arabic script without a letter that only Persian or only Arabic writes so.
+    expect(mostWrittenIn(['سلام'])).toBeNull();
   });
 
   it('is nobody’s guess when most posts are in a language the app can’t name', () => {
