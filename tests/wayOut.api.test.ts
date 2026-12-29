@@ -259,6 +259,12 @@ describe('a selection made for something else', () => {
     expect(suggestion.note).toContain('your question');
   });
 
+  it('takes no answer in another script than criteria in Latin letters, and says what it did instead', async () => {
+    criteriaAnswer = () => JSON.stringify({ coverage: ['кто говорит о стене'] });
+    const { suggestion } = await got<{ suggestion: { note: string } }>('POST', `/api/scope-checks/${checkId}/criteria`);
+    expect(suggestion.note).toContain('your question was added to the old criteria as one more line');
+  });
+
   it('gives the old criteria and the question, and what it was charged, where the model can’t be asked', async () => {
     const { LlmError } = await import('../src/server/llm.js');
     const { withPaidUsage } = await import('../src/server/usage.js');
@@ -602,5 +608,21 @@ describe('what is kept of the check a selection was made from', () => {
     await waitForRun(db, made.runId);
     const { madeFor } = await got<{ madeFor: object }>('GET', `/api/selections/${made.selectionId}/made-for`);
     expect(madeFor).not.toHaveProperty('postQuestion');
+  });
+});
+
+describe('the note on thresholds that would let too few in', () => {
+  it.each([
+    ['promotions', 'promotion', 'as promotions'],
+    ['off topic', 'off_topic', 'as off topic'],
+  ])('names no other reason where all found posts are kept out as %s', async (_what, kind, words) => {
+    const { selectionId } = await walked([...many(10, { match: true }), ...many(30), ...many(30, { rel: 0.32, match: true }), ...many(10, LEFT)]);
+    const { checkId } = await checked(selectionId);
+    const d = sqlite.getDb();
+    d.prepare("UPDATE scope_checks SET about = 'criteria' WHERE id = ?").run(checkId);
+    d.prepare("UPDATE selection_posts SET jev_json = json_set(jev_json, '$.kind', ?) WHERE selection_id = ? AND json_extract(jev_json, '$.relevance') = 0.32").run(kind, selectionId);
+    const { note } = await prefill(checkId);
+    expect(note).toContain(words);
+    expect(note).not.toMatch(/\b0 |got no answer/);
   });
 });

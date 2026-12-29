@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
 import type { PostRow } from '../src/server/db/scopeChecks.js';
 
 /** What a scope check found to match, from the rows of its posts alone. */
 
 let stored: PostRow[] = [];
-vi.mock('../src/server/db/scopeChecks.js', async (original) => ({ ...(await original<object>()), checkPosts: () => stored }));
+vi.mock('../src/server/db/scopeChecks.js', async (original) => ({ ...(await original<object>()), checkPosts: () => stored, drawnBefore: () => false }));
 
 const { foundPosts } = await import('../src/server/scopeCheck/found.js');
 const { knownPosts, newMatches, searched } = await import('../src/server/scopeCheck/search.js');
+const { countsOf, measurementOf } = await import('../src/server/scopeCheck/view.js');
 
 let ids = 0;
 const row = (stratum: PostRow['stratum'], probability: number, over: Partial<PostRow> = {}): PostRow => {
@@ -62,5 +64,19 @@ describe('the matches a check asks about', () => {
   it('are of a word in up to a fifth of the posts, and of no more common one', () => {
     const { counts } = searched('collection', groups([1, 2], [3, 4, 5, 6, 7, 8, 9, 10]), ['quay', 'mole'], [], [], [[1, 2], [1, 2, 3]]);
     expect(counts.map((c) => c.tooCommon)).toEqual([false, true]);
+  });
+});
+
+describe('the numbers of a check’s view', () => {
+  // 30 sampled of each group, no left-out one matching, and 40 matches that the search found outside the sample.
+  const rows = () => [...Array.from({ length: 30 }, () => row('selected', 0.9)), ...Array.from({ length: 30 }, () => row('left_out', 0.01)), ...Array.from({ length: 40 }, () => row('left_out', 0.9, { place: null }))];
+  const check = (found: number[]) => ({ id: 'check', result: null, search: JSON.stringify({ found }), groups: { selected: 30, leftOut: 100 }, selectedSize: 30, leftOutSize: 30, limits: DEFAULT_LIMITS }) as never;
+
+  it('knows what the search found, while the check runs and when its result is worked out', () => {
+    stored = rows();
+    const found = stored.filter((r) => r.place === null).map((r) => r.postId);
+    expect(countsOf(check(found), stored).known.found).toBe(40);
+    // What the search found is no part of the random rest of the sample.
+    expect(measurementOf(check(found)).leftOut.high).toBeGreaterThan(measurementOf(check([])).leftOut.high);
   });
 });

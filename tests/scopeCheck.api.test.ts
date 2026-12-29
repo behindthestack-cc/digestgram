@@ -593,3 +593,19 @@ describe('deletion and a stopped server', () => {
     expect((await view(started.body.checkId)).answered).toBe(0);
   });
 });
+
+// Last in the file: each walk changes the invented posts of the ones after it.
+describe('what a finished check shows of its reading', () => {
+  it('counts the posts read, those under 0.05 among them, and marks the examples the second model confirmed', async () => {
+    const { selectionId } = await walked({ kept: 40, matching: 30, dropped: 60, missed: 6, unsure: 20 });
+    const { checkId, check } = await checked(selectionId);
+    expect(check.reading).toMatchObject({ costKnown: true });
+    expect(check.examples[0]).toMatchObject({ second: true });
+    const d = (await import('../src/server/sqlite.js')).getDb();
+    const under = d.prepare("SELECT post_id AS id FROM scope_check_posts WHERE check_id = ? AND stratum = 'left_out' AND place IS NOT NULL ORDER BY post_id LIMIT 5").all(checkId) as { id: number }[];
+    under.forEach(({ id }, i) => d.prepare('UPDATE scope_check_posts SET probability = 0.01, reader = ? WHERE check_id = ? AND post_id = ?').run(i < 2 ? 0 : null, checkId, id));
+    (await import('../src/server/scopeCheck/view.js')).forgetView(checkId);
+    const read = d.prepare('SELECT count(*) AS n FROM scope_check_posts WHERE check_id = ? AND reader IS NOT NULL').get(checkId) as { n: number };
+    expect((await view(checkId)).reading).toMatchObject({ read: read.n, underPosts: 5, underRead: 2 });
+  });
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PostRow } from '../src/server/db/scopeChecks.js';
-import { askReader, choosePosts, readingUsd, type Readable } from '../src/server/scopeCheck/reading.js';
+import { askReader, choosePosts, readingPosts, readingUsd, type Readable } from '../src/server/scopeCheck/reading.js';
 import { bandOf } from '../src/server/scopeCheck/secondStage.js';
 
 vi.mock('../src/server/llm.js', async (original) => ({ ...(await original<typeof import('../src/server/llm.js')>()), chat: vi.fn() }));
@@ -51,6 +51,17 @@ describe('the order posts are read in', () => {
     // Each request is mixed.
     expect(new Set(chosen.slice(0, 10).map((r) => r.stratum)).size).toBe(2);
   });
+
+  it('holds fewer posts where the money left is not enough for all', () => {
+    const few = choosePosts(check, rows, byId, { budgetUsd: 0.0005, price: LISTED, perRequest: 10, effort: 'low' });
+    expect(few.limited).toBe(true);
+    expect(few.rows.length).toBeLessThan(chosen.length);
+  });
+
+  it('is named for a finished check with at least as many posts as it had planned', () => {
+    const planned = { reading: JSON.stringify({ planned: 100_000 }) } as never;
+    expect(readingPosts(planned, LISTED, { model: 'test/reader', effort: 'low', postsPerRequest: 10, concurrency: 1 }, 0.1)).toBe(100_000);
+  });
 });
 
 describe('the limit of a reading', () => {
@@ -62,6 +73,13 @@ describe('the limit of a reading', () => {
     return { answered, stopped, spent, why };
   };
   const reply = { model: 'test/reader', text: JSON.stringify(Object.fromEntries(posts.slice(0, 10).map((_, i) => [`p${i}`, true]))), usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001 } };
+
+  it('asks nothing where there is no post to read', async () => {
+    const { chat } = await import('../src/server/llm.js');
+    vi.mocked(chat).mockReset().mockResolvedValue(reply);
+    await askReader([], { question: { criteria: {}, question: 'q?', yes: 'y', no: 'n' }, settings, budgetUsd: 1, cancelled: () => false, onRequest: () => {} });
+    expect(vi.mocked(chat)).not.toHaveBeenCalled();
+  });
 
   it('starts no request that could take it over', async () => {
     const { chat } = await import('../src/server/llm.js');
