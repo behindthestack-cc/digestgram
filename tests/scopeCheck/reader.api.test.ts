@@ -33,7 +33,7 @@ const REASONS = [
 ] as const;
 
 describe('the second model of a question’s check', () => {
-  it.each(REASONS)('refused with status %i: Jev’s result stands, and the next check asks Jev nothing', async (status, why) => {
+  it.each(REASONS)('refused with status %s: Jev’s result stands, and the next check asks Jev nothing', async (status, why) => {
     const { selectionId } = await t.walked();
     t.gate.reset();
     t.gate.readerStatus = status;
