@@ -78,6 +78,27 @@ describe('a digest’s check', () => {
     expect(t.db.listRuns().filter((r) => r.kind === 'scope_check' && r.selectionId === selectionId)).toHaveLength(1);
   });
 
+  it('whose second model stopped halfway has its button again, and reads only the rest with what is left', async () => {
+    const { selectionId } = await t.walked();
+    const id = await digest(selectionId);
+    t.gate.reset();
+    t.gate.readerPlan = (n) => (n > 1 ? { status: 402 } : { usd: 0.01 });
+    await press(id);
+    await t.settled();
+    const first = await linked(id);
+    expect(first.check.reading.note).toBe('stopped');
+    expect(first.offer.limitUsd).toBeCloseTo(0.02);
+    t.gate.reset();
+    await press(id);
+    await t.settled();
+    const after = await linked(id);
+    expect(after.check.id).not.toBe(first.check.id);
+    expect(after.check.reading).toMatchObject({ note: null, read: first.check.reading.planned });
+    expect(after.offer).toBeUndefined();
+    expect(t.gate.asks.filter((a) => a.kind === 'jev')).toEqual([]);
+    expect(t.gate.asks.filter((a) => a.kind === 'reader')).toHaveLength(Math.ceil((first.check.reading.planned - first.check.reading.read) / 10));
+  });
+
   it('is offered for a digest of a version without the check', async () => {
     const { selectionId } = await t.walked();
     const id = await digest(selectionId);

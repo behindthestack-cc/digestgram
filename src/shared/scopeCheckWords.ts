@@ -212,7 +212,7 @@ export function readingSentence(reading: ScopeReading | null, state?: ScopeMeasu
   // Without a result there are no counts to speak of, only why there is none.
   if (state === 'not_measured') return reading.limited ? 'The check reached the limit of what it may cost.' : null;
   if (reading.note === 'off') return 'No second model reads after Jev here (it is switched off), so the ranges are wide.';
-  if (reading.note === 'failed' && reading.read === 0) {
+  if (reading.note !== null && reading.read === 0) {
     return `The second model couldn’t be asked${reading.why ? ` (${reading.why})` : ''}, so the numbers rest on Jev’s answers alone and the ranges are wide.`;
   }
   if (reading.read === 0) {

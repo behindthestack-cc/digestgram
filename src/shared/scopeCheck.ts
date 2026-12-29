@@ -68,8 +68,10 @@ export interface ScopeReading {
   /** The posts it read, and those it was to read; fewer of the first when requests failed. */
   read: number;
   planned: number;
-  /** Why it read nothing: it is switched off, or it couldn't be asked. */
-  note: 'off' | 'failed' | null;
+  /** It is switched off, it couldn't be asked, or it answered some requests and then couldn't be asked. */
+  note: 'off' | 'failed' | 'stopped' | null;
+  /** What the check's limit leaves for reading the rest, in USD. */
+  leftUsd?: number;
   /** Why a request of it failed, where one did. */
   why?: string;
   /** Fewer than it would have read, because of the cost. */
@@ -80,6 +82,10 @@ export interface ScopeReading {
   underPosts: number;
   underRead: number;
 }
+
+/** Whether the same start makes the check again: the second model couldn't be asked, or stopped with something left to spend. */
+export const madeAgain = (reading: Pick<ScopeReading, 'note' | 'leftUsd'> | null): boolean =>
+  reading?.note === 'failed' || (reading?.note === 'stopped' && (reading.leftUsd ?? 0) > 0);
 
 export interface ScopeMeasurement {
   state: 'measured' | 'not_measured';
