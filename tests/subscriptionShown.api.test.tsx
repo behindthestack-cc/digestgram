@@ -146,6 +146,9 @@ describe('a question with its check and a digest on the Claude subscription', ()
     const all = Object.values(files).join('\n');
     expect(all).toContain('tokens on your Claude subscription');
     expect(all).toContain('Claude Sonnet 5.5 on your Claude subscription');
+    // What took only the subscription doesn't read as free. A selection's Jev cost is Jev's, and may be nothing.
+    for (const [name, content] of Object.entries(files)) expect(content, name).not.toMatch(/(>Cost<\/dt><dd[^>]*>|\bCost: |check cost )\$0\.00/);
+    expect(files.html).toMatch(/<dt>Cost<\/dt><dd>[\d,]+ tokens on your Claude subscription</);
     expect(Object.entries(files).filter(([, content]) => content.includes('Method note')).map(([, content]) => content).join('\n')).toMatch(/Cost: [^\n]*tokens on your Claude subscription/);
   });
 });

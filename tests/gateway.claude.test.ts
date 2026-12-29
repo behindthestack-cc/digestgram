@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -196,6 +197,13 @@ describe('a request on the Claude subscription', () => {
     expect(sent[0]).toBe('harbour ferry');
     expect(sent.slice(1).filter((s) => s.startsWith('harbour') && !s.includes('ferry')).length).toBeGreaterThan(0);
     expect(sent.slice(1).filter((s) => s.startsWith('ferry')).length).toBeGreaterThan(0);
+  });
+
+  it('says of a writer’s answer that stays cut off what its calls used, not that they cost nothing', async () => {
+    claude.play({ answers: [{ fixture: 'cutoff' }] });
+    const { chatJsonWithWriterLimit } = await import('../src/server/writerLimit.js');
+    const err = await failure(chatJsonWithWriterLimit({ model: MODEL, user: 'Say ok.' }, z.object({}), { who: "The writer's" }));
+    expect(err.message).toMatch(/Its calls cost [\d,]+ tokens on your Claude subscription\./);
   });
 
   it('stops all where Claude Code isn’t installed', async () => {

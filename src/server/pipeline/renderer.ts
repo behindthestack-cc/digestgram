@@ -2,7 +2,7 @@ import { countWords } from '../../shared/words.js';
 import { isRightToLeft, rtlLanguageOf } from './direction.js';
 import { modelTextDirection, type Direction } from '../../shared/textDirection.js';
 import type { DigestBlock, DigestDoc, DigestMeta } from '../../shared/types.js';
-import { modelName } from '../../shared/subscription.js';
+import { modelName, priceWords } from '../../shared/subscription.js';
 
 /**
  * Stage 5: render the typed digest into a standalone, printable HTML document.
@@ -340,7 +340,7 @@ export function renderDigestHtml(input: RenderInput): string {
       <dt>Topic</dt><dd>${ownDirection(inline(meta.topicStatement || '—'))}</dd>
       <dt>Funnel</dt><dd>${ownDirection(`${meta.postsConsidered.toLocaleString('en-US')} posts read → ${meta.postsInDigest.toLocaleString('en-US')} in digest`)}</dd>
       <dt>Models</dt><dd>${ownDirection(escapeHtml(models || '—'))}</dd>
-      <dt>Cost</dt><dd>${formatMoney(meta.costUsd)}</dd>
+      <dt>Cost</dt><dd>${priceWords(meta.costUsd, meta.subscriptionTokens, formatMoney)}</dd>
       <dt>Generated</dt><dd>${ownDirection(escapeHtml(meta.generatedAt))}</dd>
     </dl>
   </footer>
