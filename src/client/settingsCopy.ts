@@ -44,7 +44,7 @@ const WRITER_EFFORT_HINT =
 
 /** The same, of the Claude model that is asked in the writer's place. */
 export const writerEffortHint = (claudeWriter: string | null): string =>
-  claudeWriter ? `With the writer ${claudeWriter}, minimal is sent as low, and with none no effort is sent.` : WRITER_EFFORT_HINT;
+  claudeWriter ? `With the writer ${claudeWriter}, minimal is sent as low.` : WRITER_EFFORT_HINT;
 
 export const GLOBAL_INFO = {
   reasoningEffort:

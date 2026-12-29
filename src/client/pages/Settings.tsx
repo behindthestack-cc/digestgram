@@ -1,9 +1,9 @@
-import { useClaudeName } from '../claudeModels';
 import { AppScopeCard } from '../settings/AppScope';
 import React, { useCallback, useEffect, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../appState';
+import { useClaudeName, useOnClaude } from '../claudeModels';
 import { Button, Callout, Card, CardHeader, Field, SectionTitle, Select, Spinner, formatNumber } from '../ui';
 import { Thresholds } from '../settings/Thresholds';
 import { ChatModelsCard } from '../settings/ChatModels';
@@ -16,6 +16,7 @@ type Field_ = 'reasoningEffort' | 'plannerReasoningEffort' | 'readerReasoningEff
 export function SettingsPage() {
   const { status, refresh } = useApp();
   const claudeAsked = useClaudeName();
+  const onClaude = useOnClaude();
   const [settings, setSettings] = useState<GlobalSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Field_ | 'reset' | null>(null);
@@ -151,7 +152,7 @@ export function SettingsPage() {
 
       {status ? (
         <Card>
-          <CardHeader title="Tuning" subtitle="Read-only — these live in config/config.yaml." />
+          <CardHeader title="Tuning" subtitle={`Read-only — these live in config/config.yaml${onClaude ? ', except the Claude models, which are chosen above' : ''}.`} />
           <div className="grid gap-5 p-5 sm:grid-cols-3">
             <div>
               <SectionTitle>Crawl</SectionTitle>

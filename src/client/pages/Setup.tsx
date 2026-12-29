@@ -3,6 +3,7 @@ import { CheckCircle2, ExternalLink, KeyRound, LogOut, Phone, ShieldCheck, Spark
 import { api } from '../api';
 import { ClaudeCodeCard } from '../ClaudeCodeCard';
 import { useApp } from '../appState';
+import { useClaudeName } from '../claudeModels';
 import { navigate } from '../navigation/route';
 import { Button, Callout, Card, CardHeader, Field, Input, Pill, Spinner, Stepper, formatUsd } from '../ui';
 
@@ -16,6 +17,7 @@ interface Verification {
 
 export function SetupPage() {
   const { status, refresh, setStatus } = useApp();
+  const claudeAsked = useClaudeName();
   const [step, setStep] = useState<number | null>(null);
 
   // step 1 — credentials
@@ -507,13 +509,13 @@ export function SetupPage() {
               <Stage
                 n={3}
                 title="Readers"
-                model={status.config.llm.readerModel || status.config.llm.filterModel}
+                model={claudeAsked('reader') ?? (status.config.llm.readerModel || status.config.llm.filterModel)}
                 body="Small models go through every surviving post in parts and write for each a one-line gist, a topic and how important it is."
               />
               <Stage
                 n={4}
                 title="Writer model"
-                model={status.openrouter.models.writer}
+                model={claudeAsked('writer') ?? status.openrouter.models.writer}
                 body="Gets the most important posts in full and further ones as gists, and turns them into a structured document, which is validated and rendered to a printable HTML page."
               />
             </div>

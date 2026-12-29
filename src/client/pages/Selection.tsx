@@ -3,6 +3,7 @@
 import { FromChangesCard } from '../changes/FromChangesCard';
 import React, { useEffect, useState } from 'react';
 import { api, loadFailure } from '../api';
+import { useOnClaude } from '../claudeModels';
 import { Callout, Card, CardHeader, Spinner, formatNumber, formatUsd } from '../ui';
 import { collectionName, selectionName } from '../names';
 import { Warnings } from '../warnings/Warnings';
@@ -61,6 +62,7 @@ export function SelectionView({
   selection: SelectionDetail;
   onRename?: (name: string) => Promise<void>;
 }) {
+  const onClaude = useOnClaude();
   const madeFrom = sourceSelectionId(s.snapshot);
   const found = s.fromFindings;
   const combined = s.combination;
@@ -133,7 +135,7 @@ export function SelectionView({
               >
                 Ask a question
               </a>
-              <p className="mt-1 text-[12.5px] text-muted">Every kept post is read; you get a table of quotes. <AskingCosts /></p>
+              <p className="mt-1 text-[12.5px] text-muted">Every kept post is read; you get a table of quotes. {onClaude ? 'It uses your Claude subscription.' : 'It costs money.'}</p>
             </div>
             <div>
               <a
@@ -285,15 +287,6 @@ export function SelectionView({
       </Card>
     </div>
   );
-}
-
-/** On the subscription a question costs no dollars, only tokens, which its form names. */
-function AskingCosts() {
-  const [subscription, setSubscription] = useState(false);
-  useEffect(() => {
-    api.chatModels().then((c) => setSubscription(c.source === 'claude'), () => {});
-  }, []);
-  return <>{subscription ? 'It uses your Claude subscription.' : 'It costs money.'}</>;
 }
 
 /** A combined selection has no criteria to change: those of its sides are, where they are still there. */

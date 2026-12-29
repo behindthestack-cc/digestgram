@@ -322,7 +322,8 @@ describe('the second model of a question’s check on the Claude subscription', 
     const { selectionId } = await many();
     t.gate.reset();
     t.gate.jevSays = 0.5;
-    const few = { selected: 10, leftOut: 10, words: ['match'], commonToo: ['match'] };
+    // One draw for both: without a seed the start draws other posts than the estimate.
+    const few = { selected: 10, leftOut: 10, words: ['match'], commonToo: ['match'], seed: 7 };
     const estimate = (await t.call('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...question, ...few })).body.estimate as ScopeEstimate;
     claude.play({ answers: [NONE_MATCHES] });
     await start(selectionId, few);

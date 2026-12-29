@@ -1,11 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AppContext } from '../src/client/appState.js';
-import { claudeModels } from './helpers/claudeModels.js';
+import { withSwitch } from './helpers/claudeModels.js';
 import { QuestionForm } from '../src/client/questions/QuestionForm.js';
 import { EstimateStart, costLabel, costWords, trialShown, type EstimateShown } from '../src/client/questions/EstimateStart.js';
 import { bodyOf, estimateBodyOf, forgetDraft, loadDraft, partCharsProblem, saveDraft, startingState } from '../src/client/questions/draft.js';
-import { SuggestColumns, withSuggested } from '../src/client/questions/SuggestColumns.js';
+import { withSuggested } from '../src/client/questions/SuggestColumns.js';
 import { newColumn } from '../src/client/questions/ColumnEditor.js';
 import type { QuestionFormData } from '../src/shared/questionForm.js';
 
@@ -106,15 +105,11 @@ describe('the form of a question', () => {
   });
 });
 
-describe('the models of a question while the chat models are on the Claude subscription', () => {
+describe('a question while the chat models are on the Claude subscription', () => {
   const d = data();
   const chosen = { ...startingState(d), models: { reader: 'test/mine', reconciler: 'test/reconciler' } };
   const shown = (on: boolean) =>
-    renderToStaticMarkup(
-      <AppContext.Provider value={{ status: null, loading: false, refresh: async () => {}, setStatus: () => {}, claude: claudeModels(on) }}>
-        <QuestionForm selectionId="sel_1" data={d} fromId={null} initial={chosen} onAsk={async () => {}} />
-      </AppContext.Provider>,
-    );
+    renderToStaticMarkup(withSwitch(on, <QuestionForm selectionId="sel_1" data={d} fromId={null} initial={chosen} onAsk={async () => {}} />));
   const locked = (page: string) => page.match(/<select[^>]*disabled=""/g)?.length ?? 0;
 
   it('keeps the saved names, can’t be changed, and says which Claude model is asked instead', () => {
@@ -124,6 +119,12 @@ describe('the models of a question while the chat models are on the Claude subsc
     expect(page).toContain('<option value="test/mine" selected="">');
     expect(locked(page)).toBe(2);
     expect(page).not.toContain('claude-subscription');
+  });
+
+  it('names no cent for suggested columns, before any estimate has come', () => {
+    expect(shown(true)).toContain('It uses your Claude subscription. It sends your question');
+    expect(shown(true)).not.toContain('cent.');
+    expect(shown(false)).toContain('Usually for less than a cent. It sends your question and the selection’s criteria, no posts.');
   });
 
   it('says nothing of it on OpenRouter', () => {
@@ -204,13 +205,6 @@ describe('the estimate and the start', () => {
     expect(show({ ...shown, estimate: { ...onClaude, costUsd: 0.004, costHighUsd: 0.004 } })).toContain('Ask · under $0.01 · about 150,000 tokens on your Claude subscription');
     // Where one of the models is OpenRouter's and has no price, such as in a digest that is continued.
     expect(costWords(null, null, onClaude)).toBe('price unknown · about 150,000 tokens on your Claude subscription');
-  });
-
-  it('names no cent for suggested columns where they are asked on the Claude subscription', () => {
-    const page = (subscription: boolean) => renderToStaticMarkup(<SuggestColumns selectionId="sel_1" question="Who?" subscription={subscription} columns={[]} onChange={() => {}} />);
-    expect(page(false)).toContain('Usually for less than a cent. It sends your question and the selection’s criteria, no posts.');
-    expect(page(true)).toContain('It uses your Claude subscription. It sends your question');
-    expect(page(true)).not.toContain('cent.');
   });
 
   it('can still be started when the estimate failed', () => {

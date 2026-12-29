@@ -4,8 +4,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ProjectScopeSettings } from '../src/shared/scopeSettings.js';
-import { AppContext } from '../src/client/appState.js';
-import { claudeModels } from './helpers/claudeModels.js';
+import { withSwitch } from './helpers/claudeModels.js';
 import { ProjectScopeCard, ScopeSwitches, settingsFrom, typedFrom } from '../src/client/settings/ProjectScope.js';
 
 describe('the scope check in a project’s settings', () => {
@@ -26,9 +25,7 @@ describe('the scope check in a project’s settings', () => {
     ['on OpenRouter', false],
   ])('keeps the second model’s saved name, and says what is asked instead, %s', (_name, on) => {
     const card = renderToStaticMarkup(
-      <AppContext.Provider value={{ status: null, loading: false, refresh: async () => {}, setStatus: () => {}, claude: claudeModels(on) }}>
-        <ProjectScopeCard own={{ readerModel: 'test/mine' }} app={{ readerModel: 'test/reader' }} saving={false} onSave={async () => null} />
-      </AppContext.Provider>,
+      withSwitch(on, <ProjectScopeCard own={{ readerModel: 'test/mine' }} app={{ readerModel: 'test/reader' }} saving={false} onSave={async () => null} />),
     );
     expect(card).toContain('value="test/mine"');
     expect(card.includes('Claude Sonnet 5.5 is asked instead')).toBe(on);

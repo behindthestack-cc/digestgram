@@ -1,3 +1,5 @@
+import { createElement, type ReactNode } from 'react';
+import { AppContext } from '../../src/client/appState.js';
 import type { ClaudeModels } from '../../src/shared/types.js';
 
 /** What the pages are told of the Claude model of each role: the defaults, with a reader that was chosen. */
@@ -15,3 +17,7 @@ export const claudeModels = (on: boolean): ClaudeModels => {
     },
   };
 };
+
+/** A page inside the app, with the switch of the chat models on the Claude subscription or on OpenRouter. */
+export const withSwitch = (on: boolean, page: ReactNode) =>
+  createElement(AppContext.Provider, { value: { status: null, loading: false, refresh: async () => {}, setStatus: () => {}, claude: claudeModels(on) } }, page);

@@ -41,7 +41,7 @@ export const claudeName = (bare: string): string => onSubscription(claudeId(bare
  * A model named with its version, such as `claude-haiku-5-5` or `claude-3-5-haiku-20241022`. An alias such as
  * `sonnet`, `latest` or a `[1m]` variant would change what is asked without notice.
  */
-export const isExactModel = (model: string): boolean => /^claude-(?:[a-z]+(?:-\d+)+|(?:\d+-)+[a-z]+(?:-\d+)*)$/.test(model);
+export const isExactModel = (model: string): boolean => /^claude-(?!.*latest)(?:[a-z]+(?:-\d+)+|(?:\d+-)+[a-z]+(?:-\d+)*)$/.test(model);
 
 export const NOT_EXACT = 'Name an exact version of a Claude model, such as claude-haiku-5-5. An alias such as “sonnet” or “latest” would change what is asked without notice.';
 

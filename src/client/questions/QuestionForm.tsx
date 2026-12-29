@@ -36,7 +36,7 @@ import { TrialSection } from './Trial';
 import { ScopeCheckSection } from '../scopeCheck/ScopeCheckSection';
 import { OriginChoice } from './OriginChoice';
 import { WhichPosts } from './WhichPosts';
-import { useClaudeName } from '../claudeModels';
+import { useOnClaude } from '../claudeModels';
 import { MoreSettings, missingModels, type ModelList } from './MoreSettings';
 import { PromptChoice } from './PromptChoice';
 import { CommentsChoice } from './CommentsChoice';
@@ -129,7 +129,7 @@ export function QuestionForm({
   initial?: FormState;
   onAsk: (question: QuestionBody) => Promise<void>;
 }) {
-  const claudeAsked = useClaudeName();
+  const onClaude = useOnClaude();
   const [prompts, setPrompts] = useState(loaded.prompts ?? []);
   // With the prompts saved in this form, which say as well what is read.
   const data = useMemo(() => ({ ...loaded, prompts }), [loaded, prompts]);
@@ -243,7 +243,7 @@ export function QuestionForm({
   const source = chosen ?? (basedOn && 'analysis' in basedOn ? prompts.find((p) => p.id === data.from?.prompt?.id) : undefined);
   const originals = source ? stateOf(source.values, data).instructions : data.defaults.instructions;
   const supplied = prompts.some((p) => p.kind === 'supplied' && p.values.question === state.question.trim());
-  const missing = missingModels(models, state, claudeAsked('reader') !== null);
+  const missing = missingModels(models, state, onClaude);
   return (
     <form
       onSubmit={(e) => {
@@ -292,7 +292,7 @@ export function QuestionForm({
             onChange={(e) => change({ question: e.target.value })}
           />
         </Field>
-        <SuggestColumns selectionId={selectionId} question={state.question} hideOrigin={state.hideOrigin} subscription={Boolean(shown.estimate?.tokensHigh)} columns={state.columns} onChange={(columns) => change({ columns })} onBusy={setSuggesting} />
+        <SuggestColumns selectionId={selectionId} question={state.question} hideOrigin={state.hideOrigin} columns={state.columns} onChange={(columns) => change({ columns })} onBusy={setSuggesting} />
       </div>
       <div>
         <p className="text-[13px] font-medium text-ink">Columns (optional)</p>

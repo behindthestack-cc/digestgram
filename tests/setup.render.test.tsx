@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppContext } from '../src/client/appState.js';
 import { SetupPage } from '../src/client/pages/Setup.js';
 import type { ClaudeCodeStatus, SetupStatus } from '../src/shared/types.js';
+import { claudeModels } from './helpers/claudeModels.js';
 import { mounted } from './helpers/mounted.js';
 
 /**
@@ -81,6 +82,28 @@ describe('the setup page: the Claude subscription', () => {
     await shown.click('Test connection');
 
     expect(shown.text()).toContain('Claude Code answers');
+    await shown.leave();
+  });
+});
+
+describe('the setup page: the pipeline', () => {
+  it.each([
+    ['OpenRouter', false, ['test/reader', 'test/writer'], 'Claude Haiku'],
+    ['the Claude subscription', true, ['Claude Haiku 4.5', 'Claude Sonnet 5.5'], 'test/'],
+  ])('names the models that are asked on %s', async (_source, on, named, other) => {
+    claudeCode({ state: 'not-installed', plan: null });
+    const status = {
+      telegram: { hasCredentials: true, authorized: true, phone: null },
+      openrouter: { hasKey: true, models: { writer: 'test/writer', jev: 'jev' } },
+      config: { llm: { readerModel: 'test/reader', filterModel: 'test/filter' } },
+    };
+    const shown = await mounted(
+      <AppContext.Provider value={{ status, refresh: async () => {}, setStatus: () => {}, claude: claudeModels(on) } as never}>
+        <SetupPage />
+      </AppContext.Provider>,
+    );
+    for (const name of named) expect(shown.text()).toContain(name);
+    expect(shown.text()).not.toContain(other);
     await shown.leave();
   });
 });

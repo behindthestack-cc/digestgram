@@ -1,7 +1,7 @@
 // The routes of what a digest is written with and what each length of it costs (#112), for a project
 // and for one of its selections.
 
-import { modelOf, onClaude } from '../models/roles.js';
+import { modelOf } from '../models/roles.js';
 import { digestModels } from '../pipeline/digestLimits.js';
 import type { FastifyInstance } from 'fastify';
 import { shapeOfSelection } from './job.js';
@@ -41,7 +41,6 @@ async function view(project: Project, costOf: (length: DigestLength, room: numbe
     choices,
     original: DIGEST_WRITER_INSTRUCTIONS,
     own: ownInstructions(project.settings.digestInstructions),
-    ...(onClaude() ? { subscription: true as const } : {}),
     fixed: writerFixed(language === 'auto' ? 'the language of the posts' : language),
     wording: DIGEST_WORDING,
   };

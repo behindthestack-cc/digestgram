@@ -98,7 +98,9 @@ describe('the Claude model of each role', () => {
     expect((await choose('writer', 'claude-opus-5-6')).status).toBe(200);
     expect((await roles()).writer).toEqual({ model: 'claude-opus-5-6', usual: 'claude-sonnet-5-5' });
     expect((await roles()).reader!.model).toBe('claude-haiku-5-5');
-    expect(claude.asked().map((c) => c.args[c.args.indexOf('--model') + 1])).toEqual(['claude-opus-5-6']);
+    // The older order of a name, with a date.
+    expect((await choose('reader', 'claude-3-5-haiku-20241022')).status).toBe(200);
+    expect(claude.asked().map((c) => c.args[c.args.indexOf('--model') + 1])).toEqual(['claude-opus-5-6', 'claude-3-5-haiku-20241022']);
     claude.play({});
     expect((await choose('writer', null)).status).toBe(200);
     expect((await roles()).writer!.model).toBe('claude-sonnet-5-5');
@@ -110,6 +112,7 @@ describe('the Claude model of each role', () => {
     'latest',
     'claude-sonnet',
     'claude-3-5-sonnet-latest',
+    'claude-3-5-latest',
     'claude-sonnet-5-5[1m]',
     'claude-subscription/claude-haiku-5-5',
   ])('refuses “%s”, which is no exact version, and asks nothing', async (model) => {
