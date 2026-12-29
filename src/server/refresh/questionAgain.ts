@@ -18,6 +18,7 @@ import { postsAskedFor, read, startable, startAnswerJob, write } from '../questi
 import { startReadJob } from '../questions/missing.js';
 import { amongAsked, chosenPosts, keptPosts } from '../questions/posts.js';
 import { originsToRecord } from '../questions/origins.js';
+import { refusedStart } from '../models/usageStop.js';
 import { READER_WORDING } from '../questions/prompt.js';
 import { wholeParts } from '../questions/reading.js';
 import { partsInSteps } from '../questions/task.js';
@@ -93,6 +94,8 @@ function goOnWith(analysisId: Id): Begun | null {
   if (view.status === 'finished') return { done: true };
   const reading = startReadJob(analysisId);
   if (reading.ok) return { run: reading.runId };
+  // An answer from a part of the posts would be written, and paid for, again once the rest is read.
+  if (reading.held) return { error: reading.error };
   const answering = startAnswerJob(analysisId);
   return answering.ok ? { run: answering.runId } : { error: view.postsRead < view.posts ? reading.error : answering.error };
 }
@@ -124,7 +127,10 @@ async function workOf(chain: Chain, step: StoredStep, spec: SpecOf<'question'>, 
   const parts = await inTurns(partsInSteps(snapshot, posts));
   const cost = await costWithKnown(snapshot, { known, posts, parts, of: all }, await pricesFor(snapshot));
   const check = await checkUsd(selectionId, chain.projectId, snapshot, false);
-  return { sources, taken, posts, parts, cost, now: { nowUsd: plus(cost.costUsd, check), nowHighUsd: plus(cost.costHighUsd, check) } };
+  const { reader, reconciler } = snapshot.models;
+  // With no part to read and no finding to write from, no model is asked.
+  const asks = parts.length > 0 ? valueOf(reader) : known.length > 0 ? valueOf(reconciler) : undefined;
+  return { sources, taken, held: refusedStart(asks), posts, parts, cost, now: { nowUsd: plus(cost.costUsd, check), nowHighUsd: plus(cost.costHighUsd, check) } };
 }
 
 export async function beginQuestion(chain: Chain, step: StoredStep, spec: SpecOf<'question'>): Promise<Begun> {
@@ -187,7 +193,8 @@ export async function beginQuestion(chain: Chain, step: StoredStep, spec: SpecOf
     // The findings of an analysis that was deleted meanwhile can't be taken over, and nobody would read its posts.
   } while (!work.sources.every((s) => resultExists('analysis', s.id)));
   // From here to the stored run nothing may wait, or what was just looked up can be deleted.
-  const { sources, taken, posts, parts, cost, now } = work;
+  const { sources, taken, held, posts, parts, cost, now } = work;
+  if (held) return { error: held };
   const asking = gate(step, now);
   if (asking) return asking;
 

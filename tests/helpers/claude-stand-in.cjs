@@ -40,7 +40,7 @@ function end(out, code, err = '') {
   process.exitCode = code;
 }
 
-function answer({ fixture, apiKeySource, secret, text, unknownOption, hang, ignoreSigterm }) {
+function answer({ fixture, apiKeySource, secret, text, weekUsed, resetsAt, unknownOption, hang, ignoreSigterm }) {
   if (hang) {
     if (ignoreSigterm) process.on('SIGTERM', () => {});
     setTimeout(() => {}, HANGS_MS);
@@ -50,6 +50,7 @@ function answer({ fixture, apiKeySource, secret, text, unknownOption, hang, igno
   const events = fs.readFileSync(path.join(FIXTURES, `${fixture}.jsonl`), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
   for (const event of events) {
     if (apiKeySource && event.subtype === 'init') event.apiKeySource = apiKeySource;
+    if (event.type === 'rate_limit_event') report(event.rate_limit_info, weekUsed, resetsAt);
     if (text !== undefined && event.type === 'result') event.result = text;
     if (secret && event.type === 'result') event.result = `${event.result} ${secret}`;
   }
@@ -57,6 +58,15 @@ function answer({ fixture, apiKeySource, secret, text, unknownOption, hang, igno
   // Without a result it was ended from outside, by SIGTERM.
   const code = result ? Number(result.is_error) : 143;
   end(events.map((event) => `${JSON.stringify(event)}\n`).join(''), code, secret ? `request failed for ${secret}\n` : '');
+}
+
+/** Puts the test's share and reset time into the report of the plan. */
+function report(info, weekUsed, resetsAt) {
+  const windows = info.unifiedWindows ?? {};
+  if (weekUsed !== undefined) windows.seven_day.utilization = weekUsed;
+  if (resetsAt === undefined) return;
+  info.resetsAt = resetsAt;
+  for (const window of Object.values(windows)) window.resetsAt = resetsAt;
 }
 
 if (args[0] === '--version') {

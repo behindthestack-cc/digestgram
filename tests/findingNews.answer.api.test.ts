@@ -355,6 +355,22 @@ describe('the export of a repeated analysis', () => {
 });
 
 describe('the written answer to what changed', () => {
+  it('is refused with the reason while a limit of the Claude subscription is reached', async () => {
+    const { second } = await chain(changes);
+    const { setSetting } = await import('../src/server/db.js');
+    vi.mocked(llm.chat).mockClear();
+    switchChatModels(true);
+    setSetting('usage:reached', JSON.stringify({ resetsAt: 1900000000, window: 'seven_day' }));
+    try {
+      const res = await call<{ error: string }>('POST', `/api/analyses/${second}/news/answer`, {});
+      expect([res.status, res.body.error]).toEqual([400, expect.stringContaining('weekly usage limit')]);
+      expect(llm.chat).not.toHaveBeenCalled();
+    } finally {
+      switchChatModels(false);
+      setSetting('usage:reached', null);
+    }
+  });
+
   it('asks the Claude subscription, where it began, also when the switch is flipped back at once', async () => {
     const { second } = await chain(changes);
     vi.mocked(llm.chat).mockClear();

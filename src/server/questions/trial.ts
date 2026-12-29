@@ -18,6 +18,7 @@ import type { TrialPost, TrialStatus, TrialView } from '../../shared/trials.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import { drawing, otherDraw } from './draw.js';
 import { trialEstimateOf } from './estimate.js';
+import { refusedStart } from '../models/usageStop.js';
 import { askableInTurns, orGone, startable } from './job.js';
 import { endedEarly, partsRead, readInto, wholeParts } from './reading.js';
 import type { QuestionRequest } from './request.js';
@@ -66,6 +67,8 @@ export async function prepareTrial(selectionId: Id, request: QuestionRequest & {
 export function startTrial({ selectionId, comments, draw, selectionPosts, snapshot, parts, stats }: PreparedTrial): StartTrialResult {
   const from = startable(selectionId, comments);
   if (!from.ok) return from;
+  const held = refusedStart(valueOf(snapshot.models.reader));
+  if (held) return { ok: false, error: held };
   const { selection, project } = from;
   const { runId, trialId } = createTrialRun({
     projectId: project.id,

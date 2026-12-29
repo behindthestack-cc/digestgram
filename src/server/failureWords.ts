@@ -56,6 +56,21 @@ export function claudeRefusal(failure: ClaudeFailure, model: string, { status, l
   return words[failure] ?? `Claude Code got no answer from ${model}${status ? `, status ${status}` : ''}`;
 }
 
+/** A request that wasn't made because the usage stop is passed: `used` is the share of the week. */
+export const stopWords = (model: string, used: number, percent: number, resetsAt: number): string =>
+  `Digestgram stopped asking your Claude subscription, because ${Math.round(used * 100)}% of its weekly usage limit is used and the usage stop in Settings is at ${percent}%, so ${model} can’t be asked until ${utcTime(resetsAt)}`;
+
+/**
+ * A request that wasn't made because a limit was reached: of the plan, or one past which it charges dollars.
+ * `atOnce` is how many requests of jobs can have been on their way.
+ */
+export function reachedWords(model: string, { window, resetsAt, paidExtra }: { window?: string; resetsAt: number; paidExtra?: boolean }, atOnce: number): string {
+  if (paidExtra) {
+    return `Your Claude subscription reached its usage limit and now charges extra usage in dollars, so Digestgram asks it nothing more and ${model} can’t be asked until ${utcTime(resetsAt)}; requests that were already on their way, at most ${atOnce}, may still be paid`;
+  }
+  return `${claudeRefusal('usage-limit', model, { limit: { window, resetsAt } })}; if you changed your plan, test the connection on the Setup page`;
+}
+
 /** The message of a refused chat request. */
 export function refusedRequest(status: number, model?: string): string {
   const { what, todo } = refusal(status, model);

@@ -25,6 +25,9 @@ const { readParts } = await import('../src/server/readers/read.js');
 type Failed = InstanceType<typeof import('../src/server/llm.js').LlmError>;
 const { asJob } = await import('../src/server/stop.js');
 const { loadConfig } = await import('../src/server/config.js');
+const { clearUsage, usageStopView } = await import('../src/server/models/usageStop.js');
+const { setSetting } = await import('../src/server/db.js');
+const { setUsageStop } = await import('../src/server/appSettings.js');
 const { priceOf } = await import('../src/server/selections/estimate.js');
 const { mostOutputOf } = await import('../src/server/models/mostOutput.js');
 const { failureWords } = await import('../src/server/filter/jev.js');
@@ -37,6 +40,9 @@ afterAll(() => claude.remove());
 const logged: string[] = [];
 beforeEach(() => {
   loadConfig();
+  // What one test reached of the plan would hold back the next one's requests.
+  clearUsage();
+  setUsageStop({ on: true, percent: 80 });
   logged.length = 0;
   for (const level of ['log', 'info', 'warn', 'error'] as const) {
     vi.spyOn(console, level).mockImplementation((...a: unknown[]) => void logged.push(a.map(String).join(' ')));
@@ -238,6 +244,128 @@ describe('a request on the Claude subscription', () => {
     expect(err.message).toMatch(/Claude Code gave no answer from Claude Haiku 5\.5 within 3 seconds/);
     expect(err.noAnswer).toBe('timed_out');
     expect(logged.join()).not.toContain('sending the request again');
+  });
+});
+
+describe('what holds back a request to the subscription', () => {
+  /** The first answer with this, then ordinary ones. */
+  const first = (answer: object) => claude.play({ answers: [{ fixture: 'haiku', ...answer }, { fixture: 'haiku' }] });
+  const RESETS = 1900000000;
+
+  it.each<[string, string, number, { on?: boolean; percent?: number }, boolean]>([
+    // From 75% on Claude Code says `allowed_warning`, which is no limit: the share decides.
+    ['a warning under the stop', 'warning', 0.76, {}, false],
+    ['a warning over it', 'warning', 0.81, {}, true],
+    ['exactly the stop', 'haiku', 0.8, {}, true],
+    ['a share under a raised stop', 'haiku', 0.85, { percent: 90 }, false],
+    ['a share over the stop turned off', 'haiku', 0.99, { on: false }, false],
+  ])('%s: the next one', async (_name, fixture, weekUsed, stop, held) => {
+    setUsageStop(stop);
+    claude.play({ answers: [{ fixture, weekUsed }] });
+    await ask();
+    if (held) {
+      const err = await failure(ask());
+      expect(err.message).toContain('usage stop');
+      expect(err.message).toContain('2030-03-17 17:46 UTC');
+      expect(err).toMatchObject({ stopsAll: true, usageLimit: { window: 'seven_day', resetsAt: RESETS } });
+    } else await ask();
+    expect(claude.asked()).toHaveLength(held ? 1 : 2);
+  });
+
+  it.each(['weekly', 'fivehour', 'overage'])('a limit that is reached (%s), also with the stop turned off', async (fixture) => {
+    setUsageStop({ on: false });
+    claude.play({ answers: [{ fixture }] });
+    await ask().catch(() => {});
+    claude.play({});
+    const err = await failure(ask());
+    expect(err.message).toMatch(fixture === 'overage' ? /extra usage.*may still be paid/ : /usage limit.*Setup page/);
+    expect(err.stopsAll).toBe(true);
+    expect(claude.calls()).toEqual([]);
+  });
+
+  it('for a script that opened the database read-only, without losing its answer', async () => {
+    // Modules of its own: a database once read-only stays so.
+    vi.resetModules();
+    const script = await import('../src/server/llm.js');
+    (await import('../src/server/db.js')).openReadOnlyDb(path.join(tmp, 'test.sqlite'));
+    claude.play({ answers: [{ fixture: 'haiku', weekUsed: 0.9 }, { fixture: 'haiku' }] });
+    await script.chat({ model: MODEL, system: 'You are a test.', user: 'Say ok.' });
+    await expect(script.chat({ model: MODEL, system: 'You are a test.', user: 'Say ok.' })).rejects.toThrow('usage stop');
+    expect(claude.asked()).toHaveLength(1);
+  });
+
+  it('keeps the share that a refusal said, too', async () => {
+    claude.play({ answers: [{ fixture: 'fivehour' }] });
+    await failure(ask());
+    expect(usageStopView()).toMatchObject({ used: 0.5, resetsAt: RESETS });
+  });
+
+  it('nothing of a moment’s refusal is kept', async () => {
+    noWaiting();
+    claude.play({ answers: [{ fixture: 'plain429-0' }] });
+    await failure(ask());
+    claude.play({});
+    await ask();
+  });
+
+  it.each([
+    ['the share', { fixture: 'haiku', weekUsed: 0.9 }],
+    ['the reached limit', { fixture: 'weekly' }],
+    ['the extra usage', { fixture: 'overage' }],
+  ])('%s holds nothing after its reset time', async (_name, answer) => {
+    claude.play({ answers: [{ ...answer, resetsAt: 1000000000 }] });
+    await ask().catch(() => {});
+    claude.play({});
+    await ask();
+  });
+
+  it.each([
+    ['keeps the highest share of a week, whatever order the answers come in', RESETS, 0.6],
+    ['also where they say its reset time a second apart', RESETS + 1, 0.6],
+    ['begins anew with the next week', RESETS + 7 * 86_400, 0.5],
+  ])('%s', async (_name, resetsAt, used) => {
+    claude.play({ answers: [{ fixture: 'haiku', weekUsed: 0.6 }, { fixture: 'haiku', weekUsed: 0.5, resetsAt }] });
+    await ask();
+    await ask();
+    expect(usageStopView()).toMatchObject({ used, resetsAt });
+  });
+
+  it.each([
+    ['usage:week', 'nonsense'],
+    ['usage:week', '{"used":"most","resetsAt":1900000000}'],
+    ['usage:reached', 'null'],
+    ['usage:reached', '{"until":1900000000}'],
+    ['config:usage.stopPercent', 'eighty'],
+  ])('is as if nothing was stored where %s holds %s', async (key, value) => {
+    claude.play({ answers: [{ fixture: 'haiku', weekUsed: 0.42 }] });
+    setSetting(key, value);
+    expect(usageStopView()).toMatchObject({ on: true, percent: 80, used: null, reachedUntil: null });
+    await ask();
+    expect(usageStopView().used).toBe(0.42);
+    await ask();
+  });
+
+  it('is looked at again when a request that waited has its place, and the ones on their way finish', async () => {
+    // Four places: a fifth request waits for one.
+    loadConfig().llm.maxConcurrency = 2;
+    first({ weekUsed: 0.9 });
+    const results = await asJob(() => Promise.allSettled(Array.from({ length: 5 }, () => ask())));
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled', 'fulfilled', 'rejected']);
+    expect(claude.asked()).toHaveLength(4);
+  });
+
+  it('is looked at before a request waits for a place', async () => {
+    loadConfig().llm.maxConcurrency = 1;
+    claude.play({ answers: [{ fixture: 'haiku', weekUsed: 0.9 }, { hang: true, ignoreSigterm: true }] });
+    await ask();
+    clearUsage();
+    const taken = asJob(() => ask({ timeoutMs: 4_000 })).catch(() => {});
+    await vi.waitFor(() => expect(claude.asked()).toHaveLength(2), { timeout: 30_000 });
+    setSetting('usage:reached', JSON.stringify({ resetsAt: RESETS }));
+    const waiting = asJob(() => failure(ask()));
+    const winner = await Promise.race([waiting.then(() => 'refused'), taken.then(() => 'the place was freed')]);
+    expect(winner).toBe('refused');
+    await taken;
   });
 });
 

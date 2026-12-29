@@ -29,6 +29,10 @@ type Answer =
       secret?: string;
       /** In place of the fixture's answer. */
       text?: string;
+      /** The used share of the week that the report says, from 0 to 1. */
+      weekUsed?: number;
+      /** In place of every reset time of the report, in seconds since 1970. */
+      resetsAt?: number;
     }
   /** As a version that doesn't know one of the options. */
   | { unknownOption: true }
@@ -60,6 +64,18 @@ export interface Call {
   /** The rights of that file's folder and of the file, such as `700`. */
   rights: [string, string];
 }
+
+/** One answer that every chat role can read: each takes the fields it knows. */
+export const ANY_ANSWER = JSON.stringify({
+  findings: [1, 2, 3].map((post) => ({ post, quote: 'about the harbour', translation: 'T', values: {} })),
+  items: [1, 2, 3].map((post) => ({ post, gist: 'The harbour.', topic: 'harbour', importance: 4 })),
+  words: ['harbour'],
+  groups: [],
+  ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`p${i}`, true])),
+  title: 'The harbour',
+  summary: 'What was said about the harbour.',
+  sections: [{ id: 'a', heading: 'A', blocks: [{ type: 'paragraph', text: 'The harbour.' }], title: 'A', statements: [{ text: 'The harbour.', findings: [1] }] }],
+});
 
 export function claudeStandIn() {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), CLAUDE_STAND_IN));

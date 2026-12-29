@@ -291,6 +291,28 @@ describe('the second model of a question’s check on the Claude subscription', 
     expect(postsSent(claude)).toBe(300);
   });
 
+  it('asks no further request once the usage stop is passed, and only Jev where it holds from the start', async () => {
+    (await import('../../src/server/models/usageStop.js')).clearUsage();
+    const { selectionId } = await many();
+    t.gate.reset();
+    t.gate.jevSays = 0.5;
+    claude.play({ answers: [SEARCH_WORDS, { ...NONE_MATCHES, weekUsed: 0.9 }] });
+    const first = await start(selectionId);
+    await t.settled();
+    expect(claude.asked()).toHaveLength(2);
+    expect((await view(first.checkId)).reading).toMatchObject({ read: 10, note: 'stopped', why: expect.stringContaining('usage stop') });
+
+    const { selectionId: other } = await many();
+    t.gate.reset();
+    claude.play({});
+    const second = await start(other);
+    await t.settled();
+    expect(asked('jev')).toBeGreaterThan(0);
+    expect(claude.calls()).toEqual([]);
+    expect((await view(second.checkId)).reading).toMatchObject({ read: 0, note: 'failed', why: expect.stringContaining('usage stop') });
+    (await import('../../src/server/models/usageStop.js')).clearUsage();
+  });
+
   it('leaves Jev two thirds of the dollar limit, though the second model costs none of it', async () => {
     const { selectionId } = await t.walked({ kept: 300, matching: 150, dropped: 600, missed: 60 }, { postsPerChannel: 900 });
     // Jev so dear that the limit decides how many posts it is asked about.
@@ -319,6 +341,8 @@ describe('the second model of a question’s check on the Claude subscription', 
 
     t.gate.reset();
     claude.play({ answers: [NONE_MATCHES] });
+    // The limit's time has passed.
+    (await import('../../src/server/models/usageStop.js')).clearUsage();
     const next = await start(selectionId);
     await t.settled();
     expect(next.checkId).not.toBe(first.checkId);
