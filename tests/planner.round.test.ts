@@ -22,7 +22,7 @@ vi.mock('../src/server/llm.js', async (orig) => ({ ...(await orig<typeof import(
 const { registerPlanner } = await import('../src/server/api/planner.js');
 const { loadConfig } = await import('../src/server/config.js');
 
-const reply = (text: string, costUsd = 0.02) => ({ text, model: 'planner/m', usage: { inputTokens: 10, outputTokens: 5, costUsd } });
+const reply = (text: string, costUsd = 0.02, onSubscription: { subscriptionTokens?: number } = {}) => ({ text, model: 'planner/m', usage: { inputTokens: 10, outputTokens: 5, costUsd, ...onSubscription } });
 const q = (id: string, target: string, extra: Record<string, unknown> = {}) => ({
   id,
   question: `Question ${id}?`,
@@ -397,12 +397,16 @@ describe('POST /api/planner/round', () => {
     expect(body.summary.filterRules).toEqual(['ads', 'memes', 'jobs']);
   });
 
-  it('a summary built without the planner reports what the calls cost', async () => {
-    chatMock.mockResolvedValue(reply('nope', 0.02));
+  it.each([
+    ['on OpenRouter', 0.02, {}, undefined],
+    ['on the Claude subscription', 0, { subscriptionTokens: 700 }, 1400],
+  ])('a summary built without the planner reports what the calls cost %s', async (_source, usd, used, tokens) => {
+    chatMock.mockResolvedValue(reply('nope', usd, used));
     const rounds = [answered(1, [q('cov', 'brief.coverage')])];
     const body = (await post({ description, lookup, rounds, action: 'good_enough' })).json();
     expect(body.builtWithoutPlanner).toBe(true);
-    expect(body.costUsd).toBeCloseTo(0.04);
+    expect(body.costUsd).toBeCloseTo(usd * 2);
+    expect(body.subscriptionTokens).toBe(tokens);
   });
 
   it('round 1 and follow-up rounds are phrased by the planner, in the language of the description', async () => {
