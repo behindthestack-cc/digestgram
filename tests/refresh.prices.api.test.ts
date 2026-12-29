@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { asks, broken, call, llm, madeOf, refresh, settled } from './helpers/refreshApp.js';
 import { analysis, ask, forget, goOn, jev, job, message, preview, readers, report, rows, telegram, walk, portProject } from './helpers/refreshWorld.js';
+import { switchChatModels } from '../src/server/appSettings.js';
 import { getDb } from '../src/server/sqlite.js';
 import { appOf, noCheck } from './helpers/appOf.js';
 
@@ -69,6 +70,7 @@ describe('the price of a refresh', () => {
       expect([of(claude, kind).most, of(claude, kind).expected]).toEqual([0, 0]);
       // Claude Code's own 600 tokens a request.
       expect(of(claude, kind).mostTokens).toBe(Math.round(of(open, kind).most! * 1e6) + 600 * requests);
+      expect(of(claude, kind).expectedTokens).toBeLessThan(of(claude, kind).mostTokens!);
     }
     expect(claude.total.mostTokens).toBe(of(claude, 'digest').mostTokens! + of(claude, 'question').mostTokens!);
   });
@@ -157,6 +159,14 @@ describe('the price of a refresh', () => {
     const withChecks = await steps();
     expect(withChecks.map((l) => l.checkUsd)).toEqual([0.03, 0.03]);
     withChecks.forEach((l, i) => expect(l.cost.most! - without[i]!.cost.most!).toBeCloseTo(0.03, 10));
+    // On the Claude subscription Jev's part stays in dollars, and a digest's check, which doesn't ask Jev, costs none.
+    switchChatModels(true);
+    const onClaude = await steps();
+    switchChatModels(false);
+    expect(onClaude.map((l) => l.checkUsd)).toEqual([undefined, 0.03]);
+    onClaude.forEach((l, i) => expect(l.cost.most! - without[i]!.cost.most!).toBeCloseTo([0, 0.03][i]!, 10));
+    // Each check reads at least one post, in a request of its own.
+    for (const { cost } of onClaude) expect(cost.expectedTokens).toBeGreaterThan(600 + 150);
 
     // The reconciler fails once, so that the question is gone on with.
     broken.at = 'reconciler';

@@ -52,6 +52,9 @@ describe('the page before a refresh', () => {
     expect(page).toContain('about 50,000 to 200,000 tokens on your Claude subscription · time unknown');
     expect(page).toContain('In all at most $0.33, expected $0.08 · about 50,000 to 200,000 tokens on your Claude subscription');
     expect(page).not.toContain('free');
+    // A step is held back for dollars only.
+    expect(page).toContain('Every step after it asks you first if it would cost more dollars than shown, or if its price isn’t known, but not if it takes more tokens.');
+    expect(text(plan())).toContain('Every step after it asks you first if it would cost more than shown, or if its price isn’t known.');
   });
 
   it('says what each step takes, with the price of the check in it, and the sum', () => {

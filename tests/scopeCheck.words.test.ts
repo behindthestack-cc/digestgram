@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { groupEstimate } from '../src/server/scopeCheck/estimate.js';
 import { measurementOf } from '../src/server/scopeCheck/view.js';
-import { costWords } from '../src/client/scopeCheck/words.js';
+import { costWords, newWordsCost } from '../src/client/scopeCheck/words.js';
 import { exampleHeading, numbersSentence, rangeMeans, postsToRead, rareSentence, readingSentence, resultSentence, shownExamples, wideSentence } from '../src/shared/scopeCheckWords.js';
 import { type GroupView, type ScopeMeasurement, type ScopeReading, type ScopeResult } from '../src/shared/scopeCheck.js';
 
@@ -19,9 +19,15 @@ describe('what the button of a check says it costs', () => {
   it.each([
     ['Jev’s dollars and the tokens', { costUsd: 0.02, readsUpTo: 60, tokens: 30_000 }, 'at most $0.02 · about 30,000 tokens on your Claude subscription'],
     ['only the tokens where Jev is asked nothing', { costUsd: 0, readsUpTo: 60, tokens: 30_000 }, 'about 30,000 tokens on your Claude subscription'],
+    ['that Jev’s price isn’t known, and the tokens', { costUsd: null, readsUpTo: 60, tokens: 30_000 }, 'cost unknown · about 30,000 tokens on your Claude subscription'],
     ['the dollars alone on OpenRouter', { costUsd: 0.02, readsUpTo: 60 }, 'at most $0.02'],
   ])('%s', (_name, estimate, words) => {
     expect(costWords(estimate)).toBe(words);
+  });
+
+  it('with other search words says that nothing is new to pay for only where the second model reads nothing either', () => {
+    expect(newWordsCost({ costUsd: 0, readsUpTo: 0 })).toBe('nothing new to pay for');
+    expect(newWordsCost({ costUsd: 0, readsUpTo: 60, tokens: 30_000 })).toBe('about 30,000 tokens on your Claude subscription');
   });
 });
 

@@ -21,7 +21,7 @@ export interface EstimateShown {
 
 /** An expected cost as a button says it. */
 export function costWords(low: number | null, high: number | null = low, expected: Expected = {}): string {
-  if (low === null || high === null) return 'price unknown';
+  if (low === null || high === null) return withExpected('price unknown', expected);
   return withExpected(high === 0 ? null : expectedUsd(low, high), expected) || 'no cost';
 }
 

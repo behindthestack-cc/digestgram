@@ -66,7 +66,7 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const base =
-    'inline-flex shrink-0 items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
+    'inline-flex shrink-0 items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer [&>svg]:shrink-0';
   const sizes = size === 'sm' ? 'px-2.5 py-1.5 text-[13px]' : 'px-3.5 py-2 text-sm';
   const variants: Record<string, string> = {
     primary: 'bg-accent text-white hover:bg-[#9d3923]',

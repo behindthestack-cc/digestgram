@@ -138,7 +138,7 @@ export function newMatches(lists: number[][], seed: number, groups: Groups, take
 
 /**
  * How many matches fit beside the sample into Jev's part of the limit, and what the suggestion and
- * the matches will cost at most. The matches give way first: the sample is sized without them.
+ * the `expected` matches will cost at most. The matches give way first: the sample is sized without them.
  */
 export function searchCosts(plan: {
   collectionId: Id;
@@ -152,20 +152,22 @@ export function searchCosts(plan: {
   sampleUsd: number | null;
   jevUsd: number;
   limited: boolean;
-}): { places: number; usd: number | null } {
+}): { places: number; expected: number; usd: number | null } {
   const { groups, search, unsampled, sampleUsd } = plan;
   const some = Math.min(MAX_MATCHES, groups.leftOut.length);
   const cost = some === 0 ? 0 : plan.perPost(some);
-  if (cost === null || sampleUsd === null) return { places: MAX_MATCHES, usd: null };
+  const expectedIn = (places: number) =>
+    search.words
+      ? newMatches(searched(plan.collectionId, groups, search.words, search.suggestions, search.commonToo).lists, plan.seed, groups, plan.taken, places).length
+      : search.ask
+        ? Math.min(places, unsampled)
+        : 0;
+  if (cost === null || sampleUsd === null) return { places: MAX_MATCHES, expected: expectedIn(MAX_MATCHES), usd: null };
   const each = some === 0 ? 0 : cost / some;
   const left = plan.jevUsd - search.suggestionUsd - sampleUsd;
   const places = !plan.limited || each === 0 ? MAX_MATCHES : Math.max(0, Math.min(MAX_MATCHES, Math.floor(left / each)));
-  const expected = search.words
-    ? newMatches(searched(plan.collectionId, groups, search.words, search.suggestions, search.commonToo).lists, plan.seed, groups, plan.taken, places).length
-    : search.ask
-      ? Math.min(places, unsampled)
-      : 0;
-  return { places, usd: search.suggestionUsd + expected * each };
+  const expected = expectedIn(places);
+  return { places, expected, usd: search.suggestionUsd + expected * each };
 }
 
 const GOES_WITHOUT = 'so the check went without the search';

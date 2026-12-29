@@ -17,7 +17,7 @@ export interface FollowCost {
 /** The newest few: older ones were written with other models and settings. */
 const LAST = 5;
 
-/** The dollars of what followed the selection in this run, where it says something of what that costs now; else 0. */
+/** The dollars of what followed the selection in this run, where it says something of what that costs now; else null. */
 function followedUsd(r: RunSummary, choice: string, length: DigestLength): number | null {
   if (choice !== DIGEST) return r.kind === 'question' && r.stats.promptId === choice ? r.stats.cost.totalUsd : null;
   // Before the readers most posts were left unread: such a digest says nothing of what one costs now.
