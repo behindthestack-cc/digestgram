@@ -12,7 +12,8 @@
     "typecheck": "node scripts/typecheck.mjs",
     "test": "vitest run",
     "test:changed": "node scripts/test-changed.mjs",
-    "probe": "tsx scripts/live-probe.ts"
+    "probe": "tsx scripts/live-probe.ts",
+    "mistakes": "tsx scripts/mistakes.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",

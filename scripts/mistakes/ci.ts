@@ -40,6 +40,7 @@ interface Plan {
   commit: string;
   startedAt: string;
   sources: string[];
+  partial: boolean;
   kinds: string[];
   mistakes: Planned[];
   parts: { testFiles: string[] }[];
@@ -153,7 +154,7 @@ async function plan() {
   if (testFiles.length === 0) throw new Error('No test reaches these files.');
   const parts = cutIntoParts(reached, mistakes, secondsOf(testFiles));
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  const planned: Plan = { module, commit, startedAt, sources, kinds, mistakes, parts: parts.map((p) => ({ testFiles: p.testFiles })) };
+  const planned: Plan = { module, commit, startedAt, sources, partial: files.length > 0, kinds, mistakes, parts: parts.map((p) => ({ testFiles: p.testFiles })) };
   write(`${OUT}/plan.json`, planned);
   console.log(`${mistakes.length} mistakes in ${sources.length} files, ${testFiles.length} test files, ${parts.length} parts`);
   parts.forEach((p, i) => console.log(`part ${i + 1}: weight ${Math.round(p.weight)}, ${p.testFiles.length} files`));
@@ -255,6 +256,7 @@ function merge() {
     finishedAt: finished.toISOString(),
     seconds: (finished.getTime() - Date.parse(planned.startedAt)) / 1000,
     sources: planned.sources,
+    partial: planned.partial,
     kinds: planned.kinds,
     parts,
     tests,

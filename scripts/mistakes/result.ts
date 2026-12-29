@@ -28,6 +28,8 @@ export interface Result {
   finishedAt: string;
   seconds: number;
   sources: string[];
+  /** Only some source files of the module were asked for. */
+  partial: boolean;
   kinds: string[];
   parts: { part: number; seconds: number; testFiles: string[] }[];
   tests: { file: string; name: string }[];
