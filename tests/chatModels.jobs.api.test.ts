@@ -23,7 +23,10 @@ asks(async () => {
   const { registerPrompts } = await import('../src/server/api/prompts.js');
   const { registerRefresh } = await import('../src/server/refresh/routes.js');
   const { registerExport } = await import('../src/server/export/routes.js');
-  return appOf(registerExport, registerProjects, registerStartRun, registerRuns, registerAnalyses, registerDigests, registerQuestions(noCheck), registerPrompts, registerRefresh);
+  const { registerPlanner } = await import('../src/server/api/planner.js');
+  const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
+  const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
+  return appOf(registerPlanner, registerQuestionForm, registerFindings, registerExport, registerProjects, registerStartRun, registerRuns, registerAnalyses, registerDigests, registerQuestions(noCheck), registerPrompts, registerRefresh);
 });
 
 /** The requests to a model, as the id each was made with. */
@@ -181,5 +184,57 @@ describe('what a result from the subscription says it was asked with', () => {
     const preview = await call<RefreshPreview>('POST', `/api/collections/${collectionId}/refresh/preview`, {});
     expect(preview.body.assumed.map((a) => a.what).filter((what) => what.includes('temperature'))).toEqual([]);
     switchChatModels(false);
+  });
+});
+
+const SONNET = 'claude-subscription/claude-sonnet-5-5';
+const HAIKU = 'claude-subscription/claude-haiku-5-5';
+const description = 'Posts about the harbour wall and who pays for it.';
+// A lookup without a model means the planner is not asked further.
+const lookup = { factSheet: 'A harbour.', model: 'a/model' };
+const summary = { language: 'en', topicStatement: 'The harbour wall.', coverage: [], sections: [], filterRules: [], sourceNote: '', keywords: ['harbour'] };
+const sent = async (url: string, payload: object) => void (await call('POST', url, payload));
+
+/** Every role of a chat request, and the models it asks, in the order of the requests. */
+const roles: [string, string[], Job][] = [
+  ['the planner’s lookup', [SONNET], async () => () => sent('/api/planner/lookup', { description })],
+  ['the interview', [SONNET], async () => () => sent('/api/planner/round', { description, lookup, rounds: [], action: 'next' })],
+  ['the interview’s summary', [SONNET], async () => () => sent('/api/planner/round', { description, lookup, rounds: [], action: 'good_enough' })],
+  ['the topic of a walk', [SONNET], async () => () => sent('/api/planner/walk-topic', { description, lookup, summary })],
+  ['the columns of a question', [SONNET], async () => {
+    const { selectionId } = await walked();
+    return () => sent(`/api/selections/${selectionId}/column-suggestion`, { question: 'What is said?' });
+  }],
+  ['the sample’s writer and proofreader', [SONNET, HAIKU], async () => () => {
+    vi.mocked(llm.chat).mockImplementationOnce(async ({ model }) => {
+      models.push(model);
+      return { model, usage: { inputTokens: 1, outputTokens: 1, costUsd: 0 }, text: JSON.stringify({ paragraph: 'The wall was discussed.' }) };
+    });
+    return sent('/api/planner/sample', { brief: { description, topicStatement: 'The harbour wall.' }, seeds: [{ tgId: '1', username: 'alpha', title: 'Alpha', participants: 10 }] });
+  }],
+  ['the readers and the reconciler', [HAIKU, SONNET], async () => {
+    const { selectionId } = await walked();
+    return () => asked(selectionId);
+  }],
+  ['an answer that is written again', [SONNET], async () => {
+    const { selectionId } = await walked();
+    const analysisId = await asked(selectionId);
+    return () => post(`/api/analyses/${analysisId}/rewrite`);
+  }],
+  ['a digest’s readers, writer and proofreader', [HAIKU, SONNET, HAIKU], async () => {
+    const { selectionId } = await walked();
+    return () => post(`/api/selections/${selectionId}/digests`);
+  }],
+];
+
+describe('with the switch on the Claude subscription', () => {
+  it.each(roles)('asks %s with its Claude model', async (_name, expected, prepared) => {
+    switchChatModels(false);
+    const job = await prepared();
+    switchChatModels(true);
+    models = [];
+    await job();
+    switchChatModels(false);
+    expect(models.filter((model, i) => model !== models[i - 1])).toEqual(expected);
   });
 });

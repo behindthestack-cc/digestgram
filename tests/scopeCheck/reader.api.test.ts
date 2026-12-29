@@ -215,6 +215,39 @@ describe('the second model of a question’s check', () => {
   });
 });
 
+describe('a question’s check while the switch of the chat models is flipped', () => {
+  let claude: ReturnType<typeof claudeStandIn>;
+  let flip: (toClaude: boolean) => void;
+  beforeAll(async () => {
+    claude = claudeStandIn();
+    flip = (await import('../../src/server/appSettings.js')).switchChatModels;
+  });
+  afterAll(() => {
+    flip(false);
+    claude.remove();
+  });
+
+  it.each([
+    ['OpenRouter', false],
+    ['the Claude subscription', true],
+  ] as const)('asks %s, where it began, also when flipped before the second model’s first request', async (_name, onClaude) => {
+    flip(false);
+    const { selectionId } = await t.walked();
+    t.gate.reset();
+    t.gate.jevSays = 0.5;
+    claude.play({ answers: [NONE_MATCHES] });
+    flip(onClaude);
+    const release = t.gate.hold();
+    await start(selectionId, { words: ['match'], commonToo: ['match'] });
+    await vi.waitFor(() => expect(asked('jev')).toBeGreaterThan(0), { timeout: 10_000 });
+    flip(!onClaude);
+    release();
+    await t.settled();
+    expect([claude.asked().length > 0, asked('reader') > 0]).toEqual([onClaude, !onClaude]);
+    expect(new Set(claude.asked().map((c) => c.args[c.args.indexOf('--model') + 1]))).toEqual(new Set(onClaude ? ['claude-sonnet-5-5'] : []));
+  });
+});
+
 describe('the second model of a question’s check on the Claude subscription', () => {
   let claude: ReturnType<typeof claudeStandIn>;
   beforeAll(async () => {
