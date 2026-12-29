@@ -525,4 +525,21 @@ describe('the limit of a check', () => {
     expect([selected.answered, leftOut.answered]).toEqual([selected.asked, leftOut.asked]);
     expect(check.answered).toBeLessThan(check.asked);
   });
+
+  it('names a number of posts read and a cost that follow the price of the second model', async () => {
+    const selectionId = await walked(rare());
+    const estimate = async (price: number) => {
+      chatPrice = price;
+      return (await call<{ estimate: ScopeEstimate }>('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...QUESTION, words: [] })).body.estimate;
+    };
+    const cheap = await estimate(0.01);
+    expect(cheap.readsUpTo).toBeGreaterThan(30);
+    // Dearer: the same posts cost more, and past the limit fewer of them are read.
+    expect((await estimate(0.02)).costUsd).toBeGreaterThan(cheap.costUsd!);
+    const dear = await estimate(0.5);
+    expect(dear.readsUpTo).toBeLessThan(cheap.readsUpTo);
+    expect(dear.readsUpTo).toBeGreaterThan(0);
+    // Without a price: a few posts, and no cost is named.
+    expect(await estimate(0)).toMatchObject({ readsUpTo: 30, costUsd: null });
+  });
 });

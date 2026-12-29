@@ -113,6 +113,14 @@ describe('a digest’s check', () => {
     await t.settled();
     expect(await linked(id)).toMatchObject({ check: { status: 'done', reading: { note: 'failed' } }, offer: { limitUsd: 0.03 } });
     expect(await note(id)).toContain('The second model couldn’t be asked');
+    // With the second model switched off since, there is nothing to make it again with.
+    const { getConfig } = await import('../src/server/config.js');
+    getConfig().scopeCheck.secondReader = false;
+    try {
+      expect((await linked(id)).offer).toBeUndefined();
+    } finally {
+      getConfig().scopeCheck.secondReader = true;
+    }
     t.gate.reset();
     await press(id);
     await t.settled();

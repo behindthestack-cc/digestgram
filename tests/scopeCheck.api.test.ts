@@ -248,6 +248,10 @@ describe('the four results and the one that isn’t sure', () => {
     expect(small.check.measurement.results.length).toBeGreaterThan(1);
     expect(small.check.larger).toMatchObject({ leftOut: expect.any(Number), costUsd: expect.any(Number) });
     expect(small.check.larger!.leftOut).toBeGreaterThan(20);
+    // The price of the offer is that of these sizes, with what the second model reads.
+    const { selected, leftOut, costUsd } = small.check.larger!;
+    const same = await call<{ estimate: ScopeEstimate }>('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...QUESTION, selected, leftOut });
+    expect(costUsd).toBeCloseTo(same.body.estimate.costUsd!, 10);
     asks = [];
     const larger = await checked(selectionId, { selected: 60, leftOut: 200 });
     expect(larger.check.seed).toBe(7);
