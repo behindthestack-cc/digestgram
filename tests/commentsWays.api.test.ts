@@ -93,9 +93,16 @@ describe('a server that cuts a jump short', () => {
     expect(channel).toBeTruthy();
   });
 
-  it('under "most reactions" changes nothing about what is chosen', async () => {
+  it('is noticed also when only the jump to the last block was cut short', async () => {
+    // Two comments are the newest and the oldest: one jump, and nothing after it that would say where it was.
+    const { selectionId, id } = await selection([{ msgId: 1, comments: 1000, thread: { ...plain(1000), jumpShortfall: 300 } }]);
+    const { setId } = await t.fetchComments(selectionId, { perPost: 2 });
+    expect((await all(setId, id(1))).map((c) => c.text)).toEqual(['Comment 999', 'Comment 0']);
+  });
+
+  it.each([30, 300])('by %i comments under "most reactions" changes nothing about what is chosen', async (short) => {
     const { selectionId, id } = await selection([
-      { msgId: 1, comments: 2000, thread: { ...plain(2000, (i) => ({ reactions: i === 990 || i === 5 ? [9] : [] })), jumpShortfall: 300 } },
+      { msgId: 1, comments: 2000, thread: { ...plain(2000, (i) => ({ reactions: i === 990 || i === 5 ? [9] : [] })), jumpShortfall: short } },
     ]);
     const { setId, set } = await t.fetchComments(selectionId, { choose: 'most', perPost: 2 });
     expect(await places(setId, id(1))).toEqual([990, 5]);
@@ -226,6 +233,34 @@ describe('a thread that changed since the walk', () => {
     expect(await places(setId, id(1))).toHaveLength(100);
     if (way === 'most') expect(set.posts[0].pool).toBe(1000);
     else expect(await places(setId, id(1))).toEqual(spreadPlaces(1200));
+  });
+
+  it('that shrinks while it is read is read to its end, not asked for past it forever', async () => {
+    const { selectionId, id, channel } = await selection([{ msgId: 1, comments: 1000, thread: plain(1000) }]);
+    let removed = false;
+    t.fake.beforeRequest((_n, request) => {
+      // After the first block, all but the newest 100 go: the next jump lands past the end.
+      if (request.msgId !== 1 || removed || !request.offsetId || t.fake.threadIds(channel, 1).length < 1000) return;
+      removed = true;
+      for (const gone of t.fake.threadIds(channel, 1).slice(0, 900)) t.fake.remove(channel, 1, gone);
+    });
+    const { run, set, setId } = await t.fetchComments(selectionId);
+    expect(run.status).toBe('done');
+    expect(set.posts[0].state).toBe('read');
+    expect((await all(setId, id(1))).length).toBeGreaterThan(20);
+  });
+
+  it('that loses everything older than a page while it is read ends after one more request', async () => {
+    const { selectionId, id, channel } = await selection([{ msgId: 1, comments: 300, thread: plain(300) }]);
+    t.fake.beforeRequest((_n, request) => {
+      if (request.msgId !== 1 || !request.offsetId || t.fake.threadIds(channel, 1).length < 300) return;
+      for (const gone of t.fake.threadIds(channel, 1).slice(0, 200)) t.fake.remove(channel, 1, gone);
+    });
+    const before = t.fake.requests().length;
+    const { run, setId } = await t.fetchComments(selectionId, { choose: 'newest', perPost: 300 });
+    expect(run.status).toBe('done');
+    expect(await all(setId, id(1))).toHaveLength(100);
+    expect(gets(before)).toHaveLength(2);
   });
 
   it.each(['spread', 'newest', 'most'] as const)('for %s, with comments that arrive and go between any two requests, has none twice', async (way) => {

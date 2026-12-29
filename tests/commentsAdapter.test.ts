@@ -137,6 +137,27 @@ describe('the adapter of the comments', () => {
     expect(err.cause).toBeUndefined();
   });
 
+  it('takes words that are no code of Telegram for a lost connection, also when they end like one', async () => {
+    const fake = createFakeTelegram();
+    fake.failRequest(2, 'no answer from DC 2');
+    const err = await read([{}], fake).catch((e) => e);
+    expect(err.kind).toBe('connection');
+  });
+
+  it('says of an answer it can’t read only that it is another failure', async () => {
+    const fake = createFakeTelegram();
+    fake.addChannel({ username: 'harbour', tgId: '100', title: 'Harbour' });
+    fake.addThread('harbour', 7, { comments: [{ sender: 'person' }] });
+    off.push(fake.install());
+    const { mtprotoComments } = await import('../src/server/comments/mtproto.js');
+    const port = mtprotoComments(() => {
+      throw new Error('Jane Doe');
+    });
+    const err = await port.readBlock(await port.findChannel('harbour'), 7, { offsetId: 0, addOffset: 0, limit: 100 }).catch((e) => e);
+    expect(err).toMatchObject({ kind: 'other', message: 'Telegram: other' });
+    expect(err.cause).toBeUndefined();
+  });
+
   it.each([
     ['USERNAME_NOT_OCCUPIED', 'not_found'],
     ['CHANNEL_PRIVATE', 'private'],

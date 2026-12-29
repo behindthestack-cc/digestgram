@@ -149,6 +149,12 @@ describe('a fetch of the newest comments', () => {
     ]);
   });
 
+  it('does not put down to the limit of the whole fetch what the limit per post cut', async () => {
+    const { selectionId } = await selection([{ msgId: 1, comments: 30, thread: { size: 30 } }]);
+    const { set } = await t.fetchComments(selectionId, { perPost: 10, total: 10 });
+    expect(set.posts[0]).toMatchObject({ read: 10, state: 'read', why: null });
+  });
+
   it('takes the posts with the most comments, or the marked ones', async () => {
     const { selectionId, postId } = await selection([
       { msgId: 1, comments: 2, thread: { size: 2 } },
@@ -334,6 +340,16 @@ describe('a post whose comments are not read', () => {
     const events = await import('../src/server/db.js').then((db) => db.listEvents(run.id));
     const words_ = [run.error, ...events.map((e) => JSON.stringify(e))].join(' ');
     for (const who of t.fake.hidden()) for (const w of [who.name, who.username, who.id]) if (w) expect(words_).not.toContain(w);
+  });
+
+  it.each([
+    ['AUTH_KEY_UNREGISTERED', 'failed', 'not_reached'],
+    ['CHANNEL_PRIVATE', 'done', 'private'],
+  ])('takes %s from the search for a channel as it takes it from reading', async (code, status, state) => {
+    const { selectionId } = await selection([{ msgId: 1, comments: 3, thread: { size: 3 } }]);
+    t.fake.failRequest(t.fake.requests().length + 1, code);
+    const { run, set } = await t.fetchComments(selectionId);
+    expect([run.status, set.posts[0].state]).toEqual([status, state]);
   });
 
   it('still names its posts and requests when it ends while asking for numbers', async () => {

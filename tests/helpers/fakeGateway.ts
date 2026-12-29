@@ -50,6 +50,8 @@ export function fakeGateway() {
     chat: null as ((request: ChatRequest, n: number) => ChatReply) | null,
     /** What the list gives as the chat model's price for a token in, when not CHAT_PRICE. */
     chatPrice: null as string | null,
+    /** What Jev charges for a question, when not nothing. */
+    jevCompletion: null as string | null,
     asked,
     answered,
     /** A status to refuse a request with, by its number from 0; null to answer it. */
@@ -64,6 +66,7 @@ export function fakeGateway() {
       chatted.length = 0;
       gateway.chat = null;
       gateway.chatPrice = null;
+      gateway.jevCompletion = null;
       gateway.fail = null;
       gateway.before = null;
       gateway.answer = null;
@@ -77,7 +80,7 @@ export function fakeGateway() {
         const reply = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
         if (address.includes('/models')) {
           const data = address.includes('decisions')
-            ? [{ id: 'typesafe/jev-1.16', name: 'Jev', pricing: { prompt: String(PRICE), completion: '0' } }]
+            ? [{ id: 'typesafe/jev-1.16', name: 'Jev', pricing: { prompt: String(PRICE), completion: gateway.jevCompletion ?? '0' } }]
             : gateway.chat
               ? [{ id: 'google/gemini-3.8-flash', name: 'Gemini', pricing: { prompt: gateway.chatPrice ?? String(CHAT_PRICE.prompt), completion: String(CHAT_PRICE.completion) } }]
               : [];
