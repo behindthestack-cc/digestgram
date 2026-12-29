@@ -118,7 +118,7 @@ function unnamedOf(m: Outcome, offered: number[], killers: Set<number>, tests: R
  * The picked places as Stryker's `mutate`. It puts a counter on every mistake inside what it instruments, picked or not:
  * with whole files the loops of a source ran several times slower, and tests ran into their limit.
  */
-export const placesOf = (picks: Planned[]) =>
+const placesOf = (picks: Planned[]) =>
   picks.map((m) => {
     const [, line, column, endLine, endColumn] = m.key.split('|');
     return `${m.file}:${Number(line) + 1}:${column}-${Number(endLine) + 1}:${endColumn}`;

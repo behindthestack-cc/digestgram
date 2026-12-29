@@ -33,11 +33,6 @@
         "correctedMissed": {}
       }
     },
-    "scripts/mistakes/stryker.ts": {
-      "exports": {
-        "placesOf": {}
-      }
-    },
     "scripts/scopeMeasure/blind.ts": {
       "types": {
         "BlindBandRow": {}
