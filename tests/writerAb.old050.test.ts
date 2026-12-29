@@ -11,8 +11,8 @@ describe('parseFilterResponse', () => {
 
   it('accepts a bare array', () => {
     const items = parseFilterResponse('[{"id":"p1","keep":false,"gist":"","topic":"","importance":2}]');
-    expect(items[0].id).toBe('p1');
-    expect(items[0].keep).toBe(false);
+    expect(items[0]!.id).toBe('p1');
+    expect(items[0]!.keep).toBe(false);
   });
 
   it('clamps out-of-range importance instead of rejecting the batch', () => {

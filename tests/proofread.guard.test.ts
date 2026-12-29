@@ -16,7 +16,7 @@ function docWith(text: string, extra: Partial<DigestDoc> = {}): DigestDoc {
 }
 
 function paragraph(doc: DigestDoc): string {
-  const block = doc.sections[0].blocks[0];
+  const block = doc.sections[0]!.blocks[0]!;
   return block.type === 'paragraph' ? block.text : '';
 }
 
@@ -48,8 +48,8 @@ describe('proofread guard', () => {
     const original = docWith(ORIGINAL, { sections: [{ id: 's', heading: 'H', blocks: [{ type: 'quote', text: 'Quote.', postId: '12:3' }] }] });
     const proofed = docWith(ORIGINAL, { sections: [{ id: 's', heading: 'H', blocks: [{ type: 'quote', text: 'Quote.', postId: '12:4' }] }], notable: [{ postId: '99:9', why: 'First detailed breakdown.' }] });
     const out = applyProofread(original, proofed);
-    expect(out.sections[0].blocks[0]).toEqual({ type: 'quote', text: 'Quote.', postId: '12:3' });
-    expect(out.notable[0].postId).toBe('12:3');
+    expect(out.sections[0]!.blocks[0]).toEqual({ type: 'quote', text: 'Quote.', postId: '12:3' });
+    expect(out.notable[0]!.postId).toBe('12:3');
   });
 
   it('keeps the original when a post id inside a string changed', () => {
