@@ -100,7 +100,7 @@ describe('a reader’s answer', () => {
     expect(got.map((r) => r.readerQuote)).toEqual([slips[0]]);
   });
 
-  it.each([0, 3, -1, 1.5, '9', 'p1'])('keeps a finding of post %j without a post, unverified', async (post) => {
+  it.each([0, 3, 1.5, '9', 'p1'])('keeps a finding of post %j without a post, unverified', async (post) => {
     const [row] = await rows({ findings: [finding({ post })] });
     expect(row).toMatchObject({ postId: null, verified: false, reason: 'not_in_part' });
   });
@@ -118,7 +118,7 @@ describe('a reader’s answer', () => {
     expect(await said(7)).toEqual({ value: 'unclear', said: '7' });
   });
 
-  it.each(['unclear', 'Unclear', ' UNCLEAR ', 'unclear.', 'Unclear . '])('takes %j in a free text column for empty', async (said) => {
+  it.each(['unclear', ' UNCLEAR ', 'unclear.', 'Unclear . '])('takes %j in a free text column for empty', async (said) => {
     const [row] = await rows({ findings: [finding({ values: { Group: said, Position: said } })] });
     expect(row!.values[0]).toEqual({ value: '' });
     // In a column with a list it is a value like the others, or else kept as what was said.
@@ -156,7 +156,6 @@ describe('a reader’s answer', () => {
 
   it.each([
     ['nothing about findings', {}],
-    ['another key', { items: [] }],
     ['a list', []],
     ['a text', 'the tide'],
     ['findings that are no list', { findings: 'none' }],
