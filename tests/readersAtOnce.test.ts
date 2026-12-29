@@ -21,12 +21,12 @@ fs.writeFileSync(
 );
 
 let readParts: typeof import('../src/server/readers/read.js').readParts;
-let readersAtOnce: typeof import('../src/server/readers/limits.js').readersAtOnce;
+let readersAtOnce: typeof import('../src/server/util.js').readersAtOnce;
 let chat: typeof import('../src/server/llm.js').chat;
 
 beforeAll(async () => {
   ({ readParts } = await import('../src/server/readers/read.js'));
-  ({ readersAtOnce } = await import('../src/server/readers/limits.js'));
+  ({ readersAtOnce } = await import('../src/server/util.js'));
   ({ chat } = await import('../src/server/llm.js'));
 });
 

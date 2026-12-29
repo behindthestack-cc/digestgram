@@ -15,14 +15,13 @@ import { corpusSettings, FILTER_INPUT_CAP, postKey, selectDigestCorpus, type Cor
 import { LINK, proofreadDigest } from '../../src/server/pipeline/proofread.js';
 import { buildWriterInput, resolveLanguage, writeDigest, type WriterInput } from '../../src/server/pipeline/writer.js';
 import { chatTokens, thinkingPerPost } from '../../src/server/questions/estimate.js';
-import { readersAtOnce } from '../../src/server/readers/limits.js';
 import { readerRequest, readParts, TOO_MANY_REQUESTS } from '../../src/server/readers/read.js';
 import { readerPosts } from '../../src/server/readers/split.js';
 import { planSelection } from '../../src/server/selections/plan.js';
 import { readSource } from '../../src/server/selections/source.js';
 import { parseAnalysisSnapshot } from '../../src/server/snapshot.js';
 import { addUsage, paidUsage, zeroUsage, type Usage } from '../../src/server/usage.js';
-import { errorMessage, formatUtc } from '../../src/server/util.js';
+import { errorMessage, formatUtc, readersAtOnce } from '../../src/server/util.js';
 import { detectLanguage } from '../../src/shared/languages.js';
 import { valueOf } from '../../src/shared/snapshotValue.js';
 import type { Digest, DigestDoc, Id, LlmVerdict, PostRecord, RunSummary } from '../../src/shared/types.js';

@@ -4,7 +4,7 @@ import * as db from '../db.js';
 import { recorded, reconstructed, type DigestSnapshot, type Value } from '../snapshot.js';
 import { paidUsage } from '../usage.js';
 import { appVersion } from '../version.js';
-import { errorMessage, formatUtc } from '../util.js';
+import { errorMessage, formatUtc, readersAtOnce } from '../util.js';
 import { citedKeys } from '../db/cited.js';
 import { inTransaction } from '../db/parts.js';
 import { jevGaveNoAnswer, survivingPostIds } from '../db/selectionPosts.js';
@@ -26,7 +26,6 @@ import {
 } from './digestCorpus.js';
 import { digestOriginRecord } from './digestOrigins.js';
 import { DIGEST_INSTRUCTIONS, DIGEST_PART_POSTS, digestParts, digestReaderTask, verdictOf } from './digestTask.js';
-import { readersAtOnce } from '../readers/limits.js';
 import { readParts, TOO_MANY_REQUESTS } from '../readers/read.js';
 import { readerPosts } from '../readers/split.js';
 import { countWords } from '../../shared/words.js';

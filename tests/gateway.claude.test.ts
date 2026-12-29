@@ -1,9 +1,11 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { claudeStandIn, type Scenario } from './helpers/claudeStandIn.js';
 import { noWaiting } from './helpers/noWaiting.js';
+import { freePort, nodeArgs } from './helpers/serverProcess.js';
 
 /** A request whose model is on the Claude subscription (#288), with a stand-in for Claude Code. */
 
@@ -20,6 +22,7 @@ fs.writeFileSync(
 const { chat } = await import('../src/server/llm.js');
 const { readParts } = await import('../src/server/readers/read.js');
 type Failed = InstanceType<typeof import('../src/server/llm.js').LlmError>;
+const { asJob } = await import('../src/server/stop.js');
 const { loadConfig } = await import('../src/server/config.js');
 const { priceOf } = await import('../src/server/selections/estimate.js');
 const { mostOutputOf } = await import('../src/server/models/mostOutput.js');
@@ -180,5 +183,68 @@ describe('a request on the Claude subscription', () => {
     expect(err.message).toMatch(/Claude Code gave no answer from Claude Haiku 5\.5 within 3 seconds/);
     expect(err.noAnswer).toBe('timed_out');
     expect(claude.asked()).toHaveLength(1);
+  });
+});
+
+const running = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+describe('the programs that run for requests on the subscription', () => {
+  it('are at most 8 over all jobs, and the request of a page waits behind none of them', async () => {
+    claude.play({ answers: [{ hang: true }] });
+    const job = () => asJob(() => Promise.allSettled(Array.from({ length: 6 }, () => ask({ timeoutMs: 5_000 }))));
+    const jobs = [job(), job()];
+    await vi.waitFor(() => expect(claude.asked()).toHaveLength(8), { timeout: 4_000 });
+    await new Promise((r) => setTimeout(r, 500));
+    expect(claude.asked()).toHaveLength(8);
+    const page = Promise.allSettled([ask({ timeoutMs: 1_000 })]);
+    await vi.waitFor(() => expect(claude.asked()).toHaveLength(9), { timeout: 3_000 });
+    // Those that waited get their whole time: it starts with their program.
+    await Promise.all([...jobs, page]);
+    expect(claude.asked()).toHaveLength(13);
+  });
+
+  it.each(['SIGTERM', 'SIGINT twice'])('are gone when the app is stopped by %s', async (how) => {
+    claude.play({ answers: [{ hang: true, ignoreSigterm: true }] });
+    const data = fs.mkdtempSync(path.join(tmp, 'server-'));
+    const port = await freePort();
+    const config = path.join(data, 'config.yaml');
+    fs.writeFileSync(
+      config,
+      JSON.stringify({
+        server: { port, publicDir: path.join(data, 'no-client') },
+        storage: { dbPath: path.join(data, 'digestgram.sqlite'), sessionPath: path.join(data, 'telegram.session') },
+      }),
+    );
+    const env = { ...process.env, CONFIG_PATH: config, DOTENV_CONFIG_PATH: path.join(data, 'no.env') };
+    const server = spawn(process.execPath, nodeArgs('src/server/main.ts'), { env, stdio: 'ignore' });
+    try {
+      // The Setup page's test is a request the app sends Claude Code.
+      await vi.waitFor(
+        () => fetch(`http://127.0.0.1:${port}/api/version`).then((r) => expect(r.ok).toBe(true)),
+        { timeout: 30_000, interval: 100 },
+      );
+      void fetch(`http://127.0.0.1:${port}/api/setup/claude-code/test`, { method: 'POST' }).catch(() => {});
+      await vi.waitFor(() => expect(claude.asked()).toHaveLength(1), { timeout: 30_000 });
+      const [call] = claude.asked();
+      const gone = new Promise((resolve) => server.once('exit', resolve));
+      if (how === 'SIGTERM') server.kill('SIGTERM');
+      else {
+        server.kill('SIGINT');
+        // Later than what counts as the same Ctrl-C.
+        await new Promise((r) => setTimeout(r, 1_000));
+        server.kill('SIGINT');
+      }
+      await gone;
+      await vi.waitFor(() => expect([running(call!.pid), running(call!.childPid!)]).toEqual([false, false]));
+    } finally {
+      server.kill('SIGKILL');
+    }
   });
 });

@@ -4,11 +4,11 @@
 import { getConfig } from '../config.js';
 import { inTransaction } from '../db/parts.js';
 import type { RunLedger, RunStatsView } from '../runs.js';
-import { readersAtOnce } from '../readers/limits.js';
 import { readParts, TOO_MANY_REQUESTS, type PartResult, type ReaderTask, type Span } from '../readers/read.js';
 import type { ReaderPost } from '../readers/split.js';
 import { countWords } from '../../shared/words.js';
 import type { FindingRow } from './answer.js';
+import { readersAtOnce } from '../util.js';
 
 /** Why posts weren't read whose answer was cut off; they are halved when they are read again. */
 const TOO_LONG = 'The reader’s answer was too long and broke off.';

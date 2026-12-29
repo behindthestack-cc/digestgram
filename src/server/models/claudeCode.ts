@@ -6,6 +6,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
+import { getConfig } from '../config.js';
+import { heldAtStop, isJob } from '../stop.js';
+import { readersAtOnce } from '../util.js';
 
 /** The oldest version that was tried. */
 export const OLDEST = [2, 1, 345] as const;
@@ -59,6 +62,24 @@ interface Ended {
   cut: 'not-installed' | 'not-started' | 'timeout' | 'stopped' | null;
 }
 
+/** Those that run, so that none is left when the app stops. */
+const running = new Set<{ end: () => void; kill: () => void; closed: Promise<unknown> }>();
+/** The app is stopping: none is started any more. */
+let over = false;
+
+/** Ends all programs and what they started, and waits for their end. None is started after this. */
+export async function endClaudeCode(): Promise<void> {
+  over = true;
+  for (const program of running) program.end();
+  await Promise.all([...running].map((program) => program.closed));
+}
+
+/** The same without waiting, for a process that ends now. */
+export function killClaudeCode(): void {
+  over = true;
+  for (const program of running) program.kill();
+}
+
 /**
  * Runs `claude` in an empty folder, in a process group of its own, so that Ctrl-C reaches the app first and
  * ending the program ends what it started. `stop` is asked about every line and ends the program when it says so.
@@ -66,8 +87,12 @@ interface Ended {
 async function runProgram(args: string[], input: string, timeoutMs: number, stop?: (line: string) => boolean, maxTokens?: number): Promise<Ended> {
   // The folder's path reaches the model, so it says nothing about the user or the project.
   const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'claude-'));
+  let closed!: () => void;
+  const program = { end: () => {}, kill: () => {}, closed: new Promise<void>((done) => (closed = done)) };
   try {
     return await new Promise<Ended>((resolve) => {
+      // Asked right before the start: the stop can have come while the folder was made.
+      if (over) return resolve({ code: null, stdout: '', stderr: '', cut: 'not-started' });
       const child = spawn('claude', args, { cwd, env: environment(maxTokens), detached: true, windowsHide: true });
       let stdout = '';
       let stderr = '';
@@ -90,6 +115,9 @@ async function runProgram(args: string[], input: string, timeoutMs: number, stop
         kill = setTimeout(() => signal('SIGKILL'), KILL_AFTER_MS);
       };
       const limit = setTimeout(() => end('timeout'), timeoutMs);
+      program.end = () => end('not-started');
+      program.kill = () => signal('SIGKILL');
+      running.add(program);
 
       child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
         stdout += chunk;
@@ -114,6 +142,30 @@ async function runProgram(args: string[], input: string, timeoutMs: number, stop
     });
   } finally {
     await fs.rm(cwd, { recursive: true, force: true });
+    running.delete(program);
+    closed();
+  }
+}
+
+let taken = 0;
+const waiting: (() => void)[] = [];
+
+/**
+ * Runs `work`, a request of a job only once fewer than `readersAtOnce` requests of jobs run, over all jobs. The
+ * request of a page waits for none.
+ */
+async function inAPlace<T>(work: () => Promise<T>): Promise<T> {
+  if (!isJob()) return work();
+  // A place that ends goes straight to the longest waiting.
+  if (taken >= readersAtOnce(getConfig().llm.maxConcurrency)) await new Promise<void>((free) => waiting.push(free));
+  else taken++;
+  try {
+    await heldAtStop();
+    return await work();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else taken--;
   }
 }
 
@@ -334,7 +386,9 @@ function replyOf(seen: Seen, ended: Ended): ClaudeReply {
 }
 
 /** One request, without tools, settings or a saved session. */
-export async function askClaudeCode({ system, prompt, model, timeoutMs, maxTokens, effort = 'low' }: ClaudeRequest): Promise<ClaudeReply> {
+export const askClaudeCode = (request: ClaudeRequest): Promise<ClaudeReply> => inAPlace(() => runRequest(request));
+
+async function runRequest({ system, prompt, model, timeoutMs, maxTokens, effort = 'low' }: ClaudeRequest): Promise<ClaudeReply> {
   const long = tooLongForAnArgument(system);
   const args = argumentsFor(long ? SYSTEM_ON_STDIN : system, model, effort);
   const input = long ? `<instructions>\n${system}\n</instructions>\n\n${prompt}` : prompt;

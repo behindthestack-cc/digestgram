@@ -18,6 +18,8 @@ export const serverIsStopping = (): boolean => stopping;
 /** `work` and all it starts is a job: the stop breaks it off. */
 export const asJob = <T>(work: () => T): T => inJob.run(true, work);
 
+export const isJob = (): boolean => inJob.getStore() === true;
+
 /** Never settles in a job once the server is stopping; in a request of a page it settles at once. */
 export const heldAtStop = (): Promise<void> => (stopping && inJob.getStore() ? new Promise(() => {}) : Promise.resolve());
 
