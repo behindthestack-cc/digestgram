@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { combineWorld, type CombineWorld } from './helpers/combineWorld.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import { combineWorld, type CombineWorld } from '../helpers/combineWorld.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 /** A question on posts with an origin (#162), with a fake model that notes what it is sent. */
 
@@ -29,18 +29,18 @@ const chat = async (request: { model: string; system: string; user: string }) =>
 let w: CombineWorld;
 beforeAll(async () => {
   w = await combineWorld(async () => {
-    const { registerQuestions } = await import('../src/server/questions/routes.js');
-    const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
-    const { registerFollowUp } = await import('../src/server/questions/toSelectionRoutes.js');
-    const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
-    const { registerSelections } = await import('../src/server/selections/routes.js');
-    const { registerCombine } = await import('../src/server/combined/routes.js');
-    const { registerMerge } = await import('../src/server/combine/routes.js');
+    const { registerQuestions } = await import('../../src/server/questions/routes.js');
+    const { registerFindings } = await import('../../src/server/questions/findingRoutes.js');
+    const { registerFollowUp } = await import('../../src/server/questions/toSelectionRoutes.js');
+    const { registerQuestionForm } = await import('../../src/server/questions/formRoutes.js');
+    const { registerSelections } = await import('../../src/server/selections/routes.js');
+    const { registerCombine } = await import('../../src/server/combined/routes.js');
+    const { registerMerge } = await import('../../src/server/combine/routes.js');
     return appOf(registerQuestions(noCheck), registerFindings, registerFollowUp, registerQuestionForm, registerSelections, registerCombine, registerMerge);
   });
-  const llm = await import('../src/server/llm.js');
+  const llm = await import('../../src/server/llm.js');
   vi.mocked(llm.chat).mockImplementation(chat as never);
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
 });
 afterAll(() => w.close());
 beforeEach(() => void (models.calls.length = 0));
@@ -72,7 +72,7 @@ const readers = () => sent().filter((c) => c.user.posts && Array.isArray(c.user.
 const writer = () => sent().find((c) => Array.isArray(c.user.groups) && c.system.includes('"sections"'))!;
 const others = () => sent().filter((c) => !Array.isArray(c.user.posts) && c !== writer() && !c.system.includes('"sections"'));
 const RULE = /label the user gave/;
-const snapshotOf = async (id: string) => JSON.parse((await import('../src/server/db/questions.js')).analysisSnapshotJson(id));
+const snapshotOf = async (id: string) => JSON.parse((await import('../../src/server/db/questions.js')).analysisSnapshotJson(id));
 
 describe('a question on a combined selection', () => {
   it('tells each reader the origins of each post and one rule about them, and records what was asked', async () => {
@@ -159,9 +159,9 @@ describe('a question on a combined selection', () => {
   });
 
   it('is estimated with what it adds to the requests, and without where they are hidden', async () => {
-    const { answerRequests } = await import('../src/server/questions/estimate.js');
-    const { parseQuestionSnapshot } = await import('../src/server/snapshot.js');
-    const { postsAsked } = await import('../src/server/questions/posts.js');
+    const { answerRequests } = await import('../../src/server/questions/estimate.js');
+    const { parseQuestionSnapshot } = await import('../../src/server/snapshot.js');
+    const { postsAsked } = await import('../../src/server/questions/posts.js');
     const selection = await combined();
     const estimated = async (more: object) => {
       const snapshot = parseQuestionSnapshot(JSON.stringify(await snapshotOf(await ask(selection, more))));
@@ -177,8 +177,8 @@ describe('a question on a combined selection', () => {
   });
 
   it('estimates writing again with them too', async () => {
-    const estimate = await import('../src/server/questions/estimate.js');
-    const { rewriteCost } = await import('../src/server/questions/rewrite.js');
+    const estimate = await import('../../src/server/questions/estimate.js');
+    const { rewriteCost } = await import('../../src/server/questions/rewrite.js');
     const price = { prompt: 1, completion: 1 };
     const prices = vi.spyOn(estimate, 'pricesOf').mockResolvedValue({ reader: price, reconciler: price });
     const selection = await combined();
@@ -202,7 +202,7 @@ describe('a question on a combined selection', () => {
   it('writes again with the names it recorded, and rebuilds its requests', async () => {
     const id = await ask(await combined());
     const before = writer();
-    const { rebuildReconcilerRequests, rebuildRequests } = await import('../src/server/questions/rebuild.js');
+    const { rebuildReconcilerRequests, rebuildRequests } = await import('../../src/server/questions/rebuild.js');
     expect(rebuildRequests(id).map((r) => JSON.parse(r.user))).toEqual(readers().map((c) => c.user));
     expect(JSON.parse(rebuildReconcilerRequests(id).at(-1)!.user)).toEqual(before.user);
     models.calls.length = 0;
@@ -275,7 +275,7 @@ describe('beside the comparison', () => {
     const east = w.collection(project, { posts: posts('3', 1) });
     // A selection that stopped early, of a collection with nothing missing: only the side inside says so.
     const stopped = w.select(south, 'b', { kept: ['2:1'] });
-    (await import('../src/server/sqlite.js')).getDb().prepare("UPDATE selections SET status = 'incomplete' WHERE id = ?").run(stopped);
+    (await import('../../src/server/sqlite.js')).getDb().prepare("UPDATE selections SET status = 'incomplete' WHERE id = ?").run(stopped);
     const inner = await w.combine(w.select(north, 'a', { kept: ['1:1'] }), stopped, 'either', { names: ['N', 'S'] });
     const { id } = await w.combine(inner.id, w.select(east, 'c', { kept: ['3:1'] }), 'either', { names: NAMES });
     expect(await view(await ask(id))).toMatchObject({ incomplete: [0] });

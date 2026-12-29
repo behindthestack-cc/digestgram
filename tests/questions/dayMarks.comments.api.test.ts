@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { AnalysisView, FindingView } from '../src/shared/questions.js';
-import { commentsApp } from './helpers/commentsApp.js';
-import { answerPlaces, seedSelection } from './helpers/commentedSelection.js';
-import type { CommentSpec } from './helpers/fake-comments-telegram.js';
-import { unzip } from './helpers/unzip.js';
-import { checkDay } from '../src/server/days/check.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import type { AnalysisView, FindingView } from '../../src/shared/questions.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import { answerPlaces, seedSelection } from '../helpers/commentedSelection.js';
+import type { CommentSpec } from '../helpers/fake-comments-telegram.js';
+import { unzip } from '../helpers/unzip.js';
+import { checkDay } from '../../src/server/days/check.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 /**
  * A day that doesn't fit (#150) in a finding from a comment: it is compared with what the comment
@@ -14,7 +14,7 @@ import { appOf, noCheck } from './helpers/appOf.js';
 
 const sent = vi.hoisted(() => [] as string[]);
 
-vi.mock('../src/server/llm.js', async (original) => ({
+vi.mock('../../src/server/llm.js', async (original) => ({
   ...(await original<object>()),
   listModels: vi.fn(async () => ({ chat: [], decisions: [] })),
   // A reader notes every comment that CLAIMED holds a day for, and one of a comment it wasn't given.
@@ -37,20 +37,20 @@ vi.mock('../src/server/llm.js', async (original) => ({
   }),
 }));
 
-vi.mock('../src/server/days/check.js', async (original) => {
-  const real = await original<typeof import('../src/server/days/check.js')>();
+vi.mock('../../src/server/days/check.js', async (original) => {
+  const real = await original<typeof import('../../src/server/days/check.js')>();
   return { ...real, checkDay: vi.fn(real.checkDay) };
 });
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
 beforeAll(async () => {
   t = await commentsApp(async () => {
-    const { registerRuns } = await import('../src/server/api/runs.js');
-    const { registerQuestions } = await import('../src/server/questions/routes.js');
-    const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
-    const { registerExport } = await import('../src/server/export/routes.js');
-    const { registerDeletion } = await import('../src/server/api/deletion.js');
-    const { registerComments } = await import('../src/server/comments/routes.js');
+    const { registerRuns } = await import('../../src/server/api/runs.js');
+    const { registerQuestions } = await import('../../src/server/questions/routes.js');
+    const { registerTrials } = await import('../../src/server/questions/trialRoutes.js');
+    const { registerExport } = await import('../../src/server/export/routes.js');
+    const { registerDeletion } = await import('../../src/server/api/deletion.js');
+    const { registerComments } = await import('../../src/server/comments/routes.js');
     return appOf(registerRuns, registerQuestions(noCheck), registerTrials, registerExport, registerDeletion, registerComments);
   });
 });
@@ -87,7 +87,7 @@ describe('a day in a finding from a comment', () => {
     answerPlaces(t.fake, 'pier_talk', 4, threads[3]!, [[1, 0]]);
     const { setId } = await t.fetchComments(selectionId);
     const { setId: other } = await t.fetchComments(selectionId);
-    (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+    (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
     const asked = await t.json<{ analysisId: string; runId: string }>('POST', `/api/selections/${selectionId}/analyses`, {
       question: 'When did the water come over?',
       columns: [{ name: 'When', description: 'the day', type: 'text', values: [] }],

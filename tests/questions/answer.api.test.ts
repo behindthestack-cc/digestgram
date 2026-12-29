@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
-import { numbersSent, staged, writes } from './fixtures/staged.js';
-import type { AnalysisView, FindingView } from '../src/shared/questions.js';
-import { wholeWords } from './helpers/wholeWords.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
+import { numbersSent, staged, writes } from '../fixtures/staged.js';
+import type { AnalysisView, FindingView } from '../../src/shared/questions.js';
+import { wholeWords } from '../helpers/wholeWords.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 /**
  * The written answer of a question (#106), through the HTTP API with a fake model gateway: when the
@@ -55,13 +55,13 @@ const world: World = {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  const { registerRuns } = await import('../src/server/api/runs.js');
-  const { registerQuestions } = await import('../src/server/questions/routes.js');
-  const { registerDeletion } = await import('../src/server/api/deletion.js');
-  const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
-  const { registerCombine } = await import('../src/server/combined/routes.js');
+  const { registerRuns } = await import('../../src/server/api/runs.js');
+  const { registerQuestions } = await import('../../src/server/questions/routes.js');
+  const { registerDeletion } = await import('../../src/server/api/deletion.js');
+  const { registerFindings } = await import('../../src/server/questions/findingRoutes.js');
+  const { registerCombine } = await import('../../src/server/combined/routes.js');
   app = appOf(registerRuns, registerQuestions(noCheck), registerFindings, registerCombine, registerDeletion);
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
@@ -226,7 +226,7 @@ describe('the written answer of a question', () => {
   it('uses the reconciler that is set at the time it is asked again, and the snapshot says so', async () => {
     reconciler = () => 'broken';
     const { analysisId } = await ask();
-    const { getConfig } = await import('../src/server/config.js');
+    const { getConfig } = await import('../../src/server/config.js');
     const cfg = getConfig();
     const before = cfg.llm.reconcilerModel;
     cfg.llm.reconcilerModel = '';
@@ -265,7 +265,7 @@ describe('the written answer of a question', () => {
     reconciler = () => new Promise(() => {});
     const { runId, analysisId } = await start();
     await vi.waitFor(() => expect(reconcilerCalls).toHaveLength(1));
-    const { failInterruptedRuns } = await import('../src/server/atStart.js');
+    const { failInterruptedRuns } = await import('../../src/server/atStart.js');
     failInterruptedRuns(); // what the next start does
     expect(db.getRun(runId)!.status).toBe('failed');
     expect(await analysisOf(analysisId)).toMatchObject({ status: 'incomplete', answer: null });
@@ -276,7 +276,7 @@ describe('the written answer of a question', () => {
   });
 
   it('keeps no answer when it is cancelled while it is written and more than one request is needed', async () => {
-    const { getConfig } = await import('../src/server/config.js');
+    const { getConfig } = await import('../../src/server/config.js');
     const cfg = getConfig();
     const before = cfg.llm.writerMaxInputChars;
     cfg.llm.writerMaxInputChars = 1500;
@@ -297,12 +297,12 @@ describe('the written answer of a question', () => {
   });
 
   it('can be rebuilt from the snapshot and the stored findings', async () => {
-    const { rebuildReconcilerRequests } = await import('../src/server/questions/rebuild.js');
+    const { rebuildReconcilerRequests } = await import('../../src/server/questions/rebuild.js');
     const { analysisId } = await ask();
     expect(rebuildReconcilerRequests(analysisId).map((r) => JSON.parse(r.user))).toEqual(reconcilerCalls);
 
     // The same for findings that need several requests, all but those that put groups together.
-    const { getConfig } = await import('../src/server/config.js');
+    const { getConfig } = await import('../../src/server/config.js');
     const cfg = getConfig();
     const before = { ...cfg.llm, nearDuplicateThreshold: cfg.prefilter.nearDuplicateThreshold };
     cfg.llm.writerMaxInputChars = 2600;

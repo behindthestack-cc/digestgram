@@ -3,17 +3,17 @@ import path from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commentsApp } from './helpers/commentsApp.js';
-import { answerPlaces, seedSelection } from './helpers/commentedSelection.js';
-import { fakeGateway } from './helpers/fakeGateway.js';
-import { parseCsv } from './helpers/parseCsv.js';
-import { unzip } from './helpers/unzip.js';
-import type { CommentSpec } from './helpers/fake-comments-telegram.js';
-import { QuestionForm } from '../src/client/questions/QuestionForm.js';
-import type { QuestionFormData } from '../src/shared/questionForm.js';
-import type { AnalysisView, FindingView } from '../src/shared/questions.js';
-import { appOf, noCheck } from './helpers/appOf.js';
-import { MISSING_PARTS_GONE } from '../src/shared/analysisWords.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import { answerPlaces, seedSelection } from '../helpers/commentedSelection.js';
+import { fakeGateway } from '../helpers/fakeGateway.js';
+import { parseCsv } from '../helpers/parseCsv.js';
+import { unzip } from '../helpers/unzip.js';
+import type { CommentSpec } from '../helpers/fake-comments-telegram.js';
+import { QuestionForm } from '../../src/client/questions/QuestionForm.js';
+import type { QuestionFormData } from '../../src/shared/questionForm.js';
+import type { AnalysisView, FindingView } from '../../src/shared/questions.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
+import { MISSING_PARTS_GONE } from '../../src/shared/analysisWords.js';
 
 /** A question asked of posts together with their comments (#125), over the HTTP API with a fake model. */
 
@@ -59,7 +59,7 @@ const careless = (posts: SentPost[], call: number) => ({
   ]),
 });
 
-vi.mock('../src/server/llm.js', async (original) => ({
+vi.mock('../../src/server/llm.js', async (original) => ({
   ...(await original<object>()),
   listModels: vi.fn(async () => ({ chat: [], decisions: [] })),
   chat: vi.fn(async (request: { model: string; system: string; user: string; maxTokens: number }) => {
@@ -88,21 +88,21 @@ let t: Awaited<ReturnType<typeof commentsApp>>;
 const gateway = fakeGateway();
 beforeAll(async () => {
   t = await commentsApp(async () => {
-    const { registerProjects } = await import('../src/server/api/projects.js');
-    const { registerRuns } = await import('../src/server/api/runs.js');
-    const { registerQuestions } = await import('../src/server/questions/routes.js');
-    const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
-    const { registerMissingParts } = await import('../src/server/questions/missingRoutes.js');
-    const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
-    const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
-    const { registerExport } = await import('../src/server/export/routes.js');
-    const { registerSelections } = await import('../src/server/selections/routes.js');
-    const { registerDeletion } = await import('../src/server/api/deletion.js');
-    const { registerComments } = await import('../src/server/comments/routes.js');
+    const { registerProjects } = await import('../../src/server/api/projects.js');
+    const { registerRuns } = await import('../../src/server/api/runs.js');
+    const { registerQuestions } = await import('../../src/server/questions/routes.js');
+    const { registerFindings } = await import('../../src/server/questions/findingRoutes.js');
+    const { registerMissingParts } = await import('../../src/server/questions/missingRoutes.js');
+    const { registerQuestionForm } = await import('../../src/server/questions/formRoutes.js');
+    const { registerTrials } = await import('../../src/server/questions/trialRoutes.js');
+    const { registerExport } = await import('../../src/server/export/routes.js');
+    const { registerSelections } = await import('../../src/server/selections/routes.js');
+    const { registerDeletion } = await import('../../src/server/api/deletion.js');
+    const { registerComments } = await import('../../src/server/comments/routes.js');
     return appOf(registerProjects, registerRuns, registerQuestions(noCheck), registerFindings, registerMissingParts, registerQuestionForm, registerTrials, registerExport, registerSelections, registerDeletion, registerComments);
   }, { llm: { maxConcurrency: 1 } });
   gateway.install();
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
 });
 beforeEach(() => {
   models.calls.length = 0;
@@ -152,7 +152,7 @@ const ask = async (selectionId: string, more: object = {}) => {
 const view = async (id: string): Promise<AnalysisView> => (await t.json('GET', `/api/analyses/${id}`)).body.analysis;
 const findingsOf = async (id: string): Promise<FindingView[]> => (await t.json('GET', `/api/analyses/${id}/findings`)).body.findings;
 const snapshotOf = async (id: string) => {
-  const db = await import('../src/server/db.js');
+  const db = await import('../../src/server/db.js');
   return JSON.parse((db.getDb().prepare('SELECT snapshot FROM analyses WHERE id = ?').get(id) as { snapshot: string }).snapshot);
 };
 
@@ -260,7 +260,7 @@ describe('a question that reads comments', () => {
     expectComplete(answered, made.asked);
     expect(await view(id)).toMatchObject({ status: 'finished', posts: 3, postsRead: 3, findings: 3 + made.asked.length });
     // Two halves of one post with several entries never give two findings the same place in the table.
-    const db = (await import('../src/server/db.js')).getDb();
+    const db = (await import('../../src/server/db.js')).getDb();
     const places = db.prepare('SELECT part, position FROM findings WHERE analysis_id = ?').all(id) as { part: number; position: number }[];
     expect(new Set(places.map((p) => `${p.part} ${p.position}`)).size).toBe(places.length);
   });
@@ -298,7 +298,7 @@ describe('a question that reads comments', () => {
     expect((await view(id)).comments).toMatchObject({ read, chosen: made.asked.length });
     const sent = (models.calls as Call[]).filter((c) => !c.posts).map((c) => JSON.parse(c.user));
     expect(sent.at(-1).comments).toEqual({ read, of: 135, withFindings: read });
-    const { rebuildReconcilerRequests } = await import('../src/server/questions/rebuild.js');
+    const { rebuildReconcilerRequests } = await import('../../src/server/questions/rebuild.js');
     const rebuilt = rebuildReconcilerRequests(id);
     expect(rebuilt.map((r) => JSON.parse(r.user))).toEqual(sent.filter((u) => !u.sets));
     expect(rebuilt.at(-1)!.system).toBe((models.calls as Call[]).at(-1)!.system);
@@ -470,7 +470,7 @@ describe('the form of a question and the comment sets of the selection', () => {
 
   it('counts no comment as readable that holds only blanks, also other ones than spaces, as no reader gets it', async () => {
     const made = await commented();
-    const { getDb } = await import('../src/server/db.js');
+    const { getDb } = await import('../../src/server/db.js');
     getDb().prepare("UPDATE comments SET text = ? WHERE set_id = ? AND text = ?").run('\n\u00a0\t', made.setId, made.asked[0]!);
     const [set] = (await formOf(made.selectionId)).commentSets;
     expect(set.comments).toBe(made.asked.length - 1);
@@ -549,7 +549,7 @@ describe('the export of a question that read comments', () => {
 
 /** What the stored rows of a set say, counted here and not by the app's code. */
 async function stored(setId: string) {
-  const db = (await import('../src/server/db.js')).getDb();
+  const db = (await import('../../src/server/db.js')).getDb();
   const one = (sql: string) => Object.values(db.prepare(sql).get(setId) as object)[0] as number;
   const chosen = "FROM comments WHERE set_id = ? AND context = 0 AND trim(text) <> ''";
   return {

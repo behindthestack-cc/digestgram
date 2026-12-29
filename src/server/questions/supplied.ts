@@ -1,5 +1,5 @@
 // The prompts that come with the app (#111). They are code and are never written into the database.
-// Each has a wording number: raise it when its wording changes, tests/suppliedPrompts.test.ts notices.
+// Each has a wording number: raise it when its wording changes, tests/questions/suppliedPrompts.test.ts notices.
 // A supplied question is known by its text (snapshotFor.ts): copies and results keep the text they were made
 // with, so a question that is reworded has to stay known there.
 // The digest is supplied too but asks no question, so it isn't in this list: shared/digestLength.ts, SUPPLIED_DIGEST.

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { SUPPLIED } from '../src/server/questions/supplied.js';
-import { parseQuestion } from '../src/server/questions/request.js';
+import { SUPPLIED } from '../../src/server/questions/supplied.js';
+import { parseQuestion } from '../../src/server/questions/request.js';
 
 /**
  * The questions the app brings along (#111). Their wording has a number of its own: a result names

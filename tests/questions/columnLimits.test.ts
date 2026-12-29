@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseQuestion } from '../src/server/questions/request.js';
-import { DEFAULT_INSTRUCTIONS, groupUser, systemPrompt } from '../src/server/reconciler/prompt.js';
-import { MAX_COLUMN_NAME, MAX_COLUMN_VALUES, MAX_COLUMNS, MAX_QUESTION_LENGTH, MAX_VALUE_LENGTH, type Column } from '../src/shared/questions.js';
+import { parseQuestion } from '../../src/server/questions/request.js';
+import { DEFAULT_INSTRUCTIONS, groupUser, systemPrompt } from '../../src/server/reconciler/prompt.js';
+import { MAX_COLUMN_NAME, MAX_COLUMN_VALUES, MAX_COLUMNS, MAX_QUESTION_LENGTH, MAX_VALUE_LENGTH, type Column } from '../../src/shared/questions.js';
 
 /** A column’s description has room for a rule that was tried on real posts (#131). */
 
