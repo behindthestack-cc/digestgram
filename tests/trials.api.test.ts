@@ -7,6 +7,7 @@ import { wholeWords } from './helpers/wholeWords.js';
 import type { TrialView } from '../src/shared/trials.js';
 import type { QuestionEstimate } from '../src/shared/questionForm.js';
 import { appOf, noCheck } from './helpers/appOf.js';
+import { MAX_DRAW } from '../src/shared/trials.js';
 
 /** A trial of a question on 20 posts (#110). The main seam is the HTTP API with a fake model gateway. */
 
@@ -390,6 +391,12 @@ describe('a trial', () => {
     db.getDb().prepare('DELETE FROM selection_posts WHERE selection_id = ?').run(own.selectionId);
     const none = await call('POST', `/api/selections/${own.selectionId}/trials`, { question: 'q', draw: 1 });
     expect(none.body.error).toMatch(/nothing to read/);
+  });
+
+  it('takes the largest number of a draw', async () => {
+    const own = await walked('small');
+    const res = await call('POST', `/api/selections/${own.selectionId}/question-estimate`, { question: 'q', columns: [], draw: MAX_DRAW });
+    expect(res.status).toBe(200);
   });
 
   it('counts the typed text in the estimates of a form that is being typed in', async () => {

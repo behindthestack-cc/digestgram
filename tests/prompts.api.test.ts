@@ -158,7 +158,7 @@ describe('the list of prompts', () => {
 
   it('refuses a name that is taken, a supplied one too, and what the form would refuse', async () => {
     await saved({ name: 'Harbour wall', values: MINE });
-    for (const name of ['harbour  WALL', positions.name]) {
+    for (const name of ['harbour  WALL', positions.name, positions.name.toUpperCase().replace(' ', '  ')]) {
       const res = await save({ name, values: MINE });
       expect([res.status, res.body.error]).toEqual([409, 'Another prompt already has this name.']);
     }

@@ -216,6 +216,7 @@ describe('asking a question of a selection', () => {
     ['a blank question', { question: ' \u200B ', columns: [] }],
     ['no question', { columns: [] }],
     ['too long a question', { question: 'x'.repeat(2001) }],
+    ['an unknown language', { question: 'q', columns: [], language: 'xx' }],
     ['two columns of one name', { question: 'q', columns: [{ name: 'A', type: 'text' }, { name: ' a ', type: 'text' }] }],
     ['a column without a name', { question: 'q', columns: [{ name: ' ', type: 'text' }] }],
     ['a list without values', { question: 'q', columns: [{ name: 'A', type: 'list', values: [] }] }],

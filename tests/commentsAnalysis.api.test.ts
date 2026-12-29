@@ -13,6 +13,7 @@ import { QuestionForm } from '../src/client/questions/QuestionForm.js';
 import type { QuestionFormData } from '../src/shared/questionForm.js';
 import type { AnalysisView, FindingView } from '../src/shared/questions.js';
 import { appOf, noCheck } from './helpers/appOf.js';
+import { MISSING_PARTS_GONE } from '../src/shared/analysisWords.js';
 
 /** A question asked of posts together with their comments (#125), over the HTTP API with a fake model. */
 
@@ -392,6 +393,15 @@ describe('deleting what comments were quoted from', () => {
       expect(refused.status, route).toBeGreaterThanOrEqual(400);
     }
     expect((await t.json('POST', `/api/analyses/${one.id}/rewrite`)).body.error).toContain('deleted');
+  });
+
+  // A finished analysis is refused before its set is looked at, so this one has its parts still to read.
+  it('reads no missing parts once the set is deleted', async () => {
+    const one = await quoted('dugongslip');
+    models.instead = () => 'broken';
+    const unread = await ask(one.selectionId, { comments: { set: one.setId } });
+    await remove(`/api/comments/${one.setId}`);
+    expect((await t.json('POST', `/api/analyses/${unread.id}/missing-parts`)).body.error).toBe(MISSING_PARTS_GONE);
   });
 
   it.each([

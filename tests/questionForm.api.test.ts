@@ -6,6 +6,7 @@ import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeli
 import type { ColumnSuggestion, QuestionEstimate, QuestionFormData } from '../src/shared/questionForm.js';
 import { wholeWords } from './helpers/wholeWords.js';
 import { appOf, noCheck } from './helpers/appOf.js';
+import { MAX_PART_CHARS } from '../src/shared/questionForm.js';
 
 /**
  * The form of a question (#107): what it starts from, what it costs before it starts and the
@@ -318,6 +319,7 @@ describe('the estimate of a question', () => {
     ['selection', 'the prices of the models are looked up', NO_SELECTION],
     ['selection', 'it is worked out', NO_SELECTION],
     ['comment_set', 'it is worked out', NO_SET],
+    ['selection', 'working it out fails', NO_SELECTION],
   ] as const)('shows no price when the %s is deleted while %s', async (gone, during, said) => {
     const { id, set, remove } = await deletable(gone);
     const draw = await import('../src/server/questions/draw.js');
@@ -325,7 +327,12 @@ describe('the estimate of a question', () => {
     // The posts of the trial are drawn last, when all else of the price is worked out.
     const work = vi.spyOn(draw, 'drawing');
     if (during === 'it is worked out') work.mockImplementationOnce((...of) => (remove(), drawing(...of)));
-    else {
+    else if (during === 'working it out fails') {
+      work.mockImplementationOnce(() => {
+        remove();
+        throw new Error('the posts are gone');
+      });
+    } else {
       const models = await llm.listModels();
       vi.mocked(llm.listModels).mockImplementationOnce(async () => (remove(), models));
     }
@@ -408,6 +415,9 @@ describe('the estimate of a question', () => {
     const res = await call(`POST`, `/api/selections/${selectionId}/question-estimate`, { partChars: 0 });
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('part size');
+    for (const [partChars, status] of [[MAX_PART_CHARS, 200], [MAX_PART_CHARS + 1, 400]]) {
+      expect((await call('POST', `/api/selections/${selectionId}/question-estimate`, { partChars })).status).toBe(status);
+    }
   });
 });
 

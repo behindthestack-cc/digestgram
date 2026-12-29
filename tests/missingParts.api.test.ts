@@ -496,6 +496,22 @@ describe('reading the missing parts', () => {
     expect(readerCalls).toEqual([]);
   });
 
+  it('asks nothing without a key, and says why', async () => {
+    reader = failBeta;
+    const { analysisId } = await ask();
+    const { setSecret } = await import('../src/server/secrets.js');
+    readerCalls = [];
+    setSecret('llm.apiKey', null);
+    try {
+      const res = await complete(analysisId);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('No OpenRouter key');
+      expect(readerCalls).toEqual([]);
+    } finally {
+      setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+    }
+  });
+
   it('says what reading them costs at most, or that it isn’t known', async () => {
     reader = failBeta;
     const { analysisId } = await ask();
