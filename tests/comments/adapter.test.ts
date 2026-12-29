@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createFakeTelegram, type CommentSpec, type FakeTelegram } from './helpers/fake-comments-telegram.js';
-import { logInToFake } from './helpers/fakeLogin.js';
+import { createFakeTelegram, type CommentSpec, type FakeTelegram } from '../helpers/fake-comments-telegram.js';
+import { logInToFake } from '../helpers/fakeLogin.js';
 
 /**
  * What the adapter makes of Telegram's raw answer (#119): our own comments, with a hash for who
@@ -35,7 +35,7 @@ async function read(comments: CommentSpec[], fake: FakeTelegram = createFakeTele
   fake.addChannel({ username: 'harbour', tgId: '100', title: 'Harbour' });
   fake.addThread('harbour', 7, { comments });
   off.push(fake.install());
-  const { mtprotoComments } = await import('../src/server/comments/mtproto.js');
+  const { mtprotoComments } = await import('../../src/server/comments/mtproto.js');
   const port = mtprotoComments(hash);
   const channel = await port.findChannel('harbour');
   return { fake, channel, port, block: await port.readBlock(channel, 7, { offsetId: 0, addOffset: 0, limit: 100 }) };
@@ -107,7 +107,7 @@ describe('the adapter of the comments', () => {
   });
 
   it('takes of the module that talks to Telegram only what reads', () => {
-    const folder = path.join(import.meta.dirname, '../src/server/comments');
+    const folder = path.join(import.meta.dirname, '../../src/server/comments');
     const taken = fs.readdirSync(folder).flatMap((file) => {
       const imports = fs.readFileSync(path.join(folder, file), 'utf8').matchAll(/import ([^;]*?) from '\.\.\/telegram\.js'/g);
       return [...imports].flatMap(([, names]) => names!.replace(/[{}]/g, '').split(',').map((name) => name.trim()));
@@ -130,7 +130,7 @@ describe('the adapter of the comments', () => {
     const fake = createFakeTelegram();
     fake.failRequest(2, code);
     const err = await read([{}], fake).catch((e) => e);
-    const { CommentsError } = await import('../src/server/comments/port.js');
+    const { CommentsError } = await import('../../src/server/comments/port.js');
     expect(err).toBeInstanceOf(CommentsError);
     expect(err.kind).toBe(kind);
     for (const who of fake.hidden()) for (const word of [who.name, who.username, who.id]) if (word) expect(`${err.message} ${JSON.stringify(err)} ${err.stack}`).not.toContain(word);
@@ -149,7 +149,7 @@ describe('the adapter of the comments', () => {
     fake.addChannel({ username: 'harbour', tgId: '100', title: 'Harbour' });
     fake.addThread('harbour', 7, { comments: [{ sender: 'person' }] });
     off.push(fake.install());
-    const { mtprotoComments } = await import('../src/server/comments/mtproto.js');
+    const { mtprotoComments } = await import('../../src/server/comments/mtproto.js');
     const port = mtprotoComments(() => {
       throw new Error('Jane Doe');
     });

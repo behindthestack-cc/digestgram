@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { planned } from '../src/server/comments/choose.js';
-import { estimate } from '../src/server/comments/estimate.js';
-import { blocksOf, capOf, reading, requestsFor } from '../src/server/comments/plan.js';
-import type { PostToRead } from '../src/server/db/comments.js';
-import type { CommentChoice } from '../src/shared/comments.js';
+import { planned } from '../../src/server/comments/choose.js';
+import { estimate } from '../../src/server/comments/estimate.js';
+import { blocksOf, capOf, reading, requestsFor } from '../../src/server/comments/plan.js';
+import type { PostToRead } from '../../src/server/db/comments.js';
+import type { CommentChoice } from '../../src/shared/comments.js';
 
 /** The planner of the requests for one post (#120): from its number, the way and the limits. */
 

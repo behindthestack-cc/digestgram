@@ -3,12 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { CommentPostView } from '../src/shared/comments.js';
-import { commentsApp } from './helpers/commentsApp.js';
-import { seedSelection } from './helpers/commentedSelection.js';
-import { leaks } from './helpers/privacyOracle.js';
-import { freePort, nodeArgs, stopProcess } from './helpers/serverProcess.js';
-import { appOf } from './helpers/appOf.js';
+import type { CommentPostView } from '../../src/shared/comments.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import { seedSelection } from '../helpers/commentedSelection.js';
+import { leaks } from '../helpers/privacyOracle.js';
+import { freePort, nodeArgs, stopProcess } from '../helpers/serverProcess.js';
+import { appOf } from '../helpers/appOf.js';
 
 /** A server that is stopped in the middle of a fetch: what was read stays, and the set says so (#119). */
 
@@ -26,7 +26,7 @@ beforeAll(async () => {
     { username: 'harbour', tgId: '100', posts: [{ msgId: 1, comments: 250 }, { msgId: 2, comments: 3 }] },
   ]));
   // Only the server may have the database open, or a start can't know that the run is nobody's.
-  (await import('../src/server/db.js')).getDb().close();
+  (await import('../../src/server/db.js')).getDb().close();
 });
 afterAll(async () => {
   await Promise.all(children.map((child) => stopProcess(child)));
