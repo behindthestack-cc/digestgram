@@ -68,6 +68,18 @@ describe('a connection to another machine', () => {
   });
 });
 
+it('a real `claude` is not started, as if it were not installed, also from a started process', async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-claude-'));
+  fs.writeFileSync(path.join(folder, 'claude'), '#!/bin/sh\necho started\n', { mode: 0o755 });
+  const env = { PATH: folder };
+  const start = "const { error, stdout } = require('node:child_process').spawnSync('claude'); console.log(error?.code, String(stdout))";
+
+  expect(spawnSync('claude', { env }).error).toMatchObject({ code: 'ENOENT' });
+  expect(spawnSync(path.join(folder, 'claude')).error).toMatchObject({ code: 'ENOENT' });
+  expect(spawnSync(process.execPath, ['-e', start], { env, encoding: 'utf8' }).stdout).toMatch(/^ENOENT /);
+  fs.rmSync(folder, { recursive: true });
+});
+
 it('a connection to this machine is opened', async () => {
   const server = http.createServer((_req, res) => res.end('here'));
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

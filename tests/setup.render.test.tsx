@@ -10,9 +10,13 @@ import { mounted } from './helpers/mounted.js';
  * And what it says of the Claude subscription (#175).
  */
 
-/** Answers the page's two requests about Claude Code: what it finds on opening, and what the test finds. */
+/** Answers the page's two requests about Claude Code, and no other: what it finds on opening, and what the test finds. */
 function claudeCode(found: ClaudeCodeStatus, tested: ClaudeCodeStatus = found) {
-  vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => new Response(JSON.stringify(init?.method === 'POST' ? tested : found)));
+  const answers: Record<string, ClaudeCodeStatus> = { 'GET /api/setup/claude-code': found, 'POST /api/setup/claude-code/test': tested };
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const answer = answers[`${init?.method ?? 'GET'} ${url}`];
+    return new Response(JSON.stringify(answer ?? { error: 'Not found' }), { status: answer ? 200 : 404 });
+  });
 }
 
 async function page(authorized: boolean, found: ClaudeCodeStatus = { state: 'not-installed', plan: null }, tested?: ClaudeCodeStatus) {
@@ -60,7 +64,7 @@ describe('the setup page: the Claude subscription', () => {
     [{ state: 'untested', plan: 'pro' }, ['installed and logged in', 'Plan: Pro']],
     [{ state: 'working', plan: null }, ['Claude Code answers']],
     [{ state: 'not-answering', why: 'refused', plan: null }, ['refused', 'claude auth login', 'claude setup-token']],
-    [{ state: 'not-answering', why: 'outdated', plan: null }, ['too old', 'claude update']],
+    [{ state: 'not-answering', why: 'outdated', plan: null }, ['Update Claude Code', 'too old', 'claude update']],
     [{ state: 'not-answering', why: 'paid-login', plan: null }, ['costs dollars', 'claude auth login']],
     [{ state: 'not-answering', why: 'no-reply', plan: 'max' }, ['did not answer', 'claude -p "ok?"', 'Plan: Max']],
   ])('says what %j means and what to run', async (found, words) => {

@@ -99,6 +99,8 @@ async function runProgram(args: string[], input: string, timeoutMs: number, stop
       child.on('close', (code) => {
         clearTimeout(limit);
         clearTimeout(kill);
+        // What it started can ignore SIGTERM and outlive it.
+        if (kill) signal('SIGKILL');
         resolve({ code, stdout, stderr, cut });
       });
     });

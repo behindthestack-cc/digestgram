@@ -1,6 +1,6 @@
 /**
  * A stand-in for Claude Code: a program named `claude` in a folder of its own, which is all that `PATH` then
- * holds, so that no test can reach a real `claude`. Because the app passes only an allow-list of variables on,
+ * holds. A real `claude` is reached by no test, with or without this one (onlyThisMachine.mjs). Because the app passes only an allow-list of variables on,
  * a test can't tell the program what to do through one: it reads `scenario.json` beside itself and writes what
  * it received to `calls.jsonl` there. The program is claude-stand-in.cjs.
  *
@@ -17,6 +17,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { CLAUDE_STAND_IN } from './onlyThisMachine.mjs';
 
 type Answer =
   | {
@@ -28,7 +29,7 @@ type Answer =
     }
   /** As a version that doesn't know one of the options. */
   | { unknownOption: true }
-  /** Never answers. */
+  /** Never answers, and has started a program of its own that ignores SIGTERM. */
   | { hang: true; ignoreSigterm?: boolean };
 
 export interface Scenario {
@@ -36,11 +37,14 @@ export interface Scenario {
   version?: string;
   /** What `auth status` says: a login with a plan when left out. */
   auth?: 'logged out' | 'token';
+  /** `ok` when left out, or without a login the refusal that goes with it. */
   answers?: Answer[];
 }
 
 export interface Call {
   pid: number;
+  /** The program that a hanging one started. */
+  childPid?: number;
   args: string[];
   env: Record<string, string>;
   stdin: string;
@@ -50,7 +54,7 @@ export interface Call {
 }
 
 export function claudeStandIn() {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-stand-in-'));
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), CLAUDE_STAND_IN));
   const program = path.join(folder, 'claude');
   const source = fs.readFileSync(new URL('./claude-stand-in.cjs', import.meta.url), 'utf8');
   const fixtures = path.join(process.cwd(), 'tests', 'fixtures', 'claude-code');

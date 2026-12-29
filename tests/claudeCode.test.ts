@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { askClaudeCode } from '../src/server/models/claudeCode.js';
 import { claudeStandIn } from './helpers/claudeStandIn.js';
 
@@ -25,10 +25,12 @@ const running = (pid: number) => {
 
 describe('a request to Claude Code', () => {
   it('starts it with exactly these arguments and variables, the prompt on stdin, in an empty folder of its own', async () => {
+    const temporary = fs.realpathSync(os.tmpdir());
     const passedOn = {
       PATH: claude.folder,
       HOME: '/home/someone',
       USER: 'someone',
+      TMPDIR: temporary,
       LANG: 'en_US.UTF-8',
       LC_ALL: 'C',
       XDG_CONFIG_HOME: '/home/someone/.config',
@@ -77,17 +79,19 @@ describe('a request to Claude Code', () => {
     });
     expect(call!.stdin).toBe('Say ok.');
     expect(call!.files).toEqual([]);
-    expect(path.dirname(call!.cwd)).toBe(fs.realpathSync(os.tmpdir()));
+    expect(path.dirname(call!.cwd)).toBe(temporary);
     expect(path.basename(call!.cwd)).toMatch(/^claude-[A-Za-z0-9]{6}$/);
     expect(fs.existsSync(call!.cwd)).toBe(false);
   });
 
-  it.each([false, true])('ends a program over its time limit, also one that ignores SIGTERM: %s', async (ignoreSigterm) => {
+  it.each([false, true])('ends a program over its time limit and what it started (it ignores SIGTERM: %s)', async (ignoreSigterm) => {
     claude.play({ answers: [{ hang: true, ignoreSigterm }] });
 
     // Time enough for the stand-in to start on a loaded machine.
     expect(await ask(3_000)).toEqual({ ok: false, failure: 'timeout' });
     const [call] = claude.asked();
     expect(running(call!.pid)).toBe(false);
+    // Killed, it is there until the system has taken note of its end.
+    await vi.waitFor(() => expect(running(call!.childPid!)).toBe(false));
   });
 });
