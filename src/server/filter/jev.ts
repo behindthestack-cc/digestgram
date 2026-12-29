@@ -209,7 +209,7 @@ export interface ClassifyOptions {
 export function failureWords(err: unknown): string {
   if (!(err instanceof LlmError)) return 'OpenRouter couldn’t be reached or took too long';
   // The gateway's own words: it says what became of a request that got no answer.
-  return err.noAnswer ? err.message : whatHappened(err.status);
+  return err.noAnswer || err.inOwnWords ? err.message : whatHappened(err.status);
 }
 
 /**

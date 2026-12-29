@@ -61,7 +61,7 @@ describe('a request to Claude Code', () => {
       Object.assign(process.env, kept);
     }
 
-    expect(reply).toEqual({ ok: true, text: 'ok' });
+    expect(reply).toEqual({ ok: true, text: 'ok', usage: { inputTokens: 688, outputTokens: 4, thinkingTokens: 0 } });
     const [call] = claude.asked();
     expect(call!.args).toEqual([
       '-p', '--tools', '', '--system-prompt', 'You are a test.', '--restricted', '--strict-mcp-config',
@@ -82,6 +82,15 @@ describe('a request to Claude Code', () => {
     expect(path.dirname(call!.cwd)).toBe(temporary);
     expect(path.basename(call!.cwd)).toMatch(/^claude-[A-Za-z0-9]{6}$/);
     expect(fs.existsSync(call!.cwd)).toBe(false);
+  });
+
+  it('puts a system prompt that is too long for an argument in front of the prompt', async () => {
+    const system = 'Rule. '.repeat(30_000);
+
+    expect(await askClaudeCode({ system, prompt: 'Say ok.', model: 'claude-haiku-5-5', timeoutMs: 30_000 })).toMatchObject({ ok: true });
+    const [call] = claude.asked();
+    expect(call!.stdin).toBe(`<instructions>\n${system}\n</instructions>\n\nSay ok.`);
+    expect(call!.args[call!.args.indexOf('--system-prompt') + 1]).toMatch(/between <instructions> and <\/instructions>/);
   });
 
   it.each([false, true])('ends a program over its time limit and what it started (it ignores SIGTERM: %s)', async (ignoreSigterm) => {

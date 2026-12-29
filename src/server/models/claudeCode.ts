@@ -13,6 +13,13 @@ export const OLDEST = [2, 1, 345] as const;
 const COMMAND_TIMEOUT_MS = 15_000;
 /** How long a program may take to end after SIGTERM. */
 const KILL_AFTER_MS = 5_000;
+/**
+ * The longest system prompt that goes as an argument, in bytes: Linux takes 128 KB in one argument, Windows
+ * 32,767 characters in the whole command line. A longer one goes on stdin in front of the prompt, so that no
+ * request is lost to it.
+ */
+const SYSTEM_ARG_BYTES = process.platform === 'win32' ? 24_000 : 120_000;
+const SYSTEM_ON_STDIN = 'Your instructions are at the start of the message, between <instructions> and </instructions>. Follow them.';
 
 /**
  * The variables of the app's environment that the program gets. An allow-list, because `.env` is loaded into
@@ -121,18 +128,66 @@ function json(text: string): unknown {
 
 /** The events of the program that are read here. Everything else in them is left alone. */
 const initEvent = z.object({ type: z.literal('system'), subtype: z.literal('init'), apiKeySource: z.string() });
+const tokenCount = z.object({
+  input_tokens: z.number(),
+  cache_creation_input_tokens: z.number().nullish(),
+  cache_read_input_tokens: z.number().nullish(),
+  output_tokens: z.number(),
+  output_tokens_details: z.object({ thinking_tokens: z.number().nullish() }).nullish(),
+});
 const resultEvent = z.object({
   type: z.literal('result'),
   is_error: z.boolean(),
   result: z.string().optional(),
+  usage: tokenCount.nullish(),
   api_error: z.string().nullish(),
   api_error_status: z.number().nullish(),
 });
+const window = z.object({ utilization: z.number().nullish(), resetsAt: z.number().nullish() });
+const rateLimitEvent = z.object({
+  type: z.literal('rate_limit_event'),
+  rate_limit_info: z.object({
+    rateLimitType: z.string().nullish(),
+    resetsAt: z.number().nullish(),
+    isUsingOverage: z.boolean().nullish(),
+    unifiedWindows: z.object({ seven_day: window.nullish() }).nullish(),
+  }),
+});
+type RateLimit = z.infer<typeof rateLimitEvent>['rate_limit_info'];
+type Result = z.infer<typeof resultEvent>;
 
 /** Why a request has no answer. Never the program's own words, which can hold a token. */
-export type ClaudeFailure = 'not-installed' | 'unknown-option' | 'paid-login' | 'not-logged-in' | 'refused' | 'timeout' | 'failed';
+export type ClaudeFailure =
+  | 'not-installed'
+  | 'unknown-option'
+  | 'paid-login'
+  | 'not-logged-in'
+  | 'refused'
+  | 'usage-limit'
+  | 'unknown-model'
+  | 'too-many'
+  | 'service'
+  | 'not-connected'
+  | 'timeout'
+  | 'no-result'
+  | 'failed';
 
-export type ClaudeReply = { ok: true; text: string } | { ok: false; failure: ClaudeFailure };
+/** Which limit of the user's plan is reached, and until when; times are in seconds since 1970. */
+export interface UsageLimit {
+  window?: string;
+  resetsAt?: number;
+}
+
+export type ClaudeReply =
+  | { ok: true; text: string; usage: ClaudeUsage }
+  /** `status` is HTTP's, where the program says one. */
+  | { ok: false; failure: ClaudeFailure; status?: number; limit?: UsageLimit };
+
+interface ClaudeUsage {
+  inputTokens: number;
+  outputTokens: number;
+  thinkingTokens?: number;
+}
 
 export interface ClaudeRequest {
   system: string;
@@ -141,32 +196,87 @@ export interface ClaudeRequest {
   timeoutMs: number;
 }
 
-function failureOf(result: z.infer<typeof resultEvent> | undefined, ended: Ended): ClaudeFailure {
+/** Every part of what was read counts, whether it was cached or not. */
+function usageOf(count: z.infer<typeof tokenCount> | null | undefined): ClaudeUsage {
+  if (!count) return { inputTokens: 0, outputTokens: 0 };
+  const thinking = count.output_tokens_details?.thinking_tokens;
+  return {
+    inputTokens: count.input_tokens + (count.cache_creation_input_tokens ?? 0) + (count.cache_read_input_tokens ?? 0),
+    outputTokens: count.output_tokens,
+    ...(thinking == null ? {} : { thinkingTokens: thinking }),
+  };
+}
+
+/** What a program that ran but has no answer says about the cause. */
+function failureOfResult(result: Result): ClaudeFailure {
+  if (result.api_error === 'no_credential') return 'not-logged-in';
+  if (result.api_error === 'usage_limit_reached') return 'usage-limit';
+  if (result.api_error === 'connection_failed') return 'not-connected';
+  const status = result.api_error_status ?? 0;
+  if (status === 401) return 'refused';
+  if (status === 404) return 'unknown-model';
+  if (status === 429) return 'too-many';
+  return status >= 500 ? 'service' : 'failed';
+}
+
+/** How it ended, when it did not give an answer. */
+function failureOf(result: Result | undefined, ended: Ended): ClaudeFailure {
   if (ended.cut === 'not-installed' || ended.cut === 'timeout') return ended.cut;
   if (unknownOption(ended)) return 'unknown-option';
-  if (result?.api_error === 'no_credential') return 'not-logged-in';
-  if (result?.api_error_status === 401) return 'refused';
-  return 'failed';
+  if (result?.is_error) return failureOfResult(result);
+  return ended.cut === 'not-started' ? 'failed' : 'no-result';
+}
+
+/** What the lines of one run say. */
+interface Seen {
+  keySource?: string;
+  result?: Result;
+  limit?: RateLimit;
+}
+
+function read(seen: Seen, line: string): void {
+  const event = json(line);
+  seen.keySource = initEvent.safeParse(event).data?.apiKeySource ?? seen.keySource;
+  seen.result = resultEvent.safeParse(event).data ?? seen.result;
+  seen.limit = rateLimitEvent.safeParse(event).data?.rate_limit_info ?? seen.limit;
+}
+
+/** The arguments of one request. */
+function argumentsFor(system: string, model: string): string[] {
+  return [
+    '-p', '--tools', '', '--system-prompt', system, '--restricted', '--strict-mcp-config', '--disable-slash-commands',
+    '--no-session-persistence', '--effort', 'low', '--model', model, '--output-format', 'stream-json', '--verbose',
+  ];
+}
+
+const tooLongForAnArgument = (system: string) => Buffer.byteLength(system) > SYSTEM_ARG_BYTES;
+
+function replyOf(seen: Seen, ended: Ended): ClaudeReply {
+  const { keySource, result, limit } = seen;
+  if (!ended.cut && keySource === 'none' && result && !result.is_error) return { ok: true, text: result.result ?? '', usage: usageOf(result.usage) };
+  const failure = failureOf(result, ended);
+  const status = result?.api_error_status ?? undefined;
+  return {
+    ok: false,
+    failure,
+    ...(status ? { status } : {}),
+    ...(failure === 'usage-limit' ? { limit: { window: limit?.rateLimitType ?? undefined, resetsAt: limit?.resetsAt ?? undefined } } : {}),
+  };
 }
 
 /** One request, without tools, settings or a saved session. */
 export async function askClaudeCode({ system, prompt, model, timeoutMs }: ClaudeRequest): Promise<ClaudeReply> {
-  const args = [
-    '-p', '--tools', '', '--system-prompt', system, '--restricted', '--strict-mcp-config', '--disable-slash-commands',
-    '--no-session-persistence', '--effort', 'low', '--model', model, '--output-format', 'stream-json', '--verbose',
-  ];
-  let keySource: string | undefined;
-  let result: z.infer<typeof resultEvent> | undefined;
-  const ended = await runProgram(args, prompt, timeoutMs, (line) => {
-    const event = json(line);
-    keySource = initEvent.safeParse(event).data?.apiKeySource ?? keySource;
-    result = resultEvent.safeParse(event).data ?? result;
+  const long = tooLongForAnArgument(system);
+  const args = argumentsFor(long ? SYSTEM_ON_STDIN : system, model);
+  const input = long ? `<instructions>\n${system}\n</instructions>\n\n${prompt}` : prompt;
+  const seen: Seen = {};
+  const ended = await runProgram(args, input, timeoutMs, (line) => {
+    read(seen, line);
     // Any key is paid for in dollars, so such a program is ended before it asks.
-    return keySource !== undefined && keySource !== 'none';
+    return seen.keySource !== undefined && seen.keySource !== 'none';
   });
   if (ended.cut === 'stopped') return { ok: false, failure: 'paid-login' };
-  if (!ended.cut && keySource === 'none' && result && !result.is_error) return { ok: true, text: result.result ?? '' };
-  return { ok: false, failure: failureOf(result, ended) };
+  return replyOf(seen, ended);
 }
 
 const authStatus = z.object({ loggedIn: z.boolean(), subscriptionType: z.string().optional() });

@@ -46,12 +46,11 @@ async function status(): Promise<SetupStatus> {
   };
 }
 
-const NOT_ANSWERING: Record<Exclude<ClaudeFailure, 'not-installed' | 'not-logged-in'>, 'outdated' | 'refused' | 'paid-login' | 'no-reply'> = {
+/** The failures that the Setup page tells apart; every other one is "did not answer". */
+const NOT_ANSWERING: Partial<Record<ClaudeFailure, 'outdated' | 'refused' | 'paid-login'>> = {
   'unknown-option': 'outdated',
   refused: 'refused',
   'paid-login': 'paid-login',
-  timeout: 'no-reply',
-  failed: 'no-reply',
 };
 
 /** What can be said of Claude Code without asking a model. */
@@ -72,7 +71,7 @@ async function testClaudeCode(): Promise<ClaudeCodeStatus> {
   if (reply.ok) return { state: 'working', plan };
   if (reply.failure === 'not-installed') return { state: 'not-installed', plan };
   if (reply.failure === 'not-logged-in') return { state: 'not-logged-in', plan };
-  return { state: 'not-answering', why: NOT_ANSWERING[reply.failure], plan };
+  return { state: 'not-answering', why: NOT_ANSWERING[reply.failure] ?? 'no-reply', plan };
 }
 
 export function registerSetup(app: FastifyInstance): void {

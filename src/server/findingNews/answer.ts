@@ -13,6 +13,7 @@ import { mostOutputOf } from '../models/mostOutput.js';
 import { openRouterKey } from '../secrets.js';
 import { chatJson, repairFor } from '../structuredChat.js';
 import { chatJsonWithWriterLimit } from '../writerLimit.js';
+import { stopsAll } from '../failureWords.js';
 import { paidUsage, type Usage } from '../usage.js';
 import { errorMessage } from '../util.js';
 import { checkSchema, checkSections, writeSchema } from '../reconciler/check.js';
@@ -174,8 +175,7 @@ async function repeats(ledger: RunLedger, input: Input, asked: Written, settings
     } catch (err) {
       const paid = paidUsage(err);
       if (paid) charge(paid);
-      const { status } = err as { status?: number };
-      if (status === 401 || status === 402) throw err;
+      if (stopsAll(err)) throw err;
       unchecked = true;
       ledger.event('llm', 'warn', `A check of new findings against known ones got no usable answer: ${errorMessage(err)}`);
     }

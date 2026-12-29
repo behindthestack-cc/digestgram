@@ -898,9 +898,13 @@ describe('every group of several findings is checked', () => {
     expect(answer.uncompared).toBe(true);
   });
 
-  it.each([401, 402])('ends the writing on status %i, as any request does', async (status) => {
+  it.each([
+    ['status 401', () => new llm.LlmError('No more.', 401)],
+    ['status 402', () => new llm.LlmError('No more.', 402)],
+    ['a failure that says that it stops all', () => Object.assign(new llm.LlmError('No more.'), { stopsAll: true })],
+  ])('ends the writing on %s, as any request does', async (_name, refusal) => {
     checking = () => {
-      throw new llm.LlmError('No more.', status);
+      throw refusal();
     };
     expect(await run(five())).toMatchObject({ ok: false, cancelled: false, error: 'No more.' });
   });

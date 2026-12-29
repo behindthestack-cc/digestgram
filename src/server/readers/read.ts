@@ -162,7 +162,7 @@ async function readPart<Row>(task: ReaderTask<Row>, part: ReaderPost[], number: 
     const { cutOff, status, empty } = err as Partial<LlmError>;
     const came = cutOff ? { chars: 0, begun: 0 } : undefined;
     return failed(cutOff ? tooLong(cutOff) : errorMessage(err), {
-      stop: stopsAll(status),
+      stop: stopsAll(err),
       cutOff: Boolean(cutOff),
       refused: refusesRequest(status),
       came,

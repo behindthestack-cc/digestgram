@@ -150,7 +150,7 @@ export async function readPosts(
     }
     for (const [key, verdict] of found) verdicts.set(key, verdict);
     usage = addUsage(usage, spent);
-    const request = { posts: batch.length, answered: found.size, ms: Date.now() - started, usage: spent, error, why, stopsAll: stopsAll(failure.status), status: failure.status, noAnswer: failure.noAnswer, unpaid: failure.status !== undefined || failure.noAnswer === 'not_connected' };
+    const request = { posts: batch.length, answered: found.size, ms: Date.now() - started, usage: spent, error, why, stopsAll: stopsAll(failure), status: failure.status, noAnswer: failure.noAnswer, unpaid: failure.status !== undefined || failure.noAnswer === 'not_connected' || stopsAll(failure) };
     requests.push(request);
     onRequest?.(request, found);
   });

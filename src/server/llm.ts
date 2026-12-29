@@ -1,11 +1,13 @@
 import { effectiveEffort, globalEffort } from './appSettings.js';
 import { getConfig } from './config.js';
-import { moreTime, refusedRequest, whatHappened } from './failureWords.js';
+import { claudeRefusal, moreTime, refusedRequest, whatHappened } from './failureWords.js';
+import { askClaudeCode, type ClaudeFailure, type ClaudeReply, type UsageLimit } from './models/claudeCode.js';
 import { openRouterKey } from './secrets.js';
 import { heldAtStop, unlessStopped } from './stop.js';
 import { moreRoom, timeToFill, type CutOff } from './outputLimit.js';
 import { addUsage, withPaidUsage, zeroUsage, type Usage } from './usage.js';
 import type { LookupSource } from '../shared/planner.js';
+import { onSubscription, type SubscriptionModel } from '../shared/subscription.js';
 import type { ReasoningEffort } from '../shared/types.js';
 
 /**
@@ -21,6 +23,13 @@ export type NoAnswer =
   | 'went_silent';
 
 export class LlmError extends Error {
+  /** A further request fails for the same cause, where no status says so. */
+  stopsAll?: boolean;
+  /** The message says what became of the request: no words by status stand for it. */
+  inOwnWords?: boolean;
+  /** Only where a limit of the Claude subscription is reached. */
+  usageLimit?: UsageLimit;
+
   constructor(
     message: string,
     readonly status?: number,
@@ -103,10 +112,10 @@ function inPlainUnits(ms: number): string {
   return `${n} ${unit}${n === 1 ? '' : 's'}`;
 }
 
-function timedOut({ ms, setting, aboveSetting }: TimeLimit): LlmError {
+function timedOut({ ms, setting, aboveSetting }: TimeLimit, who = 'OpenRouter gave no answer', unknown = 'what it cost'): LlmError {
   const words =
-    `OpenRouter gave no answer within ${inPlainUnits(ms)}, the time limit of this request; ` +
-    `what it cost isn’t known${setting ? moreTime(setting, aboveSetting ? ms : undefined) : ''}`;
+    `${who} within ${inPlainUnits(ms)}, the time limit of this request; ` +
+    `${unknown} isn’t known${setting ? moreTime(setting, aboveSetting ? ms : undefined) : ''}`;
   return new LlmError(words, undefined, undefined, 'timed_out');
 }
 
@@ -189,75 +198,152 @@ async function waitUnlessGivenUp(ms: number, patience: Patience): Promise<void> 
 }
 
 /**
- * Sends one request. It is sent again, up to TRIES times in all, only after 429, 5xx or a connection
- * that couldn't be opened; after its time limit or a lost connection the model may have answered and
- * been paid, so the caller decides. With `patience`, a 429 is waited out, up to MOST_PATIENCE_MS.
+ * What one sending of a request came to. A `failure` is one that the same request may get past; with
+ * `retryAfter` it is one that a caller with patience waits out.
  */
-async function postJson(url: string, body: { model: string; [key: string]: unknown }, limit: TimeLimit, patience?: Patience): Promise<any> {
-  const init = { method: 'POST', headers: headers(), body: JSON.stringify(body) };
-  assertSendable(url, init.headers);
+type Sent = { answer: unknown } | { failure: LlmError; why: string; retryAfter?: number };
+
+/**
+ * Sends a request with `send`, up to TRIES times in all while it answers with a failure. With `patience`, one
+ * with a `retryAfter` is waited out instead, up to MOST_PATIENCE_MS.
+ */
+async function repeated(model: string, send: () => Promise<Sent>, patience?: Patience): Promise<unknown> {
   let patienceLeft = MOST_PATIENCE_MS;
   let longer = 2000;
   for (let attempt = 1; ; ) {
     await heldAtStop();
-    /** What the endpoint's Retry-After says; null unless its refusal is one to wait out. */
-    let retryAfter: number | null = null;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), limit.ms);
-    let failure: LlmError;
-    let why: string;
+    let sent: Sent;
     try {
-      let res: Response | null = null;
-      try {
-        res = await fetch(url, { ...init, signal: controller.signal });
-      } catch (err) {
-        if (controller.signal.aborted) throw timedOut(limit);
-        const code = notConnected((err as Error).cause);
-        if (code === null) throw noAnswerCame(err);
-        why = `OpenRouter couldn’t be reached (${code})`;
-        failure = new LlmError(
-          `OpenRouter couldn’t be reached: no connection could be opened in ${TRIES} tries, error ${code}; ` +
-            'check your internet connection and llm.baseUrl in config.yaml',
-          undefined,
-          undefined,
-          'not_connected',
-        );
-      }
-      if (res) {
-        let text: string;
-        try {
-          text = await res.text();
-        } catch (err) {
-          // A refusal is known by its status; an accepted request whose answer is missing is not.
-          if (res.ok) throw controller.signal.aborted ? timedOut(limit) : noAnswerCame(err);
-          text = '';
-        }
-        if (res.ok) return parseOrNull(text);
-        failure = new LlmError(refusedRequest(res.status, body.model), res.status);
-        if (res.status !== 429 && res.status < 500) throw failure;
-        if (res.status === 429 && patience) retryAfter = retryAfterMs(res.headers.get('retry-after'));
-        why = `status ${res.status}, ${whatHappened(res.status)}`;
-      }
+      sent = await send();
     } finally {
-      clearTimeout(timer);
       await heldAtStop(); // a job doesn't hear how the request ended
     }
-    if (retryAfter !== null && patience) {
-      if (patienceLeft <= 0) throw failure!;
+    if ('answer' in sent) return sent.answer;
+    const { failure, why, retryAfter } = sent;
+    if (retryAfter !== undefined && patience) {
+      if (patienceLeft <= 0) throw failure;
       const wait = Math.min(Math.max(retryAfter, longer), patienceLeft);
       longer = Math.min(2 * longer, LONGEST_WAIT_MS);
       patienceLeft -= wait;
-      console.warn(`[llm] ${body.model}: ${why!}; waiting ${Math.round(wait / 1000)}s before asking again`);
+      console.warn(`[llm] ${model}: ${why}; waiting ${Math.round(wait / 1000)}s before asking again`);
       patience.waiting();
       // Up to a quarter more, so that those refused at the same moment don't all come back at the same moment.
       await waitUnlessGivenUp(wait * (1 + Math.random() / 4), patience);
       continue;
     }
-    if (attempt === TRIES) throw failure!;
-    console.warn(`[llm] ${body.model}: ${why!}; sending the request again (${attempt + 1} of ${TRIES})`);
+    if (attempt === TRIES) throw failure;
+    console.warn(`[llm] ${model}: ${why}; sending the request again (${attempt + 1} of ${TRIES})`);
     await sleep(1200 * 2 ** (attempt - 1) + Math.random() * 400);
     attempt++;
   }
+}
+
+/**
+ * Sends one request to OpenRouter. It is sent again only after 429, 5xx or a connection that couldn't be
+ * opened; after its time limit or a lost connection the model may have answered and been paid, so the caller
+ * decides.
+ */
+async function postJson(url: string, body: { model: string; [key: string]: unknown }, limit: TimeLimit, patience?: Patience): Promise<any> {
+  const init = { method: 'POST', headers: headers(), body: JSON.stringify(body) };
+  assertSendable(url, init.headers);
+  return repeated(body.model, () => postOnce(url, init, body.model, limit), patience);
+}
+
+/** The refusal of a status, thrown where sending again can't help. */
+function refused(res: Response, model: string): Sent {
+  const failure = new LlmError(refusedRequest(res.status, model), res.status);
+  if (res.status !== 429 && res.status < 500) throw failure;
+  const retryAfter = res.status === 429 ? retryAfterMs(res.headers.get('retry-after')) : undefined;
+  return { failure, why: `status ${res.status}, ${whatHappened(res.status)}`, retryAfter };
+}
+
+function unreached(code: string): Sent {
+  const failure = new LlmError(
+    `OpenRouter couldn’t be reached: no connection could be opened in ${TRIES} tries, error ${code}; ` +
+      'check your internet connection and llm.baseUrl in config.yaml',
+    undefined,
+    undefined,
+    'not_connected',
+  );
+  return { failure, why: `OpenRouter couldn’t be reached (${code})` };
+}
+
+async function postOnce(url: string, init: RequestInit, model: string, limit: TimeLimit): Promise<Sent> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), limit.ms);
+  try {
+    let res: Response;
+    try {
+      res = await fetch(url, { ...init, signal: controller.signal });
+    } catch (err) {
+      if (controller.signal.aborted) throw timedOut(limit);
+      const code = notConnected((err as Error).cause);
+      if (code === null) throw noAnswerCame(err);
+      return unreached(code);
+    }
+    let text: string;
+    try {
+      text = await res.text();
+    } catch (err) {
+      // A refusal is known by its status; an accepted request whose answer is missing is not.
+      if (res.ok) throw controller.signal.aborted ? timedOut(limit) : noAnswerCame(err);
+      text = '';
+    }
+    return res.ok ? { answer: parseOrNull(text) } : refused(res, model);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ------------------------------------------------------------------ Claude Code
+
+const STOPS_ALL: ReadonlySet<ClaudeFailure> = new Set(['not-installed', 'unknown-option', 'paid-login', 'not-logged-in', 'refused', 'usage-limit', 'unknown-model']);
+const SENT_AGAIN: ReadonlySet<ClaudeFailure> = new Set(['too-many', 'service', 'not-connected']);
+
+/** The error for a request that Claude Code did not answer. */
+function claudeError(reply: Extract<ClaudeReply, { ok: false }>, name: string, limit: TimeLimit): LlmError {
+  const { failure, status, limit: usageLimit } = reply;
+  let error: LlmError;
+  if (failure === 'timeout') error = timedOut(limit, `Claude Code gave no answer from ${name}`, 'what it used of your subscription');
+  else if (failure === 'no-result') {
+    error = new LlmError(`Claude Code ended before the answer of ${name} was complete`, undefined, undefined, 'connection_lost');
+  } else if (failure === 'not-connected') {
+    const words = `Claude Code couldn’t reach ${name}: no connection could be opened in ${TRIES} tries; check your internet connection`;
+    error = new LlmError(words, undefined, undefined, 'not_connected');
+  } else {
+    // A failure that stops all is told by that, not by a status that means something of OpenRouter's key.
+    error = new LlmError(claudeRefusal(failure, name, { status, limit: usageLimit }), STOPS_ALL.has(failure) ? undefined : status);
+    error.inOwnWords = true;
+  }
+  if (STOPS_ALL.has(failure)) error.stopsAll = true;
+  if (usageLimit) error.usageLimit = usageLimit;
+  return error;
+}
+
+/** One run of Claude Code, as `repeated` counts sendings. */
+async function claudeOnce(asked: SubscriptionModel, request: { system: string; prompt: string }, limit: TimeLimit): Promise<Sent> {
+  const reply = await askClaudeCode({ ...request, model: asked.model, timeoutMs: limit.ms });
+  if (reply.ok) return { answer: reply };
+  const failure = claudeError(reply, asked.name, limit);
+  if (!SENT_AGAIN.has(reply.failure)) throw failure;
+  return { failure, why: failure.message, retryAfter: reply.failure === 'too-many' ? 0 : undefined };
+}
+
+/** The answer of a model on the subscription, in the shape of OpenRouter's, so that `chat` reads both alike. */
+async function askClaude(asked: SubscriptionModel, opts: ChatOptions, limit: TimeLimit, patience?: Patience): ReturnType<typeof postJson> {
+  const request = { system: opts.system ?? '', prompt: opts.user };
+  const reply = (await repeated(asked.name, () => claudeOnce(asked, request, limit), patience)) as Extract<ClaudeReply, { ok: true }>;
+  const { inputTokens, outputTokens, thinkingTokens } = reply.usage;
+  return {
+    model: opts.model,
+    choices: [{ finish_reason: 'stop', message: { content: reply.text } }],
+    usage: {
+      prompt_tokens: inputTokens,
+      completion_tokens: outputTokens,
+      cost: 0,
+      ...(thinkingTokens === undefined ? {} : { completion_tokens_details: { reasoning_tokens: thinkingTokens } }),
+    },
+  };
 }
 
 function parseOrNull(text: string): any {
@@ -374,6 +460,9 @@ export async function chat(opts: ChatOptions, patience?: Patience): Promise<Chat
   if (effort) body.reasoning = { effort };
 
   const url = `${cfg.llm.baseUrl.replace(/\/$/, '')}/chat/completions`;
+  const claude = onSubscription(opts.model);
+  /** As the log and the messages name it: an id on the subscription is never shown. */
+  const called = claude?.name ?? opts.model;
 
   let diagnostic = 'no choices in the response';
   let spent = zeroUsage;
@@ -384,7 +473,8 @@ export async function chat(opts: ChatOptions, patience?: Patience): Promise<Chat
     const started = Date.now();
     const maxTokens = typeof body.max_tokens === 'number' ? body.max_tokens : null;
     const limit = opts.timeoutMs === undefined ? limitFor(maxTokens) : { ms: opts.timeoutMs };
-    const res = await postJson(url, body as { model: string }, limit, patience).catch((err: unknown) => {
+    const sent = claude ? askClaude(claude, opts, limit, patience) : postJson(url, body as { model: string }, limit, patience);
+    const res = await sent.catch((err: unknown) => {
       throw withPaidUsage(err, spent);
     });
     const elapsed = Date.now() - started;
@@ -403,7 +493,7 @@ export async function chat(opts: ChatOptions, patience?: Patience): Promise<Chat
     cutOff = choice?.finish_reason === 'length' ? { maxTokens } : undefined;
     if (text.trim()) {
       console.info(
-        `[llm] ${opts.model}: ${Number(usage.prompt_tokens ?? 0)} in / ${Number(usage.completion_tokens ?? 0)} out tokens` +
+        `[llm] ${called}: ${Number(usage.prompt_tokens ?? 0)} in / ${Number(usage.completion_tokens ?? 0)} out tokens` +
           `${thinking == null ? '' : ` (${Number(thinking)} of them thinking)`}${cutOff ? ', cut off' : ''}, ` +
           `$${Number(usage.cost ?? 0).toFixed(5)}, ${(elapsed / 1000).toFixed(1)}s, effort=${effort ?? 'unset'}` +
           `${attempt > 1 ? ` (attempt ${attempt})` : ''}`,
@@ -431,7 +521,7 @@ export async function chat(opts: ChatOptions, patience?: Patience): Promise<Chat
       .join(', ');
     // What an empty answer cost, too, so that the prices in the log add up to what was paid.
     const price = Number(usage.cost) > 0 ? `, $${Number(usage.cost).toFixed(5)}` : '';
-    console.warn(`[llm] ${opts.model} returned an empty response (attempt ${attempt}/${attempts}): ${diagnostic}${price}`);
+    console.warn(`[llm] ${called} returned an empty response (attempt ${attempt}/${attempts}): ${diagnostic}${price}`);
     // All the room went into thinking, or the answer broke off before its first letter.
     const full = cutOff !== undefined || (maxTokens !== null && completionTokens >= maxTokens * 0.9 && reasoningTokens >= completionTokens * 0.8);
     if (opts.oneTry && full) {
@@ -457,7 +547,7 @@ export async function chat(opts: ChatOptions, patience?: Patience): Promise<Chat
     }
     await sleep(1500 * attempt);
   }
-  throw withPaidUsage(new LlmError(`Model ${opts.model} returned an empty response (${diagnostic}).`, undefined, cutOff, undefined, true), spent);
+  throw withPaidUsage(new LlmError(`Model ${called} returned an empty response (${diagnostic}).`, undefined, cutOff, undefined, true), spent);
 }
 
 // ------------------------------------------------------------------ decisions (Jev)

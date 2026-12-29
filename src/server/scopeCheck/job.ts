@@ -8,7 +8,7 @@ import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { addMatchPosts, answersOfPair, checkPosts, checkRecord, checksOf, createCheckRun, readerAnswersOfPair, REFUSED, saveAnswers, saveResult, stands, type CheckRecord, type GroupablePost } from '../db/scopeChecks.js';
 import { stopsAll } from '../failureWords.js';
-import { decide, type LlmError } from '../llm.js';
+import { decide } from '../llm.js';
 import { buildBatches, failureWords, jevSettings, type JevInput, type JevSettings } from '../filter/jev.js';
 import { runCheckJob } from './runCheck.js';
 import type { RunLedger } from '../runs.js';
@@ -428,7 +428,7 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): P
     } catch (err) {
       failures++;
       why = failureWords(err);
-      refused ||= stopsAll((err as LlmError).status);
+      refused ||= stopsAll(err);
       saveAnswers(checkId, batch.map((b) => ({ postId: Number(b.key), probability: null, failure: 'jev_error' })));
       ledger.event('jev', 'warn', `Jev batch ${i + 1}/${batches.length} failed: ${why}.`);
       ledger.checkpoint();
