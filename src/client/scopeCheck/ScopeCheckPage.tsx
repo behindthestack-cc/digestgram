@@ -254,6 +254,7 @@ export function ScopeCheckDetails({
               >
                 Ask {formatNumber(larger.selected)} selected and {formatNumber(larger.leftOut)} left-out posts · {costWords(larger)}
               </Button>
+              {larger.readsUpTo ? <p className="text-[12.5px] text-muted">The second model reads at most {formatNumber(larger.readsUpTo)} posts.</p> : null}
             </div>
           ) : null}
           {!ofCriteria && wantsAgain(check) ? (

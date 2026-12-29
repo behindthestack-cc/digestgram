@@ -13,7 +13,7 @@ import { buildBatches, failureWords, jevSettings, type JevInput, type JevSetting
 import { runCheckJob } from './runCheck.js';
 import type { RunLedger } from '../runs.js';
 import { openRouterKey } from '../secrets.js';
-import { costOfRequests, roughTokens, type Price } from '../selections/estimate.js';
+import { costOfRequests, roughTokens, tokenPrice, type Price } from '../selections/estimate.js';
 import { appVersion } from '../version.js';
 import { mapPool } from '../util.js';
 import { changesOf, fromFindingsOf } from '../../shared/madeFrom.js';
@@ -22,6 +22,8 @@ import { MAX_MATCHES } from '../../shared/scopeSearch.js';
 import { MAX_DRAW } from '../../shared/trials.js';
 import { countWords } from '../../shared/words.js';
 import type { Id } from '../../shared/types.js';
+import { suggestionUsd } from './suggest.js';
+import { defaultReader } from '../questions/snapshotFor.js';
 import { drawOrder, drawKey, type SampledGroup } from './draw.js';
 import { mixByOrigin } from '../questions/mix.js';
 import { newMatches, planSearch, runSearch, sameWords, searchCosts, storedSearch, type SearchPlan } from './search.js';
@@ -306,23 +308,34 @@ export function startScopeCheck(selectionId: Id, request: CheckRequest, price: P
   return { ok: true, runId, checkId, existing: false };
 }
 
+const expectedOf = (tokens: number): { tokens?: number } => (tokens > 0 ? { tokens } : {});
+
 /**
  * How many posts the second model reads at most and what that costs: it is known which only once
  * Jev has answered, so as many as fit into what is left, and no more than the samples hold.
  */
-function readingAtMost(p: Planned, spentUsd: number): { posts: number; usd: number | null } {
+function readingAtMost(p: Planned, spentUsd: number): { posts: number; usd: number | null; tokens: number } {
   const settings = p.reader;
   // Neither what it read before nor what Jev refused is read.
   const sampled = [...p.ordered.selected.slice(0, p.sizes.selected), ...p.ordered.left_out.slice(0, p.sizes.leftOut)].filter(
     ({ postId }) => !p.read.drawn.has(postId) && !p.read.searched.has(postId) && !p.lost.has(postId),
   );
-  if (!settings || sampled.length === 0) return { posts: 0, usd: 0 };
+  if (!settings || sampled.length === 0) return { posts: 0, usd: 0, tokens: 0 };
   const most = mostPosts(settings.model, p.limited, p.leftPosts);
-  if (most !== undefined) return { posts: Math.min(sampled.length, most), usd: 0 };
-  if (!p.readerPrice) return { posts: Math.min(sampled.length, UNPRICED_POSTS), usd: null };
+  if (most !== undefined) {
+    const posts = Math.min(sampled.length, most);
+    return { posts, usd: 0, tokens: readingUsd(sampled.slice(0, posts), p.postQuestion, tokenPrice(settings.model), settings.postsPerRequest, settings.effort) };
+  }
+  if (!p.readerPrice) return { posts: Math.min(sampled.length, UNPRICED_POSTS), usd: null, tokens: 0 };
   const all = readingUsd(sampled, p.postQuestion, p.readerPrice, settings.postsPerRequest, settings.effort);
   const usd = Math.min(all, budgetOf({ ...p, spentUsd }));
-  return { posts: Math.floor((sampled.length * usd) / all), usd };
+  return { posts: Math.floor((sampled.length * usd) / all), usd, tokens: 0 };
+}
+
+/** The tokens of a check on the subscription: the search words' suggestion and the reading. Jev's part takes none. */
+function tokensOfCheck(p: Planned, reading: { tokens: number }): number {
+  const words = p.search.ask ? suggestionUsd(p.search.ask, tokenPrice(defaultReader())) : 0;
+  return Math.round(words + reading.tokens);
 }
 
 export function estimateScopeCheck(selectionId: Id, request: CheckRequest, price: Price | null, chatPrice: Price | null, readerPrice: Price | null = null): { ok: true; estimate: ScopeEstimate } | Refusal {
@@ -344,22 +357,24 @@ export function estimateScopeCheck(selectionId: Id, request: CheckRequest, price
       requests: asked.count,
       costUsd: jevUsd === null || reading.usd === null ? null : jevUsd + reading.usd,
       readsUpTo: reading.posts,
+      ...expectedOf(tokensOfCheck(p, reading)),
       smaller: p.sizes.smaller,
       blocked: blocker(p.cfg),
     },
   };
 }
 
-/** The dollars the posts of a larger sample that aren't answered yet would cost, with the check's own words. */
-export function costOfLarger(check: CheckRecord, size: { selected: number; leftOut: number }, price: Price | null, chatPrice: Price | null, readerPrice: Price | null = null): number | null {
+/** What the posts of a larger sample that aren't answered yet would cost, with the check's own words. */
+export function costOfLarger(check: CheckRecord, size: { selected: number; leftOut: number }, price: Price | null, chatPrice: Price | null, readerPrice: Price | null = null): { costUsd: number | null; tokens?: number; readsUpTo?: number } {
   const { words = [], commonToo } = storedSearch(check) ?? {};
   const own = words.length > 0 ? { words, commonToo } : {};
   const p = plan(check.selectionId, { question: check.question, columns: check.columns, postQuestion: check.postQuestion, seed: check.seed, ...size, ...own }, price, chatPrice, readerPrice);
   const sampleUsd = p.requests.cost(p.sizes.selected, p.sizes.leftOut);
-  if (sampleUsd === null) return null;
+  if (sampleUsd === null) return { costUsd: null };
   const jevUsd = sampleUsd + (p.searchUsd ?? 0);
   const reading = readingAtMost(p, jevUsd);
-  return reading.usd === null ? null : jevUsd + reading.usd;
+  const tokens = tokensOfCheck(p, reading);
+  return { costUsd: reading.usd === null ? null : jevUsd + reading.usd, ...expectedOf(tokens), ...(reading.tokens > 0 ? { readsUpTo: reading.posts } : {}) };
 }
 
 /** The check to show of these, the newest first: the running one, else the newest with a result, else the newest. */

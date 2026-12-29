@@ -1,3 +1,4 @@
+import type { ScopeEstimate } from '../../src/shared/scopeCheck.js';
 // The second model refuses or the server stops, while a question's check is read (#68, the last review):
 // Jev's result stays, the reason is said, and what was paid for is asked again by nobody.
 
@@ -289,6 +290,23 @@ describe('the second model of a question’s check on the Claude subscription', 
     await start(selectionId, { selected: 300, leftOut: 200 });
     await t.settled();
     expect(postsSent(claude)).toBe(300);
+  });
+
+  it('says before the start the tokens of at most 60 posts, and of at most 300 for a larger sample', async () => {
+    const { selectionId } = await many();
+    t.gate.reset();
+    t.gate.jevSays = 0.5;
+    const estimate = (await t.call('POST', `/api/selections/${selectionId}/scope-checks/estimate`, question)).body.estimate as ScopeEstimate;
+    expect(estimate.readsUpTo).toBe(60);
+    // At least what the second model writes about 60 posts.
+    expect(estimate.tokens!).toBeGreaterThan(60 * 150);
+    claude.play({ answers: [SEARCH_WORDS, NONE_MATCHES] });
+    const first = await start(selectionId);
+    await t.settled();
+    const { larger } = await view(first.checkId);
+    expect(larger.readsUpTo).toBeGreaterThan(0);
+    expect(larger.readsUpTo).toBeLessThanOrEqual(300);
+    expect(larger.tokens).toBeGreaterThan(larger.readsUpTo! * 150);
   });
 
   it('leaves Jev two thirds of the dollar limit, though the second model costs none of it', async () => {

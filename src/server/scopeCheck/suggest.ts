@@ -40,7 +40,7 @@ export function suggestRequest(postQuestion: string, posts: GroupablePost[], see
 
 /** The most the request can cost. */
 export const suggestionUsd = (request: { system: string; user: string }, price: Price | null): number =>
-  price ? (roughTokens(request.system + request.user) * price.prompt + MAX_TOKENS * price.completion) / 1_000_000 : UNKNOWN_USD;
+  price ? (roughTokens(request.system + request.user) * price.prompt + MAX_TOKENS * price.completion) / 1_000_000 + (price.perRequest ?? 0) : UNKNOWN_USD;
 
 export interface Suggestion {
   /** The words that can stand; null when the model couldn't be asked. */

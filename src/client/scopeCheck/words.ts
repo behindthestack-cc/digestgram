@@ -1,14 +1,16 @@
 import { formatNumber, formatUsd } from '../../shared/format';
 import { madeAgain, type ScopeCheckView, type ScopeEstimate } from '../../shared/scopeCheck';
+import { withExpected } from '../../shared/subscription';
 import { countWords } from '../../shared/words';
 
 /** What starting costs, in words. */
-export function costWords(estimate: (Pick<ScopeEstimate, 'costUsd'> & { readsUpTo?: number }) | null): string {
+export function costWords(estimate: (Pick<ScopeEstimate, 'costUsd' | 'tokens'> & { readsUpTo?: number }) | null): string {
   if (!estimate) return 'working out the cost…';
   if (estimate.costUsd === null) return 'cost unknown';
   const cost = formatUsd(estimate.costUsd);
   // With a reading after Jev the figure is the most it takes: it reads no more than that pays for.
-  return /^\d|^\$/.test(cost) ? `${estimate.readsUpTo ? 'at most' : 'about'} ${cost}` : cost;
+  const dollars = /^\d|^\$/.test(cost) ? `${estimate.readsUpTo ? 'at most' : 'about'} ${cost}` : cost;
+  return withExpected(estimate.costUsd === 0 && estimate.tokens ? null : dollars, estimate);
 }
 
 /** Whether a check that ended is worth starting anew: it has no result, or the second model couldn’t read it all. */

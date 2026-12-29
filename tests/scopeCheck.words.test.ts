@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { groupEstimate } from '../src/server/scopeCheck/estimate.js';
 import { measurementOf } from '../src/server/scopeCheck/view.js';
+import { costWords } from '../src/client/scopeCheck/words.js';
 import { exampleHeading, numbersSentence, rangeMeans, postsToRead, rareSentence, readingSentence, resultSentence, shownExamples, wideSentence } from '../src/shared/scopeCheckWords.js';
 import { type GroupView, type ScopeMeasurement, type ScopeReading, type ScopeResult } from '../src/shared/scopeCheck.js';
 
@@ -13,6 +14,16 @@ function measurement(selected: [number, number, number], leftOut: [number, numbe
   const share = a.high + b.high === 0 ? null : { low: a.low / (a.low + b.high || 1), high: a.high / (a.high + b.low || 1), point: null };
   return { state: 'measured', selected: a, leftOut: b, share, results };
 }
+
+describe('what the button of a check says it costs', () => {
+  it.each([
+    ['Jev’s dollars and the tokens', { costUsd: 0.02, readsUpTo: 60, tokens: 30_000 }, 'at most $0.02 · about 30,000 tokens on your Claude subscription'],
+    ['only the tokens where Jev is asked nothing', { costUsd: 0, readsUpTo: 60, tokens: 30_000 }, 'about 30,000 tokens on your Claude subscription'],
+    ['the dollars alone on OpenRouter', { costUsd: 0.02, readsUpTo: 60 }, 'at most $0.02'],
+  ])('%s', (_name, estimate, words) => {
+    expect(costWords(estimate)).toBe(words);
+  });
+});
 
 describe('the words of a check', () => {
   it('leads with the range when the check is not sure, and names what is left', () => {
