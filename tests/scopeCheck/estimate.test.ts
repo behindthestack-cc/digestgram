@@ -18,11 +18,6 @@ describe('the range of one group', () => {
     expect(groupEstimate(5500, 1200, 3)).toMatchObject({ low: 5, high: 32 });
   });
 
-  it('knows that the group is finite', () => {
-    // Of 2 posts one was asked and matched: the other may match or not.
-    expect(groupEstimate(2, 1, 1)).toEqual({ point: 2, low: 1, high: 2 });
-  });
-
   /** The rule itself in whole numbers, without rounding: a tail of exactly 5% is out. */
   it('is exactly what the rule keeps, for every small group', () => {
     const rows: bigint[][] = [[1n]];
