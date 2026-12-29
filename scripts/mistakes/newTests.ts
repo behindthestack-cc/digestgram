@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createVitest, type Vitest } from 'vitest/node';
 import { FOLDER, PROCESSES, takePlaces } from '../../tests/helpers/places.js';
-import { mistakesIn, ORDER, reach, STATUS, strykerSettings, testKey, testsOf, type Outcome, type Planned } from './stryker.js';
+import { end, mistakesIn, ORDER, reach, STATUS, strykerSettings, testKey, testsOf, type Outcome, type Planned } from './stryker.js';
 import { place, type Result } from './result.js';
 
 /** A ticket with this many new tests or fewer is read by hand (#239, D18). */
@@ -134,16 +134,6 @@ function ranges(numbers: number[]): string {
     else out.push([n, n]);
   }
   return out.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(', ');
-}
-
-/** Ends Stryker and every process it started: they are one group. */
-function end(child: ChildProcess | undefined) {
-  if (!child?.pid) return;
-  try {
-    process.kill(-child.pid, 'SIGKILL');
-  } catch {
-    // All of them are gone.
-  }
 }
 
 /** What Stryker said until it ended or was stopped. */

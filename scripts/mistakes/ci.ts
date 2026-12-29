@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { createVitest } from 'vitest/node';
+import { dropChanceHits } from './alone.js';
 import { kindsOf, mistakesIn, RANK, reach, readReport, STATUS, strykerSettings, testKey, testsOf, type Planned, type Report } from './stryker.js';
 import { summary, testName, type Mistake, type Result, type Status } from './result.js';
 
@@ -180,7 +181,7 @@ async function plan() {
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `parts=${JSON.stringify(parts.map((_, i) => i + 1))}\n`);
 }
 
-function part(n: number) {
+async function part(n: number) {
   const started = Date.now();
   const planned: Plan = json(`${OUT}/plan.json`);
   const own = planned.parts[n - 1];
@@ -192,7 +193,8 @@ function part(n: number) {
   const picked = planned.mistakes.filter((_, i) => !only || only.includes(i));
   write(picks, picked.map((m) => m.key));
   const report = `${OUT}/report-${n}.json`;
-  const settings = strykerSettings(picked, planned.kinds, report, `${OUT}/sandbox-${n}`, Number(process.env.MISTAKES_CONCURRENCY ?? 4));
+  const atOnce = Number(process.env.MISTAKES_CONCURRENCY ?? 4);
+  const settings = strykerSettings(picked, planned.kinds, report, `${OUT}/sandbox-${n}`, atOnce);
   write(`${OUT}/stryker-${n}.json`, { ...settings, reporters: [...settings.reporters, 'tried'] });
   const tried = path.resolve(OUT, `tried-${n}.jsonl`);
   const log = path.resolve(OUT, `stryker-${n}.log`);
@@ -217,7 +219,9 @@ function part(n: number) {
     run = stryker();
   }
   if (run.status !== 0 || !fs.existsSync(report)) throw new Error(`Stryker broke off in part ${n}.`);
-  write(`${OUT}/part-${n}.json`, { part: n, seconds: (Date.now() - started) / 1000, redOnce, report: json(report) });
+  const checked: Report = json(report);
+  const redAlone = await dropChanceHits(checked, OUT, atOnce);
+  write(`${OUT}/part-${n}.json`, { part: n, seconds: (Date.now() - started) / 1000, redOnce, redAlone, report: checked });
 }
 
 function merge() {
@@ -226,11 +230,13 @@ function merge() {
   const tests: Result['tests'] = planned.tests;
   const parts: Result['parts'] = [];
   const redOnce = [...(planned.redOnce ?? [])];
+  const redAlone = new Set<string>();
   for (const [i, { testFiles, only }] of planned.parts.entries()) {
     const file = `${OUT}/part-${i + 1}.json`;
     if (!fs.existsSync(file)) throw new Error(`Part ${i + 1} of ${planned.parts.length} has no result: the run broke off.`);
-    const { seconds, report, redOnce: red }: { seconds: number; report: Report; redOnce?: string[] } = json(file);
+    const { seconds, report, redOnce: red, redAlone: chance }: { seconds: number; report: Report; redOnce?: string[]; redAlone: string[] } = json(file);
     redOnce.push(...(red ?? []));
+    for (const t of chance) redAlone.add(t);
     parts.push({ part: i + 1, seconds, testFiles });
     const { own, outcomes } = readReport(report, tests);
     const here = new Set(own.values());
@@ -273,6 +279,7 @@ function merge() {
     tests,
     mistakes,
     ...(redOnce.length && { redOnce }),
+    ...(redAlone.size && { redAlone: [...redAlone].sort() }),
   };
   write(`${OUT}/result.json`, result);
   console.log(summary(result));
@@ -280,6 +287,6 @@ function merge() {
 
 const [step, arg] = process.argv.slice(2);
 if (step === 'plan') await plan();
-else if (step === 'part') part(Number(arg));
+else if (step === 'part') await part(Number(arg));
 else if (step === 'merge') merge();
 else throw new Error('Use: ci.ts plan | part <n> | merge');
