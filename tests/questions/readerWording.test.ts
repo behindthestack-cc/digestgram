@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { DEFAULT_INSTRUCTIONS, READER_TEMPERATURE, READER_WORDING } from '../src/server/questions/prompt.js';
-import { PART_POSTS } from '../src/server/readers/limits.js';
-import { requestsFor } from '../src/server/questions/task.js';
-import type { ReaderPost } from '../src/server/readers/split.js';
-import { recorded, type QuestionSnapshot } from '../src/server/snapshot.js';
+import { DEFAULT_INSTRUCTIONS, READER_TEMPERATURE, READER_WORDING } from '../../src/server/questions/prompt.js';
+import { PART_POSTS } from '../../src/server/readers/limits.js';
+import { requestsFor } from '../../src/server/questions/task.js';
+import type { ReaderPost } from '../../src/server/readers/split.js';
+import { recorded, type QuestionSnapshot } from '../../src/server/snapshot.js';
 
 /**
  * What a reader is asked has a number (#104), as what a digest's models are asked has. The snapshot

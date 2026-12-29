@@ -738,8 +738,13 @@
       "count": 1
     }
   },
-  "tests/questions.api.test.ts": {
+  "tests/questions/reading.api.test.ts": {
     "unicorn/no-useless-spread": {
+      "count": 1
+    }
+  },
+  "tests/questions/trials.api.test.ts": {
+    "no-unused-vars": {
       "count": 1
     }
   },
@@ -764,11 +769,6 @@
     }
   },
   "tests/scopeCheck.words.test.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/trials.api.test.ts": {
     "no-unused-vars": {
       "count": 1
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkAnswer } from '../src/server/questions/answer.js';
-import type { Column } from '../src/shared/questions.js';
+import { checkAnswer } from '../../src/server/questions/answer.js';
+import type { Column } from '../../src/shared/questions.js';
 
 /** What code makes of a reader's answer (#104): the model is never believed about a quote or a value. */
 

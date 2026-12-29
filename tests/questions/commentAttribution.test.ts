@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { checkAnswer } from '../src/server/questions/answer.js';
-import { entriesOf, type SetComment } from '../src/server/readers/entries.js';
-import type { ReaderPost } from '../src/server/readers/split.js';
+import { checkAnswer } from '../../src/server/questions/answer.js';
+import { entriesOf, type SetComment } from '../../src/server/readers/entries.js';
+import type { ReaderPost } from '../../src/server/readers/split.js';
 
 /** Which text a quote is of (#125): never one that doesn't hold it. The reader's answer is untrusted. */
 

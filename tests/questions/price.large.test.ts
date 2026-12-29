@@ -1,10 +1,10 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { CombineWorld, SeedPost } from './helpers/combineWorld.js';
-import { longestBlock } from './helpers/longestBlock.js';
-import { key } from './helpers/mergeWorld.js';
-import { combineWorldInMemory, expectShortBlock } from './helpers/shortBlock.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import type { CombineWorld, SeedPost } from '../helpers/combineWorld.js';
+import { longestBlock } from '../helpers/longestBlock.js';
+import { key } from '../helpers/mergeWorld.js';
+import { combineWorldInMemory, expectShortBlock } from '../helpers/shortBlock.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 /** The price and the start of a question and of a trial on a large selection, on a file, while the server goes on answering (#170). */
 
@@ -54,14 +54,14 @@ function comment(selectionId: string, collectionId: string): void {
 
 beforeAll(async () => {
   w = await combineWorldInMemory(async () => {
-    const { registerQuestions } = await import('../src/server/questions/routes.js');
-    const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
-    const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
-    const { registerCombine } = await import('../src/server/combined/routes.js');
+    const { registerQuestions } = await import('../../src/server/questions/routes.js');
+    const { registerQuestionForm } = await import('../../src/server/questions/formRoutes.js');
+    const { registerTrials } = await import('../../src/server/questions/trialRoutes.js');
+    const { registerCombine } = await import('../../src/server/combined/routes.js');
     return appOf(registerQuestions(noCheck), registerQuestionForm, registerTrials, registerCombine);
   });
-  const llm = await import('../src/server/llm.js');
-  const { llm: config } = (await import('../src/server/config.js')).getConfig();
+  const llm = await import('../../src/server/llm.js');
+  const { llm: config } = (await import('../../src/server/config.js')).getConfig();
   vi.spyOn(llm, 'listModels').mockResolvedValue({
     chat: [config.readerModel || config.filterModel, config.reconcilerModel || config.writerModel].map((id) => ({ id, name: id, contextLength: 100_000, promptPrice: 0.1, completionPrice: 0.4, description: '' })),
     decisions: [],
@@ -77,7 +77,7 @@ beforeAll(async () => {
   const [a, b] = ['e', 'f'].map((name) => w.select(w.collection(project, { posts }), name, { kept })) as [string, string];
   starts.combined = [(await w.combine(a, b, 'either')).id];
   // No model is asked: what the start of a run does after its answer is the job's, not the request's.
-  const { setSecret } = await import('../src/server/secrets.js');
+  const { setSecret } = await import('../../src/server/secrets.js');
   setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   vi.spyOn(llm, 'chat').mockImplementation(() => new Promise(() => {}));
   vi.spyOn(llm, 'decide').mockImplementation(() => new Promise(() => {}));
@@ -138,10 +138,10 @@ describe('the price of a refresh’s question on 15,000 surviving posts', () => 
     const id = w.select(collection, 'refreshed', { kept: posts.map(key) });
     const small = w.select(collection, 'small', { kept: posts.slice(0, 1).map(key) });
     const { projectId } = w.db.selectionRecord(id)!;
-    const { snapshotFor } = await import('../src/server/questions/snapshotFor.js');
+    const { snapshotFor } = await import('../../src/server/questions/snapshotFor.js');
     const snapshot = snapshotFor({ question: QUESTION, columns: [] }, w.db.getProject(projectId)!, small);
-    const { newStep } = await import('../src/server/refresh/types.js');
-    const { beginQuestion } = await import('../src/server/refresh/questionAgain.js');
+    const { newStep } = await import('../../src/server/refresh/types.js');
+    const { beginQuestion } = await import('../../src/server/refresh/questionAgain.js');
     const spec = { kind: 'question' as const, of: { id: 'an_earlier', name: 'Earlier', createdAt: '2026-01-01' }, oldSelectionId: 'sel_earlier', snapshot };
     // Less was shown before the start than it costs now, so it asks.
     const step = newStep('Question', spec, { most: 0.000001, expected: 0.000001 });
