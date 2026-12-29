@@ -16,10 +16,6 @@ describe('the request of a scope check', () => {
     const sum = createHash('sha256').update(JSON.stringify([state, request.questions])).digest('hex');
     expect([SCOPE_WORDING, sum]).toEqual([1, '36c27d3ad2cef9aad2c7aa839ef57c52be27aa433d18f371f9f3edf3fb9a740f']);
   });
-
-  it('asks one yes-or-no question for each post, without signal or kind', () => {
-    expect(Object.keys(request.questions)).toEqual(['help_p0']);
-  });
 });
 
 describe('the question for the posts', () => {
