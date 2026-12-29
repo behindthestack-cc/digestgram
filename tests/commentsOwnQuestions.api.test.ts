@@ -343,6 +343,13 @@ describe('a question added to a finished set', () => {
     expect(refused).toMatchObject({ status: 400, body: { error: 'The question needs at least 2 different options. Add one, or make it a yes/no question.' } });
   });
 
+  it('is refused when the set has no comment that Jev can be asked about, and nothing is stored', async () => {
+    const s = await selection([post([''])]);
+    const { setId } = await t.fetchComments(s.selectionId);
+    expect(await t.json('POST', `/api/comments/${setId}/questions`, violence)).toMatchObject({ status: 400, body: { error: 'This set has no comment that Jev can be asked about.' } });
+    expect((await setOf(setId)).questions).toEqual([]);
+  });
+
   it('keeps the limit of ten, and stores nothing when Jev can’t be asked', async () => {
     const s = await selection([post(['one'])]);
     const ten = Array.from({ length: 10 }, (_, i) => ({ kind: 'yesno' as const, words: `Question ${i}?`, options: [] }));

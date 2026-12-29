@@ -93,14 +93,27 @@ describe('a server that cuts a jump short', () => {
     expect(channel).toBeTruthy();
   });
 
-  it('under "most reactions" changes nothing about what is chosen', async () => {
+  it('is noticed also when only the jump to the last block was cut short', async () => {
+    // Two comments are the newest and the oldest: one jump, and nothing after it that would say where it was.
+    const { selectionId, id } = await selection([{ msgId: 1, comments: 1000, thread: { ...plain(1000), jumpShortfall: 300 } }]);
+    const { setId } = await t.fetchComments(selectionId, { perPost: 2 });
+    expect((await all(setId, id(1))).map((c) => c.text)).toEqual(['Comment 999', 'Comment 0']);
+  });
+
+  /** Of 2,000 comments the two with reactions are chosen, however much too early the jump to the oldest 1,000 begins. */
+  async function mostWithJumpCutShort(short: number) {
     const { selectionId, id } = await selection([
-      { msgId: 1, comments: 2000, thread: { ...plain(2000, (i) => ({ reactions: i === 990 || i === 5 ? [9] : [] })), jumpShortfall: 300 } },
+      { msgId: 1, comments: 2000, thread: { ...plain(2000, (i) => ({ reactions: i === 990 || i === 5 ? [9] : [] })), jumpShortfall: short } },
     ]);
     const { setId, set } = await t.fetchComments(selectionId, { choose: 'most', perPost: 2 });
     expect(await places(setId, id(1))).toEqual([990, 5]);
     expect(set.posts[0]).toMatchObject({ pool: 1000, total: 2000 });
-  });
+  }
+
+  it('under "most reactions" changes nothing about what is chosen', () => mostWithJumpCutShort(300));
+
+  // Cut short by little, the first page reaches into the oldest 1,000, so its places have to be put right.
+  it('by less than a page under "most reactions" keeps the places of the comments right', () => mostWithJumpCutShort(30));
 });
 
 describe('most reactions or replies', () => {
@@ -210,13 +223,23 @@ describe('two sets with different settings', () => {
 describe('a thread that changed since the walk', () => {
   it.each(['spread', 'newest', 'most'] as const)('for %s goes by the number of the first answer', async (way) => {
     const { selectionId, id } = await selection([{ msgId: 1, comments: 900, thread: plain(1500) }]);
+    const before = t.fake.requests().length;
     const { set, setId } = await t.fetchComments(selectionId, { choose: way });
+    // The newest are one page, which the first request brought whatever the walk had counted.
+    if (way === 'newest') expect(gets(before)).toHaveLength(1);
     const stored = await places(setId, id(1));
     expect(set.posts[0]).toMatchObject({ read: 100, total: 1500 });
     if (way === 'spread') expect(stored).toEqual(spreadPlaces(1500));
     if (way === 'newest') expect(stored).toEqual(range(1400, 100));
     if (way === 'most') expect(stored.every((p) => p < 1000)).toBe(true);
     if (way === 'most') expect(set.posts[0].pool).toBe(1000);
+  });
+
+  it('that grew to just over a page still has the oldest comments in its spread', async () => {
+    // The first page was to hold all of the 90; of the 130 it ends inside the fourth block.
+    const { selectionId, id } = await selection([{ msgId: 1, comments: 90, thread: plain(130) }]);
+    const { setId } = await t.fetchComments(selectionId);
+    expect(await places(setId, id(1))).toEqual(spreadPlaces(130));
   });
 
   it.each(['spread', 'most'] as const)('for %s that shrank is chosen from what is there', async (way) => {
@@ -226,6 +249,34 @@ describe('a thread that changed since the walk', () => {
     expect(await places(setId, id(1))).toHaveLength(100);
     if (way === 'most') expect(set.posts[0].pool).toBe(1000);
     else expect(await places(setId, id(1))).toEqual(spreadPlaces(1200));
+  });
+
+  it('that shrinks while it is read is read to its end, not asked for past it forever', async () => {
+    const { selectionId, id, channel } = await selection([{ msgId: 1, comments: 1000, thread: plain(1000) }]);
+    let removed = false;
+    t.fake.beforeRequest((_n, request) => {
+      // After the first block, all but the newest 100 go: the next jump lands past the end.
+      if (request.msgId !== 1 || removed || !request.offsetId || t.fake.threadIds(channel, 1).length < 1000) return;
+      removed = true;
+      for (const gone of t.fake.threadIds(channel, 1).slice(0, 900)) t.fake.remove(channel, 1, gone);
+    });
+    const { run, set, setId } = await t.fetchComments(selectionId);
+    expect(run.status).toBe('done');
+    expect(set.posts[0].state).toBe('read');
+    expect((await all(setId, id(1))).length).toBeGreaterThan(20);
+  });
+
+  it('that loses everything older than a page while it is read ends after one more request', async () => {
+    const { selectionId, id, channel } = await selection([{ msgId: 1, comments: 300, thread: plain(300) }]);
+    t.fake.beforeRequest((_n, request) => {
+      if (request.msgId !== 1 || !request.offsetId || t.fake.threadIds(channel, 1).length < 300) return;
+      for (const gone of t.fake.threadIds(channel, 1).slice(0, 200)) t.fake.remove(channel, 1, gone);
+    });
+    const before = t.fake.requests().length;
+    const { run, setId } = await t.fetchComments(selectionId, { choose: 'newest', perPost: 300 });
+    expect(run.status).toBe('done');
+    expect(await all(setId, id(1))).toHaveLength(100);
+    expect(gets(before)).toHaveLength(2);
   });
 
   it.each(['spread', 'newest', 'most'] as const)('for %s, with comments that arrive and go between any two requests, has none twice', async (way) => {
@@ -280,6 +331,14 @@ describe('posts without a stored number of comments', () => {
     expect(set.posts.map((p: CommentPostView) => p.msgId)).toEqual([2, 4]);
     expect(estimate).toMatchObject({ posts: 2, atMost: true });
     expect(t.fake.requests().length - before).toBeLessThanOrEqual(estimate.requests);
+  });
+
+  it('take no more posts than wanted when one of them can’t be asked, and list that one last', async () => {
+    const { selectionId } = await selection([old(1, 3), old(2, 9), old(3, 5), { msgId: 4, comments: 7, thread: plain(7) }]);
+    // After the search for the channel the newest post without a number is asked first.
+    t.fake.failRequest(t.fake.requests().length + 2, 'MSG_ID_INVALID');
+    const { set } = await t.fetchComments(selectionId, { posts: 'most', most: 1 });
+    expect(set.posts.map((p: CommentPostView) => [p.msgId, p.state])).toEqual([[2, 'read'], [3, 'none']]);
   });
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { planned } from '../src/server/comments/choose.js';
 import { estimate } from '../src/server/comments/estimate.js';
-import { blocksOf, capOf, requestsFor } from '../src/server/comments/plan.js';
+import { blocksOf, capOf, reading, requestsFor } from '../src/server/comments/plan.js';
 import type { PostToRead } from '../src/server/db/comments.js';
 import type { CommentChoice } from '../src/shared/comments.js';
 
@@ -71,6 +71,16 @@ describe('the requests of a post', () => {
     expect(requests.slice(1)).toEqual(Array.from({ length: 9 }, () => ({ addOffset: 0, limit: 100 })));
   });
 
+  it('stop when an answer brings nothing older than the one before', () => {
+    const post = reading('newest', 300, limits({ perPost: 300 }));
+    const page = (offsetRank: number) => ({ count: 300, comments: [], offsetRank, length: 100, lastId: 201, older: true });
+    post.next();
+    post.take(page(0));
+    post.next();
+    post.take(page(100));
+    expect(post.next()).toBeNull();
+  });
+
   it('are whole pages when everything is wanted', () => {
     expect(requestsFor('spread', 150, limits({ perPost: 200 }))).toEqual([{ addOffset: 0, limit: 100 }, { addOffset: 0, limit: 100 }]);
     expect(requestsFor('newest', 1000, limits({ perPost: 1000 }))).toHaveLength(10);
@@ -101,6 +111,14 @@ describe('the estimate where numbers of comments are missing', () => {
     const c = choice({ total: 77 });
     expect(sent(posts, new Map([[2, 4607]]), c)).toBe(7);
     expect(estimate(posts, c, 1).requests).toBeGreaterThanOrEqual(7);
+  });
+
+  it('counts each channel once, and none whose posts the limit for the whole fetch leaves out', () => {
+    const inChannel = (postId: number, comments: number | null, channelTgId: string) => ({ ...post(postId, comments), channelTgId });
+    // The first post takes the whole limit, so the other channel is never asked for.
+    expect(estimate([inChannel(1, 90, '1'), inChannel(2, 80, '2')], choice({ total: 90 }), 1).requests).toBe(2);
+    // Two channels and two numbers to ask for, then five blocks for each post.
+    expect(estimate([inChannel(3, null, '3'), inChannel(4, null, '4')], choice(), 1).requests).toBe(2 + 2 + 2 * 5);
   });
 
   it.each(['spread', 'newest', 'most'] as const)('for %s is no less than what is sent, whatever the numbers turn out to be', (choose) => {
