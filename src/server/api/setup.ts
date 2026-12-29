@@ -5,11 +5,12 @@ import { z } from 'zod';
 import { globalEffort, plannerEffort, readerEffort, reconcilerEffort, readGlobalSettings, writeGlobalSettings } from '../appSettings.js';
 import { getConfig, publicConfig } from '../config.js';
 import { listModels, verifyKey } from '../llm.js';
+import { askClaudeCode, claudeCodeInstall, type ClaudeFailure } from '../models/claudeCode.js';
 import { getSecret, maskSecret, openRouterKey, setSecret, telegramCredentials } from '../secrets.js';
 import * as tg from '../telegram.js';
 import { errorMessage } from '../util.js';
 import { appVersion } from '../version.js';
-import type { SetupStatus } from '../../shared/types.js';
+import type { ClaudeCodeStatus, SetupStatus } from '../../shared/types.js';
 import { fail } from '../http/fail.js';
 
 async function status(): Promise<SetupStatus> {
@@ -45,7 +46,40 @@ async function status(): Promise<SetupStatus> {
   };
 }
 
+const NOT_ANSWERING: Record<Exclude<ClaudeFailure, 'not-installed' | 'not-logged-in'>, 'outdated' | 'refused' | 'paid-login' | 'no-reply'> = {
+  'unknown-option': 'outdated',
+  refused: 'refused',
+  'paid-login': 'paid-login',
+  timeout: 'no-reply',
+  failed: 'no-reply',
+};
+
+/** What can be said of Claude Code without asking a model. */
+async function claudeCode(): Promise<ClaudeCodeStatus> {
+  const install = await claudeCodeInstall();
+  if (install.found === 'logged-in') return { state: 'untested', plan: install.plan };
+  if (install.found === 'logged-out') return { state: 'not-logged-in', plan: null };
+  if (install.found === 'not-installed') return { state: 'not-installed', plan: null };
+  return { state: 'not-answering', why: install.found === 'outdated' ? 'outdated' : 'no-reply', plan: null };
+}
+
+/** Proves the connection with one tiny request, because Claude Code reports "logged in" for any token. */
+async function testClaudeCode(): Promise<ClaudeCodeStatus> {
+  const before = await claudeCode();
+  if (before.state !== 'untested') return before;
+  const reply = await askClaudeCode({ system: 'Answer with the one word ok.', prompt: 'ok?', model: 'claude-haiku-5-5', timeoutMs: 60_000 });
+  const { plan } = before;
+  if (reply.ok) return { state: 'working', plan };
+  if (reply.failure === 'not-installed') return { state: 'not-installed', plan };
+  if (reply.failure === 'not-logged-in') return { state: 'not-logged-in', plan };
+  return { state: 'not-answering', why: NOT_ANSWERING[reply.failure], plan };
+}
+
 export function registerSetup(app: FastifyInstance): void {
+  // A route of its own: the answers of /api/status are recorded, and it is polled.
+  app.get('/api/setup/claude-code', async (_req, reply) => reply.send(await claudeCode()));
+  app.post('/api/setup/claude-code/test', async (_req, reply) => reply.send(await testClaudeCode()));
+
   // ---------------------------------------------------------------- status & setup
   app.get('/api/status', async (_req, reply) => reply.send(await status()));
   app.get('/api/version', async (_req, reply) => reply.send({ version: appVersion() }));

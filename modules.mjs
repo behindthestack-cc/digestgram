@@ -11,7 +11,7 @@ export const levels = [
     { name: 'database', files: ['db/', 'db.ts', 'sqlite.ts', 'config.ts', 'snapshot*.ts'] },
   ],
   [{ name: 'settings', files: ['secrets.ts', 'appSettings.ts'] }],
-  [{ name: 'models', files: ['llm.ts', 'structuredChat.ts', 'usage.ts', 'outputLimit.ts', 'writerLimit.ts', 'failureWords.ts', 'models/'], entries: ['llm.ts', 'structuredChat.ts', 'usage.ts', 'outputLimit.ts', 'writerLimit.ts', 'failureWords.ts', 'models/mostOutput.ts'] }],
+  [{ name: 'models', files: ['llm.ts', 'structuredChat.ts', 'usage.ts', 'outputLimit.ts', 'writerLimit.ts', 'failureWords.ts', 'models/'], entries: ['llm.ts', 'structuredChat.ts', 'usage.ts', 'outputLimit.ts', 'writerLimit.ts', 'failureWords.ts', 'models/claudeCode.ts', 'models/mostOutput.ts'] }],
   [
     { name: 'http', files: ['http/'] },
     { name: 'runs', files: ['runs.ts', 'runs/'], entries: ['runs.ts'] }, // imports no feature (ADR 0010)
