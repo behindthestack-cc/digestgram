@@ -1,0 +1,136 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { asked, asks, broken, call, db, llm, refresh, walked } from './helpers/refreshApp.js';
+import { waitForRun } from './fixtures/bubble.js';
+import { appOf, noCheck } from './helpers/appOf.js';
+import { switchChatModels } from '../src/server/appSettings.js';
+
+/** A job keeps the models it began with, however the switch is flipped meanwhile (#176). */
+
+asks(async () => {
+  const { registerProjects } = await import('../src/server/api/projects.js');
+  const { registerStartRun } = await import('../src/server/api/startRun.js');
+  const { registerRuns } = await import('../src/server/api/runs.js');
+  const { registerAnalyses } = await import('../src/server/analyses/routes.js');
+  const { registerDigests } = await import('../src/server/analyses/digestRoutes.js');
+  const { registerQuestions } = await import('../src/server/questions/routes.js');
+  const { registerPrompts } = await import('../src/server/api/prompts.js');
+  const { registerRefresh } = await import('../src/server/refresh/routes.js');
+  return appOf(registerProjects, registerStartRun, registerRuns, registerAnalyses, registerDigests, registerQuestions(noCheck), registerPrompts, registerRefresh);
+});
+
+/** The requests to a model, as the id each was made with. */
+let models: string[] = [];
+/** Runs once, at the next request to a model, and once at the next list of models, which planning asks for. */
+let atRequest: (() => void) | null = null;
+let atPlanning: (() => void) | null = null;
+
+/** A model on the subscription is answered as the fake answers the OpenRouter model in its place. */
+function standingFor(opts: { model: string; system?: string; user: string }): string {
+  if (!opts.model.startsWith('claude-subscription/')) return opts.model;
+  if (opts.system?.startsWith('You are the filtering editor') || opts.system?.startsWith('You are a proofreader')) return 'test/filter';
+  if (opts.model.includes('haiku')) return 'test/reader';
+  return opts.user.includes('"findings"') ? 'test/reconciler' : 'test/writer';
+}
+
+beforeAll(() => {
+  const chat = vi.mocked(llm.chat).getMockImplementation()!;
+  vi.mocked(llm.chat).mockImplementation(async (opts) => {
+    models.push(opts.model);
+    atRequest?.();
+    atRequest = null;
+    return chat({ ...opts, model: standingFor(opts) });
+  });
+  const list = vi.mocked(llm.listModels).getMockImplementation()!;
+  vi.mocked(llm.listModels).mockImplementation(async (force) => {
+    atPlanning?.();
+    atPlanning = null;
+    return list(force);
+  });
+});
+
+const done = async (runId: string) => {
+  const run = await waitForRun(db, runId);
+  expect(run.status, run.error ?? '').toBe('done');
+  return run;
+};
+const post = async (url: string, payload: object = {}) => {
+  const res = await call<{ runId: string }>('POST', url, payload);
+  expect(res.status, JSON.stringify(res.body)).toBe(202);
+  return done(res.body.runId);
+};
+
+/** What a case prepares before the switch is set, and the job itself, which makes its requests. */
+type Job = () => Promise<() => Promise<unknown>>;
+
+const jobs: [string, Job][] = [
+  ['a question', async () => {
+    const { selectionId } = await walked();
+    return () => asked(selectionId);
+  }],
+  ['a digest', async () => {
+    const { selectionId } = await walked();
+    return () => post(`/api/selections/${selectionId}/digests`);
+  }],
+  ['a continued digest', async () => {
+    const { projectId } = await walked();
+    broken.during = (what) => {
+      if (what === 'writer') throw Object.assign(new Error('refused'), { status: 402 });
+    };
+    const stopped = await call<{ runId: string }>('POST', `/api/projects/${projectId}/runs`, { thenRun: 'digest' });
+    await waitForRun(db, stopped.body.runId);
+    broken.during = null;
+    return () => post(`/api/runs/${stopped.body.runId}/continue`);
+  }],
+  ['a run with its digest', async () => {
+    const { projectId } = await walked();
+    return () => post(`/api/projects/${projectId}/runs`, { thenRun: 'digest' });
+  }],
+  ['“Run now” with a prompt', async () => {
+    const { projectId } = await walked();
+    const prompt = await call<{ prompt: { id: string } }>('POST', '/api/prompts', { name: `Harbour ${projectId}`, values: { question: 'What is said about the harbour?', columns: [] } });
+    expect(prompt.status, JSON.stringify(prompt.body)).toBeLessThan(300);
+    return async () => {
+      const walk = await post(`/api/projects/${projectId}/runs`, { thenRun: prompt.body.prompt.id });
+      await done(walk.stats.thenRun!.runId!);
+    };
+  }],
+  ['a refresh of a question and a digest', async () => {
+    const { collectionId, selectionId } = await walked();
+    await asked(selectionId);
+    await post(`/api/selections/${selectionId}/digests`);
+    return async () => {
+      const view = await refresh(collectionId);
+      expect(view.state, JSON.stringify(view.steps)).toBe('done');
+    };
+  }],
+];
+
+const onClaudeIds = () => models.filter((m) => m.startsWith('claude-subscription/'));
+
+describe('a job keeps its models when the switch is flipped', () => {
+  it.each(jobs)('%s, flipped to the subscription between planning and its first request', async (_name, job) => {
+    switchChatModels(false);
+    const run = await job();
+    models = [];
+    atRequest = null;
+    atPlanning = () => switchChatModels(true);
+    await run();
+    expect(models.length).toBeGreaterThan(0);
+    expect(onClaudeIds()).toEqual([]);
+  });
+
+  it.each(jobs)('%s, flipped to OpenRouter while it runs', async (_name, job) => {
+    switchChatModels(false);
+    const run = await job();
+    // A digest that is continued, and a refresh, repeat their recorded models: made on OpenRouter, they stay there.
+    const repeats = _name.startsWith('a continued') || _name.startsWith('a refresh');
+    switchChatModels(true);
+    models = [];
+    atPlanning = null;
+    atRequest = () => switchChatModels(false);
+    await run();
+    expect(models.length).toBeGreaterThan(0);
+    if (!repeats) expect(onClaudeIds()).toEqual(models);
+    else expect(onClaudeIds()).toEqual([]);
+  });
+});
