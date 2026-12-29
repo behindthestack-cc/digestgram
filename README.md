@@ -901,7 +901,7 @@ The version work (spec #32) adds these tests. `tests/version.test.ts` covers `ap
 
 A test run that stays green doesn't say what it would miss. `npm run mistakes -- run <module> [source files]` (for example `run comments`) puts small mistakes into the module's code, one per line, and has GitHub run the tests that reach it against each of them; it takes a while, at most 12 machines and one such run at a time. It needs `gh` and a clean working tree, pushes the last commit as a tag `mistakes/<module>/…` (so it becomes public), removes the tag again and saves the result under your temporary folder, or under `--out <folder>`. `comments` gets every kind of mistake, the other modules only comparisons and and/or; texts and object literals are never changed. Tests that only start the app as a process of its own are not seen (`commentsStopped`, `interrupted`, `start.database`, `recorded-start`).
 
-`npm run mistakes -- list <result>` names the mistakes no test noticed, the tests that notice exactly the same ones and those that noticed none by name. `npm run mistakes -- compare <first> <second>` is red (exit 1) when a mistake noticed in the first result is not noticed in the second, and lists what it can't match.
+`npm run mistakes -- list <result>` names the mistakes no test noticed, the tests that notice exactly the same ones and those that noticed none by name. `npm run mistakes -- compare <first> <second>` is red (exit 1) when a mistake noticed in the first result is not noticed in the second, and lists what it can't match. A test that fails now and then can make a mistake look noticed once; check a single lost mistake by hand before you act on it.
 
 ## Live smoke probe
 
