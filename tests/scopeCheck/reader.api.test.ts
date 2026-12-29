@@ -285,6 +285,22 @@ describe('the second model of a question’s check on the Claude subscription', 
     expect(postsSent(claude)).toBe(300);
   });
 
+  it('leaves Jev two thirds of the dollar limit, though the second model costs none of it', async () => {
+    const { selectionId } = await t.walked({ kept: 300, matching: 150, dropped: 600, missed: 60 }, { postsPerChannel: 900 });
+    // Jev so dear that the limit decides how many posts it is asked about.
+    const llm = await import('../../src/server/llm.js');
+    const list = vi.mocked(llm.listModels).getMockImplementation()!;
+    vi.mocked(llm.listModels).mockImplementation(async () => {
+      const { chat, decisions } = await list();
+      return { chat, decisions: decisions.map((m) => ({ ...m, promptPrice: 1 })) };
+    });
+    const { estimate } = (await t.call('POST', `/api/selections/${selectionId}/scope-checks/estimate`, question)).body;
+    vi.mocked(llm.listModels).mockImplementation(list);
+    expect(estimate.smaller).toBe(true);
+    expect(estimate.costUsd).toBeGreaterThan(CHECK_LIMIT_USD / 2);
+    expect(estimate.costUsd).toBeLessThanOrEqual((CHECK_LIMIT_USD * 2) / 3);
+  });
+
   it('keeps all attempts at a check that stopped to one limit of posts, and says why it stopped', async () => {
     const { selectionId } = await many();
     t.gate.reset();
