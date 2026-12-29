@@ -190,7 +190,10 @@ describe('a job while the Claude subscription is used up', () => {
     // A user who changed their plan says so with the test of the connection.
     claude.play({});
     await test();
-    expect((await digest(selectionId)).status).toBe(202);
+    const again = await digest(selectionId);
+    expect(again.status).toBe(202);
+    // Waited for, so that it asks nothing while the next test runs.
+    await ended(again.body.runId);
   });
 
   it('keeps the answer that was paid as extra usage and asks nothing more, also with the stop turned off', async () => {
