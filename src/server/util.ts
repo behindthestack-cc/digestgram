@@ -4,6 +4,9 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+/** An address a page may link: only http and https, as other schemes can run a script. */
+export const isWebUrl = (url: string): boolean => /^https?:\/\//i.test(url);
+
 /**
  * Cut a text to `max` UTF-16 code units, ellipsis included. A cut that would fall inside a
  * surrogate pair (an emoji) drops the whole character: a lone surrogate is invalid Unicode, and
