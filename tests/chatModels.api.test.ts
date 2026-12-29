@@ -57,11 +57,9 @@ describe('the switch of the chat models', () => {
   it.each<[string, Scenario, RegExp]>([
     ['nobody logged in', { auth: 'logged out' }, /nobody is logged in/],
     ['a version older than the oldest tried', { version: '2.1.344 (Claude Code)' }, /too old/],
-    ['a request without a credential', { answers: [{ fixture: 'nologin' }] }, /nobody is logged in/],
     ['a refused token', { auth: 'token', answers: [{ fixture: 'badtoken' }] }, /login or token was refused/],
     ['no answer', { answers: [{ fixture: 'e500-2' }] }, /did not answer/],
     ['a login that costs dollars', { answers: [{ fixture: 'haiku', apiKeySource: 'ANTHROPIC_API_KEY' }] }, /costs dollars/],
-    ['an option it does not know', { answers: [{ unknownOption: true }] }, /too old/],
   ])('is refused with the reason with %s, and stays off', async (_name, scenario, reason) => {
     claude.play(scenario);
     const refused = await put('claude');

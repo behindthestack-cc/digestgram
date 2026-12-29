@@ -218,9 +218,13 @@ describe('the second model of a question’s check', () => {
 describe('a question’s check while the switch of the chat models is flipped', () => {
   let claude: ReturnType<typeof claudeStandIn>;
   let flip: (toClaude: boolean) => void;
+  let isOnClaude: () => boolean;
+  let llm: typeof import('../../src/server/llm.js');
   beforeAll(async () => {
     claude = claudeStandIn();
     flip = (await import('../../src/server/appSettings.js')).switchChatModels;
+    isOnClaude = (await import('../../src/server/appSettings.js')).claudeSwitchedOn;
+    llm = await import('../../src/server/llm.js');
   });
   afterAll(() => {
     flip(false);
@@ -230,21 +234,23 @@ describe('a question’s check while the switch of the chat models is flipped', 
   it.each([
     ['OpenRouter', false],
     ['the Claude subscription', true],
-  ] as const)('asks %s, where it began, also when flipped before the second model’s first request', async (_name, onClaude) => {
+  ] as const)('asks %s, where it began, for the search words and as the second model', async (_name, onClaude) => {
     flip(false);
     const { selectionId } = await t.walked();
     t.gate.reset();
+    // Unsure about every post, so that the second model reads.
     t.gate.jevSays = 0.5;
-    claude.play({ answers: [NONE_MATCHES] });
+    claude.play({ answers: [{ fixture: 'haiku', text: '{"words":["harbour"]}' }, NONE_MATCHES] });
     flip(onClaude);
-    const release = t.gate.hold();
-    await start(selectionId, { words: ['match'], commonToo: ['match'] });
-    await vi.waitFor(() => expect(asked('jev')).toBeGreaterThan(0), { timeout: 10_000 });
-    flip(!onClaude);
-    release();
+    // The prices are looked up first, and the models are chosen after them.
+    const list = vi.mocked(llm.listModels).getMockImplementation()!;
+    vi.mocked(llm.listModels).mockImplementationOnce(async () => (flip(!onClaude), list()));
+    await start(selectionId);
     await t.settled();
-    expect([claude.asked().length > 0, asked('reader') > 0]).toEqual([onClaude, !onClaude]);
-    expect(new Set(claude.asked().map((c) => c.args[c.args.indexOf('--model') + 1]))).toEqual(new Set(onClaude ? ['claude-sonnet-5-5'] : []));
+    expect(isOnClaude()).toBe(!onClaude);
+    expect([asked('chat') > 0, asked('reader') > 0]).toEqual([!onClaude, !onClaude]);
+    const models = claude.asked().map((c) => c.args[c.args.indexOf('--model') + 1]);
+    expect([...new Set(models)]).toEqual(onClaude ? ['claude-haiku-5-5', 'claude-sonnet-5-5'] : []);
   });
 });
 

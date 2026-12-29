@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { unzip } from './helpers/unzip.js';
-import { app, asked, asks, broken, call, db, llm, refresh, walked } from './helpers/refreshApp.js';
-import { waitForRun } from './fixtures/bubble.js';
+import { app, asked, asks, broken, call, db, llm, post as aPost, refresh, walked, world } from './helpers/refreshApp.js';
+import { NEW } from './helpers/refreshInvestigation.js';
+import { setWorld, waitForRun } from './fixtures/bubble.js';
 import { appOf, noCheck } from './helpers/appOf.js';
-import { switchChatModels, writeGlobalSettings } from '../src/server/appSettings.js';
+import { claudeSwitchedOn, switchChatModels, writeGlobalSettings } from '../src/server/appSettings.js';
 import { madeFromOfDigest } from '../src/server/db/analyses.js';
 import { analysisSnapshotJson } from '../src/server/db/questions.js';
 import { parseQuestionSnapshot } from '../src/server/snapshot.js';
@@ -11,7 +12,7 @@ import { digestSettings } from '../src/shared/snapshotWords.js';
 import { valueOf } from '../src/shared/snapshotValue.js';
 import type { RefreshPreview } from '../src/shared/refresh.js';
 
-/** A job keeps the models it began with, however the switch is flipped meanwhile (#176). */
+/** Every chat role follows the switch of the chat models, and a job keeps the models it began with (#176). */
 
 asks(async () => {
   const { registerProjects } = await import('../src/server/api/projects.js');
@@ -31,9 +32,8 @@ asks(async () => {
 
 /** The requests to a model, as the id each was made with. */
 let models: string[] = [];
-/** Runs once, at the next request to a model, and once at the next list of models, which planning asks for. */
-let atRequest: (() => void) | null = null;
-let atPlanning: (() => void) | null = null;
+/** Runs once, at the next list of models, which the start of a job asks for. */
+let atListing: (() => void) | null = null;
 
 /** A model on the subscription is answered as the fake answers the OpenRouter model in its place. */
 function standingFor(opts: { model: string; system?: string; user: string }): string {
@@ -47,14 +47,12 @@ beforeAll(() => {
   const chat = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
     models.push(opts.model);
-    atRequest?.();
-    atRequest = null;
     return chat({ ...opts, model: standingFor(opts) });
   });
   const list = vi.mocked(llm.listModels).getMockImplementation()!;
   vi.mocked(llm.listModels).mockImplementation(async (force) => {
-    atPlanning?.();
-    atPlanning = null;
+    atListing?.();
+    atListing = null;
     return list(force);
   });
 });
@@ -73,7 +71,22 @@ const post = async (url: string, payload: object = {}) => {
 /** What a case prepares before the switch is set, and the job itself, which makes its requests. */
 type Job = () => Promise<() => Promise<unknown>>;
 
-const jobs: [string, Job][] = [
+const onClaudeIds = () => models.filter((m) => m.startsWith('claude-subscription/'));
+
+/** A digest whose writer refuses, on the source that is set now: the run that can be continued. */
+async function stoppedDigest(): Promise<string> {
+  const { projectId } = await walked();
+  broken.during = (what) => {
+    if (what === 'writer') throw Object.assign(new Error('refused'), { status: 402 });
+  };
+  const stopped = await call<{ runId: string }>('POST', `/api/projects/${projectId}/runs`, { thenRun: 'digest' });
+  await waitForRun(db, stopped.body.runId);
+  broken.during = null;
+  return stopped.body.runId;
+}
+
+/** The jobs whose start waits for the list of models before their models are chosen. */
+const starts: [string, Job][] = [
   ['a question', async () => {
     const { selectionId } = await walked();
     return () => asked(selectionId);
@@ -82,16 +95,10 @@ const jobs: [string, Job][] = [
     const { selectionId } = await walked();
     return () => post(`/api/selections/${selectionId}/digests`);
   }],
-  ['a continued digest', async () => {
-    const { projectId } = await walked();
-    broken.during = (what) => {
-      if (what === 'writer') throw Object.assign(new Error('refused'), { status: 402 });
-    };
-    const stopped = await call<{ runId: string }>('POST', `/api/projects/${projectId}/runs`, { thenRun: 'digest' });
-    await waitForRun(db, stopped.body.runId);
-    broken.during = null;
-    return () => post(`/api/runs/${stopped.body.runId}/continue`);
-  }],
+];
+
+/** The jobs that ask Jev first and choose the models of what follows when that is done. */
+const walks: [string, Job][] = [
   ['a run with its digest', async () => {
     const { projectId } = await walked();
     return () => post(`/api/projects/${projectId}/runs`, { thenRun: 'digest' });
@@ -105,10 +112,13 @@ const jobs: [string, Job][] = [
       await done(walk.stats.thenRun!.runId!);
     };
   }],
-  ['a refresh of a question and a digest', async () => {
+  ['a refresh of a digest that recorded no models', async () => {
     const { collectionId, selectionId } = await walked();
-    await asked(selectionId);
     await post(`/api/selections/${selectionId}/digests`);
+    db.getDb().prepare("UPDATE analyses SET snapshot = NULL WHERE selection_id = ? AND kind = 'digest'").run(selectionId);
+    const next = world();
+    next.posts.beta = [aPost(NEW)];
+    setWorld(next);
     return async () => {
       const view = await refresh(collectionId);
       expect(view.state, JSON.stringify(view.steps)).toBe('done');
@@ -116,33 +126,62 @@ const jobs: [string, Job][] = [
   }],
 ];
 
-const onClaudeIds = () => models.filter((m) => m.startsWith('claude-subscription/'));
-
 describe('a job keeps its models when the switch is flipped', () => {
-  it.each(jobs)('%s, flipped to the subscription between planning and its first request', async (_name, job) => {
+  it.each(starts)('%s, flipped to the subscription while it is planned', async (_name, prepared) => {
     switchChatModels(false);
-    const run = await job();
+    const job = await prepared();
     models = [];
-    atRequest = null;
-    atPlanning = () => switchChatModels(true);
-    await run();
+    atListing = () => switchChatModels(true);
+    await job();
+    expect(claudeSwitchedOn()).toBe(true);
     expect(models.length).toBeGreaterThan(0);
     expect(onClaudeIds()).toEqual([]);
   });
 
-  it.each(jobs)('%s, flipped to OpenRouter while it runs', async (_name, job) => {
+  it.each(walks.flatMap(([name, prepared]) => [
+    [name, 'OpenRouter', false, prepared] as const,
+    [name, 'the Claude subscription', true, prepared] as const,
+  ]))('%s, begun on %s and flipped while Jev is asked', async (_name, _source, onClaude, prepared) => {
     switchChatModels(false);
-    const run = await job();
-    // A digest that is continued, and a refresh, repeat their recorded models: made on OpenRouter, they stay there.
-    const repeats = _name.startsWith('a continued') || _name.startsWith('a refresh');
-    switchChatModels(true);
+    const job = await prepared();
+    switchChatModels(onClaude);
     models = [];
-    atPlanning = null;
-    atRequest = () => switchChatModels(false);
-    await run();
+    broken.during = (what) => {
+      if (what === 'jev') switchChatModels(!onClaude);
+    };
+    await job();
+    broken.during = null;
+    expect(claudeSwitchedOn()).toBe(!onClaude);
     expect(models.length).toBeGreaterThan(0);
-    if (!repeats) expect(onClaudeIds()).toEqual(models);
-    else expect(onClaudeIds()).toEqual([]);
+    expect(onClaudeIds()).toEqual(onClaude ? models : []);
+  });
+});
+
+describe('a job that repeats what an earlier one recorded', () => {
+  it.each([
+    ['OpenRouter', false],
+    ['the Claude subscription', true],
+  ] as const)('asks the models recorded on %s with the switch the other way, and assumes no temperature', async (_name, onClaude) => {
+    switchChatModels(onClaude);
+    const stopped = await stoppedDigest();
+    const { collectionId, selectionId } = await walked();
+    await asked(selectionId);
+    await post(`/api/selections/${selectionId}/digests`);
+    switchChatModels(!onClaude);
+
+    models = [];
+    await post(`/api/runs/${stopped}/continue`);
+    expect(models.length).toBeGreaterThan(0);
+    expect(onClaudeIds()).toEqual(onClaude ? models : []);
+
+    const preview = await call<RefreshPreview>('POST', `/api/collections/${collectionId}/refresh/preview`, {});
+    expect(preview.body.assumed.map((a) => a.what).filter((what) => what.includes('temperature'))).toEqual([]);
+    models = [];
+    const view = await refresh(collectionId);
+    expect(view.state, JSON.stringify(view.steps)).toBe('done');
+    expect(models.length).toBeGreaterThan(0);
+    expect(onClaudeIds()).toEqual(onClaude ? models : []);
+    switchChatModels(false);
   });
 });
 
@@ -171,20 +210,6 @@ describe('what a result from the subscription says it was asked with', () => {
     const note = Object.values(unzip(exported.rawPayload)).join('\n');
     for (const row of ['Reader temperature', 'Reconciler temperature']) expect(note).toMatch(new RegExp(`${row}\\W+${NOT_SET}`));
   });
-
-  it.each([
-    ['OpenRouter', false],
-    ['the Claude subscription', true],
-  ] as const)('is not assumed anew where a digest from %s is refreshed with the switch the other way', async (_name, onClaude) => {
-    const { collectionId, selectionId } = await walked();
-    switchChatModels(onClaude);
-    await post(`/api/selections/${selectionId}/digests`);
-    switchChatModels(!onClaude);
-
-    const preview = await call<RefreshPreview>('POST', `/api/collections/${collectionId}/refresh/preview`, {});
-    expect(preview.body.assumed.map((a) => a.what).filter((what) => what.includes('temperature'))).toEqual([]);
-    switchChatModels(false);
-  });
 });
 
 const SONNET = 'claude-subscription/claude-sonnet-5-5';
@@ -201,6 +226,7 @@ const roles: [string, string[], Job][] = [
   ['the interview', [SONNET], async () => () => sent('/api/planner/round', { description, lookup, rounds: [], action: 'next' })],
   ['the interview’s summary', [SONNET], async () => () => sent('/api/planner/round', { description, lookup, rounds: [], action: 'good_enough' })],
   ['the topic of a walk', [SONNET], async () => () => sent('/api/planner/walk-topic', { description, lookup, summary })],
+  ['the ranking of seeds', [SONNET], async () => () => sent('/api/planner/seeds', { channels: [{ tgId: '1', username: 'alpha', title: 'Alpha', participants: 10 }] })],
   ['the columns of a question', [SONNET], async () => {
     const { selectionId } = await walked();
     return () => sent(`/api/selections/${selectionId}/column-suggestion`, { question: 'What is said?' });
