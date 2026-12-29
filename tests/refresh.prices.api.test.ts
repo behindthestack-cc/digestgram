@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { asks, broken, call, llm, madeOf, refresh, settled } from './helpers/refreshApp.js';
 import { analysis, ask, forget, goOn, jev, job, message, preview, readers, report, rows, telegram, walk, portProject } from './helpers/refreshWorld.js';
+import { getDb } from '../src/server/sqlite.js';
 import { appOf, noCheck } from './helpers/appOf.js';
 
 asks(async () => {
@@ -42,6 +43,34 @@ describe('the price of a refresh', () => {
     // A run that walked and wrote its digest has one time, of which each line has its part.
     const { durationMs } = w.run.stats;
     expect(lines[0]!.seconds! + lines[1]!.seconds!).toBeLessThanOrEqual(Math.ceil(durationMs! / 1000) + 1);
+  });
+
+  it('expects, for results of the Claude subscription, the tokens that the dollars count on OpenRouter', async () => {
+    const w = await walk(await portProject(), 'digest');
+    await ask(w.selectionId);
+    // A dollar a million tokens, both ways, so that a price is a count of tokens.
+    const listed = await llm.listModels();
+    const list = vi.mocked(llm.listModels);
+    list.mockResolvedValue({ ...listed, chat: listed.chat.map((m) => ({ ...m, promptPrice: 1, completionPrice: 1 })) });
+    const open = await preview(w.collectionId);
+    // The same results, as ones that the subscription made.
+    const haiku = 'claude-subscription/claude-haiku-5-5';
+    const sonnet = 'claude-subscription/claude-sonnet-5-5';
+    const set = (paths: Record<string, string>, kind: string) =>
+      getDb().prepare(`UPDATE analyses SET snapshot = json_set(snapshot, ${Object.entries(paths).map(([p, m]) => `'$.models.${p}.recorded', '${m}'`).join(', ')}) WHERE kind = ?`).run(kind);
+    set({ reader: haiku, reconciler: sonnet }, 'question');
+    set({ reader: haiku, writer: sonnet, proofread: haiku }, 'digest');
+    const claude = await preview(w.collectionId);
+    list.mockResolvedValue(listed);
+    const of = (p: typeof open, kind: string) => p.lines.find((l) => l.kind === kind)!.cost;
+    expect(of(open, 'question').mostTokens).toBeUndefined();
+    // The digest: the readers’, the writer’s and the proofreader’s. The question: the reader’s and those of its answer.
+    for (const [kind, requests] of [['digest', 4], ['question', 4]] as const) {
+      expect([of(claude, kind).most, of(claude, kind).expected]).toEqual([0, 0]);
+      // Claude Code's own 600 tokens a request.
+      expect(of(claude, kind).mostTokens).toBe(Math.round(of(open, kind).most! * 1e6) + 600 * requests);
+    }
+    expect(claude.total.mostTokens).toBe(of(claude, 'digest').mostTokens! + of(claude, 'question').mostTokens!);
   });
 
   it('is that of all posts for the refresh of a refresh too, though that asked nothing', async () => {

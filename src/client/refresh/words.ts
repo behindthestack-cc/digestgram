@@ -1,4 +1,5 @@
 import { formatDateTime, formatDuration, formatUsd } from '../ui';
+import { withExpected } from '../../shared/subscription';
 import type { Cost, PlanLine, RefreshOf, RefreshPreview, RefreshStepView } from '../../shared/refresh';
 
 const money = (usd: number | null): string => (usd === null ? 'unknown' : formatUsd(usd));
@@ -7,11 +8,12 @@ const money = (usd: number | null): string => (usd === null ? 'unknown' : format
 export const originName = ({ name, createdAt }: RefreshOf): string => (name ? `the collection “\u2068${name}\u2069”` : `the collection of ${formatDateTime(createdAt)}`);
 
 /** “at most $0.20, expected $0.05”, and no “at most under $0.01”. */
-export function costWords({ most, expected }: Cost): string {
-  if (most === null) return 'price unknown';
-  if (most === 0) return 'free';
+export function costWords({ most, expected, mostTokens, expectedTokens }: Cost): string {
+  const tokens = { tokens: expectedTokens, tokensHigh: mostTokens };
+  if (most === null) return withExpected('price unknown', tokens);
+  if (most === 0) return withExpected(mostTokens ? null : 'free', tokens);
   const upTo = most < 0.01 ? 'under $0.01' : `at most ${formatUsd(most)}`;
-  return expected === null || money(expected) === money(most) ? upTo : `${upTo}, expected ${money(expected)}`;
+  return withExpected(expected === null || money(expected) === money(most) ? upTo : `${upTo}, expected ${money(expected)}`, tokens);
 }
 
 export const lineWords = (line: PlanLine): string =>

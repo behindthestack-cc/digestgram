@@ -37,7 +37,7 @@ import { appVersion } from '../version.js';
 import type { Cost } from '../../shared/refresh.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id } from '../../shared/types.js';
-import { plus, type NewPosts } from './prices.js';
+import { plus, tokenCost, type NewPosts } from './prices.js';
 import { counterpart, gate, nothingKept, projectOf, type Begun, type Chain } from './step.js';
 import { takeoverFrom } from './takeover.js';
 import type { SpecOf, StoredStep } from './types.js';
@@ -52,34 +52,44 @@ function collectionLabel(selectionId: Id): string {
 const pricesFor = (s: QuestionSnapshot) => pricesOf({ reader: valueOf(s.models.reader), reconciler: valueOf(s.models.reconciler) });
 
 /**
- * The most that the check costs which starts beside a question; null when its price is unknown. `anew`
- * is for the refresh of this selection, whose posts nobody has asked about this question yet.
+ * The most that the check costs which starts beside a question, in dollars and in tokens of the
+ * subscription; dollars are null when its price is unknown. `anew` is for the refresh of this
+ * selection, whose posts nobody has asked about this question yet.
  */
-async function checkUsd(selectionId: Id, projectId: Id, s: QuestionSnapshot, anew: boolean): Promise<number | null> {
+async function checkCost(selectionId: Id, projectId: Id, s: QuestionSnapshot, anew: boolean): Promise<{ usd: number | null; tokens: number }> {
   const request = { question: valueOf(s.question)!, columns: valueOf(s.columns)! };
-  if (s.comments || switchedOff(projectOf(projectId)) || (!anew && checkFor(selectionId, request))) return 0;
+  const none = { usd: 0, tokens: 0 };
+  if (s.comments || switchedOff(projectOf(projectId)) || (!anew && checkFor(selectionId, request))) return none;
   await warm(selectionId);
   const check = estimateScopeCheck(selectionId, request, ...(await scopePrices(selectionId)));
-  if (!check.ok) return 0;
+  if (!check.ok) return none;
   const { limitUsd } = scopeValues(projectId);
-  const { costUsd } = check.estimate;
-  return costUsd === null ? null : anew ? limitUsd : Math.min(costUsd, limitUsd);
+  const { costUsd, tokens = 0 } = check.estimate;
+  return { usd: costUsd === null ? null : anew ? limitUsd : Math.min(costUsd, limitUsd), tokens };
+}
+
+/** The most and the expected of a question whose posts are asked anew, but for those whose findings are kept. */
+function bounds(low: number, high: number, { times, share }: NewPosts, known?: { low: number; high: number }): { most: number; expected: number } {
+  // The answer is written anew from all findings, of which there can be more than are assumed.
+  const most = Math.max(high * Math.max(1, times), known?.high ?? 0);
+  return { most, expected: Math.min(most, known ? known.low + low * share : low * times) };
 }
 
 /** What applying the question of an old analysis again costs, before anything is known of the new posts; `check` is in it. In the same window the findings of the posts that stayed are there. */
-export async function questionCost(oldId: Id, s: QuestionSnapshot, selectionId: Id, projectId: Id, { times, share }: NewPosts, sameWindow: boolean): Promise<Cost & { check: number | null }> {
+export async function questionCost(oldId: Id, s: QuestionSnapshot, selectionId: Id, projectId: Id, expected: NewPosts, sameWindow: boolean): Promise<Cost & { check: number | null }> {
   const posts = amongAsked(s, (await keptPosts(selectionId)).posts);
   const prices = await pricesFor(s);
   const allNew = await costWithKnown(s, { known: [], posts, of: posts }, prices);
-  const check = await checkUsd(selectionId, projectId, s, true);
+  const check = await checkCost(selectionId, projectId, s, true);
   // With comments nothing is taken over.
   const known = s.comments || !sameWindow ? null : await costWithKnown(s, { known: evidenceOf(oldId), posts: [], of: posts }, prices);
+  const { tokens: lowTokens = 0, tokensHigh = 0 } = allNew;
+  const onSubscription = bounds(lowTokens, tokensHigh, expected, known ? { low: known.tokens ?? 0, high: known.tokensHigh ?? 0 } : undefined);
+  const tokens = tokenCost(onSubscription.most + check.tokens, onSubscription.expected + check.tokens);
   const { costUsd: low, costHighUsd: high } = allNew;
-  if (low === null || high === null || (known && known.costHighUsd === null)) return { most: null, expected: null, check };
-  // The answer is written anew from all findings, of which there can be more than are assumed.
-  const most = Math.max(high * Math.max(1, times), known?.costHighUsd ?? 0);
-  const expected = Math.min(most, known ? known.costUsd! + low * share : low * times);
-  return { most: plus(most, check), expected: plus(expected, check), check };
+  if (low === null || high === null || (known && known.costHighUsd === null)) return { most: null, expected: null, ...tokens, check: check.usd };
+  const usd = bounds(low, high, expected, known ? { low: known.costUsd!, high: known.costHighUsd! } : undefined);
+  return { most: plus(usd.most, check.usd), expected: plus(usd.expected, check.usd), ...tokens, check: check.usd };
 }
 
 /** The set that the comments step of a selection made. */
@@ -123,7 +133,7 @@ async function workOf(chain: Chain, step: StoredStep, spec: SpecOf<'question'>, 
   const posts = all.filter((p) => !taken.has(p.postId));
   const parts = await inTurns(partsInSteps(snapshot, posts));
   const cost = await costWithKnown(snapshot, { known, posts, parts, of: all }, await pricesFor(snapshot));
-  const check = await checkUsd(selectionId, chain.projectId, snapshot, false);
+  const { usd: check } = await checkCost(selectionId, chain.projectId, snapshot, false);
   return { sources, taken, posts, parts, cost, now: { nowUsd: plus(cost.costUsd, check), nowHighUsd: plus(cost.costHighUsd, check) } };
 }
 
