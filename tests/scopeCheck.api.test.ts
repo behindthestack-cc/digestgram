@@ -521,10 +521,19 @@ describe('starting', () => {
     const { selectionId } = await walked({ kept: 10, matching: 5, dropped: 10, missed: 1 });
     expect(await start(selectionId, { question: '  ' })).toMatchObject({ status: 400, body: { error: expect.stringContaining('question') } });
     expect(await start('sel_nothing')).toMatchObject({ status: 404 });
+    for (const route of ['find', 'auto']) expect(await call('POST', `/api/selections/sel_nothing/scope-checks/${route}`, QUESTION), route).toMatchObject({ status: 404 });
     expect(await start(selectionId, { leftOut: 1.5 })).toMatchObject({ status: 400 });
+    /** Why the form's button can't be used. */
+    const blocked = async () => (await call<{ estimate: ScopeEstimate }>('POST', `/api/selections/${selectionId}/scope-checks/estimate`, QUESTION)).body.estimate.blocked;
     secrets.setSecret('llm.apiKey', null);
     expect(await start(selectionId)).toMatchObject({ status: 400, body: { error: expect.stringContaining('OpenRouter key') } });
+    expect(await blocked()).toContain('OpenRouter key');
     secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+    const { getConfig } = await import('../src/server/config.js');
+    getConfig().jev.enabled = false;
+    expect(await start(selectionId)).toMatchObject({ status: 400, body: { error: expect.stringContaining('Jev is switched off') } });
+    expect(await blocked()).toContain('Jev is switched off');
+    getConfig().jev.enabled = true;
     db.getDb().prepare("UPDATE selections SET status = 'being_made' WHERE id = ?").run(selectionId);
     expect(await start(selectionId)).toMatchObject({ status: 400, body: { error: expect.stringContaining('being made') } });
     expect(asks).toEqual([]);

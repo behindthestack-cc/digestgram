@@ -165,6 +165,13 @@ describe('what the form is told about the check', () => {
     expect(await told(selectionId)).toEqual({ automatic: true, jevOff: false, limitUsd: 0.03, skipped: null });
     const off = await t.walked({}, { scopeCheck: { automatic: false } });
     expect(await told(off.selectionId)).toMatchObject({ automatic: false });
+    const { getConfig } = await import('../src/server/config.js');
+    getConfig().jev.enabled = false;
+    expect(await told(selectionId)).toMatchObject({ jevOff: true });
+    getConfig().jev.enabled = true;
+    const { getDb } = await import('../src/server/sqlite.js');
+    getDb().prepare("UPDATE selections SET status = 'being_made' WHERE id = ?").run(off.selectionId);
+    expect(await told(off.selectionId)).toMatchObject({ skipped: expect.stringContaining('being made') });
   });
 });
 

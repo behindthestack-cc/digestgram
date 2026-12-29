@@ -54,6 +54,8 @@ describe('a digest', () => {
     expect(after.ownWriter).toBeUndefined();
     expect(t.gate.asks.filter((a) => a.kind === 'jev')).toEqual([]);
     expect(t.gate.asks.filter((a) => a.kind === 'reader').length).toBeGreaterThan(0);
+    // Half of the app’s requests at once, so that the next digest isn’t slowed.
+    expect(t.gate.readerAtOnce).toBe(2);
     const m = after.check.measurement;
     expect([m.selected.asked, m.leftOut.asked]).toEqual([m.selected.posts, m.leftOut.posts]);
     expect(after.check.postQuestion).toContain('harbour life');
@@ -258,5 +260,32 @@ describe('a check of criteria that isn’t sure', () => {
     const view = (await t.call('GET', `/api/scope-checks/${check.id}`)).body.check;
     expect(view.measurement.results.length).toBeGreaterThan(1);
     expect(view).toMatchObject({ moreWontSettle: true, larger: null });
+  });
+});
+
+describe('a digest’s check before it begins', () => {
+  it('starts none without a key, or where it is deleted before its check begins', async () => {
+    const { selectionId } = await t.walked();
+    await appOn(false);
+    const id = await digest(selectionId);
+    await appOn(null);
+    const runId = t.db.listRuns().find((r) => r.digestId === id)!.id;
+    const { checkForDigest } = await import('../src/server/scopeCheck/ofCriteria.js');
+    const { getDb } = await import('../src/server/sqlite.js');
+    t.gate.reset();
+    t.secrets.setSecret('llm.apiKey', null);
+    checkForDigest(runId, selectionId);
+    // What is kept with the digest: the route alone would name a missing key too.
+    const kept = () => getDb().prepare('SELECT check_id, why FROM checks_of_runs WHERE run_id = ?').get(runId);
+    await vi.waitFor(() => expect(kept()).toMatchObject({ check_id: null, why: expect.stringContaining('OpenRouter key') }));
+    t.secrets.setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+
+    const made = () => t.db.listRuns().filter((r) => r.kind === 'scope_check').length;
+    const before = made();
+    checkForDigest(runId, selectionId);
+    getDb().prepare('DELETE FROM checks_of_runs WHERE run_id = ?').run(runId); // as the deletion of its digest does
+    await new Promise((r) => setTimeout(r, 100));
+    expect(made()).toBe(before);
+    expect(t.gate.asks).toEqual([]);
   });
 });

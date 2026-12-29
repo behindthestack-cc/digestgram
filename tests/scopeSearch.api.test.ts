@@ -195,6 +195,8 @@ describe('the search of a scope check', () => {
   });
 
   it('shows the best left-out posts with their words marked', async () => {
+    // Every post holds “Statement”: too common to search, so it isn't marked either.
+    suggesting('kestrel', 'Statement');
     const { check } = await checked(selectionId, { ...SMALL, postQuestion: 'Would this post help to answer the examples?' });
     expect(check.examples).toHaveLength(6);
     expect(check.examples[0]).toMatchObject({ channel: 'Alpha', probability: 0.9, date: expect.any(Number), url: expect.stringContaining('t.me') });
@@ -487,7 +489,7 @@ describe('the limit of a check', () => {
   });
 
   it('lets the matches give way before the sample is smaller', async () => {
-    const selectionId = await walked([...many(10, { kept: true }), ...many(40, { says: 'A kestrel flew.' }), ...many(600)]);
+    const selectionId = await walked([...many(10, { kept: true }), ...many(40, { says: 'A kestrel flew.' }), ...many(1800)]);
     jevPrice = 1;
     const { check } = await checked(selectionId, { postQuestion: 'Would this post help to answer the dear one?', seed: 7 });
     expect(check.smaller).toBe(true);
@@ -511,4 +513,16 @@ describe('the limit of a check', () => {
     expect(await estimate({ words: ['kestrel'] })).toBeGreaterThan(await estimate({ words: [] }));
     expect(suggestions).toEqual([]);
   });
+
+  it('has asked the whole sample when it stops, and some matches are left', async () => {
+    const selectionId = await walked([...many(10, { kept: true }), ...many(900, { says: 'A heron stood there.' }), ...many(900)]);
+    // A price at which the planned sample doesn't take every left-out post, and a Jev dearer than that.
+    jevPrice = 0.2115;
+    jevCharge = 0.00058;
+    const { check } = await checked(selectionId, { words: ['heron'], commonToo: ['heron'], seed: 7 });
+    const { selected, leftOut } = check.measurement;
+    expect(check.asked).toBeGreaterThan(selected.asked + leftOut.asked);
+    expect([selected.answered, leftOut.answered]).toEqual([selected.asked, leftOut.asked]);
+    expect(check.answered).toBeLessThan(check.asked);
+  }, 120_000);
 });
