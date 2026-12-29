@@ -399,6 +399,7 @@ function print(tests: Test[], added: Map<Test, number>, { seen, noticers, unreac
   };
   const suspects = shares.filter((t) => seen[t]!.untried === 0);
   console.log(`\nSUSPECTS: new tests whose mistakes are all noticed by another test too (${suspects.length})`);
+  console.log('In a trial about 3 of 34 could go: read each beside the tests named with it, and keep it unless they check the same.');
   console.log('Two that only have each other are both listed: after removing one, the other may be alone.');
   for (const t of suspects) {
     console.log(`  ${name(t)}  (notices ${seen[t]!.noticed.size})`);
