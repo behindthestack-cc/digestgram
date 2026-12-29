@@ -6,9 +6,8 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Instrumenter } from '@stryker-mutator/instrumenter';
 import { createVitest } from 'vitest/node';
-import { keyOf, type Place } from './pickPlugin.js';
+import { kindsOf, mistakesIn, RANK, reach, readReport, STATUS, strykerSettings, testKey, testsOf, type Planned, type Report } from './stryker.js';
 import { summary, testName, type Mistake, type Result, type Status } from './result.js';
 
 /** All outputs of a run, and Stryker's copy of the repo. Gitignored and no test of `npm test`. */
@@ -19,27 +18,6 @@ const OUT = '.stryker-tmp';
  * every test of its part, any other only those that cover it. Small parts keep the first kind cheap, too.
  */
 const MOST_PARTS = 48;
-/** A line gets the first of these kinds that it has. Mistakes in texts and object literals are in no run. */
-const ORDER = [
-  'EqualityOperator',
-  'LogicalOperator',
-  'ConditionalExpression',
-  'BooleanLiteral',
-  'ArithmeticOperator',
-  'UnaryOperator',
-  'UpdateOperator',
-  'AssignmentOperator',
-  'MethodExpression',
-  'OptionalChaining',
-  'Regex',
-  'ArrowFunction',
-  'BlockStatement',
-  'ArrayDeclaration',
-];
-/** `comments` is small enough for every kind; the others get comparisons and and/or (ticket #242). */
-const kindsOf = (module: string) => (module === 'comments' ? ORDER : ORDER.slice(0, 2));
-
-type Planned = Omit<Mistake, 'status' | 'tests' | 'testFiles'> & { key: string };
 interface Plan {
   module: string;
   commit: string;
@@ -61,7 +39,6 @@ interface Part {
   only?: number[];
 }
 
-const testKey = (file: string, name: string) => `${file}\n${name}`;
 const json = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const write = (file: string, value: unknown) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -74,55 +51,6 @@ function fromRef(ref: string) {
   if (prefix !== 'mistakes' || !module || !/^\w+$/.test(module) || rest.length === 0) throw new Error(`Not a tag of a mistake run: ${ref}`);
   const [, ...files] = rest.join('/').split(',');
   return { module, files: files.map((f) => `src/server/${module}/${f.replaceAll('=', '/')}`) };
-}
-
-async function mistakesIn(sources: string[], kinds: string[]): Promise<Planned[]> {
-  const quiet = () => {};
-  const logger = { trace: quiet, debug: quiet, info: quiet, warn: quiet, error: quiet, fatal: quiet, isTraceEnabled: () => false, isDebugEnabled: () => false, isInfoEnabled: () => false, isWarnEnabled: () => false, isErrorEnabled: () => false, isFatalEnabled: () => false };
-  const files = sources.map((name) => ({ name: path.resolve(name), mutate: true, content: fs.readFileSync(name, 'utf8') }));
-  const { mutants } = await new Instrumenter(logger).instrument(files, { plugins: null, excludedMutations: [], ignorers: [], legacyDecorators: false });
-  const best = new Map<string, Place>();
-  const rank = (m: Place) => kinds.indexOf(m.mutatorName);
-  for (const m of mutants as readonly Place[]) {
-    if (rank(m) < 0) continue;
-    const line = `${m.fileName}:${m.location.start.line}`;
-    const held = best.get(line);
-    if (!held || rank(m) < rank(held) || (rank(m) === rank(held) && m.location.start.column < held.location.start.column)) best.set(line, m);
-  }
-  const cut = (text: string) => (text.length > 80 ? `${text.slice(0, 77)}...` : text);
-  return [...best.values()]
-    .map((m) => {
-      const file = path.relative('.', m.fileName);
-      const lines = fs.readFileSync(file, 'utf8').split('\n');
-      const { start, end } = m.location;
-      const from = lines[start.line] ?? '';
-      const was = start.line === end.line ? from.slice(start.column, end.column) : `${from.slice(start.column).trim()} ...`;
-      return {
-        key: keyOf(m),
-        file,
-        line: start.line + 1,
-        column: start.column + 1,
-        kind: m.mutatorName,
-        was: cut(was),
-        now: cut(m.replacement.replace(/\s+/g, ' ')),
-        lineText: from.trim(),
-        before: (lines[start.line - 1] ?? '').trim(),
-        after: (lines[start.line + 1] ?? '').trim(),
-      };
-    })
-    .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
-}
-
-/** The test files that import each source file, directly or through others. */
-async function reach(sources: string[]): Promise<Map<string, string[]>> {
-  const vitest = await createVitest('test', { watch: false });
-  const out = new Map<string, string[]>();
-  for (const file of sources) {
-    vitest.config.related = [path.resolve(file)];
-    out.set(file, (await vitest.getRelevantTestSpecifications()).map((s) => path.relative('.', s.moduleId)));
-  }
-  await vitest.close();
-  return out;
 }
 
 /** One run of the test files on the unchanged code: the seconds of each and its tests. Skipped tests are left out. */
@@ -196,7 +124,9 @@ async function plan() {
   const kinds = kindsOf(module);
   const mistakes = await mistakesIn(sources, kinds);
   if (mistakes.length === 0) throw new Error('No mistake to make in these files.');
-  const reached = await reach(sources);
+  const vitest = await createVitest('test', { watch: false });
+  const reached = await reach(vitest, sources);
+  await vitest.close();
   const testFiles = [...new Set([...reached.values()].flat())].sort();
   if (testFiles.length === 0) throw new Error('No test reaches these files.');
   const { seconds, tests } = runUnchanged(testFiles);
@@ -223,21 +153,7 @@ function part(n: number) {
   write(tests, testFiles);
   write(picks, planned.mistakes.filter((_, i) => !only || only.includes(i)).map((m) => m.key));
   const report = `${OUT}/report-${n}.json`;
-  write(`${OUT}/stryker-${n}.json`, {
-    testRunner: 'vitest',
-    vitest: { configFile: 'scripts/mistakes/vitest.config.ts', related: true, pool: 'forks' },
-    plugins: ['@stryker-mutator/vitest-runner', './scripts/mistakes/pickPlugin.ts'],
-    checkers: ['pick'],
-    mutate: planned.sources,
-    coverageAnalysis: 'perTest',
-    disableBail: true,
-    timeoutMS: 60_000,
-    concurrency: Number(process.env.MISTAKES_CONCURRENCY ?? 4),
-    reporters: ['json', 'progress-append-only'],
-    jsonReporter: { fileName: report },
-    tempDirName: `${OUT}/sandbox-${n}`,
-    ignorePatterns: ['dist', 'data', '.claude', OUT],
-  });
+  write(`${OUT}/stryker-${n}.json`, strykerSettings(planned.sources, report, `${OUT}/sandbox-${n}`, Number(process.env.MISTAKES_CONCURRENCY ?? 4)));
   const run = spawnSync('npx', ['stryker', 'run', `${OUT}/stryker-${n}.json`], {
     stdio: 'inherit',
     env: { ...process.env, MISTAKES_TESTS: tests, MISTAKES_PICKS: picks },
@@ -246,67 +162,20 @@ function part(n: number) {
   write(`${OUT}/part-${n}.json`, { part: n, seconds: (Date.now() - started) / 1000, report: json(report) });
 }
 
-interface Outcome {
-  status: string;
-  statusReason?: string;
-  /** Reached outside a single test, so every test ran whose file imports the source; otherwise those of `coveredBy`. */
-  static?: boolean;
-  testsCompleted?: number;
-  killedBy?: string[];
-  coveredBy?: string[];
-}
-interface Report {
-  files: Record<string, { mutants: (Omit<Place, 'fileName'> & Outcome)[] }>;
-  testFiles?: Record<string, { tests: { id: string; name: string }[] }>;
-}
-
-const RANK: Status[] = ['noticed', 'timeout', 'error', 'notNoticed', 'notReached'];
-const STATUS: Record<string, Status> = { Killed: 'noticed', Timeout: 'timeout', RuntimeError: 'error', Survived: 'notNoticed', NoCoverage: 'notReached' };
-
-/**
- * The tests of a part that may have noticed a mistake without being named. Stryker names none after a timeout, and none
- * of a file whose setup broke; when a test of another file failed as well, only the number of tests that ran tells.
- */
-function unnamedOf(m: Outcome, offered: number[], killers: Set<number>, tests: Result['tests']): number[] {
-  if (m.status === 'RuntimeError') {
-    const broken = offered.filter((t) => m.statusReason?.includes(`/${tests[t]!.file}: `));
-    return broken.length ? broken : offered;
-  }
-  if (m.status === 'Timeout') return offered;
-  if (m.testsCompleted! >= offered.reduce((n, t) => n + tests[t]!.count!, 0)) return [];
-  const named = new Set([...killers].map((t) => tests[t]!.file));
-  return offered.filter((t) => !named.has(tests[t]!.file));
-}
-
 function merge() {
   const planned: Plan = json(`${OUT}/plan.json`);
   const found = planned.mistakes.map(() => ({ status: 'notReached' as Status, tests: new Set<number>(), unnamed: new Set<number>(), testFiles: new Set<string>() }));
   const tests: Result['tests'] = planned.tests;
-  const testIds = new Map(tests.map((t, i) => [testKey(t.file, t.name), i]));
   const parts: Result['parts'] = [];
   for (const [i, { testFiles, only }] of planned.parts.entries()) {
     const file = `${OUT}/part-${i + 1}.json`;
     if (!fs.existsSync(file)) throw new Error(`Part ${i + 1} of ${planned.parts.length} has no result: the run broke off.`);
     const { seconds, report }: { seconds: number; report: Report } = json(file);
     parts.push({ part: i + 1, seconds, testFiles });
-    // Stryker numbers the tests anew in each part.
-    const own = new Map<string, number>();
-    for (const [testFile, { tests: list }] of Object.entries(report.testFiles ?? {})) {
-      for (const { id, name } of list) {
-        const test = testIds.get(testKey(path.relative('.', path.resolve(testFile)), name));
-        if (test !== undefined) own.set(id, test);
-      }
-    }
+    const { own, outcomes } = readReport(report, tests);
     const here = new Set(own.values());
     const absent = tests.filter((t, at) => testFiles.includes(t.file) && !here.has(at));
     if (absent.length) throw new Error(`Part ${i + 1} left out ${absent.length} tests, such as ${testName(absent[0]!)}`);
-    const outcomes = new Map<string, Outcome>();
-    for (const [source, { mutants }] of Object.entries(report.files)) {
-      for (const m of mutants) {
-        const { start, end } = m.location;
-        outcomes.set(keyOf({ ...m, fileName: source, location: { start: { line: start.line - 1, column: start.column - 1 }, end: { line: end.line - 1, column: end.column - 1 } } }), m);
-      }
-    }
     for (const [at, { key, file: source }] of planned.mistakes.entries()) {
       if (only && !only.includes(at)) continue;
       const m = outcomes.get(key);
@@ -315,10 +184,7 @@ function merge() {
       if (status === 'notReached') continue;
       const held = found[at]!;
       if (RANK.indexOf(status) < RANK.indexOf(held.status)) held.status = status;
-      const known = (ids: string[] = []) => new Set(ids.flatMap((id) => own.get(id) ?? []));
-      const offered = m.static ? [...here].filter((t) => planned.reached[source]!.includes(tests[t]!.file)) : [...known(m.coveredBy)];
-      const killers = known(m.killedBy);
-      const unnamed = unnamedOf(m, offered, killers, tests);
+      const { killers, unnamed } = testsOf(m, own, planned.reached[source]!, tests);
       for (const t of killers) held.tests.add(t);
       for (const t of unnamed) held.unnamed.add(t);
       // Without a name the file is known only where there is one.

@@ -903,6 +903,12 @@ A test run that stays green doesn't say what it would miss. `npm run mistakes --
 
 `npm run mistakes -- list <result>` names the mistakes no test noticed, the tests that notice exactly the same ones and those that noticed none by name. After a timeout, or when the setup of a test file breaks, no test is named: the list says for how many mistakes that holds, so such a test may protect more than its number says. `npm run mistakes -- compare <first> <second>` is red (exit 1) when a mistake noticed in the first result is not noticed in the second, and lists what it can't match; its last line says how many are left to check by hand, also when it is green. A test that fails now and then can make a mistake look noticed once. To check a single one by hand, make the change it names in the source file, run `npx vitest run <test file>` a few times with the file of the test that noticed it, and take the change back with `git checkout <source file>`.
 
+### New tests that add nothing
+
+For a reviewer of a ticket with more than 30 new tests: `npm run mistakes -- new-tests <commit>`, with the commit the ticket started from, lists the new tests whose mistakes are all noticed by another test too, with file, line and those others. It runs on this machine: one mistake in each changed line of `src`, against the test files the ticket added or changed, in one of the places for test runs (2 processes). With 30 new tests or fewer (a row of a table counts as one) it says so and ends; `--all` runs it all the same.
+
+A suspect is a test to read, not to delete: which tests stay is decided by `docs/coding-standards.md`. What it could not judge is listed too: tests that no mistake reached or that noticed none, tests that a timeout or a broken setup may hide, and changed lines without a mistake. A test of another file is not compared, and one that only starts the app as a process of its own is not seen. Findings don't make it fail (exit 0); it ends with 2 when it couldn't run, such as when a test of the ticket is red. It changes no file and needs no `gh`.
+
 ## Live smoke probe
 
 With `.env` filled in and a completed Telegram login, this checks every external integration

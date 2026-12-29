@@ -6,6 +6,9 @@
  *
  * A place is a SQLite file that a run has locked. The system gives the lock back when the process ends, killed
  * or not, so nobody has to find out whether a holder is still alive.
+ *
+ * A command that starts vitest many times holds a place itself and names its file in DIGESTGRAM_TEST_PLACE: the
+ * limit in vitest then stands back, instead of counting each start as one more run (`new-tests`, #251).
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,11 +19,11 @@ import type { Plugin } from 'vite';
 import type { TestSpecification, Vitest, VitestPluginContext } from 'vitest/node';
 
 export const PLACES = 4;
-const PROCESSES = 2;
+export const PROCESSES = 2;
 const SQLITE_BUSY = 5;
 
 /** The same for every checkout. Not the TMPDIR of the shell: agents on one machine can each have their own. */
-const FOLDER = path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', `digestgram-tests-${os.userInfo().username}`);
+export const FOLDER = path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', `digestgram-tests-${os.userInfo().username}`);
 
 function lock(file: string): DatabaseSync | null {
   const db = new DatabaseSync(file);
@@ -34,15 +37,35 @@ function lock(file: string): DatabaseSync | null {
   }
 }
 
-/** Waits for `count` places and returns what gives them back. `waiting` is called once, if there is a wait. */
-export async function takePlaces(count: number, folder: string, waiting: () => void): Promise<() => void> {
+/** Whether somebody holds this file locked. Anything else, such as no file or one that is no place, is `false`. */
+export function isHeld(file: string | undefined): boolean {
+  if (!file || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return false;
+  try {
+    const free = lock(file);
+    free?.close();
+    return !free;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Waits for `count` places and returns what gives them back, with the files of those places. `waiting` is called once,
+ * if there is a wait.
+ */
+export async function takePlaces(count: number, folder: string, waiting: () => void): Promise<(() => void) & { files: string[] }> {
   fs.mkdirSync(folder, { recursive: true });
   let told = false;
+  const files: string[] = [];
   const oneOf = async (names: string[]) => {
     for (;;) {
       for (const name of names) {
-        const locked = lock(path.join(folder, name));
-        if (locked) return locked;
+        const file = path.join(folder, name);
+        const locked = lock(file);
+        if (locked) {
+          files.push(file);
+          return locked;
+        }
       }
       if (!told) waiting();
       told = true;
@@ -58,7 +81,7 @@ export async function takePlaces(count: number, folder: string, waiting: () => v
   } finally {
     door.close();
   }
-  return () => held.splice(0).forEach((place) => place.close());
+  return Object.assign(() => held.splice(0).forEach((place) => place.close()), { files: files.slice(1) });
 }
 
 export function testPlaces(): Plugin {
@@ -70,7 +93,7 @@ export function testPlaces(): Plugin {
 }
 
 function limit(vitest: Vitest): void {
-  if (process.env.GITHUB_ACTIONS) return;
+  if (process.env.GITHUB_ACTIONS || isHeld(process.env.DIGESTGRAM_TEST_PLACE)) return;
   const allow = (most: number | undefined) => {
     const { forks, threads, vmForks, vmThreads } = vitest.config.poolOptions ?? {};
     const processes = { maxForks: most, minForks: undefined };
