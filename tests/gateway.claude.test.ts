@@ -21,6 +21,8 @@ const { chat } = await import('../src/server/llm.js');
 const { readParts } = await import('../src/server/readers/read.js');
 type Failed = InstanceType<typeof import('../src/server/llm.js').LlmError>;
 const { loadConfig } = await import('../src/server/config.js');
+const { priceOf } = await import('../src/server/selections/estimate.js');
+const { mostOutputOf } = await import('../src/server/models/mostOutput.js');
 
 const MODEL = 'claude-subscription/claude-haiku-5-5';
 const claude = claudeStandIn();
@@ -88,6 +90,43 @@ describe('a request on the Claude subscription', () => {
     expect([err.message, ...logged].join('\n')).not.toMatch(/OpenRouter|claude-subscription|simulated/);
     expect({ stopsAll: err.stopsAll, status: err.status, noAnswer: err.noAnswer, limit: err.usageLimit }).toEqual({ stopsAll, status, noAnswer, limit });
     expect(claude.asked()).toHaveLength(asked);
+  });
+
+  it.each([
+    ['low', 'low'],
+    ['medium', 'medium'],
+    ['high', 'high'],
+    ['minimal', 'low'],
+    [null, 'low'],
+  ] as const)('passes on the effort %s as %s', async (reasoningEffort, effort) => {
+    claude.play({});
+    await ask({ reasoningEffort });
+    const { args } = claude.asked()[0]!;
+    expect(args[args.indexOf('--effort') + 1]).toBe(effort);
+  });
+
+  it('asks for low effort where the model should answer without thinking', async () => {
+    claude.play({});
+    await ask({ noThinking: true, reasoningEffort: 'high' });
+    const { args } = claude.asked()[0]!;
+    expect(args[args.indexOf('--effort') + 1]).toBe('low');
+  });
+
+  it.each([
+    ['haiku', { weekUsed: 0.42, weekResetsAt: 1900000000, paidExtra: false }],
+    ['warning', { weekUsed: 0.8, weekResetsAt: 1900000000, paidExtra: false }],
+    ['overage', { weekUsed: 1, weekResetsAt: 1900000000, paidExtra: true }],
+  ])('hands on what Claude Code says of the plan with the answer (%s), and counts no dollar', async (fixture, allowance) => {
+    claude.play({ answers: [{ fixture }] });
+    const res = await ask();
+    expect(res).toMatchObject({ text: 'ok', allowance });
+    expect(res.usage.costUsd).toBe(0);
+  });
+
+  it('costs a known zero and has no longest answer known, without any list being asked', async () => {
+    vi.stubGlobal('fetch', () => expect.fail('a list was asked'));
+    expect(await priceOf(MODEL, 'chat')).toEqual({ prompt: 0, completion: 0 });
+    expect(await mostOutputOf(MODEL)).toBeUndefined();
   });
 
   const LIMIT_OF_TOKENS = 20;

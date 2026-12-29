@@ -191,7 +191,7 @@ export interface UsageLimit {
 
 export type ClaudeReply =
   /** `cutOff`: it was longer than its limit, and `text` is what had been written by then. */
-  | { ok: true; text: string; usage: ClaudeUsage; cutOff?: true }
+  | { ok: true; text: string; usage: ClaudeUsage; cutOff?: true; allowance?: ClaudeAllowance }
   /** `status` is HTTP's, where the program says one. */
   | { ok: false; failure: ClaudeFailure; status?: number; limit?: UsageLimit };
 
@@ -201,6 +201,18 @@ interface ClaudeUsage {
   thinkingTokens?: number;
 }
 
+export type ClaudeEffort = 'low' | 'medium' | 'high';
+
+/** What Claude Code says about the user's plan while it answers. */
+export interface ClaudeAllowance {
+  /** The used share of the weekly limit, from 0 to 1. */
+  weekUsed?: number;
+  /** Seconds since 1970. */
+  weekResetsAt?: number;
+  /** The request is paid as extra usage, in dollars. */
+  paidExtra: boolean;
+}
+
 export interface ClaudeRequest {
   system: string;
   prompt: string;
@@ -208,6 +220,8 @@ export interface ClaudeRequest {
   timeoutMs: number;
   /** The longest answer, thinking included. */
   maxTokens?: number;
+  /** `low` when left out. */
+  effort?: ClaudeEffort;
 }
 
 /** Every part of what was read counts, whether it was cached or not. */
@@ -272,21 +286,35 @@ function read(seen: Seen, line: string): void {
   seen.cutOff ||= goesOn || seen.result?.api_error === 'max_output_tokens';
 }
 
+/** A status such as `allowed_warning` or `rejected` says nothing here: only a result says that a limit is reached. */
+function allowanceOf(limit: RateLimit | undefined): { allowance?: ClaudeAllowance } {
+  if (!limit) return {};
+  const week = limit.unifiedWindows?.seven_day;
+  return {
+    allowance: {
+      ...(week?.utilization == null ? {} : { weekUsed: week.utilization }),
+      ...(week?.resetsAt == null ? {} : { weekResetsAt: week.resetsAt }),
+      paidExtra: limit.isUsingOverage === true,
+    },
+  };
+}
+
 /**
  * The answer so far. What it wrote by then isn't said reliably, so it counts as the limit; and all of it as
  * thinking where no text came.
  */
-function cutOffReply({ text, first }: Seen, maxTokens: number | undefined): ClaudeReply {
+function cutOffReply({ text, first, limit }: Seen, maxTokens: number | undefined): ClaudeReply {
   const { inputTokens, outputTokens } = usageOf(first);
   const written = maxTokens ?? outputTokens;
-  return { ok: true, text, cutOff: true, usage: { inputTokens, outputTokens: written, ...(text ? {} : { thinkingTokens: written }) } };
+  const usage = { inputTokens, outputTokens: written, ...(text ? {} : { thinkingTokens: written }) };
+  return { ok: true, text, cutOff: true, usage, ...allowanceOf(limit) };
 }
 
 /** The arguments of one request. */
-function argumentsFor(system: string, model: string): string[] {
+function argumentsFor(system: string, model: string, effort: ClaudeEffort): string[] {
   return [
     '-p', '--tools', '', '--system-prompt', system, '--restricted', '--strict-mcp-config', '--disable-slash-commands',
-    '--no-session-persistence', '--effort', 'low', '--model', model, '--output-format', 'stream-json', '--verbose',
+    '--no-session-persistence', '--effort', effort, '--model', model, '--output-format', 'stream-json', '--verbose',
   ];
 }
 
@@ -294,7 +322,7 @@ const tooLongForAnArgument = (system: string) => Buffer.byteLength(system) > SYS
 
 function replyOf(seen: Seen, ended: Ended): ClaudeReply {
   const { keySource, result, limit } = seen;
-  if (!ended.cut && keySource === 'none' && result && !result.is_error) return { ok: true, text: result.result ?? '', usage: usageOf(result.usage) };
+  if (!ended.cut && keySource === 'none' && result && !result.is_error) return { ok: true, text: result.result ?? '', usage: usageOf(result.usage), ...allowanceOf(limit) };
   const failure = failureOf(result, ended);
   const status = result?.api_error_status ?? undefined;
   return {
@@ -306,9 +334,9 @@ function replyOf(seen: Seen, ended: Ended): ClaudeReply {
 }
 
 /** One request, without tools, settings or a saved session. */
-export async function askClaudeCode({ system, prompt, model, timeoutMs, maxTokens }: ClaudeRequest): Promise<ClaudeReply> {
+export async function askClaudeCode({ system, prompt, model, timeoutMs, maxTokens, effort = 'low' }: ClaudeRequest): Promise<ClaudeReply> {
   const long = tooLongForAnArgument(system);
-  const args = argumentsFor(long ? SYSTEM_ON_STDIN : system, model);
+  const args = argumentsFor(long ? SYSTEM_ON_STDIN : system, model, effort);
   const input = long ? `<instructions>\n${system}\n</instructions>\n\n${prompt}` : prompt;
   const seen: Seen = { text: '' };
   // Any key is paid for in dollars, so such a program is ended before it asks.

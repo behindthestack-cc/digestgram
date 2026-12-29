@@ -2,11 +2,14 @@
 
 import { listModels } from '../llm.js';
 import { heldAtStop } from '../stop.js';
+import { onSubscription } from '../../shared/subscription.js';
 
 const LIST_WAIT_MS = 5_000;
 
 /** The most tokens a model writes, or undefined where the list of models doesn't say. */
 export async function mostOutputOf(model: string): Promise<number | undefined> {
+  // OpenRouter's list doesn't hold it.
+  if (onSubscription(model)) return undefined;
   let timer: NodeJS.Timeout | undefined;
   try {
     const wait = new Promise<never>((_, reject) => {

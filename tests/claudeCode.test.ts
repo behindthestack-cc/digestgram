@@ -61,7 +61,7 @@ describe('a request to Claude Code', () => {
       Object.assign(process.env, kept);
     }
 
-    expect(reply).toEqual({ ok: true, text: 'ok', usage: { inputTokens: 688, outputTokens: 4, thinkingTokens: 0 } });
+    expect(reply).toEqual({ ok: true, text: 'ok', usage: { inputTokens: 688, outputTokens: 4, thinkingTokens: 0 }, allowance: { weekUsed: 0.42, weekResetsAt: 1900000000, paidExtra: false } });
     const [call] = claude.asked();
     expect(call!.args).toEqual([
       '-p', '--tools', '', '--system-prompt', 'You are a test.', '--restricted', '--strict-mcp-config',

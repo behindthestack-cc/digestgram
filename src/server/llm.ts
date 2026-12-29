@@ -1,7 +1,7 @@
 import { effectiveEffort, globalEffort } from './appSettings.js';
 import { getConfig } from './config.js';
 import { claudeRefusal, moreTime, refusedRequest, whatHappened } from './failureWords.js';
-import { askClaudeCode, type ClaudeFailure, type ClaudeReply, type UsageLimit } from './models/claudeCode.js';
+import { askClaudeCode, type ClaudeAllowance, type ClaudeEffort, type ClaudeFailure, type ClaudeReply, type ClaudeRequest, type UsageLimit } from './models/claudeCode.js';
 import { openRouterKey } from './secrets.js';
 import { heldAtStop, unlessStopped } from './stop.js';
 import { moreRoom, timeToFill, type CutOff } from './outputLimit.js';
@@ -321,7 +321,7 @@ function claudeError(reply: Extract<ClaudeReply, { ok: false }>, name: string, l
 }
 
 /** One run of Claude Code, as `repeated` counts sendings. */
-async function claudeOnce(asked: SubscriptionModel, request: { system: string; prompt: string; maxTokens?: number }, limit: TimeLimit): Promise<Sent> {
+async function claudeOnce(asked: SubscriptionModel, request: Omit<ClaudeRequest, 'model' | 'timeoutMs'>, limit: TimeLimit): Promise<Sent> {
   const reply = await askClaudeCode({ ...request, model: asked.model, timeoutMs: limit.ms });
   if (reply.ok) return { answer: reply };
   const failure = claudeError(reply, asked.name, limit);
@@ -329,13 +329,23 @@ async function claudeOnce(asked: SubscriptionModel, request: { system: string; p
   return { failure, why: failure.message, retryAfter: reply.failure === 'too-many' ? 0 : undefined };
 }
 
+/** Claude Code knows three levels, and no way to turn thinking off. */
+const claudeEffort = (effort: string | null): ClaudeEffort => (effort === 'medium' || effort === 'high' ? effort : 'low');
+
 /** The answer of a model on the subscription, in the shape of OpenRouter's, so that `chat` reads both alike. */
-async function askClaude(asked: SubscriptionModel, opts: ChatOptions, maxTokens: number | undefined, limit: TimeLimit, patience?: Patience): ReturnType<typeof postJson> {
-  const request = { system: opts.system ?? '', prompt: opts.user, maxTokens };
+async function askClaude(
+  asked: SubscriptionModel,
+  opts: ChatOptions,
+  { maxTokens, effort }: { maxTokens: number | undefined; effort: ClaudeEffort },
+  limit: TimeLimit,
+  patience?: Patience,
+): ReturnType<typeof postJson> {
+  const request = { system: opts.system ?? '', prompt: opts.user, maxTokens, effort };
   const reply = (await repeated(asked.name, () => claudeOnce(asked, request, limit), patience)) as Extract<ClaudeReply, { ok: true }>;
   const { inputTokens, outputTokens, thinkingTokens } = reply.usage;
   return {
     model: opts.model,
+    allowance: reply.allowance,
     choices: [{ finish_reason: reply.cutOff ? 'length' : 'stop', message: { content: reply.text } }],
     usage: {
       prompt_tokens: inputTokens,
@@ -401,6 +411,8 @@ export interface ChatResult {
    * that attempt. The text may still be complete.
    */
   cutOff?: CutOff;
+  /** Only of a model on the subscription: what Claude Code says of the plan. */
+  allowance?: ClaudeAllowance;
   /** Only with `webSearch`: the answer's url citations. */
   citations?: Citation[];
   /** Only with `webSearch`: `usage.server_tool_use_details.web_search_requests`, summed like `usage`. */
@@ -431,6 +443,12 @@ function providerError(error: any): string | null {
   if (!error) return null;
   const code = error.code;
   return Number.isInteger(code) && code >= 100 && code < 600 ? `provider error, status ${code}` : 'provider error';
+}
+
+/** The newest report of the plan; an attempt that was paid as extra usage stays said. */
+function latest(before: ClaudeAllowance | undefined, now: ClaudeAllowance | undefined): ClaudeAllowance | undefined {
+  if (!before || !now) return now ?? before;
+  return { ...before, ...now, paidExtra: before.paidExtra || now.paidExtra };
 }
 
 /** Asks again while the answer is empty, up to `attempts`. An error it throws carries what the attempts cost (`paidUsage`). */
@@ -468,16 +486,18 @@ export async function chat(opts: ChatOptions, patience?: Patience): Promise<Chat
   let spent = zeroUsage;
   let searches = 0;
   let cutOff: CutOff | undefined;
+  let allowance: ClaudeAllowance | undefined;
   const attempts = opts.attempts ?? 3;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const started = Date.now();
     const maxTokens = typeof body.max_tokens === 'number' ? body.max_tokens : null;
     const limit = opts.timeoutMs === undefined ? limitFor(maxTokens) : { ms: opts.timeoutMs };
-    const sent = claude ? askClaude(claude, opts, maxTokens ?? undefined, limit, patience) : postJson(url, body as { model: string }, limit, patience);
+    const sent = claude ? askClaude(claude, opts, { maxTokens: maxTokens ?? undefined, effort: claudeEffort(effort) }, limit, patience) : postJson(url, body as { model: string }, limit, patience);
     const res = await sent.catch((err: unknown) => {
       throw withPaidUsage(err, spent);
     });
     const elapsed = Date.now() - started;
+    allowance = latest(allowance, res?.allowance);
     const choice = res?.choices?.[0];
     const message = choice?.message ?? {};
     const text = typeof message.content === 'string' ? message.content : '';
@@ -503,6 +523,7 @@ export async function chat(opts: ChatOptions, patience?: Patience): Promise<Chat
         model: res?.model ?? opts.model,
         usage: spent,
         ...(cutOff ? { cutOff } : {}),
+        ...(allowance ? { allowance } : {}),
         ...(opts.webSearch ? { citations: urlCitations(message), searchCount: searches } : {}),
       };
     }

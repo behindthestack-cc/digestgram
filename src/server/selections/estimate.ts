@@ -16,6 +16,7 @@ import type { Plan } from './plan.js';
 import { requestSettings } from './question.js';
 import type { Source } from './source.js';
 import { heldAtStop } from '../stop.js';
+import { onSubscription } from '../../shared/subscription.js';
 
 /** Dollars per million tokens. */
 export interface Price {
@@ -30,6 +31,8 @@ export const jevPrice = (model: string): Promise<Price | null> => priceOf(model,
 
 /** The same for a model of either list: the decision models, or the chat models that read. */
 export async function priceOf(model: string, kind: 'chat' | 'decisions'): Promise<Price | null> {
+  // The plan pays for it: a price that is known to be nothing, not one that isn't known.
+  if (onSubscription(model)) return { prompt: 0, completion: 0 };
   let timer: NodeJS.Timeout | undefined;
   try {
     const wait = new Promise<never>((_, reject) => {

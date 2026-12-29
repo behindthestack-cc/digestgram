@@ -5,6 +5,7 @@ Outputs of Claude Code 2.1.356 in print mode with `--output-format stream-json -
 | File | What it shows |
 |---|---|
 | `haiku`, `sonnet55`, `sonnet56`, `token`, `T3-allowlist`, `T6-nonessential` | A short answer. `token`: with a token from `claude setup-token` |
+| `warning` | A short answer from 75% of the week on: `allowed_warning`, which is no limit. The event was seen for real and put into the `haiku` recording by hand, with invented numbers |
 | `json-turn1` | An answer in JSON |
 | `ok-turn1` | A longer answer that fits |
 | `resume-default`, `resume-turn1`, `sonnet-turn1` | Cut off, gone on by itself and ended as a success: `result` holds only the last piece |
