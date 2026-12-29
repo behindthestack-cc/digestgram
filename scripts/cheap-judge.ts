@@ -16,6 +16,7 @@ import * as db from '../src/server/db.js';
 import { listModels } from '../src/server/llm.js';
 import { topicForProject } from '../src/server/filter/brief.js';
 import { questionFromBrief, readerPrompt, readPosts, type ReaderPost, type ReaderQuestion, type ReaderSettings } from '../src/server/filter/secondReader.js';
+import { onSubscription } from '../src/shared/subscription.js';
 import { briefLanguage } from './jevLanguages/judge.js';
 import { ledgerRow, ledgerTotal, LEDGER_HEAD, type Answers } from './jevLanguages/measure.js';
 import { estimator, weigh, type Estimate } from './jevLanguages/metrics.js';
@@ -215,8 +216,12 @@ const run = (runs[id] ??= { model: values.model!, effort, batch, verdicts: {}, r
 const open = setOf(setName).filter((p) => run.verdicts[p.key] === undefined);
 const spent = ledgerTotal(readFile(out('costs.md')) ?? '');
 
-const price = (await listModels()).chat.find((m) => m.id === values.model);
+// The plan pays for a model of the Claude subscription, which OpenRouter doesn't list.
+const price = onSubscription(values.model!) ? { promptPrice: 0, completionPrice: 0 } : (await listModels()).chat.find((m) => m.id === values.model);
 if (!price) throw new Error(`OpenRouter doesn't list ${values.model}.`);
+const [promptPrice, completionPrice] = [price.promptPrice ?? -1, price.completionPrice ?? -1];
+// Below 0 is OpenRouter's own "it depends", for a model that picks another one: --max-usd couldn't hold it. 0 is a free model.
+if (!(promptPrice >= 0 && completionPrice >= 0)) throw new Error(`OpenRouter gives no price for ${values.model}.`);
 // From what this run cost so far; before that, from list prices and a guess at the answer with its thinking.
 const paid = run.requests.reduce((s, r) => s + r.usd, 0);
 const tried = Object.keys(run.verdicts).length;
@@ -225,7 +230,7 @@ const listed = groups.reduce((sum, { question, posts: some }) => {
   for (let at = 0; at < some.length; at += batch) {
     const { system, user } = readerPrompt(some.slice(at, at + batch), question);
     const outputTokens = (effort === 'none' ? 0 : 300) + 10 * batch;
-    sum += ((system.length / 4 + user.length / 2.5) * (price.promptPrice ?? 0) + outputTokens * (price.completionPrice ?? 0)) / 1_000_000;
+    sum += ((system.length / 4 + user.length / 2.5) * promptPrice + outputTokens * completionPrice) / 1_000_000;
   }
   return sum;
 }, 0);
