@@ -14,20 +14,21 @@
  *
  * With --modules, what the app says about analyses, comments, scope checks, trials, what is new,
  * saved prompts and exports is recorded too, into `modules/`: every GET route of these, and the
- * POST routes that only calculate (estimates and costs), with fixed requests. No model and no
- * Telegram is asked: the list of models and their prices are invented and every other request out
- * of the machine fails. Left out: GET /api/models and /api/telegram/search (they ask OpenRouter
- * and Telegram), GET /api/status (keys and login of this machine), and every POST that starts a
- * run, asks a model or stores something.
+ * POST routes that only calculate (estimates and costs, also those of a refresh, which repeats
+ * questions, comments and checks), with fixed requests. Lists of posts are asked for to their last
+ * page. No model and no Telegram is asked: the list of models and their prices are invented and
+ * every other request out of the machine fails. Left out: GET /api/models and /api/telegram/search
+ * (they ask OpenRouter and Telegram), GET /api/status (keys and login of this machine), and every
+ * POST that starts a run, asks a model or stores something.
  *
  * With --without-added-fields, the fields listed in tests/helpers/addedFields.ts are left out, as
  * the tests need it to compare with tests/recorded/, which was made before they were added.
  * A request listed there as refused today must be refused, and its answer of then is written.
  *
  * It runs with the code of older and newer versions, whose tables differ, so it knows no table
- * and no SQL: only CONFIG_PATH and the config file, `buildApp`, `getDb` and the replay. The one
- * exception, with --modules: no answer of the app names a trial, so their ids are read from the
- * table `trials`, and none are asked for where there is no such table.
+ * and no SQL: only CONFIG_PATH and the config file, `buildApp`, `getDb` and the replay. With
+ * --modules it also takes the names of the models from `getConfig`, and the ids of the trials from
+ * the table `trials` where there is one, because no answer of the app names them.
  *
  * To record with the code of an older version, run it in a worktree of that commit: copy this file
  * to its `scripts/` and `tests/helpers/unzip.ts` (and, for --without-added-fields,
@@ -37,6 +38,7 @@
  *   cp scripts/record-answers.ts /tmp/old/scripts/ && cp tests/helpers/unzip.ts /tmp/old/tests/helpers/
  *   (cd /tmp/old && npx tsx scripts/record-answers.ts <database file> <output folder> --parts --modules)
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -120,7 +122,9 @@ class Book {
   async post(url: string, payload: object): Promise<any> {
     const res = await this.app.inject({ method: 'POST', url, payload });
     const body = res.json();
-    this.add(`POST ${url} ${JSON.stringify(payload)}`, { status: res.statusCode, type: String(res.headers['content-type']), body });
+    const key = `POST ${url} ${JSON.stringify(payload)}`;
+    // Written down again, an answer would be the `sameAs` of itself, and lost.
+    if (!(key in this.answers)) this.add(key, { status: res.statusCode, type: String(res.headers['content-type']), body });
     return body;
   }
 
@@ -272,7 +276,7 @@ async function recordParts(
   }
 }
 
-/** What the analyses, comment sets and scope checks have besides the answers of their own routes. */
+/** What a list of the app names: a project, a selection, an analysis and so on. */
 interface Named {
   id: string;
   [more: string]: any;
@@ -288,6 +292,8 @@ interface Ids {
   sets: Named[];
   checks: Set<string>;
   refreshes: Set<string>;
+  /** The questions of the prompts that the app brings along. */
+  supplied: string[];
 }
 
 const COMMENT_SHOWS = ['support', 'oppose', 'mixed', 'unrelated', 'unsure', 'hostile', 'without'];
@@ -313,12 +319,41 @@ const CHECK_REQUESTS: object[] = [
 
 const unique = <T>(items: T[]): T[] => [...new Set(items)];
 
+/** Asks for a list to its last page and returns the first. `nextOf` says from a page how the next one is asked for. */
+async function getPages(book: Book, url: string, nextOf: (body: any) => string | false): Promise<any> {
+  const first = await book.get(url);
+  let next = nextOf(first);
+  while (next) next = nextOf(await book.get(`${url}${url.includes('?') ? '&' : '?'}${next}`));
+  return first;
+}
+
+/** The most posts of one page that the app gives. */
+const PAGE = 200;
+const afterPosts = (body: any): string | false => {
+  const next = (body.page ?? body).next;
+  return next ? `after=${next}` : false;
+};
+
+/** With the clock at the next midnight (UTC), for answers that say the moment they were asked. */
+async function atMidnight(ask: () => Promise<unknown>): Promise<void> {
+  const real = Date.now;
+  const day = 24 * 60 * 60 * 1000;
+  const midnight = Math.ceil(real() / day) * day;
+  Date.now = () => midnight;
+  try {
+    await ask();
+  } finally {
+    Date.now = real;
+  }
+}
+
 /** The prompts, settings and what the lists of each project name. */
 async function recordLists(book: Book, projects: Named[]): Promise<Ids> {
-  const ids: Ids = { projects, collections: [], selections: [], analyses: [], digests: [], sets: [], checks: new Set(), refreshes: new Set() };
+  const ids: Ids = { projects, collections: [], selections: [], analyses: [], digests: [], sets: [], checks: new Set(), refreshes: new Set(), supplied: [] };
   await book.get('/api/version');
   await book.get('/api/scope-check/settings');
   const { prompts } = await book.get('/api/prompts');
+  ids.supplied = prompts.filter((p: Named) => p.kind === 'supplied').map((p: Named) => p.values.question);
   for (const { id } of [...prompts, { id: 'unknown' }]) await book.get(`/api/prompts/${id}`);
   for (const { id: projectId } of [...projects, { id: 'unknown' }]) {
     const { analyses = [] } = await book.get(`/api/projects/${projectId}/analyses`);
@@ -337,8 +372,16 @@ async function recordLists(book: Book, projects: Named[]): Promise<Ids> {
   return ids;
 }
 
-/** What changed between two collections of a line, and the refreshes of each. */
-async function recordCollection(book: Book, id: string, ids: Ids): Promise<void> {
+/** Every post of a collection and of each two of its selections, its line, what changed in it, and what a refresh would cost. */
+async function recordCollection(book: Book, { id, selections }: Named, ids: Ids): Promise<void> {
+  await getPages(book, `/api/collections/${id}/posts?limit=${PAGE}`, afterPosts);
+  for (const a of selections) {
+    for (const b of selections) if (a.id !== b.id) await getPages(book, `/api/compare/${a.id}/${b.id}/posts?limit=${PAGE}`, afterPosts);
+  }
+  const withComments = selections.map((s: Named) => s.id);
+  for (const body of [{}, { comments: withComments }, { channels: 'same', window: 'since' }]) {
+    await atMidnight(() => book.post(`/api/collections/${id}/refresh/preview`, body));
+  }
   const { refreshes = [] } = await book.get(`/api/collections/${id}/line`);
   for (const refresh of refreshes) ids.refreshes.add(refresh.id);
   const { collections = [] } = await book.get(`/api/collections/${id}/changes`);
@@ -351,20 +394,34 @@ async function recordChanges(book: Book, base: string): Promise<void> {
   const compared = await book.get(base);
   if (!compared.changes) return;
   const reasons = compared.changes.posts.notComparable.map((n: { side: string; reason: string }) => `nc-${n.side}-${n.reason}`);
-  for (const group of unique([...CHANGE_GROUPS, ...reasons, 'unknown'])) await book.get(`${base}/posts?group=${group}`);
+  for (const group of unique([...CHANGE_GROUPS, ...reasons, 'unknown'])) await getPages(book, `${base}/posts?group=${group}&limit=${PAGE}`, afterPosts);
   for (const first of compared.selections.earlier) {
     for (const second of compared.selections.later) {
       const pair = `first=${first.id}&second=${second.id}`;
       await book.get(`${base}/selections?${pair}`);
-      for (const group of KEPT_GROUPS) await book.get(`${base}/posts?group=${group}&${pair}`);
+      for (const group of KEPT_GROUPS) await getPages(book, `${base}/posts?group=${group}&${pair}&limit=${PAGE}`, afterPosts);
     }
   }
 }
 
-/** Every analysis: its page, findings, what is new in it and its export. */
+/** What the scope check of a question would cost, and the check of it that is there. */
+async function recordCheckOf(book: Book, selectionId: string, question: object, ids: Ids): Promise<void> {
+  const base = `/api/selections/${selectionId}/scope-checks`;
+  // Without a seed the sample is drawn anew each time.
+  await book.post(`${base}/estimate`, { seed: 5, ...question });
+  const { check } = await book.post(`${base}/find`, question);
+  if (check) ids.checks.add(check.id);
+}
+
+/** Every analysis: its page, findings, what is new in it, its export, and what asking it again would cost. */
 async function recordAnalysis(book: Book, id: string, numbersOf: Map<string, number[]>, ids: Ids): Promise<void> {
   const base = `/api/analyses/${id}`;
-  await book.get(base);
+  const { analysis } = await book.get(base);
+  if (analysis) {
+    const asked = { question: analysis.question, columns: analysis.columns };
+    await book.post(`/api/selections/${analysis.selectionId}/question-estimate`, asked);
+    await recordCheckOf(book, analysis.selectionId, asked, ids);
+  }
   const numbers = numbersOf.get(id) ?? [];
   for (const n of [...numbers, 0]) await book.get(`${base}/findings/${n}/post`);
   for (const part of ['/deletion', '/missing-parts', '/rewrite']) await book.get(base + part);
@@ -383,18 +440,24 @@ async function recordAnalysis(book: Book, id: string, numbersOf: Map<string, num
   }
 }
 
-/** The requests for the price of a question: plain, with columns, with a set of comments, and of the posts of a result. */
+/** The requests for the price of a question: plain, with columns, in small parts, by a model without a price, of the app's own prompts, with a set of comments, and of the posts of a result. */
 function questionRequests(selection: Ids['selections'][number], ids: Ids, sets: Named[]): object[] {
   const results = ids.analyses.filter((a) => a.projectId === selection.projectId);
+  const digests = ids.digests.filter((d) => d.projectId === selection.projectId);
   return [
     {},
     { question: QUESTION, columns: COLUMNS, draw: 7 },
     { question: QUESTION, language: 'de', hideOrigin: true },
+    { question: QUESTION, partChars: 300 },
+    { question: QUESTION, models: { reader: 'invented/without-a-price' } },
+    // The answer to a prompt of the app is in the language of the posts.
+    ...ids.supplied.map((question) => ({ question, language: 'auto' })),
     ...sets.flatMap((s) => [
       { question: QUESTION, comments: { set: s.id } },
       { question: QUESTION, comments: { set: s.id, onlyPosts: true } },
     ]),
     ...results.map((a) => ({ question: QUESTION, only: { kind: 'analysis', id: a.id } })),
+    ...digests.map((d) => ({ question: QUESTION, only: { kind: 'digest', id: d.id } })),
   ];
 }
 
@@ -412,46 +475,65 @@ function formQueries(selection: Ids['selections'][number], ids: Ids): string[] {
 
 async function recordSelection(book: Book, selection: Ids['selections'][number], ids: Ids): Promise<void> {
   const base = `/api/selections/${selection.id}`;
+  await getPages(book, `${base}/posts?limit=${PAGE}`, afterPosts);
   await book.get(`${base}/analyses`);
   const { sets = [] } = await book.get(`${base}/comments`);
   ids.sets.push(...sets);
-  for (const path of ['/comments/posts', '/comments/read', '/digest-prompt', '/made-for', '/scope-check-switch']) await book.get(base + path);
+  const { posts = [] } = await book.get(`${base}/comments/posts`);
+  for (const part of ['/comments/read', '/digest-prompt', '/made-for', '/scope-check-switch']) await book.get(base + part);
   for (const query of formQueries(selection, ids)) await book.get(`${base}/question-form${query}`);
-  for (const body of COMMENT_REQUESTS) {
+  const marked = posts.slice(0, 2).map((p: { postId: number }) => p.postId);
+  for (const body of [...COMMENT_REQUESTS, ...(marked.length > 0 ? [{ posts: 'marked', marked, perPost: 1 }] : [])]) {
     await book.post(`${base}/comments/estimate`, body);
     await book.post(`${base}/comments/cost`, body);
   }
   for (const body of questionRequests(selection, ids, sets)) await book.post(`${base}/question-estimate`, body);
   const asked = ids.analyses.filter((a) => a.projectId === selection.projectId).map((a) => ({ question: a.question }));
-  for (const body of [...CHECK_REQUESTS, ...asked]) {
-    // Without a seed the sample is drawn anew each time.
-    await book.post(`${base}/scope-checks/estimate`, { seed: 5, ...body });
-    const { check } = await book.post(`${base}/scope-checks/find`, body);
-    if (check) ids.checks.add(check.id);
-  }
+  for (const body of [...CHECK_REQUESTS, ...asked]) await recordCheckOf(book, selection.id, body, ids);
 }
 
 async function recordComments(book: Book, id: string): Promise<void> {
   const base = `/api/comments/${id}`;
   const { set } = await book.get(base);
-  for (const path of ['/deletion', '/export', '/judgement', '/examples']) await book.get(base + path);
+  for (const part of ['/deletion', '/export', '/judgement', '/examples']) await book.get(base + part);
   for (const body of NEW_QUESTIONS) await book.post(`${base}/questions/cost`, body);
   if (!set) return;
   const own = set.questions.flatMap((q: { id: string; values: { key: string }[] }) => [...q.values.map((v) => v.key), 'without'].map((v) => `q:${q.id}:${v}`));
   for (const { postId } of set.posts) {
     await book.get(`${base}/examples?post=${postId}`);
-    const { comments = [], next } = await book.get(`${base}/posts/${postId}`);
-    const before = next ?? comments.at(-1)?.msgId;
-    if (before !== undefined) await book.get(`${base}/posts/${postId}?before=${before}`);
-    for (const show of unique([...COMMENT_SHOWS, ...own])) await book.get(`${base}/posts/${postId}?show=${encodeURIComponent(show)}`);
+    const ofPost = `${base}/posts/${postId}`;
+    const earlier = (body: any) => body.next && `before=${body.next}`;
+    const { comments = [] } = await getPages(book, ofPost, earlier);
+    // For posts with fewer comments than a page holds.
+    if (comments.length > 0) await book.get(`${ofPost}?before=${comments[0].msgId}`);
+    for (const show of unique([...COMMENT_SHOWS, ...own])) await getPages(book, `${ofPost}?show=${encodeURIComponent(show)}`, earlier);
   }
 }
 
-async function recordCheck(book: Book, id: string): Promise<void> {
+async function recordCheck(book: Book, id: string, ids: Ids): Promise<void> {
   const base = `/api/scope-checks/${id}`;
-  for (const path of ['', '/way-out', '/prefill', '/posts', '/posts?page=2']) await book.get(base + path);
-  for (const group of ['selected', 'left_out']) await book.get(`${base}/posts?group=${group}`);
-  for (const match of ['yes', 'no', 'none', 'differ']) await book.get(`${base}/posts?match=${match}`);
+  const { check } = await book.get(base);
+  for (const part of ['/way-out', '/prefill']) await book.get(base + part);
+  for (const filter of ['', 'group=selected', 'group=left_out', 'match=yes', 'match=no', 'match=none', 'match=differ']) {
+    let page = 1;
+    let shown = 0;
+    await getPages(book, `${base}/posts?${filter}`, ({ total = 0, posts = [] }) => {
+      shown += posts.length;
+      return posts.length > 0 && shown < total && `page=${++page}`;
+    });
+  }
+  if (!check) return;
+  // The same question again, and with other search words. Its answers are there already, but only those
+  // of the model it was asked with count.
+  const again = { question: check.question, columns: check.columns, seed: check.seed, ...(check.ownQuestion ? { postQuestion: check.postQuestion } : {}) };
+  const { jev } = (await import('../src/server/config.js')).getConfig();
+  const { model } = jev;
+  jev.model = check.model;
+  try {
+    for (const body of [again, { ...again, words: ['tide'] }]) await recordCheckOf(book, check.selectionId, body, ids);
+  } finally {
+    jev.model = model;
+  }
 }
 
 /** The findings of each analysis by number, which the other requests about one name. */
@@ -475,7 +557,7 @@ async function recordModules(newBook: (file: string) => Book, out: string, proje
   await write('lists.json', async (book) => (ids = await recordLists(book, projects)));
   let numbers!: Map<string, number[]>;
   await write('findings.json', async (book) => (numbers = await findingsNumbers(book, ids)));
-  for (const { id } of ids.collections) await write(`collections/${fileName(id)}`, (book) => recordCollection(book, id, ids));
+  for (const collection of ids.collections) await write(`collections/${fileName(collection.id)}`, (book) => recordCollection(book, collection, ids));
   for (const { id } of [...ids.analyses, { id: 'unknown' }]) {
     await write(`analyses/${fileName(id)}`, (book) => recordAnalysis(book, id, numbers, ids));
   }
@@ -489,7 +571,7 @@ async function recordModules(newBook: (file: string) => Book, out: string, proje
       if (check) ids.checks.add(check.id);
     });
   }
-  for (const id of [...ids.checks, 'unknown']) await write(`checks/${fileName(id)}`, (book) => recordCheck(book, id));
+  for (const id of [...ids.checks, 'unknown']) await write(`checks/${fileName(id)}`, (book) => recordCheck(book, id, ids));
   for (const id of [...trialIds, 'unknown']) await write(`trials/${fileName(id)}`, (book) => book.get(`/api/trials/${id}`));
   for (const id of [...ids.refreshes, 'unknown']) await write(`refreshes/${fileName(id)}`, (book) => book.get(`/api/refreshes/${id}`));
 }
@@ -512,14 +594,19 @@ async function modelsNamed(app: FastifyInstance, config: unknown): Promise<strin
 
 /**
  * Every request out of the machine fails, except for the list of models: that one is answered with
- * invented prices, so that the costs are calculated and are the same in every recording.
+ * invented prices, so that the costs are calculated and are the same in every recording. Each model
+ * has prices of its own, so that a cost reckoned with those of another model shows.
  */
 function inventedPrices(models: () => string[]): () => void {
   const real = globalThis.fetch;
   globalThis.fetch = async (input) => {
     const url = String(input instanceof Request ? input.url : input);
     if (!/\/models(\?|$)/.test(url)) throw new Error('record-answers asks no one outside');
-    const data = models().map((id) => ({ id, name: id, context_length: 128_000, top_provider: { max_completion_tokens: 32_000 }, pricing: { prompt: '0.000001', completion: '0.000002' } }));
+    const data = models().map((id) => {
+      const [a, b] = createHash('sha256').update(id).digest();
+      const pricing = { prompt: ((100 + a!) / 1e8).toFixed(8), completion: ((400 + b!) / 1e8).toFixed(8) };
+      return { id, name: id, context_length: 128_000, top_provider: { max_completion_tokens: 32_000 }, pricing };
+    });
     return new Response(JSON.stringify({ data }), { headers: { 'content-type': 'application/json' } });
   };
   return () => {
