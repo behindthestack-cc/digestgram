@@ -385,6 +385,24 @@ describe('the cost said before a digest', () => {
     expect(long.costHighUsd).toBeGreaterThanOrEqual(48_000 + 2_500 * 3);
   });
 
+  it('expects on the Claude subscription the tokens that the dollars count on OpenRouter', async () => {
+    const { switchChatModels } = await import('../src/server/appSettings.js');
+    const { selectionId } = await selected();
+    // A dollar a million tokens, both ways, so that a price is a count of tokens.
+    const list = listed(500_000);
+    vi.spyOn(llm, 'listModels').mockResolvedValue({ ...list, chat: list.chat.map((m) => ({ ...m, promptPrice: 1, completionPrice: 1 })) });
+    const choices = async () => (await call<DigestPromptView>('GET', `/api/selections/${selectionId}/digest-prompt`)).body;
+    const open = await choices();
+    switchChatModels(true);
+    const claude = await choices();
+    switchChatModels(false);
+    const [before, after] = [open.choices[0]!, claude.choices[0]!];
+    expect([open.subscription, claude.subscription, before.tokens]).toEqual([undefined, true, undefined]);
+    expect([after.costUsd, after.costHighUsd]).toEqual([0, 0]);
+    // Claude Code's own 600 tokens a request: the readers' three parts, the writer and the proofreader.
+    expect(after.tokens).toBe(Math.round(before.costUsd! * 1e6) + 600 * 5);
+  });
+
   it('holds what the readers of three real digests wrote', async () => {
     const { digestCost } = await import('../src/server/pipeline/digestEstimate.js');
     const { getConfig } = await import('../src/server/config.js');

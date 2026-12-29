@@ -1,3 +1,4 @@
+import type { CostRange } from '../src/shared/questionForm.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { app, asks, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
 import { unzip } from './helpers/unzip.js';
@@ -124,6 +125,25 @@ describe('the written answer to what changed', () => {
     expect(statement.counts.before).toEqual({ findings: 1, posts: 1, channels: 1 });
     const analysis = (await call<{ analysis: { answer: unknown } }>('GET', `/api/analyses/${second}`)).body.analysis;
     expect(analysis.answer).toBeTruthy();
+  });
+
+  it('expects on the Claude subscription the tokens that the dollars count on OpenRouter', async () => {
+    const { second } = await chain(changes);
+    // A dollar a million tokens, both ways, so that a price is a count of tokens.
+    const listed = await llm.listModels();
+    const list = vi.mocked(llm.listModels);
+    list.mockResolvedValue({ ...listed, chat: listed.chat.map((m) => ({ ...m, promptPrice: 1, completionPrice: 1 })) });
+    const priced = async () => (await call<CostRange>('GET', `/api/analyses/${second}/news/answer`)).body;
+    const open = await priced();
+    // The answer is written by the reconciler that is set now.
+    switchChatModels(true);
+    const claude = await priced();
+    switchChatModels(false);
+    list.mockResolvedValue(listed);
+    expect(open.tokens).toBeUndefined();
+    expect(claude.costUsd).toBe(0);
+    // Claude Code's own 600 tokens a request.
+    expect(claude.tokens).toBe(Math.round(open.costUsd! * 1e6) + 600 * 1);
   });
 
   it('is not priced or written where the stored parts of one of the two no longer fit, and no model is asked (#210)', async () => {

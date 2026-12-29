@@ -227,6 +227,30 @@ describe('the estimate of a question', () => {
     }
   });
 
+  it('expects on the Claude subscription the tokens that the dollars count on OpenRouter, and names no price', async () => {
+    const { switchChatModels } = await import('../../src/server/appSettings.js');
+    const list = await llm.listModels();
+    // A dollar a million tokens, both ways, so that a price is a count of tokens.
+    vi.mocked(llm.listModels).mockResolvedValue({ ...list, chat: list.chat.map((m) => ({ ...m, promptPrice: 1, completionPrice: 1 })) });
+    const body = { question: 'Who speaks about the wall?', columns: [], draw: 1 };
+    try {
+      const open = await estimate(selectionId, body);
+      switchChatModels(true);
+      const claude = await estimate(selectionId, body);
+      expect(open.tokens).toBeUndefined();
+      expect([claude.costUsd, claude.costHighUsd, claude.unpriced]).toEqual([0, 0, []]);
+      // Claude Code's own 600 tokens a request: the readers', and those that group, check and write.
+      expect(claude.tokens).toBe(Math.round(open.costUsd! * 1e6) + 600 * (open.parts + 3));
+      expect(claude.tokensHigh).toBeGreaterThan(claude.tokens!);
+      // A trial reads one post in one request.
+      expect(claude.trial!.tokens).toBe(Math.round(open.trial!.costUsd! * 1e6) + 600);
+      expect(claude.trial!.costUsd).toBe(0);
+    } finally {
+      switchChatModels(false);
+      vi.mocked(llm.listModels).mockResolvedValue(list);
+    }
+  });
+
   it.each(['russian', 'persian', 'arabic'])('holds for posts in %s too', async (seed) => {
     const id = await walked(seed);
     const body = { question: 'Who speaks about the wall?', columns: [], partChars: 3000 };

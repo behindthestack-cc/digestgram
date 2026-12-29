@@ -5,10 +5,15 @@ import { Callout, Select } from '../ui';
 import { DIGEST_LENGTHS, DIGEST_LENGTH_IDS, lengthWords, type DigestLength, type LengthChoice } from '../../shared/digestLength';
 import type { CostRange } from '../../shared/questionForm';
 import { expectedUsd } from '../questions/EstimateStart';
+import { expectedTokens, withExpected } from '../../shared/subscription';
 
-/** "It costs $0.16 to $0.33" */
-export function costSentence({ costUsd, costHighUsd }: CostRange): string {
-  return `It costs ${costUsd === null || costHighUsd === null ? 'money' : expectedUsd(costUsd, costHighUsd)}`;
+/** "It costs $0.16 to $0.33"; where nothing is charged, what it takes on the subscription. */
+export function costSentence(range: CostRange, subject = 'It'): string {
+  const { costUsd, costHighUsd } = range;
+  if (costUsd === null || costHighUsd === null) return `${subject} costs money`;
+  const tokens = expectedTokens(range);
+  if (costHighUsd === 0 && tokens) return `${subject} takes ${tokens}`;
+  return `${subject} costs ${withExpected(expectedUsd(costUsd, costHighUsd), range)}`;
 }
 
 export function LengthSelect({ value, onChange, className }: { value: DigestLength; onChange: (length: DigestLength) => void; className?: string }) {

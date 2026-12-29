@@ -389,6 +389,11 @@ describe('a question with parts that weren’t read', () => {
     expect(page.indexOf('weren’t read')).toBeLessThan(page.indexOf('Read by the model'));
   });
 
+  it('says on the Claude subscription the tokens of reading them', () => {
+    const page = renderToStaticMarkup(<AnalysisBody analysis={missing()} findings={[]} readingCost={{ costUsd: 0, costHighUsd: 0, tokens: 9_000, tokensHigh: 9_000 }} />);
+    expect(page).toContain('Read the missing parts · about 9,000 tokens on your Claude subscription');
+  });
+
   it('offers to ask anew when the reader model is gone', () => {
     const page = html(missing({ readerRefused: true }), []);
     expect(page).toContain('href="#/selection/sel_1/ask?from=ana_1"');

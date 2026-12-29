@@ -70,10 +70,34 @@ export const spentWithBefore = ({ cost, continues }: { cost: { totalUsd: number;
 /** Whether anything was used at all, in dollars or in tokens. */
 export const spentAnything = ({ costUsd, subscriptionTokens }: Spent): boolean => costUsd > 0 || Boolean(subscriptionTokens);
 
+/** The tokens a piece of work is expected to take on the subscription; absent where it asks nothing there. */
+export interface Expected {
+  tokens?: number;
+  /** The high end, where the estimate is a range. */
+  tokensHigh?: number;
+}
+
+const tokenWords = (tokens: string): string => `${tokens} tokens on your Claude subscription`;
+
+/** An estimate is rough, so it is said with two digits. */
+const rough = (tokens: number): string => formatNumber(Number(tokens.toPrecision(2)));
+
+/** “about 150,000 tokens on your Claude subscription”, or a range; null where none are expected. */
+export function expectedTokens({ tokens, tokensHigh = tokens }: Expected): string | null {
+  if (!tokensHigh) return null;
+  const [low, high] = [rough(tokens ?? tokensHigh), rough(tokensHigh)];
+  return tokenWords(low === high ? `about ${high}` : `about ${low} to ${high}`);
+}
+
+/** An estimate's dollars and tokens. `dollars` is null where nothing is charged, so that only the tokens are said. */
+export function withExpected(dollars: string | null, expected: Expected): string {
+  return [dollars, expectedTokens(expected)].filter(Boolean).join(' · ');
+}
+
 /** A price as it is shown: the dollars, the tokens, or both. Dollars of nothing aren't said beside tokens. */
 export function priceWords(usd: number, subscriptionTokens?: number, dollars: (usd: number) => string = formatUsd): string {
   if (!subscriptionTokens) return dollars(usd);
-  const tokens = `${formatNumber(subscriptionTokens)} tokens on your Claude subscription`;
+  const tokens = tokenWords(formatNumber(subscriptionTokens));
   return usd ? `${dollars(usd)} · ${tokens}` : tokens;
 }
 

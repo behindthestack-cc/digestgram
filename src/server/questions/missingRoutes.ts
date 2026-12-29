@@ -9,7 +9,8 @@ export function registerMissingParts(app: FastifyInstance): void {
   app.get('/api/analyses/:id/missing-parts', async (req, reply) => {
     const cost = await readingCost((req.params as { id: Id }).id);
     if (!cost.ok) return fail(reply, cost.error, cost.status);
-    return reply.send({ costUsd: cost.costUsd, costHighUsd: cost.costHighUsd });
+    const { ok: _, ...shown } = cost;
+    return reply.send(shown);
   });
 
   app.post('/api/analyses/:id/missing-parts', async (req, reply) => {

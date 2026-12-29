@@ -1,4 +1,5 @@
 import { request } from '../api';
+import type { CostRange } from '../../shared/questionForm';
 import type { ChangeAnswerView, ChangeRuns, LeftOut, NewsUsed, NewsView, TextVersions } from '../../shared/findingNews';
 
 export interface NewsResponse {
@@ -7,9 +8,7 @@ export interface NewsResponse {
   runs: ChangeRuns | null;
 }
 
-export interface ChangePrice {
-  costUsd: number | null;
-  costHighUsd: number | null;
+export interface ChangePrice extends CostRange {
   used: NewsUsed;
   left?: LeftOut;
 }

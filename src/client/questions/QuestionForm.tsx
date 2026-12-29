@@ -31,7 +31,7 @@ import {
   withoutMissingPrompt,
   type FormState,
 } from './draft';
-import { costLabel, EstimateStart, type EstimateShown } from './EstimateStart';
+import { costLabel, trialShown, EstimateStart, type EstimateShown } from './EstimateStart';
 import { TrialSection } from './Trial';
 import { ScopeCheckSection } from '../scopeCheck/ScopeCheckSection';
 import { OriginChoice } from './OriginChoice';
@@ -189,7 +189,7 @@ export function QuestionForm({
   };
   const posts = shown.estimate?.trial?.posts ?? TRIAL_POSTS;
   const selected = shown.estimate?.posts;
-  const trialCost = costLabel({ ...shown, estimate: shown.estimate?.trial ? { ...shown.estimate, costUsd: shown.estimate.trial.costUsd, costHighUsd: shown.estimate.trial.costHighUsd } : null });
+  const trialCost = costLabel(trialShown(shown));
 
   const ask = async () => {
     if (started.current) return; // A second click before the button is disabled.

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import type { CostRange } from '../../src/shared/questionForm.js';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
 import { staged, writes } from '../fixtures/staged.js';
 import type { AnalysisView, FindingView } from '../../src/shared/questions.js';
@@ -560,6 +561,27 @@ describe('reading the missing parts', () => {
     } finally {
       getConfig().analysis.partChars = partChars;
     }
+  });
+
+  it('expects on the Claude subscription the tokens that the dollars count on OpenRouter', async () => {
+    const { switchChatModels } = await import('../../src/server/appSettings.js');
+    // A dollar a million tokens, both ways, so that a price is a count of tokens.
+    const list = vi.spyOn(llm, 'listModels').mockResolvedValue({ chat: ['test/reader', 'test/reconciler'].map((id) => ({ id, name: id, promptPrice: 1, completionPrice: 1 })), decisions: [] } as never);
+    const priced = async (onClaude: boolean) => {
+      switchChatModels(onClaude);
+      reader = failBeta;
+      const { analysisId } = await ask();
+      const res = await call<CostRange>('GET', `/api/analyses/${analysisId}/missing-parts`);
+      switchChatModels(false);
+      return res.body;
+    };
+    const open = await priced(false);
+    const claude = await priced(true);
+    list.mockRestore();
+    expect(open.tokens).toBeUndefined();
+    expect(claude.costUsd).toBe(0);
+    // Claude Code's own 600 tokens a request: the 3 that read the missing parts, and those that group, check and write.
+    expect(claude.tokens).toBe(Math.round(open.costUsd! * 1e6) + 600 * 6);
   });
 
   it('says what reading them costs at most, or that it isn’t known', async () => {

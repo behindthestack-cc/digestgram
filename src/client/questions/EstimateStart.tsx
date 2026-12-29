@@ -8,6 +8,7 @@ import { timeWords } from '../selection/words';
 import { usdRange } from '../../shared/format';
 import { countWords } from '../../shared/words';
 import type { QuestionEstimate } from '../../shared/questionForm';
+import { withExpected, type Expected } from '../../shared/subscription';
 
 export interface EstimateShown {
   /** The last one that arrived; it may belong to an earlier input. */
@@ -19,9 +20,9 @@ export interface EstimateShown {
 }
 
 /** An expected cost as a button says it. */
-export function costWords(low: number | null, high: number | null = low): string {
+export function costWords(low: number | null, high: number | null = low, expected: Expected = {}): string {
   if (low === null || high === null) return 'price unknown';
-  return high === 0 ? 'no cost' : expectedUsd(low, high);
+  return withExpected(high === 0 ? null : expectedUsd(low, high), expected) || 'no cost';
 }
 
 /** A range, or “about” where both ends read the same. */
@@ -33,7 +34,13 @@ export function expectedUsd(low: number, high: number): string {
 export function costLabel({ estimate, current, failed }: EstimateShown): string {
   if (failed) return 'cost unknown';
   if (!estimate || !current) return 'working out the cost…';
-  return costWords(estimate.costUsd, estimate.costHighUsd);
+  return costWords(estimate.costUsd, estimate.costHighUsd, estimate);
+}
+
+/** The estimate as the trial's button says it: only the drawn posts' dollars and tokens. */
+export function trialShown(shown: EstimateShown): EstimateShown {
+  const trial = shown.estimate?.trial;
+  return { ...shown, estimate: trial ? { ...shown.estimate!, tokens: undefined, tokensHigh: undefined, ...trial, posts: shown.estimate!.posts } : null };
 }
 
 function sizeWords({ posts, parts, seconds, comments }: QuestionEstimate): string {
@@ -45,7 +52,8 @@ function sizeWords({ posts, parts, seconds, comments }: QuestionEstimate): strin
 /** What the comments add, seen from what the same question costs without them. */
 function withoutNote({ without }: QuestionEstimate): string {
   if (!without || without.costUsd === null || without.costHighUsd === null) return '';
-  return ` Without the comments: ${usdRange(without.costUsd, without.costHighUsd)}.`;
+  const dollars = without.costHighUsd === 0 && without.tokensHigh ? null : usdRange(without.costUsd, without.costHighUsd);
+  return ` Without the comments: ${withExpected(dollars, without)}.`;
 }
 
 /** What the cost rests on that nobody can know before, or why there is none. */

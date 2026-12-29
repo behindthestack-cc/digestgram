@@ -5,14 +5,15 @@
 import type { AppConfig } from '../config.js';
 import { chatTokens } from '../questions/estimate.js';
 import { readerPosts } from '../readers/split.js';
-import { priceOf, type Price } from '../selections/estimate.js';
+import { priceOf, tokenPrice, withTokens, type Price } from '../selections/estimate.js';
 import type { PostRecord } from '../../shared/types.js';
 import { DIGEST_LENGTHS, type DigestLength } from '../../shared/digestLength.js';
 import type { CostRange } from '../../shared/questionForm.js';
 import { moreRoom } from '../outputLimit.js';
+import { valueOf } from '../../shared/snapshotValue.js';
 import { selectWriterPosts } from './digestCorpus.js';
 import { digestParts, digestReaderTask } from './digestTask.js';
-import { inputBudget, type DigestModels } from './digestLimits.js';
+import { digestModels, inputBudget, type DigestModels } from './digestLimits.js';
 import type { DigestSnapshot } from '../snapshot.js';
 import { systemPrompt } from './writer.js';
 
@@ -26,6 +27,9 @@ export async function digestPrices(models: DigestModels): Promise<EstimatePrices
   const [reader, writer, proofread] = await Promise.all([models.reader, models.writer, models.proofread].map((m) => priceOf(m, 'chat')));
   return { reader: reader!, writer: writer!, proofread: proofread! };
 }
+
+/** The prices that count the tokens of these models on the subscription. */
+const tokenPrices = ({ reader, writer, proofread }: DigestModels): EstimatePrices => ({ reader: tokenPrice(reader), writer: tokenPrice(writer), proofread: tokenPrice(proofread) });
 
 /** The tokens of a word of the digest, with the JSON around it: from English to Persian and Arabic. */
 const TOKENS_PER_WORD = { min: 1.8, max: 3.5 };
@@ -43,7 +47,8 @@ const TOKENS_PER_CHAR = 0.5;
 
 const UNPRICED: CostRange = { costUsd: null, costHighUsd: null };
 
-const cost = (price: Price, input: number, output: number): number => (input * price.prompt + output * price.completion) / 1_000_000;
+const cost = (price: Price, input: number, output: number, requests = 1): number =>
+  (input * price.prompt + output * price.completion) / 1_000_000 + requests * (price.perRequest ?? 0);
 
 /** What the writer and the proofreader cost for `input` tokens of posts and instructions. */
 function writing(cfg: AppConfig, prices: EstimatePrices, length: DigestLength, input: number, room: number): CostRange {
@@ -62,8 +67,10 @@ function writing(cfg: AppConfig, prices: EstimatePrices, length: DigestLength, i
 }
 
 /** The writer's and the proofreader's share where the posts aren't known yet, with a full budget. */
-export const writerCost = (cfg: AppConfig, prices: EstimatePrices, length: DigestLength, instructions: string | null, room: number) =>
-  writing(cfg, prices, length, inputBudget(cfg, length) * TOKENS_PER_CHAR + chatTokens(systemPrompt('en', { length, instructions })), room);
+export const writerCost = (cfg: AppConfig, prices: EstimatePrices, length: DigestLength, instructions: string | null, room: number): CostRange => {
+  const input = inputBudget(cfg, length) * TOKENS_PER_CHAR + chatTokens(systemPrompt('en', { length, instructions }));
+  return withTokens(writing(cfg, prices, length, input, room), writing(cfg, tokenPrices(digestModels(cfg)), length, input, room));
+};
 
 /** A digest of these posts, shaped by `snapshot`; null where a price is unknown. */
 export function digestCost(
@@ -82,11 +89,15 @@ export function digestCost(
   if (posts.length === 0) return { costUsd: 0, costHighUsd: 0 };
   const chosen = selectWriterPosts({ posts, channels: [], maxInputChars: inputBudget(cfg, length) });
   const input = chatTokens(JSON.stringify([chosen.full, chosen.gists], null, 1)) + chatTokens(systemPrompt('en', { length, instructions }));
-  const written = writing(cfg, prices, length, input, room);
-  if (written.costUsd === null || written.costHighUsd === null || !prices.reader) return UNPRICED;
   const task = digestReaderTask(snapshot);
   const parts = digestParts(snapshot, readerPosts(unread));
   const sent = parts.reduce((n, part) => n + chatTokens(task.system) + chatTokens(task.user(part)), 0);
-  const read = (end: 'min' | 'max') => cost(prices.reader!, sent, unread.length * POST_TOKENS[end] + parts.length * PART_THINKING[end]);
-  return { costUsd: written.costUsd + read('min'), costHighUsd: written.costHighUsd + read('max') };
+  const priced = (at: EstimatePrices): CostRange => {
+    const written = writing(cfg, at, length, input, room);
+    if (written.costUsd === null || written.costHighUsd === null || !at.reader) return UNPRICED;
+    const read = (end: 'min' | 'max') => cost(at.reader!, sent, unread.length * POST_TOKENS[end] + parts.length * PART_THINKING[end], parts.length);
+    return { costUsd: written.costUsd + read('min'), costHighUsd: written.costHighUsd + read('max') };
+  };
+  const { writer, reader, proofread } = snapshot.models;
+  return withTokens(priced(prices), priced(tokenPrices({ writer: valueOf(writer) ?? '', reader: valueOf(reader) ?? '', proofread: valueOf(proofread) ?? '' })));
 }

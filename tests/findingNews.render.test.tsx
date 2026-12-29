@@ -92,6 +92,12 @@ describe('what is new, on the page', () => {
     expect(html).not.toContain('deleted');
   });
 
+  it('says on the Claude subscription the tokens of writing it, and no price of nothing', () => {
+    const html = page({ price: { costUsd: 0, costHighUsd: 0, tokens: 18_000, tokensHigh: 42_000, used: { new: 0, gone: 1 } } });
+    expect(html).toContain('It takes about 18,000 to 42,000 tokens on your Claude subscription.');
+    expect(html).not.toContain('$0');
+  });
+
   it('says in one sentence what is new, and apart what only the filter or the window did', () => {
     const counts = (group: NewsGroup, now: number, before = 0) => ({ group, now, before, excludedNow: 0, excludedBefore: 0 });
     expect(newsHeadline([counts('known', 3, 3)])).toBe('Nothing is new or gone.');

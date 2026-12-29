@@ -20,6 +20,7 @@ import { checkSchema, checkSections, writeSchema } from '../reconciler/check.js'
 import { CHECK_TEMPERATURE } from '../reconciler/prompt.js';
 import { CHECK_MAX_TOKENS, voiceOf } from '../reconciler/requests.js';
 import { pricesOf, requestsCost } from '../questions/estimate.js';
+import type { CostRange } from '../../shared/questionForm.js';
 import { toWriteWith } from '../questions/job.js';
 import { reconcilerSettings } from '../questions/task.js';
 import { namesTold } from '../snapshotOrigins.js';
@@ -89,7 +90,7 @@ function plan(input: Input) {
 }
 
 type Refused = { ok: false; error: string; status: number; /** There is something to compare, but nothing to write about it. */ nothing?: true };
-export type CostResult = { ok: true; costUsd: number | null; costHighUsd: number | null; used: NewsUsed; left?: LeftOut } | Refused;
+export type CostResult = ({ ok: true; used: NewsUsed; left?: LeftOut } & CostRange) | Refused;
 
 async function loaded(analysisId: Id, since: Id | undefined): Promise<{ ok: true; news: News; input: Input; at: string } | Refused> {
   const at = nowIso();
@@ -109,8 +110,8 @@ export async function changeCost(analysisId: Id, since?: Id): Promise<CostResult
   const { snapshot } = toWriteWith(analysisId);
   const { reconciler } = await pricesOf({ reconciler: valueOf(snapshot.models.reconciler) });
   const { checks, longest } = plan(from.input);
-  const { low, high } = requestsCost(snapshot, [...checks.map((c) => c.request), longest.request], longest.named.size, reconciler);
-  return { ok: true, costUsd: low, costHighUsd: high, used: usedOf(from.input), ...(longest.left ? { left: longest.left } : {}) };
+  const cost = requestsCost(snapshot, [...checks.map((c) => c.request), longest.request], longest.named.size, reconciler);
+  return { ok: true, ...cost, used: usedOf(from.input), ...(longest.left ? { left: longest.left } : {}) };
 }
 
 export type StartResult = { ok: true; runId: Id } | { ok: false; error: string; status: number };

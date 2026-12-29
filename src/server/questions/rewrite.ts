@@ -10,6 +10,7 @@ import { openRouterKey } from '../secrets.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id } from '../../shared/types.js';
 import { answerCost, pricesOf } from './estimate.js';
+import type { CostRange } from '../../shared/questionForm.js';
 import { originMaterial } from './origins.js';
 import { cannotTellOrigins } from './posts.js';
 import { BUSY, NO_KEY, toWriteWith, write } from './job.js';
@@ -17,15 +18,14 @@ import { BUSY, NO_KEY, toWriteWith, write } from './job.js';
 /** What writing the answer again costs, by the reconciler's requests for the findings that are sent. */
 export async function rewriteCost(
   madeFromId: Id,
-): Promise<{ ok: true; costUsd: number | null; costHighUsd: number | null } | { ok: false }> {
+): Promise<({ ok: true } & CostRange) | { ok: false }> {
   const view = storedAnalysis(madeFromId);
   if (!view || !db.getProject(view.projectId)) return { ok: false };
   // The price is reckoned with the numbers the request would have.
   if (cannotTellOrigins(madeFromId)) return { ok: true, costUsd: null, costHighUsd: null };
   const { snapshot } = toWriteWith(madeFromId);
   const { reconciler } = await pricesOf({ reconciler: valueOf(snapshot.models.reconciler) });
-  const { low, high } = answerCost(snapshot, evidenceOf(madeFromId), view.postsRead, reconciler, originMaterial(madeFromId, snapshot));
-  return { ok: true, costUsd: low, costHighUsd: high };
+  return { ok: true, ...answerCost(snapshot, evidenceOf(madeFromId), view.postsRead, reconciler, originMaterial(madeFromId, snapshot)) };
 }
 
 export type StartRewriteResult = { ok: true; runId: Id; analysisId: Id } | { ok: false; error: string; status: number };
