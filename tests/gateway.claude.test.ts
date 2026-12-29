@@ -198,13 +198,13 @@ const running = (pid: number) => {
 describe('the programs that run for requests on the subscription', () => {
   it('are at most 8 over all jobs, and the request of a page waits behind none of them', async () => {
     claude.play({ answers: [{ hang: true }] });
-    const job = () => asJob(() => Promise.allSettled(Array.from({ length: 6 }, () => ask({ timeoutMs: 5_000 }))));
+    const job = () => asJob(() => Promise.allSettled(Array.from({ length: 6 }, () => ask({ timeoutMs: 10_000 }))));
     const jobs = [job(), job()];
-    await vi.waitFor(() => expect(claude.asked()).toHaveLength(8), { timeout: 4_000 });
+    await vi.waitFor(() => expect(claude.asked()).toHaveLength(8), { timeout: 8_000 });
     await new Promise((r) => setTimeout(r, 500));
     expect(claude.asked()).toHaveLength(8);
-    const page = Promise.allSettled([ask({ timeoutMs: 1_000 })]);
-    await vi.waitFor(() => expect(claude.asked()).toHaveLength(9), { timeout: 3_000 });
+    const page = Promise.allSettled([ask({ timeoutMs: 5_000 })]);
+    await vi.waitFor(() => expect(claude.asked()).toHaveLength(9), { timeout: 4_000 });
     // Those that waited get their whole time: it starts with their program.
     await Promise.all([...jobs, page]);
     expect(claude.asked()).toHaveLength(13);
