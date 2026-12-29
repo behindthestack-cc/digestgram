@@ -31,18 +31,23 @@ describe('the estimate from a check’s posts', () => {
   const rows = (n: number, stratum: 'selected' | 'left_out', probability: number, from: number) => Array.from({ length: n }, (_, i) => row(from + i, stratum, probability));
   // Every left-out post is in the sample: nothing is known beside it but what a person says.
   const estimate = (all: PostRow[], leftOut = 40) => estimateOfRows(all, { groups: { selected: 40, leftOut }, selectedSize: 40, leftOutSize: 40, found: [], again: false }, DEFAULT_LIMITS, 500).estimate;
+  const read = (all: PostRow[], yes: number) => all.map((r, i) => ({ ...r, reader: i < yes }));
 
   it('ends the range of the left-out posts at what a person says matters, less one slip of theirs', () => {
     const left = rows(40, 'left_out', 0.01, 100).map((r, i) => (i < 6 ? { ...r, judged: true } : r));
     expect(estimate([...rows(40, 'selected', 0.9, 1), ...left]).leftOut.low).toBe(5);
   });
 
+  it('is still a result where the second model called no left-out post matching and a person did', () => {
+    const left = read(rows(40, 'left_out', 0.6, 100), 0).map((r, i) => (i < 3 ? { ...r, judged: true } : r));
+    // 40 of about 43 matching posts are in the selection.
+    expect(estimate([...read(rows(40, 'selected', 0.9, 1), 40), ...left]).results).toEqual(['fits']);
+  });
+
   it('takes a “Matters” on a selected post for none of the left-out ones', () => {
     const selected = rows(40, 'selected', 0.9, 1).map((r, i) => (i < 6 ? { ...r, judged: true } : r));
     expect(estimate([...selected, ...rows(40, 'left_out', 0.01, 100)]).leftOut.low).toBe(0);
   });
-
-  const read = (all: PostRow[], yes: number) => all.map((r, i) => ({ ...r, reader: i < yes }));
 
   const both = () => [...read(rows(40, 'selected', 0.9, 1), 20), ...read(rows(40, 'left_out', 0.6, 100), 20)];
   const dismiss = (all: PostRow[], stratum: PostRow['stratum'], n: number) => all.map((r, i) => (r.stratum === stratum && i % 40 < n ? { ...r, judged: false } : r));

@@ -218,6 +218,8 @@ describe('a scope check', () => {
     expect(all.total).toBe(80);
     expect(all.posts).toHaveLength(50);
     expect(all.posts[0]).toMatchObject({ probability: 0.9, matches: true, channel: 'Alpha', url: expect.stringContaining('t.me'), date: expect.any(Number), text: expect.stringContaining('[match]') });
+    // Also those the second model didn't read: then Jev's answer says it.
+    expect(all.posts.filter((p) => p.matches === null)).toEqual([]);
     expect((await page('?group=left_out&match=yes')).total).toBe(2);
     expect((await page('?group=selected&match=no')).total).toBe(4);
     expect((await page('?page=2')).posts).toHaveLength(30);
@@ -607,5 +609,19 @@ describe('what a finished check shows of its reading', () => {
     (await import('../src/server/scopeCheck/view.js')).forgetView(checkId);
     const read = d.prepare('SELECT count(*) AS n FROM scope_check_posts WHERE check_id = ? AND reader IS NOT NULL').get(checkId) as { n: number };
     expect((await view(checkId)).reading).toMatchObject({ read: read.n, underPosts: 5, underRead: 2 });
+  });
+
+  it('is of all posts of a selection that was still being made when the form first asked', async () => {
+    const { selectionId } = await walked({ kept: 10, matching: 5, dropped: 10, missed: 1 });
+    const estimate = () => call<{ estimate: ScopeEstimate }>('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...QUESTION, words: [] });
+    const d = db.getDb();
+    // Its posts come only at the end.
+    d.prepare('CREATE TEMP TABLE late_posts AS SELECT * FROM selection_posts WHERE selection_id = ?').run(selectionId);
+    d.prepare('DELETE FROM selection_posts WHERE selection_id = ?').run(selectionId);
+    d.prepare("UPDATE selections SET status = 'being_made' WHERE id = ?").run(selectionId);
+    expect(await estimate()).toMatchObject({ status: 400, body: { error: expect.stringContaining('being made') } });
+    d.exec('INSERT INTO selection_posts SELECT * FROM late_posts; DROP TABLE late_posts');
+    d.prepare("UPDATE selections SET status = 'finished' WHERE id = ?").run(selectionId);
+    expect((await estimate()).body.estimate).toMatchObject({ selected: 10, leftOut: 10 });
   });
 });

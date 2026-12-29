@@ -223,6 +223,16 @@ describe('the rules of the second stage at their edges', () => {
     expect(estimateStages(read, nothing, DEFAULT_LIMITS, 2000, known).leftOut.low).toBe(10);
   });
 
+  it('lowers the share to what the search leaves of it, where the sample was wrong about the left-out posts', () => {
+    const kept = group(100, [0, 0, 0, 0, 0, 100, 0], [0, 0, 0, 0, 0, 100], [0, 0, 0, 0, 0, 100]);
+    const nothing = group(2000, [100, 0, 0, 0, 0, 0, 0], [10]);
+    const known: KnownPosts = { matching: 400, surely: 300, found: 400, foundMatching: 400, foundOpen: 0, rest: { answered: 100, matching: 0, refused: 0 } };
+    const { share, leftOut } = estimateStages(kept, nothing, DEFAULT_LIMITS, 2000, known);
+    expect(leftOut.missed).toBe(true);
+    // 100 selected posts at most, beside 300 left-out ones at least.
+    expect(share!.low).toBeLessThanOrEqual(0.25);
+  });
+
   it('says a share also where no selected post matches and the one a person found may be a slip', () => {
     const one = { ...none, posts: 1, asked: 1, bands: none.bands.map((b, h) => (h === 5 ? { answered: 1, read: 1, confirmed: 0, judged: { of: 0, change: 1 } } : b)) };
     const known: KnownPosts = { matching: 1, surely: 1, byHand: 1, found: 0, foundMatching: 0, foundOpen: 0, rest: { answered: 1, matching: 1, refused: 0 } };
