@@ -61,8 +61,6 @@ export interface DigestPromptView {
   /** What the app adds to the instructions, whatever they say. */
   fixed: { citing: string; form: string };
   wording: number;
-  /** The chat models are on the Claude subscription. */
-  subscription?: true;
 }
 
 /** The digest as it stands among the supplied prompts. */

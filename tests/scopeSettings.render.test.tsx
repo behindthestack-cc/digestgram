@@ -4,6 +4,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ProjectScopeSettings } from '../src/shared/scopeSettings.js';
+import { withSwitch } from './helpers/claudeModels.js';
 import { ProjectScopeCard, ScopeSwitches, settingsFrom, typedFrom } from '../src/client/settings/ProjectScope.js';
 
 describe('the scope check in a project’s settings', () => {
@@ -17,6 +18,18 @@ describe('the scope check in a project’s settings', () => {
     expect(html).toContain('placeholder="test/reader"');
     expect(html.match(/aria-label="About /g)!.length).toBeGreaterThanOrEqual(8);
     expect(html).toContain('value="0.9"');
+  });
+
+  it.each([
+    ['on the Claude subscription', true],
+    ['on OpenRouter', false],
+  ])('keeps the second model’s saved name, and says what is asked instead, %s', (_name, on) => {
+    const card = renderToStaticMarkup(
+      withSwitch(on, <ProjectScopeCard own={{ readerModel: 'test/mine' }} app={{ readerModel: 'test/reader' }} saving={false} onSave={async () => null} />),
+    );
+    expect(card).toContain('value="test/mine"');
+    expect(card.includes('Claude Sonnet 5.5 is asked instead')).toBe(on);
+    expect(/<input[^>]*disabled=""[^>]*value="test\/mine"/.test(card)).toBe(on);
   });
 
   it('says what its switches can do as the app’s are set', () => {

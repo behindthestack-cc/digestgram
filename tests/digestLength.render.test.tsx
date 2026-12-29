@@ -39,7 +39,7 @@ describe('where a digest is started', () => {
   });
 
   it('says on the Claude subscription the tokens, before writing and before “Run now”', () => {
-    const onClaude: DigestPromptView = { ...view, subscription: true, choices: [{ length: 'long', costUsd: 0, costHighUsd: 0, tokens: 41_000, tokensHigh: 88_000 }] };
+    const onClaude: DigestPromptView = { ...view, choices: [{ length: 'long', costUsd: 0, costHighUsd: 0, tokens: 41_000, tokensHigh: 88_000 }] };
     const page = html(<WriteDigestForm selection={selection} primary view={onClaude} />);
     expect(page).toContain('It takes about 41,000 to 88,000 tokens on your Claude subscription; nothing is read from Telegram.');
     expect(page).not.toContain('$');

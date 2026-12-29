@@ -12,7 +12,6 @@ import { scopePrices } from './prices.js';
 import { startByItself } from './auto.js';
 import { appScopeSettings, saveAppScopeSettings, switchedOff } from './switches.js';
 import { warm } from './facts.js';
-import { onClaude } from '../models/roles.js';
 import { costOfLarger, estimateScopeCheck, findCheck, startScopeCheck, unfit, type Refusal } from './job.js';
 import { countsOf, scopeView } from './view.js';
 import { largerSample } from './larger.js';
@@ -88,7 +87,7 @@ export function registerScopeChecks(app: FastifyInstance): void {
     const project = selection && db.getProject(selection.projectId);
     if (!project) return fail(reply, 'Selection not found.', 404);
     const made = unfit(id);
-    return reply.send({ automatic: switchedOff(project) === null, jevOff: !getConfig().jev.enabled, skipped: made?.error ?? null, limitUsd: scopeValues(selection.projectId).limitUsd, ...(onClaude() ? { subscription: true as const } : {}) } satisfies CheckSwitch);
+    return reply.send({ automatic: switchedOff(project) === null, jevOff: !getConfig().jev.enabled, skipped: made?.error ?? null, limitUsd: scopeValues(selection.projectId).limitUsd } satisfies CheckSwitch);
   });
 
   app.post('/api/selections/:id/scope-checks', async (req, reply) => {

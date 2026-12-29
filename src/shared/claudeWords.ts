@@ -17,3 +17,17 @@ export function claudeRefusedWords(found: ClaudeCodeStatus): string {
   const which = found.state === 'not-answering' ? found.why : (found.state as 'not-installed' | 'not-logged-in');
   return `The chat models stay on OpenRouter. ${CLAUDE_PROBLEMS[which]} The Setup page says what to run.`;
 }
+
+/** Why the chosen model of a role isn't saved, by how its tiny request failed. */
+const MODEL_FAILURES: Partial<Record<string, string>> = {
+  'unknown-model': 'Your subscription has no model of that name.',
+  'not-installed': CLAUDE_PROBLEMS['not-installed'],
+  'not-logged-in': CLAUDE_PROBLEMS['not-logged-in'],
+  refused: CLAUDE_PROBLEMS.refused,
+  'paid-login': CLAUDE_PROBLEMS['paid-login'],
+  'unknown-option': CLAUDE_PROBLEMS.outdated,
+  'usage-limit': 'A usage limit of your plan is reached.',
+};
+
+export const modelRefusedWords = (model: string, failure: string, role: string, kept: string): string =>
+  `${model} wasn’t saved. ${MODEL_FAILURES[failure] ?? CLAUDE_PROBLEMS['no-reply']} The ${role.toLowerCase()} keeps ${kept}.`;

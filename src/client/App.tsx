@@ -21,7 +21,8 @@ import { parseHash, type Route } from './navigation/route';
 import { AppVersion } from './AppVersion';
 import { PageBoundary } from './PageBoundary';
 import { breakableId, cx, Pill, Spinner } from './ui';
-import type { SetupStatus } from '../shared/types';
+import type { ClaudeModels, SetupStatus } from '../shared/types';
+import { useClaudeName } from './claudeModels';
 import { ProjectsPage } from './pages/Projects';
 import { ProjectPage } from './pages/Project';
 import { RunPage } from './pages/Run';
@@ -205,12 +206,15 @@ function ConnectionsCard({ status }: { status: SetupStatus | null }) {
 }
 
 function ModelList({ status }: { status: SetupStatus | null }) {
+  const claudeAsked = useClaudeName();
   if (!status) return null;
+  const writer = claudeAsked('writer') ?? breakableId(status.openrouter.models.writer);
+  const reader = claudeAsked('reader') ?? breakableId(status.config.llm.readerModel || status.config.llm.filterModel);
   return (
     <p className="px-1 text-[11.5px] leading-relaxed text-muted">
-      writer <span className="font-mono text-ink/80">{breakableId(status.openrouter.models.writer)}</span>
+      writer <span className="font-mono text-ink/80">{writer}</span>
       <br />
-      reader <span className="font-mono text-ink/80">{breakableId(status.config.llm.readerModel || status.config.llm.filterModel)}</span>
+      reader <span className="font-mono text-ink/80">{reader}</span>
       <br />
       jev <span className="font-mono text-ink/80">{breakableId(status.openrouter.models.jev)}</span>
     </p>
@@ -299,11 +303,14 @@ export function App() {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const [status, setStatus] = useState<SetupStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  const [claude, setClaude] = useState<ClaudeModels | null>(null);
   const [version, setVersion] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<boolean>(readCollapsed);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const refresh = useCallback(async () => {
+    // Without them the pages only name what config.yaml names.
+    void api.claudeModels().then(setClaude, (err: Error) => console.error(err));
     try {
       setStatus(await api.status());
     } catch (err) {
@@ -354,7 +361,7 @@ export function App() {
     });
   }, []);
 
-  const value = useMemo<AppState>(() => ({ status, loading, refresh, setStatus }), [status, loading, refresh]);
+  const value = useMemo<AppState>(() => ({ status, loading, refresh, setStatus, claude }), [status, loading, refresh, claude]);
 
   return (
     <AppContext.Provider value={value}>

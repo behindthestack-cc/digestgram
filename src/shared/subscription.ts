@@ -17,6 +17,34 @@ export const CLAUDE_MODELS = {
 
 export type Role = keyof typeof CLAUDE_MODELS;
 
+/** The roles whose Claude model Settings lets the user choose: each one that makes requests. */
+export const CHOSEN_ROLES = ['planner', 'reader', 'reconciler', 'writer', 'proofreader', 'second'] as const satisfies readonly Role[];
+export type ChosenRole = (typeof CHOSEN_ROLES)[number];
+
+/** As Settings and a refusal name a role. */
+export const ROLE_NAMES: Record<ChosenRole, string> = {
+  planner: 'Planner',
+  reader: 'Reader',
+  reconciler: 'Reconciler',
+  writer: 'Writer',
+  proofreader: 'Proofreader',
+  second: 'Second model of a scope check',
+};
+
+/** The id that the app asks and records for a Claude model, which `bare` is without the source. */
+export const claudeId = (bare: string): string => `${PREFIX}${bare}`;
+export const bareClaudeModel = (id: string): string => id.slice(PREFIX.length);
+/** What a Claude model is called, from its id without the source. */
+export const claudeName = (bare: string): string => onSubscription(claudeId(bare))!.name;
+
+/**
+ * A model named with its version, such as `claude-haiku-5-5` or `claude-3-5-haiku-20241022`. An alias such as
+ * `sonnet`, `latest` or a `[1m]` variant would change what is asked without notice.
+ */
+export const isExactModel = (model: string): boolean => /^claude-(?!.*latest)(?:[a-z]+(?:-\d+)+|(?:\d+-)+[a-z]+(?:-\d+)*)$/.test(model);
+
+export const NOT_EXACT = 'Name an exact version of a Claude model, such as claude-haiku-5-5. An alias such as “sonnet” or “latest” would change what is asked without notice.';
+
 /** A user names OpenRouter's models only: one of the subscription would send a single role around the switch. */
 export const namesOpenRouter = (id: string): boolean => !id.trim().startsWith(PREFIX);
 

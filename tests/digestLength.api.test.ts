@@ -400,7 +400,7 @@ describe('the cost said before a digest', () => {
     const claudeBefore = await choices(`projects/${projectId}`);
     switchChatModels(false);
     const [before, after] = [open.choices[0]!, claude.choices[0]!];
-    expect([open.subscription, claude.subscription, before.tokens]).toEqual([undefined, true, undefined]);
+    expect(before.tokens).toBeUndefined();
     expect([after.costUsd, after.costHighUsd]).toEqual([0, 0]);
     // Claude Code's own 600 tokens a request: the readers' three parts, the writer and the proofreader.
     expect(after.tokens).toBe(Math.round(before.costUsd! * 1e6) + 600 * 5);

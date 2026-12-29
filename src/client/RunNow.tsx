@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Play } from 'lucide-react';
+import { useOnClaude } from './claudeModels';
 import { Button, Select, formatUsd } from './ui';
 import { windowOptionsFor } from './settingsCopy';
 import { countWords } from '../shared/words';
@@ -122,8 +123,9 @@ function writingWords({ costHighUsd, tokensHigh }: CostRange): string | null {
 
 /** What comes after the selection may cost, as far as it can be known before the walk. */
 function FollowNote({ runs, choice, length, digest }: { runs: RunSummary[]; choice: string; length: DigestLength; digest: DigestPromptView | null }) {
+  const onClaude = useOnClaude();
   if (choice === NOTHING) return null;
-  const cost = followCost(runs, choice, length, digest?.subscription);
+  const cost = followCost(runs, choice, length, onClaude);
   const what = choice === DIGEST ? 'The digest' : 'This prompt';
   if (!cost) return <NothingBefore what={what} choice={choice} length={length} digest={digest} />;
   const tokens = cost.tokens && { tokens: cost.tokens.min, tokensHigh: cost.tokens.max };

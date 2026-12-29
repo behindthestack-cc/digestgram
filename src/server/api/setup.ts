@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { globalEffort, plannerEffort, readerEffort, reconcilerEffort, readGlobalSettings, writeGlobalSettings } from '../appSettings.js';
 import { getConfig, publicConfig } from '../config.js';
 import { listModels, verifyKey } from '../llm.js';
-import { askClaudeCode, claudeCodeInstall, type ClaudeFailure } from '../models/claudeCode.js';
+import { askClaudeCode, claudeCodeInstall, type ClaudeFailure, type ClaudeReply } from '../models/claudeCode.js';
 import { clearUsage, noteReply } from '../models/usageStop.js';
 import { getSecret, maskSecret, openRouterKey, setSecret, telegramCredentials } from '../secrets.js';
 import * as tg from '../telegram.js';
@@ -63,14 +63,20 @@ async function claudeCode(): Promise<ClaudeCodeStatus> {
   return { state: 'not-answering', why: install.found === 'outdated' ? 'outdated' : 'no-reply', plan: null };
 }
 
+/** One tiny request to a Claude model, which the usage stop never holds back. */
+export async function tinyRequest(model: string): Promise<ClaudeReply> {
+  const reply = await askClaudeCode({ system: 'Answer with the one word ok.', prompt: 'ok?', model, timeoutMs: 60_000 });
+  // One that isn't paid as extra usage says that the plan can be used again.
+  if (reply.ok && !reply.allowance?.paidExtra) clearUsage();
+  noteReply(reply);
+  return reply;
+}
+
 /** Proves the connection with one tiny request, because Claude Code reports "logged in" for any token. */
 export async function testClaudeCode(): Promise<ClaudeCodeStatus> {
   const before = await claudeCode();
   if (before.state !== 'untested') return before;
-  const reply = await askClaudeCode({ system: 'Answer with the one word ok.', prompt: 'ok?', model: 'claude-haiku-5-5', timeoutMs: 60_000 });
-  // The test is never held back. One that isn't paid as extra usage says that the plan can be used again.
-  if (reply.ok && !reply.allowance?.paidExtra) clearUsage();
-  noteReply(reply);
+  const reply = await tinyRequest('claude-haiku-5-5');
   const { plan } = before;
   if (reply.ok) return { state: 'working', plan };
   if (reply.failure === 'not-installed') return { state: 'not-installed', plan };

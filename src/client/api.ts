@@ -12,6 +12,7 @@ import type {
   EffortChoice,
   GlobalSettings,
   ChatModels,
+  ClaudeModels,
   UsageStop,
   Id,
   PostRecord,
@@ -22,6 +23,7 @@ import type {
   RunSummary,
   SetupStatus,
 } from '../shared/types';
+import type { ChosenRole } from '../shared/subscription';
 import type { Comparison } from '../shared/compare';
 import type { Continuation } from '../shared/continuation';
 import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../shared/collections';
@@ -129,6 +131,8 @@ export const api = {
   // global settings
   chatModels: () => request<ChatModels>('/api/settings/chat-models'),
   saveChatModels: (source: ChatModels['source']) => post<ChatModels>('/api/settings/chat-models', { source }),
+  claudeModels: () => request<ClaudeModels>('/api/settings/claude-models'),
+  saveClaudeModel: (role: ChosenRole, model: string | null) => post<ClaudeModels>('/api/settings/claude-models', { role, model }),
   usageStop: () => request<UsageStop>('/api/settings/usage-stop'),
   saveUsageStop: (patch: Partial<Pick<UsageStop, 'on' | 'percent'>>) => post<UsageStop>('/api/settings/usage-stop', patch),
   settings: () => request<GlobalSettings>('/api/settings'),

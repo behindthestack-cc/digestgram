@@ -1,5 +1,6 @@
 import { getConfig } from './config.js';
 import { getSetting, setSetting } from './db.js';
+import type { Role } from '../shared/subscription.js';
 import type { EffortChoice, GlobalSettings, ReasoningEffort } from '../shared/types.js';
 
 /**
@@ -130,6 +131,13 @@ const CLAUDE_SWITCH = 'config:llm.modelSource';
 export const claudeSwitchedOn = (): boolean => getSetting(CLAUDE_SWITCH) === 'claude';
 
 export const switchChatModels = (toClaude: boolean): void => setSetting(CLAUDE_SWITCH, toClaude ? 'claude' : null);
+
+const claudeModelKey = (role: Role): string => `config:llm.claudeModel.${role}`;
+
+/** The Claude model chosen for a role, without the source; null where the default holds. */
+export const chosenClaudeModel = (role: Role): string | null => getSetting(claudeModelKey(role));
+
+export const chooseClaudeModel = (role: Role, model: string | null): void => setSetting(claudeModelKey(role), model);
 
 const USAGE_STOP = { on: 'config:usage.stop', percent: 'config:usage.stopPercent' } as const;
 

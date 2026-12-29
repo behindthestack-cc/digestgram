@@ -569,6 +569,12 @@ A long digest costs and takes more: one of 360 posts, at effort `medium`, cost $
 
 Prices are OpenRouter's and change.
 
+### The Claude model of each role
+
+With the chat models on your Claude subscription, Settings shows the Claude model of each role (planner, reader, reconciler, writer, proofreader and the scope check's second model) and lets you give another one. Only an exact version is taken, such as `claude-haiku-5-5`: an alias such as `sonnet` or `latest` would change your results without notice. Saving one sends one tiny request to see that your plan can use it, and a job that is running keeps the models it began with.
+
+Forms, saved prompts and projects hold only OpenRouter's names. While the switch is on Claude, such a field shows its saved name, says which Claude model is asked instead and can't be changed. The name counts again when the switch is back on OpenRouter.
+
 ### The usage stop on the Claude subscription
 
 With the chat models on your Claude subscription (Settings, "Chat models"), Digestgram asks nothing further once 80% of your weekly usage limit is used, so that your own work with Claude has room. Settings shows the used share and when it resets; you can change the percentage or turn the stop off. A job that is stopped keeps what was read and says when the limit resets; it is never moved to OpenRouter. Up to 8 requests (twice `llm.maxConcurrency` in `config.yaml`) may be on their way when the stop comes, and they finish. A reached limit, also the 5-hour one, stops a job too, and where a plan goes on over its limit for money (paid extra usage), Digestgram keeps the answer that came and asks nothing more, with the stop turned off as well. Some of the requests that were on their way may then be paid. If you changed your plan, run the connection test on the Setup page. With the switch back on OpenRouter, the setting stays while something of your plan is known, because a continued digest and the missing parts of a question ask the models they began with. Work that needs only Jev goes on: walks, selections and the judging of comments.

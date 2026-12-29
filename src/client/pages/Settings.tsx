@@ -3,10 +3,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../appState';
+import { useClaudeName, useOnClaude } from '../claudeModels';
 import { Button, Callout, Card, CardHeader, Field, SectionTitle, Select, Spinner, formatNumber } from '../ui';
 import { Thresholds } from '../settings/Thresholds';
 import { ChatModelsCard } from '../settings/ChatModels';
-import { GLOBAL_EFFORT_OPTIONS, GLOBAL_INFO, WRITER_EFFORT_HINT } from '../settingsCopy';
+import { GLOBAL_EFFORT_OPTIONS, GLOBAL_INFO, writerEffortHint } from '../settingsCopy';
 import { DIGEST_LENGTHS } from '../../shared/digestLength';
 import type { EffortChoice, GlobalSettings } from '../../shared/types';
 
@@ -14,6 +15,8 @@ type Field_ = 'reasoningEffort' | 'plannerReasoningEffort' | 'readerReasoningEff
 
 export function SettingsPage() {
   const { status, refresh } = useApp();
+  const claudeAsked = useClaudeName();
+  const onClaude = useOnClaude();
   const [settings, setSettings] = useState<GlobalSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Field_ | 'reset' | null>(null);
@@ -85,7 +88,7 @@ export function SettingsPage() {
           }
         />
         <div className="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Default effort" info={GLOBAL_INFO.reasoningEffort} hint={<>{hint('reasoningEffort')} {WRITER_EFFORT_HINT}</>}>
+          <Field label="Default effort" info={GLOBAL_INFO.reasoningEffort} hint={<>{hint('reasoningEffort')} {writerEffortHint(claudeAsked('writer'))}</>}>
             <Select
               value={settings.reasoningEffort}
               disabled={busy !== null}
@@ -149,7 +152,7 @@ export function SettingsPage() {
 
       {status ? (
         <Card>
-          <CardHeader title="Tuning" subtitle="Read-only — these live in config/config.yaml." />
+          <CardHeader title="Tuning" subtitle={`Read-only — these live in config/config.yaml${onClaude ? ', except the Claude models, which are chosen above' : ''}.`} />
           <div className="grid gap-5 p-5 sm:grid-cols-3">
             <div>
               <SectionTitle>Crawl</SectionTitle>
@@ -172,11 +175,17 @@ export function SettingsPage() {
             <div>
               <SectionTitle>Models</SectionTitle>
               <dl className="space-y-1.5 text-[13px]">
-                <Row k="planner" v={status.config.llm.plannerModel} mono />
-                <Row k="proofreading" v={status.config.llm.proofreadModel || status.config.llm.filterModel} mono />
-                <Row k="writer" v={status.config.llm.writerModel} mono />
-                <Row k="reader" v={status.config.llm.readerModel || status.config.llm.filterModel} mono />
-                <Row k="reconciler" v={status.config.llm.reconcilerModel || status.config.llm.writerModel} mono />
+                {(
+                  [
+                    ['planner', 'planner', status.config.llm.plannerModel],
+                    ['proofreading', 'proofreader', status.config.llm.proofreadModel || status.config.llm.filterModel],
+                    ['writer', 'writer', status.config.llm.writerModel],
+                    ['reader', 'reader', status.config.llm.readerModel || status.config.llm.filterModel],
+                    ['reconciler', 'reconciler', status.config.llm.reconcilerModel || status.config.llm.writerModel],
+                  ] as const
+                ).map(([label, role, named]) => (
+                  <Row key={role} k={label} v={claudeAsked(role) ?? named} mono={!claudeAsked(role)} />
+                ))}
                 <Row k="writer max tokens" v={status.config.llm.writerMaxTokens} />
                 <Row k="jev" v={status.config.jev.model} mono />
               </dl>

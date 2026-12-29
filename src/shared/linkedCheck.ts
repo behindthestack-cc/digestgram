@@ -40,6 +40,4 @@ export interface CheckSwitch {
   skipped: string | null;
   /** The most a check of this project may cost. */
   limitUsd: number;
-  /** The chat models are on the Claude subscription, so that the button says the tokens too. */
-  subscription?: true;
 }

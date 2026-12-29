@@ -6,6 +6,7 @@ import { ProjectCollectionsView } from '../src/client/collections/ProjectCollect
 import { AfterSelection, AskedQuestion } from '../src/client/runs/AfterSelection.js';
 import { PhaseStrip } from '../src/client/runs/PhaseStrip.js';
 import { followCost } from '../src/shared/followCost.js';
+import { withSwitch } from './helpers/claudeModels.js';
 import { emptyStats } from '../src/server/db/runs.js';
 import { recorded } from '../src/server/snapshot.js';
 import type { SelectionDetail } from '../src/shared/collections.js';
@@ -44,7 +45,7 @@ describe('what follows the selection may cost', () => {
     onClaude.stats.cost = { ...onClaude.stats.cost, totalUsd: 0, subscriptionTokens: 4000 };
     const runs = [onClaude, run('question', 0.02, {}, { promptId: 'positions' })];
     expect(followCost(runs, 'positions', 'medium', true)).toEqual({ min: 0, max: 0, runs: 1, tokens: { min: 4000, max: 4000 } });
-    const page = form({ thenRun: 'positions', runs, digest: { length: 'medium', choices: [], original: '', own: null, fixed: { citing: '', form: '' }, wording: 1, subscription: true } });
+    const page = renderToStaticMarkup(withSwitch(true, <RunNow lookbackHours={168} onStart={() => {}} prompts={prompts} runs={runs} thenRun="positions" />));
     expect(page).toContain('This prompt took about 4,000 tokens on your Claude subscription in the last run');
     expect(page).not.toContain('$');
   });

@@ -1,4 +1,5 @@
 import type { DigestOriginCounts } from './origin.js';
+import type { ChosenRole } from './subscription.js';
 // Shared domain types (server + client). No runtime imports here.
 
 import type { ProjectScopeSettings } from './scopeSettings.js';
@@ -555,4 +556,10 @@ export interface DigestSummary {
 export interface Digest extends DigestSummary {
   html: string;
   doc: DigestDoc;
+}
+
+/** The Claude model of each role, without the source; `on` while the switch of the chat models is on Claude. */
+export interface ClaudeModels {
+  on: boolean;
+  roles: Record<ChosenRole, { model: string; usual: string }>;
 }

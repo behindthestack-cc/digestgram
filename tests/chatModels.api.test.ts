@@ -79,3 +79,66 @@ describe('the switch of the chat models', () => {
     expect(await stored()).toEqual({ source: 'openrouter' });
   });
 });
+
+const rolesUrl = '/api/settings/claude-models';
+const roles = async () => (await app.inject({ method: 'GET', url: rolesUrl })).json().roles as Record<string, { model: string; usual: string }>;
+const choose = async (role: string, model: string | null) => {
+  const res = await app.inject({ method: 'POST', url: rolesUrl, payload: { role, model } });
+  return { status: res.statusCode, ...res.json() };
+};
+
+describe('the Claude model of each role', () => {
+  beforeEach(async () => {
+    for (const role of ['reader', 'writer']) await choose(role, null);
+    claude.play({});
+  });
+
+  it('is an exact version chosen per role, proven by one tiny request, and set back to the default without one', async () => {
+    expect((await roles()).writer).toEqual({ model: 'claude-sonnet-5-5', usual: 'claude-sonnet-5-5' });
+    expect((await choose('writer', 'claude-opus-5-6')).status).toBe(200);
+    expect((await roles()).writer).toEqual({ model: 'claude-opus-5-6', usual: 'claude-sonnet-5-5' });
+    expect((await roles()).reader!.model).toBe('claude-haiku-5-5');
+    // The older order of a name, with a date.
+    expect((await choose('reader', 'claude-3-5-haiku-20241022')).status).toBe(200);
+    expect(claude.asked().map((c) => c.args[c.args.indexOf('--model') + 1])).toEqual(['claude-opus-5-6', 'claude-3-5-haiku-20241022']);
+    claude.play({});
+    expect((await choose('writer', null)).status).toBe(200);
+    expect((await roles()).writer!.model).toBe('claude-sonnet-5-5');
+    expect(claude.calls()).toEqual([]);
+  });
+
+  it.each([
+    'sonnet',
+    'latest',
+    'claude-sonnet',
+    'claude-3-5-sonnet-latest',
+    'claude-3-5-latest',
+    'claude-sonnet-5-5[1m]',
+    'claude-subscription/claude-haiku-5-5',
+  ])('refuses “%s”, which is no exact version, and asks nothing', async (model) => {
+    const refused = await choose('reader', model);
+    expect(refused.status).toBe(400);
+    expect(refused.error).toContain('exact version');
+    expect(refused.error).not.toContain('claude-subscription/');
+    expect((await roles()).reader!.model).toBe('claude-haiku-5-5');
+    expect(claude.calls()).toEqual([]);
+  });
+
+  it('names a model that the subscription can’t use, and keeps the old choice', async () => {
+    await choose('reader', 'claude-opus-5-6');
+    claude.play({ answers: [{ fixture: 'badmodel' }] });
+    const refused = await choose('reader', 'claude-nothing-9-9');
+    expect(refused.status).toBe(400);
+    expect(refused.error).toContain('claude-nothing-9-9');
+    expect(refused.error).toContain('no model of that name');
+    expect((await roles()).reader!.model).toBe('claude-opus-5-6');
+  });
+
+  it('is tried although the usage stop holds back everything else', async () => {
+    claude.play({ answers: [{ fixture: 'haiku', weekUsed: 0.95 }] });
+    await choose('writer', 'claude-opus-5-6');
+    claude.play({});
+    expect((await choose('reader', 'claude-opus-5-6')).status).toBe(200);
+    expect(claude.asked()).toHaveLength(1);
+  });
+});
