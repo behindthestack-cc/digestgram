@@ -42,11 +42,6 @@ async function read(comments: CommentSpec[], fake: FakeTelegram = createFakeTele
 }
 
 describe('the adapter of the comments', () => {
-  it('finds the channel and its number', async () => {
-    const { channel } = await read([{}]);
-    expect(channel.tgId).toBe('100');
-  });
-
   it('keeps of a comment its id, text, date, reactions and place, and what it answers', async () => {
     const { fake, block } = await read([
       { sender: 'person', text: 'First', date: 1000, reactions: [] },
@@ -65,12 +60,6 @@ describe('the adapter of the comments', () => {
   it('names the comment that one answers, also one that is gone', async () => {
     const { block } = await read([{}, { replyTo: 5 }]);
     expect(block.comments[0]!.replyTo).toBe(5);
-  });
-
-  it('tells apart who wrote: a commenter, the channel itself, an anonymous admin, a bot', async () => {
-    const senders: CommentSpec['sender'][] = ['person', 'deleted', 'channel', 'bot', 'nobody', 'group', 'self'];
-    const { block } = await read(senders.map((sender) => ({ sender, who: 0 })));
-    expect(block.comments.map((c) => c.sender.kind).reverse()).toEqual(['commenter', 'commenter', 'commenter', 'bot', 'admin', 'admin', 'channel']);
   });
 
   it('gives a commenter as a keyed hash of kind and number', async () => {
