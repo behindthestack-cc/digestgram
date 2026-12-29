@@ -1,0 +1,829 @@
+{
+  "src/client/App.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/RunNow.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/api.ts": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "src/client/collections/ProjectCollections.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/collections/SelectionRow.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/combine/CombinePage.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/deletion/DeletionDialogBody.tsx": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "src/client/digests/WriteDigest.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/findingNews/useNews.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/navigation/route.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/pages/Analysis.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/pages/AskQuestion.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/pages/Collection.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/pages/CommentFetch.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/pages/Comments.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/pages/Compare.tsx": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/client/pages/Digest.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/pages/NewProject.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/client/pages/Project.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/pages/Run.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/pages/Selection.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/pages/Setup.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/posts/PostFilters.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/posts/PostList.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/posts/PostRow.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/project/ProjectBody.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/questions/AnalysisBody.tsx": {
+    "complexity": {
+      "count": 3
+    }
+  },
+  "src/client/questions/Answer.tsx": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/client/questions/ChooseBar.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/questions/CommentsChoice.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/questions/Counts.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/questions/FindingFilters.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/questions/Findings.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/questions/PostDialog.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/questions/QuestionForm.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/questions/draft.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/questions/useFindingView.ts": {
+    "unicorn/no-useless-spread": {
+      "count": 1
+    }
+  },
+  "src/client/refresh/RefreshPage.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/refresh/RefreshPlanPage.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/runs/JobPage.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/scopeCheck/ResultCheck.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/scopeCheck/ScopeCheckCard.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/scopeCheck/ScopeCheckPage.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/scopeCheck/ScopeCheckSection.tsx": {
+    "complexity": {
+      "count": 1
+    },
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/client/scopeCheck/SearchWords.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/selection/NewSelectionForm.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/client/snapshotFields.tsx": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/server/api/deletion.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/server/changes/channels.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/server/changes/routes.ts": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "src/server/combine/template.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/combined/sizes.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/comments/plan.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/comments/question.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/server/days/check.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/days/words.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "src/server/db/commentAnswers.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/db/commentExamples.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/db/deletion.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/db/originRepeats.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/db/overview.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/server/db/postPages.ts": {
+    "unicorn/no-new-array": {
+      "count": 1
+    }
+  },
+  "src/server/db/questions.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/db/runs.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/db/scopeChecks.ts": {
+    "no-unused-expressions": {
+      "count": 3
+    }
+  },
+  "src/server/export/digest.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/export/question.ts": {
+    "complexity": {
+      "count": 3
+    }
+  },
+  "src/server/export/routes.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "src/server/filter/jev.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/server/filter/prefilter.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "src/server/findingNews/compare.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/findingNews/group.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/http/postFilter.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/interview.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/llm.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "no-unused-vars": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 9
+    },
+    "unicorn/prefer-string-starts-ends-with": {
+      "count": 1
+    }
+  },
+  "src/server/main.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/server/pipeline/digest.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/pipeline/oldSelection.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/pipeline/renderer.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "src/server/pipeline/replay.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/pipeline/walk.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/pipeline/writer.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "src/server/planner.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/questions/answer.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/questions/estimate.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/server/questions/from.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/questions/posts.ts": {
+    "typescript/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "src/server/questions/snapshotFor.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/questions/task.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/server/questions/trial.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "src/server/readers/form.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/readers/read.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/reconciler/prompt.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/server/reconciler/reconcile.ts": {
+    "no-unused-expressions": {
+      "count": 1
+    }
+  },
+  "src/server/refresh/chain.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/refresh/digestAgain.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/refresh/plan.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/refresh/questionAgain.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/refresh/sameChannels.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/refresh/steps.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/refresh/takeover.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/refresh/walkPlan.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/sample.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/scopeCheck/job.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/server/scopeCheck/judged.ts": {
+    "unicorn/no-new-array": {
+      "count": 1
+    }
+  },
+  "src/server/scopeCheck/ofCriteria.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/scopeCheck/question.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "src/server/scopeCheck/routes.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/server/scopeCheck/search.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/server/scopeCheck/secondStage.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "no-unused-expressions": {
+      "count": 1
+    }
+  },
+  "src/server/selections/estimate.ts": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "src/server/selections/plan.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "src/server/selections/preview.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/structuredChat.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/server/telegram.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "typescript/no-this-alias": {
+      "count": 1
+    }
+  },
+  "src/server/thenRun.ts": {
+    "unicorn/no-thenable": {
+      "count": 1
+    }
+  },
+  "src/server/util.ts": {
+    "unicorn/no-new-array": {
+      "count": 1
+    }
+  },
+  "src/shared/analysisWords.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "src/shared/briefCheck.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/shared/findingChoice.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/shared/findingFilter.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "src/shared/languages.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/shared/normalise.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/shared/scopeCheckWords.ts": {
+    "complexity": {
+      "count": 3
+    }
+  },
+  "src/shared/selectionSettings.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/shared/snapshotWords.ts": {
+    "typescript/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "src/shared/warnings.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "tests/addedFields.test.ts": {
+    "unicorn/no-thenable": {
+      "count": 1
+    }
+  },
+  "tests/briefCheck.test.ts": {
+    "unicorn/prefer-string-starts-ends-with": {
+      "count": 2
+    }
+  },
+  "tests/changes.groups.api.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/commentEntries.test.ts": {
+    "unicorn/no-useless-spread": {
+      "count": 1
+    }
+  },
+  "tests/commentForm.render.test.tsx": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/commentSides.api.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/comments.api.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/commentsAdapter.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/commentsExport.api.test.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "tests/commentsWays.api.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/dayMarks.comments.api.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/digestCorpus.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/digestReaders.run.golden.test.ts": {
+    "no-unused-vars": {
+      "count": 4
+    }
+  },
+  "tests/export.api.test.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "tests/exportDigest.api.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/findingsPage.render.test.tsx": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/fixtures/bubble.ts": {
+    "unicorn/no-thenable": {
+      "count": 1
+    }
+  },
+  "tests/followUp.api.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/gateway.failures.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/helpers/addedFields.ts": {
+    "unicorn/no-thenable": {
+      "count": 6
+    }
+  },
+  "tests/helpers/fakeGateway.ts": {
+    "unicorn/prefer-string-starts-ends-with": {
+      "count": 1
+    }
+  },
+  "tests/helpers/places.ts": {
+    "unicorn/no-useless-spread": {
+      "count": 1
+    }
+  },
+  "tests/helpers/privacyOracle.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "tests/helpers/refreshApp.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/originLists.large.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/questions.api.test.ts": {
+    "unicorn/no-useless-spread": {
+      "count": 1
+    }
+  },
+  "tests/refresh.stops.api.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/run.integration.test.ts": {
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "tests/run.ledger.golden.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/runRecord.golden.test.ts": {
+    "unicorn/no-thenable": {
+      "count": 3
+    }
+  },
+  "tests/scopeCheck.words.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/trials.api.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/wayOut.api.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  }
+}
