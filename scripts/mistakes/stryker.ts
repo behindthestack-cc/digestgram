@@ -31,7 +31,8 @@ export const ORDER = [
 /** `comments` is small enough for every kind; the others get comparisons and and/or (ticket #242). */
 export const kindsOf = (module: string) => (module === 'comments' ? ORDER : ORDER.slice(0, 2));
 
-export async function mistakesIn(sources: string[], kinds: string[]): Promise<Planned[]> {
+/** `usable`: which of Stryker's mistakes a line may get; a run on GitHub takes all. */
+export async function mistakesIn(sources: string[], kinds: string[], usable: (m: Place) => boolean = () => true): Promise<Planned[]> {
   const quiet = () => {};
   const logger = { trace: quiet, debug: quiet, info: quiet, warn: quiet, error: quiet, fatal: quiet, isTraceEnabled: () => false, isDebugEnabled: () => false, isInfoEnabled: () => false, isWarnEnabled: () => false, isErrorEnabled: () => false, isFatalEnabled: () => false };
   const files = sources.map((name) => ({ name: path.resolve(name), mutate: true, content: fs.readFileSync(name, 'utf8') }));
@@ -39,7 +40,7 @@ export async function mistakesIn(sources: string[], kinds: string[]): Promise<Pl
   const best = new Map<string, Place>();
   const rank = (m: Place) => kinds.indexOf(m.mutatorName);
   for (const m of mutants as readonly Place[]) {
-    if (rank(m) < 0) continue;
+    if (rank(m) < 0 || !usable(m)) continue;
     const line = `${m.fileName}:${m.location.start.line}`;
     const held = best.get(line);
     if (!held || rank(m) < rank(held) || (rank(m) === rank(held) && m.location.start.column < held.location.start.column)) best.set(line, m);

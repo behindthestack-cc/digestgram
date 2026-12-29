@@ -207,7 +207,7 @@ async function runStryker(picks: Planned[], newIds: string[], testFiles: string[
   // The last line may be half written.
   if (fs.existsSync(tried)) for (const line of fs.readFileSync(tried, 'utf8').split('\n').slice(0, -1)) said.push(JSON.parse(line));
   const plan = said.find((l) => l.plan)?.plan;
-  if (cut && !plan) throw new Error(`Not one mistake was tried in ${minutes} minutes: the first run of the tests, without mistakes, took longer.`);
+  if (cut && !plan) throw new Error(`NOTHING WAS JUDGED: the first run of the test files, without any mistake, took longer than the ${minutes} minutes. This says nothing about the new tests. Either give it longer (--minutes ${minutes * 4}) or read the new tests by hand.`);
   if ((!cut && code !== 0) || !plan) throw new Error(`Stryker broke off (${code}). Its last lines:\n${fs.readFileSync(log, 'utf8').split('\n').slice(-40).join('\n')}`);
   const keys = new Map(plan.map((m) => [m.id, m.key]));
   const results = new Map(said.flatMap((l) => (l.result ? [[keys.get(l.result.id)!, l.result] as const] : [])));
@@ -330,7 +330,10 @@ export async function newTests(since: string, all: boolean, minutes: number): Pr
       await vitest.close();
     }
 
-    const inSources = sources.length ? await mistakesIn(sources, ORDER) : [];
+    // Stryker puts a counter on every mistake inside an instrumented place, not only on the picked one. A mistake that
+    // spans lines, such as an emptied body, brings hundreds along and made tests several times slower.
+    const oneLine = (m: { location: { start: { line: number }; end: { line: number } } }) => m.location.start.line === m.location.end.line;
+    const inSources = sources.length ? await mistakesIn(sources, ORDER, oneLine) : [];
     const mistakes = inSources.filter((m) => changed.lines.get(m.file)!.includes(m.line));
     const newIds = tests.filter((t) => added.has(t)).map((t) => `${t.file}#${t.name}`);
     const newFiles = new Set([...added.keys()].map((t) => t.file));
@@ -428,7 +431,7 @@ function print(tests: Test[], added: Map<Test, number>, { seen, noticers, unreac
 
   const covered = new Set(mistakes.map((m) => `${m.file}:${m.line}`));
   const bare = [...changed.lines].map(([file, lines]) => [file, lines.filter((l) => !covered.has(`${file}:${l}`))] as const).filter(([, lines]) => lines.length);
-  console.log(`  changed lines without a mistake (${bare.reduce((n, [, l]) => n + l.length, 0)} of ${[...changed.lines.values()].reduce((n, l) => n + l.length, 0)}); texts and object literals get none`);
+  console.log(`  changed lines without a mistake (${bare.reduce((n, [, l]) => n + l.length, 0)} of ${[...changed.lines.values()].reduce((n, l) => n + l.length, 0)}); none in texts and object literals, and none that spans lines`);
   for (const [file, lines] of bare) console.log(`    ${file}: ${ranges(lines)}`);
   const places = (title: string, ids: number[]) => {
     const byFile = new Map<string, number[]>();
