@@ -869,7 +869,7 @@ npm run test:changed                   # the tests a change can affect
 
 `npm run test:changed` takes the files that differ from `origin/main` (or those you name after `--`) and runs the tests that import them, that start Node as a process when the server, `src/shared/` or `scripts/` changed, that read a folder of sources they lie in, or that name a changed stored file or its folder. Above a quarter of all tests it runs nothing, says so and ends with an error (`-- --anyway` runs them, `-- --list` only names them). It can't see a test that reaches a file only through the app's code, such as `config.yaml`, nor what touches every test without an import: `package-lock.json`, the `tsconfig` files, and what `vite.config.ts` and the tests' setup files import. Of a deleted source file it can't tell who imported it.
 
-The tests that concern only the server module `comments` lie in `tests/comments/`, one file per topic: look there for the test of a rule before writing another. Tests of comments that also concern another module, a page, `src/shared` or a script lie in `tests/`.
+The tests of fetching, judging, finding, exporting and deleting comment sets, and of the privacy of who wrote them, lie in `tests/comments/`, one file per topic: look there for the test of a rule before writing another. What questions, comparisons, refreshes and scope checks do with comments is tested in `tests/`, as are the pages, `src/shared` and the scripts.
 
 GitHub runs the tests, the types and the build on every push of a branch (`.github/workflows/checks.yml`).
 
