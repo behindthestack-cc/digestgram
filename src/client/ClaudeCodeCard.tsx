@@ -88,7 +88,7 @@ export function ClaudeCodeCard() {
           <>
             <p>{said.text}</p>
             {said.commands?.map((command) => (
-              <pre key={command} className="overflow-x-auto rounded-md bg-[#f3f0e9] px-3 py-2 font-mono text-[12.5px]">
+              <pre key={command} className="whitespace-pre-wrap [overflow-wrap:anywhere] rounded-md bg-[#f3f0e9] px-3 py-2 font-mono text-[12.5px]">
                 {command}
               </pre>
             ))}
