@@ -8,6 +8,9 @@
  * that is the one place to stand, before a name is looked up. A worker thread has a `Socket` of its own and isn't
  * covered; no test starts one.
  *
+ * A real `claude` is not started either: it is no Node program, so the guard isn't in it, and a developer's is logged
+ * in. It counts as not installed, because tests that ask every route also ask for its state.
+ *
  * Plain JavaScript, because started processes load it: a TypeScript file would make Node print a
  * warning there, and tests compare what the program prints.
  */
@@ -44,12 +47,23 @@ net.Socket.prototype.connect = function (...args) {
   return this.destroy(new Error(what));
 };
 
+/** How the folder of a stand-in for `claude` begins (claudeStandIn.ts). */
+export const CLAUDE_STAND_IN = 'claude-stand-in-';
+
+/** The program to start: a `claude` that is no stand-in becomes one that doesn't exist. */
+function allowed(program, env) {
+  if (typeof program !== 'string' || path.basename(program) !== 'claude') return program;
+  const folder =
+    program === 'claude' ? env.PATH?.split(path.delimiter).find((f) => fs.existsSync(path.join(f, program))) : path.dirname(program);
+  return folder && path.basename(folder).startsWith(CLAUDE_STAND_IN) ? program : '/not/in/tests/claude';
+}
+
 // Every started process loads the guard too, also one with an environment of its own.
 const guard = `--import=${import.meta.url}`;
 const withGuard = (options = '') => (options.includes(guard) ? options : `${options} ${guard}`.trim());
 process.env.NODE_OPTIONS = withGuard(process.env.NODE_OPTIONS);
-const guarded = (start) => (...args) =>
-  start(...args.map((arg) => (arg?.env ? { ...arg, env: { ...arg.env, NODE_OPTIONS: withGuard(arg.env.NODE_OPTIONS), [LOG]: log } } : arg)));
+const guarded = (start) => (program, ...args) =>
+  start(allowed(program, args.find((arg) => arg?.env)?.env ?? process.env), ...args.map((arg) => (arg?.env ? { ...arg, env: { ...arg.env, NODE_OPTIONS: withGuard(arg.env.NODE_OPTIONS), [LOG]: log } } : arg)));
 for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) {
   const start = childProcess[name];
   childProcess[name] = guarded(start);
