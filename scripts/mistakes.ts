@@ -1,20 +1,23 @@
 /**
  * Deliberate mistakes (#242): `npm run mistakes -- run <module> [source files]` starts a run on GitHub and fetches
  * its result, `list <result>` says what no test notices, `compare <first> <second>` is red when a mistake noticed
- * before isn't noticed any more. Exit: 0 fine, 1 red, 2 broken or wrongly called.
+ * before isn't noticed any more. `new-tests <commit>` runs here (`mistakes/newTests.ts`). Exit: 0 fine, 1 red, 2
+ * broken or wrongly called.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { stripVTControlCharacters } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { counts, groups, isComplete, isNoticed, match, place, readResult, summary, testName, type Result } from './mistakes/result.js';
 
 const USE = `Use:
   npm run mistakes -- run <module> [source files] [--out <folder>]
   npm run mistakes -- list <result>
-  npm run mistakes -- compare <first result> <second result>`;
+  npm run mistakes -- compare <first result> <second result>
+  npm run mistakes -- new-tests <commit> [--all] [--minutes <n>]   (5 minutes unless said)`;
 
 const sh = (command: string, args: string[]) => execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
@@ -99,6 +102,27 @@ function compare(first: Result, second: Result): number {
   return lost.length ? 1 : 0;
 }
 
+/** What a failed job of a run says went red, else the last lines of its log. */
+function whyFailed(job: number): string {
+  try {
+    const log = execFileSync('gh', ['api', `repos/{owner}/{repo}/actions/jobs/${job}/logs`], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    const all = log.split('\n').map((l) => stripVTControlCharacters(l).replace(/^\S+Z /, ''));
+    // What was red once and green when run again is not why it failed.
+    const lines = all.slice(all.findLastIndex((l) => /^(Green in a second run|Stryker broke off before any mistake)/.test(l)) + 1);
+    const red = lines.filter((l) => l.startsWith('RED WITHOUT ANY MISTAKE'));
+    if (red.length) return red.join('\n');
+    const first = lines.findLastIndex((l) => l.includes('ERROR DryRunExecutor'));
+    if (first >= 0) {
+      const said = lines.slice(first);
+      return said.slice(0, said.findIndex((l) => l.includes('ERROR Stryker'))).slice(0, 20).join('\n');
+    }
+    const end = lines.findIndex((l) => l.startsWith('##[error]'));
+    return lines.slice(0, end < 0 ? lines.length : end + 1).slice(-15).join('\n');
+  } catch (err) {
+    return `Its log can't be read: ${(err as Error).message}`;
+  }
+}
+
 async function run(module: string, files: string[], out: string): Promise<number> {
   const folder = `src/server/${module}`;
   if (!fs.existsSync(folder)) throw new Error(`There is no module ${module} (no ${folder}).`);
@@ -138,8 +162,26 @@ async function run(module: string, files: string[], out: string): Promise<number
       if (there) console.error(`COULD NOT REMOVE the tag on GitHub. Remove it with: git push origin :refs/tags/${tag}\n${(err as Error).message}`);
     }
   };
+  let id: number | undefined;
+  let over = false;
+  const byHand = `Look with: gh run list --workflow mistakes.yml --branch ${tag}\nand cancel what is there with: gh run cancel <id>`;
+  // A run that nobody waits for would hold up the next mistake run: only one goes at a time.
+  const cancelRun = () => {
+    if (over) return;
+    if (!id) {
+      console.log(`The number of the run isn't known yet. ${byHand}`);
+      return;
+    }
+    try {
+      sh('gh', ['run', 'cancel', String(id)]);
+      console.log(`Asked GitHub to cancel run ${id}.`);
+    } catch (err) {
+      console.error(`COULD NOT CANCEL run ${id} on GitHub. Cancel it with: gh run cancel ${id}\n${(err as Error).message}`);
+    }
+  };
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
     process.on(signal, () => {
+      cancelRun();
       removeTag();
       process.exit(130);
     });
@@ -148,7 +190,6 @@ async function run(module: string, files: string[], out: string): Promise<number
   try {
     console.log(`Pushing ${commit.slice(0, 8)} as tag ${tag}. It and the commits below it become public.`);
     sh('git', ['push', 'origin', `${commit}:refs/tags/${tag}`]);
-    let id: number | undefined;
     for (let i = 0; i < 36 && !id; i++) {
       await sleep(5000);
       const runs: { databaseId: number; headBranch: string }[] = JSON.parse(sh('gh', ['run', 'list', '--commit', commit, '--json', 'databaseId,headBranch']));
@@ -156,7 +197,7 @@ async function run(module: string, files: string[], out: string): Promise<number
     }
     if (!id) throw new Error('GitHub started no run for the tag within three minutes.');
     console.log(`Run ${id} on GitHub. It may wait for another mistake run first.`);
-    let state: { status: string; conclusion: string; url: string; jobs: { name: string; conclusion: string }[] } | undefined;
+    let state: { status: string; conclusion: string; url: string; jobs: { databaseId: number; name: string; conclusion: string; url: string }[] } | undefined;
     let failures = 0;
     while (state?.status !== 'completed') {
       await sleep(30_000);
@@ -166,7 +207,14 @@ async function run(module: string, files: string[], out: string): Promise<number
       } catch (err) {
         if (++failures === 10) throw err;
       }
+      const failed = state?.jobs.find((j) => /^(Plan|Part \d+)$/.test(j.name) && ['failure', 'timed_out'].includes(j.conclusion));
+      if (failed) {
+        // There is no result without it: GitHub stops the other parts (`fail-fast`), and nothing is left to wait for.
+        over = true;
+        throw new Error(`The run is red, there is no result: ${failed.name} failed.\n${whyFailed(failed.databaseId)}\n${failed.url}`);
+      }
     }
+    over = true;
     if (state.conclusion !== 'success') {
       const red = state.jobs.filter((j) => j.conclusion !== 'success').map((j) => `${j.name}: ${j.conclusion}`);
       throw new Error(`The run is red, there is no result (${state.conclusion}). ${red.join(', ')}\n${state.url}`);
@@ -176,6 +224,12 @@ async function run(module: string, files: string[], out: string): Promise<number
     const file = path.join(target, 'result.json');
     console.log(`${summary(readResult(file))}\nResult: ${file}`);
     return 0;
+  } catch (err) {
+    // Ctrl-C also ends the `git` or `gh` that is running, which throws before the signal is heard here.
+    await sleep(100);
+    // Not cancelled here: `gh` may only have failed for a while, and the run still brings its result.
+    if (!over) console.error(id ? `Run ${id} goes on on GitHub. Cancel it with: gh run cancel ${id}` : `If GitHub started a run, it goes on. ${byHand}`);
+    throw err;
   } finally {
     removeTag();
   }
@@ -186,6 +240,15 @@ async function main(): Promise<number> {
   const at = args.indexOf('--out');
   const out = at >= 0 ? args.splice(at, 2)[1] : path.join(os.tmpdir(), 'digestgram-mistakes');
   const [command, ...rest] = args;
+  if (command === 'new-tests' && rest[0]) {
+    const flags = rest.slice(1);
+    const at = flags.indexOf('--minutes');
+    const minutes = at >= 0 ? Number(flags.splice(at, 2)[1]) : 5;
+    if (flags.every((f) => f === '--all') && minutes > 0) {
+      // Loaded here: it brings vitest and Stryker's parts with it, which the other commands don't need.
+      return (await import('./mistakes/newTests.js')).newTests(rest[0], flags.length > 0, minutes);
+    }
+  }
   if (command === 'run' && rest[0] && out) return run(rest[0], rest.slice(1), path.resolve(out));
   if (command === 'list' && rest.length === 1) return list(readResult(rest[0]!)), 0;
   if (command === 'compare' && rest.length === 2) return compare(readResult(rest[0]!), readResult(rest[1]!));
