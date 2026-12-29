@@ -6,6 +6,7 @@ import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeli
 import type { ColumnSuggestion, QuestionEstimate, QuestionFormData } from '../src/shared/questionForm.js';
 import { wholeWords } from './helpers/wholeWords.js';
 import { appOf, noCheck } from './helpers/appOf.js';
+import { MAX_PART_CHARS } from '../src/shared/questionForm.js';
 
 /**
  * The form of a question (#107): what it starts from, what it costs before it starts and the
@@ -267,6 +268,30 @@ describe('the estimate of a question', () => {
     }
   });
 
+  it('counts the translations of a supplied question in the letters of the posts', async () => {
+    const selectionId = await walked('russian');
+    const { SUPPLIED } = await import('../src/server/questions/supplied.js');
+    const { question, columns } = SUPPLIED[0]!.values;
+    const priceIn = async (language: string) => (await estimate(selectionId, { question, columns, language })).costUsd!;
+    // The posts are Russian: the answer in their language costs about what one asked for in Russian does.
+    expect(await priceIn('auto')).toBeGreaterThan(0.99 * (await priceIn('ru')));
+  });
+
+  it('answers in the posts’ language where the project is set to it while a supplied question is prepared', async () => {
+    const id = await walked('russian');
+    const { SUPPLIED } = await import('../src/server/questions/supplied.js');
+    const { question, columns } = SUPPLIED[0]!.values;
+    const project = db.getProject(db.selectionRecord(id)!.projectId)!;
+    const models = await llm.listModels();
+    vi.mocked(llm.listModels).mockImplementationOnce(async () => {
+      await call('PATCH', `/api/projects/${project.id}`, { settings: { ...project.settings, language: 'auto' } });
+      return models;
+    });
+    const { analysisId } = await ask(id, { question, columns });
+    const { body } = await call<{ form: QuestionFormData }>('GET', `/api/selections/${id}/question-form?from=${analysisId}`);
+    expect(body.form.from!.languageName).toBe('Russian, the language most of the posts are written in');
+  });
+
   it('counts a check only where findings may be put together: never for those of one post', async () => {
     const { expectedRequests } = await import('../src/server/questions/estimate.js');
     const { analysisSnapshotJson } = await import('../src/server/db/questions.js');
@@ -318,6 +343,7 @@ describe('the estimate of a question', () => {
     ['selection', 'the prices of the models are looked up', NO_SELECTION],
     ['selection', 'it is worked out', NO_SELECTION],
     ['comment_set', 'it is worked out', NO_SET],
+    ['selection', 'working it out fails', NO_SELECTION],
   ] as const)('shows no price when the %s is deleted while %s', async (gone, during, said) => {
     const { id, set, remove } = await deletable(gone);
     const draw = await import('../src/server/questions/draw.js');
@@ -325,7 +351,12 @@ describe('the estimate of a question', () => {
     // The posts of the trial are drawn last, when all else of the price is worked out.
     const work = vi.spyOn(draw, 'drawing');
     if (during === 'it is worked out') work.mockImplementationOnce((...of) => (remove(), drawing(...of)));
-    else {
+    else if (during === 'working it out fails') {
+      work.mockImplementationOnce(() => {
+        remove();
+        throw new Error('the posts are gone');
+      });
+    } else {
       const models = await llm.listModels();
       vi.mocked(llm.listModels).mockImplementationOnce(async () => (remove(), models));
     }
@@ -408,6 +439,9 @@ describe('the estimate of a question', () => {
     const res = await call(`POST`, `/api/selections/${selectionId}/question-estimate`, { partChars: 0 });
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('part size');
+    for (const [partChars, status] of [[MAX_PART_CHARS, 200], [MAX_PART_CHARS + 1, 400]]) {
+      expect((await call('POST', `/api/selections/${selectionId}/question-estimate`, { partChars })).status).toBe(status);
+    }
   });
 });
 
@@ -532,6 +566,7 @@ describe('asking with own instructions, model and part size', () => {
     const selectionId = await walked();
     const { body } = await call<{ form: QuestionFormData }>('GET', `/api/selections/${selectionId}/question-form`);
     expect(body.form.from).toBeNull();
+    expect(body.form).not.toHaveProperty('commentSets');
     expect(body.form.defaults.projectLanguage).toBe('ru');
     expect(body.form.defaults.models.reader).toBe('test/reader');
     const { systemPrompt } = await import('../src/server/questions/prompt.js');
@@ -568,6 +603,13 @@ describe('suggested columns', () => {
       columns: [{ name: 'Side', description: 'for or against', type: 'list', values: ['for', 'against', 'unclear'] }],
       costUsd: 0.0002,
     });
+  });
+
+  it('suggests for a question of the longest length', async () => {
+    const selectionId = await walked();
+    suggestion = { columns: [{ name: 'Who', description: '', type: 'text' }] };
+    const res = await call('POST', `/api/selections/${selectionId}/column-suggestion`, { question: 'x'.repeat(2000) });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
   });
 
   it('checks the answer like the user’s own columns', async () => {

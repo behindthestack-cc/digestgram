@@ -171,6 +171,7 @@ describe('a question of only the posts with the comments', () => {
       const { status, body } = await t.json('POST', `/api/selections/${made.selectionId}/${route}`, { question: 'q', comments, only, ...(route === 'trials' ? { draw: 1 } : {}) });
       expect(status).toBe(400);
       expect(body.error).toContain('has comments in this set, so there is nothing to read');
+      expect(body.error).toMatch(/^None of the posts that “[^”]+” cites /);
     }
     expect(models.calls).toHaveLength(0);
   });

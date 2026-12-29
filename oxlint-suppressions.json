@@ -419,41 +419,6 @@
       "count": 1
     }
   },
-  "src/server/questions/answer.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/server/questions/estimate.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/server/questions/from.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/server/questions/posts.ts": {
-    "typescript/no-floating-promises": {
-      "count": 1
-    }
-  },
-  "src/server/questions/snapshotFor.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/server/questions/task.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/server/questions/trial.ts": {
-    "complexity": {
-      "count": 2
-    }
-  },
   "src/server/readers/form.ts": {
     "complexity": {
       "count": 1

@@ -89,6 +89,17 @@ describe('a reader’s answer', () => {
     }
   });
 
+  it('reads no comment number where the question reads no comments', async () => {
+    const [row] = await rows({ findings: [finding({ comment: 3, quote: 'never said by anyone at all' })] });
+    expect(row).toMatchObject({ postId: 41, verified: false, reason: 'not_in_post' });
+  });
+
+  it('keeps what the model wrote first where two slips of one passage are one finding', async () => {
+    const slips = ['harbour union said «we suport the new wall»', 'harbour union said «we support the nw wall»'];
+    const got = await rows({ findings: slips.map((quote) => finding({ quote })) });
+    expect(got.map((r) => r.readerQuote)).toEqual([slips[0]]);
+  });
+
   it.each([0, 3, -1, 1.5, '9', 'p1'])('keeps a finding of post %j without a post, unverified', async (post) => {
     const [row] = await rows({ findings: [finding({ post })] });
     expect(row).toMatchObject({ postId: null, verified: false, reason: 'not_in_part' });

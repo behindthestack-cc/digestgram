@@ -62,6 +62,23 @@ describe('the draw of a trial', () => {
     expect(ids(drawPosts(all, 1))).not.toEqual(ids(drawPosts(all, 123_456)));
   });
 
+  it('gives the same posts in their own order, and no other number, where there are no others', () => {
+    const all = posts(TRIAL_POSTS);
+    expect(drawPosts(all, 5)).toEqual(all);
+    expect(otherDraw(TRIAL_POSTS, 5)).toBe(5);
+  });
+
+  it('gives the last number there is as another one', () => {
+    expect(otherDraw(3 * TRIAL_POSTS, MAX_DRAW - 1)).toBe(MAX_DRAW);
+  });
+
+  it('holds two origins of equal size in equal parts', () => {
+    const originOf = (p: ReaderPost) => (p.msgId % 2 === 0 ? 'even' : 'odd');
+    for (const number of [0, 1, 2, 3, 4]) {
+      expect(drawPosts(posts(100), number, originOf).filter((p) => originOf(p) === 'even')).toHaveLength(TRIAL_POSTS / 2);
+    }
+  });
+
   it.each([40, 45, 200, 1015])('gives 20 others of %i posts, none of them drawn just before, as far as the draws go', (count) => {
     const all = posts(count);
     for (const number of [0, 1, 2, 77, 12_345]) {

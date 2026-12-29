@@ -173,6 +173,13 @@ describe('excluding a finding by hand', () => {
     expect((await exclude('ana_nothing', [1])).status).toBe(404);
   });
 
+  it('refuses a number that is none, and takes a reason of the longest length, blanks around it not counted', async () => {
+    const { analysisId } = await ask();
+    for (const number of [0, -1, 1.5]) expect((await exclude(analysisId, [number])).status, String(number)).toBe(400);
+    expect((await exclude(analysisId, [1], 'x'.repeat(500))).status).toBe(200);
+    expect((await exclude(analysisId, [1], `  ${'y'.repeat(500)}  `)).status).toBe(200);
+  });
+
   it('replaces a reason, takes it away with an empty one, and keeps it without one', async () => {
     const { analysisId } = await ask();
     const reason = async () => (await findingsOf(analysisId))[0]!.excludedReason;
@@ -387,6 +394,62 @@ describe('writing the answer again', () => {
     const { analysisId } = await ask();
     expect((await rewrite(analysisId)).status).toBe(409);
     expect((await rewrite('ana_nothing')).status).toBe(404);
+  });
+
+  it('is refused while the missing parts of an answered analysis are read', async () => {
+    reader = (req) => (req.posts[0].channel === 'Beta' ? 'broken' : goodReader(req));
+    const { analysisId } = await ask();
+    let free = () => {};
+    const held = new Promise<void>((go) => (free = go));
+    reader = async (req) => (await held, goodReader(req));
+    const read = await call<{ runId: string }>('POST', `/api/analyses/${analysisId}/missing-parts`);
+    expect(read.status, JSON.stringify(read.body)).toBe(202);
+    const refused = await rewrite(analysisId);
+    free();
+    await waitForRun(db, read.body.runId);
+    expect([refused.status, refused.body.error]).toEqual([409, 'This question is being worked on right now.']);
+  });
+
+  it('needs no key where no finding is left to write from, for a first answer and another', async () => {
+    reconciler = () => 'broken';
+    const { analysisId } = await ask();
+    await exclude(analysisId, (await findingsOf(analysisId)).map((f) => f.number));
+    const { setSecret } = await import('../src/server/secrets.js');
+    setSecret('llm.apiKey', null);
+    try {
+      const first = await writeAnswer(analysisId);
+      expect(first.status, JSON.stringify(first.body)).toBe(202);
+      await waitForRun(db, first.body.runId);
+      const again = await rewrite(analysisId);
+      expect(again.status, JSON.stringify(again.body)).toBe(202);
+      await waitForRun(db, again.body.runId);
+    } finally {
+      setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+    }
+  });
+
+  it('says of the parts a cancelled question never reached that it was cancelled', async () => {
+    const { getConfig } = await import('../src/server/config.js');
+    const { maxConcurrency } = getConfig().llm;
+    getConfig().llm.maxConcurrency = 1;
+    try {
+      let runId = '';
+      reader = async (req) => {
+        await call('POST', `/api/runs/${runId}/cancel`);
+        return goodReader(req);
+      };
+      const started = await start();
+      runId = started.runId;
+      expect((await waitForRun(db, runId)).status).toBe('cancelled');
+      await waitForRun(db, (await writeAnswer(started.analysisId)).body.runId);
+      const again = await rewrite(started.analysisId);
+      await waitForRun(db, again.body.runId);
+      const unread = (await analysisOf(again.body.analysisId)).parts.filter((p) => p.state !== 'read');
+      expect(unread.length).toBeGreaterThan(0);
+      expect(new Set(unread.map((p) => p.error))).toEqual(new Set(['The question was cancelled before their turn came.']));
+    } finally {
+      getConfig().llm.maxConcurrency = maxConcurrency;
+    }
   });
 
   it('writes from nothing without asking a model when everything is excluded', async () => {
