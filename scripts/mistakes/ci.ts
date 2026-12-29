@@ -13,7 +13,12 @@ import { summary, type Mistake, type Result, type Status } from './result.js';
 
 /** All outputs of a run, and Stryker's copy of the repo. Gitignored and no test of `npm test`. */
 const OUT = '.stryker-tmp';
-const PARTS = 12;
+/**
+ * More parts than the 12 machines the workflow takes at once: a machine that is done takes the next, so nobody has to
+ * foresee how long a part takes. That can't be read from the test files: a mistake reached outside a single test runs
+ * every test of its part, any other only those that cover it. Small parts keep the first kind cheap, too.
+ */
+const PARTS = 48;
 /** A line gets the first of these kinds that it has. Mistakes in texts and object literals are in no run. */
 const ORDER = [
   'EqualityOperator',
@@ -43,7 +48,13 @@ interface Plan {
   partial: boolean;
   kinds: string[];
   mistakes: Planned[];
-  parts: { testFiles: string[] }[];
+  parts: Part[];
+}
+
+/** `slice: [i, n]` gives the part every n-th mistake only, so that one heavy test file is spread over n parts. */
+interface Part {
+  testFiles: string[];
+  slice?: [number, number];
 }
 
 const json = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -120,21 +131,30 @@ function secondsOf(testFiles: string[]): Map<string, number> {
   return new Map(json(report).testResults.map((f: { name: string; startTime: number; endTime: number }) => [path.relative('.', f.name), (f.endTime - f.startTime) / 1000]));
 }
 
-/** The heaviest test file first, each onto the lightest part so far. A file weighs its time for each mistake it reaches. */
-function cutIntoParts(reached: Map<string, string[]>, mistakes: Planned[], seconds: Map<string, number>) {
+/**
+ * A file weighs its time for each mistake it reaches. One that weighs more than a part gets parts of its own, each with
+ * a slice of the mistakes; the others go, the heaviest first, onto the lightest part so far. The heaviest part is first.
+ */
+function cutIntoParts(reached: Map<string, string[]>, mistakes: Planned[], seconds: Map<string, number>): (Part & { weight: number })[] {
   const weight = new Map<string, number>();
   for (const [source, testFiles] of reached) {
     const here = mistakes.filter((m) => m.file === source).length;
     for (const t of testFiles) weight.set(t, (weight.get(t) ?? 0) + here * ((seconds.get(t) ?? 1) + 0.5));
   }
   const files = [...weight].filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1]);
-  const parts = Array.from({ length: Math.min(PARTS, files.length) }, () => ({ weight: 0, testFiles: [] as string[] }));
-  for (const [file, w] of files) {
-    const lightest = parts.reduce((a, b) => (b.weight < a.weight ? b : a));
+  const share = files.reduce((n, [, w]) => n + w, 0) / PARTS;
+  const slicesOf = (w: number) => Math.min(Math.ceil(w / share), PARTS / 4);
+  const sliced = files.filter(([, w]) => w > share).flatMap(([file, w]) =>
+    Array.from({ length: slicesOf(w) }, (_, i) => ({ weight: w / slicesOf(w), testFiles: [file], slice: [i, slicesOf(w)] as [number, number] })),
+  );
+  const rest = files.filter(([, w]) => w <= share);
+  const bins = Array.from({ length: Math.min(Math.max(PARTS - sliced.length, 12), rest.length) }, () => ({ weight: 0, testFiles: [] as string[] }));
+  for (const [file, w] of rest) {
+    const lightest = bins.reduce((a, b) => (b.weight < a.weight ? b : a));
     lightest.weight += w;
     lightest.testFiles.push(file);
   }
-  return parts;
+  return [...sliced, ...bins].sort((a, b) => b.weight - a.weight);
 }
 
 async function plan() {
@@ -154,22 +174,23 @@ async function plan() {
   if (testFiles.length === 0) throw new Error('No test reaches these files.');
   const parts = cutIntoParts(reached, mistakes, secondsOf(testFiles));
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  const planned: Plan = { module, commit, startedAt, sources, partial: files.length > 0, kinds, mistakes, parts: parts.map((p) => ({ testFiles: p.testFiles })) };
+  const planned: Plan = { module, commit, startedAt, sources, partial: files.length > 0, kinds, mistakes, parts: parts.map(({ testFiles, slice }) => ({ testFiles, slice })) };
   write(`${OUT}/plan.json`, planned);
   console.log(`${mistakes.length} mistakes in ${sources.length} files, ${testFiles.length} test files, ${parts.length} parts`);
-  parts.forEach((p, i) => console.log(`part ${i + 1}: weight ${Math.round(p.weight)}, ${p.testFiles.length} files`));
+  parts.forEach((p, i) => console.log(`part ${i + 1}: weight ${Math.round(p.weight)}, ${p.testFiles.length} files${p.slice ? `, slice ${p.slice[0] + 1} of ${p.slice[1]}` : ''}`));
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `parts=${JSON.stringify(parts.map((_, i) => i + 1))}\n`);
 }
 
 function part(n: number) {
   const started = Date.now();
   const planned: Plan = json(`${OUT}/plan.json`);
-  const testFiles = planned.parts[n - 1]?.testFiles;
-  if (!testFiles) throw new Error(`The plan has no part ${n}.`);
+  const own = planned.parts[n - 1];
+  if (!own) throw new Error(`The plan has no part ${n}.`);
+  const { testFiles, slice } = own;
   const tests = path.resolve(OUT, `tests-${n}.json`);
   const picks = path.resolve(OUT, `picks-${n}.json`);
   write(tests, testFiles);
-  write(picks, planned.mistakes.map((m) => m.key));
+  write(picks, planned.mistakes.filter((_, i) => !slice || i % slice[1] === slice[0]).map((m) => m.key));
   const report = `${OUT}/report-${n}.json`;
   write(`${OUT}/stryker-${n}.json`, {
     testRunner: 'vitest',
