@@ -19,7 +19,7 @@ import { fromAnalysis } from './from.js';
 import { defaultReader, defaultReconciler } from './snapshotFor.js';
 import { SUPPLIED, type Supplied } from './supplied.js';
 
-export const GONE = 'This prompt was deleted meanwhile. Your question is still in the form: ask again to ask it without the prompt.';
+const GONE = 'This prompt was deleted meanwhile. Your question is still in the form: ask again to ask it without the prompt.';
 
 const defaults = () => ({
   instructions: { reader: DEFAULT_INSTRUCTIONS, reconciler: RECONCILER_INSTRUCTIONS } satisfies ByRole,

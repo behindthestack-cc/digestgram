@@ -1,10 +1,10 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PLACES, takePlaces } from './helpers/places.js';
+import { isHeld, PLACES, takePlaces } from './helpers/places.js';
 
 /** The places that all test runs on one machine share, in a folder of the test's own. */
 
@@ -42,6 +42,16 @@ describe('the places for test runs', () => {
     expect(later.run.state).toBe('waits');
     full.run.giveBack();
     await later.has;
+  });
+
+  it('counts a named place as held only while the process that named it holds it', async () => {
+    const giveBack = await takePlaces(1, folder, () => {});
+    const [name] = giveBack.names;
+    expect(isHeld(name, folder)).toBe(true);
+    const ended = spawnSync(process.execPath, ['--version']).pid;
+    for (const wrong of ['', undefined, path.join(folder, 'place1'), `${ended}:place1`, `${process.pid}:place2`]) expect(isHeld(wrong, folder), wrong).toBe(false);
+    giveBack();
+    expect(isHeld(name, folder)).toBe(false);
   });
 
   it('has the place of a killed run again', async () => {

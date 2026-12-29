@@ -22,4 +22,4 @@ One version in `package.json`, a `CHANGELOG.md` entry per release, tags `vX.Y.Z`
 
 ### Coding standards
 
-Which tests stay. See `docs/coding-standards.md`.
+Which tests stay, and the rules for code. A reviewer also checks by this file. See `docs/coding-standards.md`.

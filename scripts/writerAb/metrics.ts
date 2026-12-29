@@ -39,7 +39,7 @@ export function sentenceLengthStats(sentences: string[]): SentenceLength {
   if (sentences.length === 0) return { count: 0, average: 0, p90: 0 };
   const lengths = sentences.map(wordCount).sort((a, b) => a - b);
   const sum = lengths.reduce((a, b) => a + b, 0);
-  return { count: lengths.length, average: sum / lengths.length, p90: lengths[Math.ceil(0.9 * lengths.length) - 1] };
+  return { count: lengths.length, average: sum / lengths.length, p90: lengths[Math.ceil(0.9 * lengths.length) - 1] ?? 0 };
 }
 
 export function numbersInSentence(sentence: string): number {

@@ -454,7 +454,7 @@ describe('a selection whose question nobody recorded', () => {
   });
 
   it('has everything asked again as soon as one post has to be, and says why', async () => {
-    const id = db.getDb().prepare(`SELECT post_id FROM selection_posts WHERE selection_id = ? AND jev_json IS NOT NULL LIMIT 1`).get(old)!.post_id;
+    const id = db.getDb().prepare(`SELECT post_id FROM selection_posts WHERE selection_id = ? AND jev_json IS NOT NULL LIMIT 1`).get(old)!.post_id!;
     db.getDb()
       .prepare('UPDATE selection_posts SET jev_json = ? WHERE selection_id = ? AND post_id = ?')
       .run(JSON.stringify({ relevance: 0, signal: 0, kind: null, keep: false, reason: 'jev_refusal' }), old, id);

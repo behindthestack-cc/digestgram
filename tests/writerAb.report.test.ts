@@ -69,7 +69,7 @@ describe('runWriterAb and renderReport', () => {
     expect(calls.filter((c) => c === 'proofread')).toHaveLength(4);
     expect(result.totalCostUsd).toBeCloseTo(0.044, 6);
 
-    const old = result.variants[0];
+    const old = result.variants[0]!;
     expect(old).toMatchObject({ prompt: 'old', model: 'a/one' });
     expect(old.before?.spellingErrors).toBe(1);
     expect(old.after?.spellingErrors).toBe(0);
@@ -98,9 +98,9 @@ describe('runWriterAb and renderReport', () => {
       },
       spellChecker: null,
     });
-    expect(result.variants[0].error).toBe('boom');
-    expect(result.variants[1].error).toBeUndefined();
-    expect(result.variants[1].proofreadError).toBe('proofreader down');
+    expect(result.variants[0]!.error).toBe('boom');
+    expect(result.variants[1]!.error).toBeUndefined();
+    expect(result.variants[1]!.proofreadError).toBe('proofreader down');
     expect(result.totalCostUsd).toBeCloseTo(0.5, 6);
     const report = renderReport({ runId: 'r', models: ['a/one'], language: 'en', result });
     expect(report).toContain('boom');
@@ -120,7 +120,7 @@ describe('cost of an unusable proofreading answer', () => {
       },
       spellChecker: null,
     });
-    expect(result.variants[1].costUsd).toBeCloseTo(0.625, 6);
+    expect(result.variants[1]!.costUsd).toBeCloseTo(0.625, 6);
     expect(result.totalCostUsd).toBeCloseTo(1.25, 6);
   });
 });
@@ -137,8 +137,8 @@ describe('cost of a writer call that failed after its repair round', () => {
       proofread: async (d) => ({ doc: d, usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.125 }, model: 'f/m' }),
       spellChecker: null,
     });
-    expect(result.variants[0].error).toBe('not a digest');
-    expect(result.variants[0].costUsd).toBeCloseTo(0.25, 6);
+    expect(result.variants[0]!.error).toBe('not a digest');
+    expect(result.variants[0]!.costUsd).toBeCloseTo(0.25, 6);
     expect(result.totalCostUsd).toBeCloseTo(0.875, 6);
   });
 });

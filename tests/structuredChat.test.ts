@@ -83,7 +83,7 @@ describe('parseJsonReply', () => {
       kind: 'schema',
       issues: expected.success ? [] : expected.error.issues,
     });
-    if (!r.ok && r.kind === 'schema') expect(r.issues[0].path).toEqual(['n']);
+    if (!r.ok && r.kind === 'schema') expect(r.issues[0]!.path).toEqual(['n']);
   });
 
   it('normalises before validating', () => {
@@ -118,7 +118,7 @@ describe('chatJson', () => {
     queue.push(answer('{"n":1}'));
     await chatJson({ ...base, json: false } as never, schema, {});
     expect(calls).toHaveLength(1);
-    expect(calls[0].json).toBe(true);
+    expect(calls[0]!.json).toBe(true);
     expect(calls[0]).toMatchObject(base);
   });
 
@@ -141,7 +141,7 @@ describe('chatJson', () => {
     expect(calls).toHaveLength(1);
     expect(r.ok).toBe(false);
     if (!r.ok && r.kind === 'schema') {
-      expect(r.issues[0].path).toEqual(['n']);
+      expect(r.issues[0]!.path).toEqual(['n']);
       expect(r.model).toBe('ms');
     } else {
       throw new Error('expected a schema failure');

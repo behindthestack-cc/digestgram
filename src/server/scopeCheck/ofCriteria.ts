@@ -147,6 +147,9 @@ function checkable(digestId: Id): { ok: true; selectionId: Id; projectId: Id; cr
   return { ok: true, selectionId, projectId: selection.projectId, criteria };
 }
 
+/** Whether a check is running or done, so that the digest has no button for one; a second model that couldn’t be asked leaves it. */
+const hasCheck = (shown: CheckRecord | null, reads: boolean): boolean => shown?.status === 'running' || (shown?.status === 'done' && !(reads && unread(shown)));
+
 /**
  * The button of a digest’s check: with what limit it is there, or why no check can be made. Neither
  * where one is running or done; one whose second model couldn’t be asked can be made again.
@@ -159,7 +162,7 @@ export function buttonOfDigest(digestId: Id): { offer?: { limitUsd: number }; wh
   const of = checkable(digestId);
   if (!of.ok) return linked?.checkId ? {} : { why: of.error };
   const { reader, limitUsd } = scopeValues(of.projectId);
-  if (shown?.status === 'running' || (shown?.status === 'done' && !(reader && unread(shown)))) return {};
+  if (hasCheck(shown, !!reader)) return {};
   return { offer: { limitUsd: reader ? limitUsd : 0 } };
 }
 

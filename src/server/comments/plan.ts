@@ -156,49 +156,52 @@ export function reading(way: CommentWay, number: number, limits: Limits) {
     pending = null;
   }
 
-  function take(answer: CommentBlock): void {
-    if (pending) {
-      const proven = answer.count - answer.offsetRank;
-      // Older ones may have gone since, which makes it smaller; a jump that was cut short makes it bigger.
-      if (proven > pending.below || pending.below - proven > pending.length) {
-        if (way !== 'most') return goBack(pending.before);
-        // It reads to the end anyway, so it only has to know where these comments were.
-        for (const c of pending.comments) c.place += proven - pending.below;
+  /** Takes the page before this answer, if the answer doesn't say it was in the wrong place; false when it was. */
+  function proveLast(answer: CommentBlock): boolean {
+    if (!pending) return true;
+    const proven = answer.count - answer.offsetRank;
+    // Older ones may have gone since, which makes it smaller; a jump that was cut short makes it bigger.
+    if (proven > pending.below || pending.below - proven > pending.length) {
+      if (way !== 'most') {
+        goBack(pending.before);
+        return false;
       }
-      commit(pending);
-      pending = null;
+      // It reads to the end anyway, so it only has to know where these comments were.
+      for (const c of pending.comments) c.place += proven - pending.below;
     }
-    const first = !started;
-    started = true;
-    if (first && answer.count !== count) {
-      // The thread has changed since it was counted: the answer is the truth and moves the blocks.
-      const jumpedPast = sent.addOffset > 0 && answer.count < count;
-      count = answer.count;
-      cap = capOf(count, limits);
-      state = { blocks: blocksFor(way, count, cap), lastId: 0, below: count, ended: false };
-      // A jump by the old number went too far down; it is made again by the new one.
-      if (jumpedPast) {
-        started = false;
-        return;
-      }
-    }
-    count = answer.count;
-    const jumped = sent.addOffset > 0;
-    const block = target() ?? state.blocks[0];
-    if (!block) return;
-    const below = Math.max(0, answer.count - answer.offsetRank - sent.addOffset - answer.length);
+    commit(pending);
+    pending = null;
+    return true;
+  }
+
+  /** The thread has changed since it was counted: the answer is the truth and moves the blocks. True when it has to be asked again. */
+  function recount(now: number): boolean {
+    const jumpedPast = sent.addOffset > 0 && now < count;
+    count = now;
+    cap = capOf(count, limits);
+    state = { blocks: blocksFor(way, count, cap), lastId: 0, below: count, ended: false };
+    // A jump by the old number went too far down; it is made again by the new one.
+    if (jumpedPast) started = false;
+    return jumpedPast;
+  }
+
+  /** False when the answer brings nothing older, which ends the reading or sends it on in whole pages. */
+  function bringsOlder(answer: CommentBlock): answer is CommentBlock & { lastId: number } {
     if (answer.lastId === null) {
       // Nothing there: past the end of a thread that has shrunk.
-      if (jumped && !pages) pages = true;
+      if (sent.addOffset > 0 && !pages) pages = true;
       else state.ended = true;
-      return;
+      return false;
     }
     if (state.lastId !== 0 && answer.lastId >= state.lastId) {
       state.ended = true;
-      return;
+      return false;
     }
-    // More than the block came back: the jump was cut short, and the last block is not here.
-    if (sent.proves && (answer.length > block.size - block.taken || answer.older)) return void (pages = true);
+    return true;
+  }
+
+  /** Counts what an answer brought into its blocks, and keeps of it what belongs to them. */
+  function keepPage(answer: CommentBlock & { lastId: number }, block: Block, below: number): void {
     const before: State = { ...state, blocks: state.blocks.map((b) => ({ ...b })) };
     const targeted = !pages && way !== 'most' && answer.length <= block.size - block.taken;
     const inBlock = (c: FetchedComment) => state.blocks.some((b) => c.place - 1 >= b.lo && c.place - 1 < b.hi);
@@ -212,8 +215,23 @@ export function reading(way: CommentWay, number: number, limits: Limits) {
     state.below = below;
     state.ended = !answer.older;
     const page = { comments: answer.comments, kept: keep, length: answer.length };
-    if (jumped && !sent.proves) pending = { ...page, below, before };
+    if (sent.addOffset > 0 && !sent.proves) pending = { ...page, below, before };
     else commit(page);
+  }
+
+  function take(answer: CommentBlock): void {
+    if (!proveLast(answer)) return;
+    const first = !started;
+    started = true;
+    if (first && answer.count !== count && recount(answer.count)) return;
+    count = answer.count;
+    const block = target() ?? state.blocks[0];
+    if (!block) return;
+    const below = Math.max(0, answer.count - answer.offsetRank - sent.addOffset - answer.length);
+    if (!bringsOlder(answer)) return;
+    // More than the block came back: the jump was cut short, and the last block is not here.
+    if (sent.proves && (answer.length > block.size - block.taken || answer.older)) return void (pages = true);
+    keepPage(answer, block, below);
   }
 
   /** What is chosen of what was read so far. */

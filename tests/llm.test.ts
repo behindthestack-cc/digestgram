@@ -29,7 +29,7 @@ function mockFetch(replies: Reply[]) {
   const bodies: Record<string, unknown>[] = [];
   const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
     bodies.push(JSON.parse(String(init.body)));
-    const reply = replies[Math.min(bodies.length - 1, replies.length - 1)];
+    const reply = replies[Math.min(bodies.length - 1, replies.length - 1)]!;
     return new Response(JSON.stringify(reply.body), {
       status: reply.status ?? 200,
       headers: { 'Content-Type': 'application/json' },
@@ -70,16 +70,16 @@ describe('chat', () => {
     const bodies = mockFetch([{ body: goodAnswer }]);
     const res = await chat({ model: 'minimax/minimax-m4', user: 'hi', json: true });
     expect(res.text).toContain('ok');
-    expect(bodies[0].reasoning).toEqual({ effort: 'low' });
-    expect(bodies[0].response_format).toEqual({ type: 'json_object' });
+    expect(bodies[0]!.reasoning).toEqual({ effort: 'low' });
+    expect(bodies[0]!.response_format).toEqual({ type: 'json_object' });
   });
 
   it('lets a call override the effort, and omits it when null', async () => {
     const bodies = mockFetch([{ body: goodAnswer }, { body: goodAnswer }]);
     await chat({ model: 'm', user: 'hi', reasoningEffort: 'high' });
     await chat({ model: 'm', user: 'hi', reasoningEffort: null });
-    expect(bodies[0].reasoning).toEqual({ effort: 'high' });
-    expect(bodies[1].reasoning).toBeUndefined();
+    expect(bodies[0]!.reasoning).toEqual({ effort: 'high' });
+    expect(bodies[1]!.reasoning).toBeUndefined();
   });
 
   it('retries with a lower effort when the whole budget went into reasoning', async () => {
@@ -90,10 +90,10 @@ describe('chat', () => {
     const res = await chat({ model: 'minimax/minimax-m4', user: 'hi', maxTokens: 8000, reasoningEffort: 'high' });
     expect(res.text).toContain('ok');
     expect(bodies).toHaveLength(2);
-    expect(bodies[0].reasoning).toEqual({ effort: 'high' });
-    expect(bodies[1].reasoning).toEqual({ effort: 'low' });
+    expect(bodies[0]!.reasoning).toEqual({ effort: 'high' });
+    expect(bodies[1]!.reasoning).toEqual({ effort: 'low' });
     // The budget must not grow just because the model was thinking.
-    expect(bodies[1].max_tokens).toBe(8000);
+    expect(bodies[1]!.max_tokens).toBe(8000);
     warn.mockRestore();
   });
 
@@ -113,7 +113,7 @@ describe('chat', () => {
     const bodies = mockFetch([{ body: cutOff }, { body: goodAnswer }]);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await chat({ model: 'm', user: 'hi', maxTokens: 8000 });
-    expect(bodies[1].max_tokens).toBe(16000);
+    expect(bodies[1]!.max_tokens).toBe(16000);
     warn.mockRestore();
   });
 
@@ -220,7 +220,7 @@ describe('chat', () => {
     const bodies = mockFetch([{ body: emptyCut }, { body: goodAnswer }]);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     await chat({ model: 'm', user: 'hi', maxTokens: 40000 });
-    expect(bodies[1].max_tokens).toBe(40000);
+    expect(bodies[1]!.max_tokens).toBe(40000);
   });
 
   it('says on the error of three empty answers whether the last one was cut off, and at which limit', async () => {

@@ -1,0 +1,106 @@
+# Deliberate mistakes in one module, to see which tests notice (#242). Starts only for a pushed tag
+# `mistakes/<module>/<name>`, which `npm run mistakes -- run` makes and removes again. Not part of "All green".
+name: Mistakes
+
+on:
+  push:
+    tags: ['mistakes/**']
+
+permissions:
+  contents: read
+
+# One run at a time, so that at most 12 machines are busy; the others wait their turn.
+concurrency:
+  group: mistakes
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  plan:
+    name: Plan
+    if: github.event.deleted == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      parts: ${{ steps.plan.outputs.parts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }} # the tag may be gone by now
+          persist-credentials: false
+      - run: git fetch --unshallow --tags origin # tests read files of released versions by their tags
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26 # as in the Dockerfile
+          cache: npm
+      - run: npm ci
+      - id: plan
+        run: npx tsx scripts/mistakes/ci.ts plan
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mistakes-plan
+          path: .stryker-tmp/plan.json
+          include-hidden-files: true
+          if-no-files-found: error
+
+  part:
+    name: Part ${{ matrix.part }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: true # one missing part means no result
+      max-parallel: 12 # there are more parts than that; a machine that is done takes the next
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: git fetch --unshallow --tags origin
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mistakes-plan
+          path: .stryker-tmp
+      - run: npx tsx scripts/mistakes/ci.ts part ${{ matrix.part }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mistakes-part-${{ matrix.part }}
+          path: .stryker-tmp/part-${{ matrix.part }}.json
+          include-hidden-files: true
+          if-no-files-found: error
+
+  result:
+    name: Result
+    needs: [plan, part]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mistakes-*
+          path: .stryker-tmp
+          merge-multiple: true
+      - run: npx tsx scripts/mistakes/ci.ts merge
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mistakes-result
+          path: .stryker-tmp/result.json
+          include-hidden-files: true
+          if-no-files-found: error

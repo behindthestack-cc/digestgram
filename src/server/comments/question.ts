@@ -10,7 +10,7 @@ import type { CommentQuestion, StoredAnswer } from '../../shared/comments.js';
 
 /**
  * The number of the wording: what a request says apart from the texts. Raise it with every change of
- * that wording (tests/commentsQuestion.test.ts notices one). It is stored with each answer.
+ * that wording (tests/comments/question.test.ts notices one). It is stored with each answer.
  */
 export const COMMENTS_WORDING = 4;
 
@@ -236,18 +236,35 @@ function requestsFor(thread: PostThread, limits: RequestLimits): CommentRequest[
 
 const probability = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
 
+/** What an answer may hold, as far as the app reads it; a model can send anything. */
+interface Given {
+  type?: unknown;
+  confidence?: unknown;
+  noul?: unknown;
+  choice?: unknown;
+  probabilities?: unknown;
+}
+
 /** Only what the app asked for is taken from an answer: what else a model sends is not stored. */
-function read(question: string, a: any, own: OwnQuestion | undefined): StoredAnswer | null {
-  if (!a || typeof a !== 'object' || a.type === 'refusal') return null;
+function read(question: string, answer: unknown, own: OwnQuestion | undefined): StoredAnswer | null {
+  if (!answer || typeof answer !== 'object') return null;
+  const a = answer as Given;
+  if (a.type === 'refusal') return null;
   const confidence = probability(a.confidence) ? { confidence: a.confidence } : {};
   if (question === 'hostile') return probability(a.noul) ? { noul: a.noul } : null;
   if (own?.kind === 'yesno') return probability(a.noul) ? { noul: a.noul, ...confidence } : null;
+  return readChoice(a, own, confidence);
+}
+
+/** The answer to a question of options, the app's stance or one of the user's. */
+function readChoice(a: Given, own: OwnQuestion | undefined, confidence: { confidence?: number }): StoredAnswer | null {
   const keys: readonly string[] = own ? valuesOf(own).map((v) => v.key) : STANCES;
-  if (!keys.includes(a.choice)) return null;
-  const given = a.probabilities && typeof a.probabilities === 'object' ? a.probabilities : null;
+  const choice = a.choice as string;
+  if (!keys.includes(choice)) return null;
+  const given = a.probabilities && typeof a.probabilities === 'object' ? (a.probabilities as Record<string, unknown>) : null;
   const probabilities = given ? Object.fromEntries(keys.filter((s) => probability(given[s])).map((s) => [s, given[s] as number])) : null;
   const said = { ...confidence, ...(probabilities && Object.keys(probabilities).length ? { probabilities } : {}) };
-  return own ? { option: a.choice as string, ...said } : { choice: a.choice as Stance, ...said };
+  return own ? { option: choice, ...said } : { choice: choice as Stance, ...said };
 }
 
 export function parseCommentAnswers(answers: Record<string, unknown>, request: CommentRequest): ReadAnswer[] {
