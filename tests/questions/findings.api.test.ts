@@ -380,7 +380,7 @@ describe('writing the answer again', () => {
     expect(rowsOf(analysisId)).toBe(rows);
   });
 
-  it('is refused without an answer, while a job runs, and for an analysis that isn’t there', async () => {
+  it('is refused without an answer, and for an analysis that isn’t there', async () => {
     reconciler = () => 'broken';
     const { analysisId } = await ask();
     expect((await rewrite(analysisId)).status).toBe(409);

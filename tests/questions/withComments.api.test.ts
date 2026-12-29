@@ -458,9 +458,16 @@ describe('the form of a question and the comment sets of the selection', () => {
     const form = await formOf(made.selectionId);
     expect(form.commentSets).toMatchObject([{ id: made.setId, way: 'spread', comments: made.asked.length, posts: 2 }]);
     const estimate = async (more: object) => (await t.json('POST', `/api/selections/${made.selectionId}/question-estimate`, { question: 'What about the pier?', columns: [], ...more })).body.estimate;
-    const withThem = await estimate({ comments: { set: made.setId } });
+    // With prices, so that there is a cost to compare.
+    const { listModels } = await import('../../src/server/llm.js');
+    const { getConfig } = await import('../../src/server/config.js');
+    const { readerModel, filterModel, reconcilerModel, writerModel } = getConfig().llm;
+    const chat = [readerModel || filterModel, reconcilerModel || writerModel].map((id) => ({ id, name: id, promptPrice: 1, completionPrice: 4 }));
+    vi.mocked(listModels).mockResolvedValue({ chat, decisions: [] } as never);
+    const withThem = await estimate({ comments: { set: made.setId } }).finally(() => vi.mocked(listModels).mockResolvedValue({ chat: [], decisions: [] }));
     expect(withThem.comments).toEqual({ read: made.asked.length, posts: 2 });
-    expect(withThem.costUsd ?? 0).toBeGreaterThanOrEqual(withThem.without.costUsd ?? 0);
+    expect(withThem.without.costUsd).toBeGreaterThan(0);
+    expect(withThem.costUsd).toBeGreaterThan(withThem.without.costUsd);
     expect((await estimate({})).comments).toBeUndefined();
     const { id } = await ask(made.selectionId, { comments: { set: made.setId } });
     expect((await formOf(made.selectionId, `?from=${id}`)).from.commentSet).toBe(made.setId);

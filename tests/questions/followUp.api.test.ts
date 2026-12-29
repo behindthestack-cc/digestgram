@@ -265,6 +265,21 @@ describe('a new selection from findings', () => {
   });
 
   it('refuses while the question is read, and without findings to take', async () => {
+    let free = () => {};
+    const held = new Promise<void>((go) => (free = go));
+    // Some parts are read and have their findings, the others are still waited for.
+    reader = async (req) => {
+      if (req.posts.some((p: Asked) => p.channel === 'Beta')) await held;
+      return twoPerPost(req);
+    };
+    const started = await call<{ runId: string; analysisId: string }>('POST', `/api/selections/${selectionId}/analyses`, { question: 'q', columns: COLUMNS });
+    await vi.waitFor(async () => expect((await findingsOf(started.body.analysisId)).length).toBeGreaterThan(0));
+    const reading = await choose(started.body.analysisId, { filter: '' });
+    free();
+    await waitForRun(db, started.body.runId);
+    expect([reading.status, reading.body.error]).toEqual([409, expect.stringContaining('being worked on')]);
+
+    reader = twoPerPost;
     const { analysisId } = await ask();
     expect((await choose(analysisId, {})).status).toBe(400);
     expect((await choose(analysisId, { ids: [], filter: '' })).status).toBe(400);
