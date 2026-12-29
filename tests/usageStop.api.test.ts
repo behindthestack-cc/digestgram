@@ -64,8 +64,10 @@ beforeAll(async () => {
   const { registerMissingParts } = await import('../src/server/questions/missingRoutes.js');
   const { registerPrompts } = await import('../src/server/api/prompts.js');
   const { registerNewSelection } = await import('../src/server/api/newSelection.js');
+  const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
+  const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
   const { checkForRun } = await import('../src/server/scopeCheck/attach.js');
-  app = appOf(registerSetup, registerChatModels, registerProjects, registerStartRun, registerRuns, registerNewSelection, registerAnalyses, registerDigests, registerQuestions(checkForRun), registerMissingParts, registerPrompts);
+  app = appOf(registerSetup, registerChatModels, registerProjects, registerStartRun, registerRuns, registerNewSelection, registerAnalyses, registerDigests, registerQuestions(checkForRun), registerMissingParts, registerPrompts, registerFindings, registerTrials);
   (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   vi.stubGlobal('fetch', async (_url: unknown, init?: RequestInit) => {
@@ -205,6 +207,37 @@ describe('a job while the Claude subscription is used up', () => {
     claude.play({ answers: [{ fixture: 'overage' }] });
     await test();
     expect((await ask(selectionId)).status).toBe(400);
+  });
+});
+
+/** An answer whose findings quote the posts, so that writing the answer again would ask a model. */
+const FINDINGS = JSON.stringify({
+  ...JSON.parse(ANY_ANSWER),
+  findings: [1, 2, 3].flatMap((n) => ['new quay opens', 'northern gate stay open', 'old pier will be closed'].map((quote) => ({ post: n, quote, translation: 'T', values: {} }))),
+});
+
+describe('the other starts that only a chat model serves', () => {
+  it('are refused with the reason while the stop holds', async () => {
+    const { selectionId } = await walked();
+    at(0.1, { text: FINDINGS });
+    const whole = await ask(selectionId);
+    expect((await ended(whole.body.runId)).status).toBe('done');
+    at(0.9, { text: FINDINGS });
+    const cut = await ask(selectionId);
+    await ended(cut.body.runId);
+
+    claude.play({});
+    const question = { question: 'What is said about the harbour?', columns: [] };
+    for (const [url, body] of [
+      [`/api/analyses/${whole.body.analysisId}/rewrite`, {}],
+      [`/api/analyses/${cut.body.analysisId}/missing-parts`, {}],
+      [`/api/analyses/${cut.body.analysisId}/answer`, {}],
+      [`/api/selections/${selectionId}/trials`, { ...question, draw: 1 }],
+    ] as const) {
+      const refused = await call('POST', url, body);
+      expect([url, refused.status, refused.body.error]).toEqual([url, 400, expect.stringContaining('usage stop')]);
+    }
+    expect(claude.calls()).toEqual([]);
   });
 });
 
