@@ -49,6 +49,18 @@ describe('loadConfig', () => {
   });
 });
 
+describe('a model of the Claude subscription in config.yaml (#176)', () => {
+  it.each(['llm.plannerModel', 'llm.filterModel', 'llm.readerModel', 'llm.reconcilerModel', 'llm.writerModel', 'llm.proofreadModel', 'scopeCheck.readerModel'])(
+    'is refused with the reason as %s',
+    (setting) => {
+      const [section, key] = setting.split('.');
+      const load = () => loadFrom(`${section}:\n  ${key}: claude-subscription/claude-haiku-5-5\n`);
+      expect(load).toThrow(`${setting}: `);
+      expect(load).toThrow('switch in Settings');
+    },
+  );
+});
+
 describe('config defaults added for digest quality', () => {
   it('a config.yaml without the new keys loads with the code defaults', () => {
     const cfg = loadFrom('server:\n  port: 4477\n');

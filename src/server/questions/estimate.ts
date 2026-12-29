@@ -23,7 +23,8 @@ import type { CostRange, QuestionEstimate } from '../../shared/questionForm.js';
 import type { Id } from '../../shared/types.js';
 import { asking, entriesFor, must, partsInSteps, questionParts, questionTask, reconcilerSettings } from './task.js';
 import { atOnce, each as eachOf, inTurns, type Turns } from '../readers/turns.js';
-import { defaultReader, defaultReconciler, POSTS_OWN } from './snapshotFor.js';
+import { POSTS_OWN } from './snapshotFor.js';
+import { modelOf } from '../models/roles.js';
 import { drawing } from './draw.js';
 import { shared } from './shared.js';
 import { Kept } from '../selections/kept.js';
@@ -331,8 +332,8 @@ interface Prices {
 
 export async function pricesOf(models: { reader?: string; reconciler?: string }): Promise<Prices> {
   const [reader, reconciler] = await Promise.all([
-    priceOf(models.reader ?? defaultReader(), 'chat'),
-    priceOf(models.reconciler ?? defaultReconciler(), 'chat'),
+    priceOf(models.reader ?? modelOf('reader'), 'chat'),
+    priceOf(models.reconciler ?? modelOf('reconciler'), 'chat'),
   ]);
   return { reader, reconciler };
 }

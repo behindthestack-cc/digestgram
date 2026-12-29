@@ -123,7 +123,6 @@ describe('a request on the Claude subscription', () => {
     ['medium', { reasoningEffort: 'medium' }],
     ['high', { reasoningEffort: 'high' }],
     ['low', { reasoningEffort: 'minimal' }],
-    ['low', { reasoningEffort: null }],
     // To answer without thinking outranks the effort, and Claude Code can't.
     ['low', { reasoningEffort: 'high', noThinking: true }],
   ] as const)('asks for %s effort with %o', async (effort, options) => {
@@ -131,6 +130,12 @@ describe('a request on the Claude subscription', () => {
     await ask(options);
     const { args } = claude.asked()[0]!;
     expect(args[args.indexOf('--effort') + 1]).toBe(effort);
+  });
+
+  it('asks for no effort where none is set', async () => {
+    claude.play({});
+    await ask({ reasoningEffort: null });
+    expect(claude.asked()[0]!.args).not.toContain('--effort');
   });
 
   it.each([

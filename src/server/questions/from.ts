@@ -9,7 +9,12 @@ import type { QuestionFrom } from '../../shared/questionForm.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id } from '../../shared/types.js';
 import { DEFAULT_INSTRUCTIONS } from './prompt.js';
-import { defaultReader, defaultReconciler, POSTS_OWN, QUESTIONS_OWN } from './snapshotFor.js';
+import { POSTS_OWN, QUESTIONS_OWN } from './snapshotFor.js';
+import { namedModel } from '../models/roles.js';
+import { onSubscription } from '../../shared/subscription.js';
+
+/** A form holds only OpenRouter's names: a model of the Claude subscription is no model of the user's own. */
+const openRouterName = (id: string | undefined): string | undefined => (id && !onSubscription(id) ? id : undefined);
 
 /** Instructions, models and part size; what a snapshot doesn't know is what would be taken today. */
 function askedValues(snapshot: QuestionSnapshot): Pick<QuestionFrom, 'instructions' | 'models' | 'partChars'> {
@@ -19,8 +24,8 @@ function askedValues(snapshot: QuestionSnapshot): Pick<QuestionFrom, 'instructio
       reconciler: valueOf(snapshot.reconciler.instructions) ?? RECONCILER_INSTRUCTIONS,
     },
     models: {
-      reader: valueOf(snapshot.models.reader) ?? defaultReader(),
-      reconciler: valueOf(snapshot.models.reconciler) ?? defaultReconciler(),
+      reader: openRouterName(valueOf(snapshot.models.reader)) ?? namedModel('reader'),
+      reconciler: openRouterName(valueOf(snapshot.models.reconciler)) ?? namedModel('reconciler'),
     },
     partChars: valueOf(snapshot.limits.partChars) ?? getConfig().analysis.partChars,
   };

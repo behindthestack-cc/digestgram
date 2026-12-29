@@ -5,6 +5,7 @@ import { api } from '../api';
 import { useApp } from '../appState';
 import { Button, Callout, Card, CardHeader, Field, SectionTitle, Select, Spinner, formatNumber } from '../ui';
 import { Thresholds } from '../settings/Thresholds';
+import { ChatModelsCard } from '../settings/ChatModels';
 import { GLOBAL_EFFORT_OPTIONS, GLOBAL_INFO, WRITER_EFFORT_HINT } from '../settingsCopy';
 import { DIGEST_LENGTHS } from '../../shared/digestLength';
 import type { EffortChoice, GlobalSettings } from '../../shared/types';
@@ -63,6 +64,8 @@ export function SettingsPage() {
       </header>
 
       {error ? <Callout tone="bad">{error}</Callout> : null}
+
+      <ChatModelsCard />
 
       <Card>
         <CardHeader

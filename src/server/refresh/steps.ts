@@ -2,6 +2,7 @@
 // time. `beginStep` starts a step's job; `completeStep` reads what a run that ended well has made.
 
 import { getConfig } from '../config.js';
+import { modelOf } from '../models/roles.js';
 import * as db from '../db.js';
 import { commentSetRecord } from '../db/comments.js';
 import { oldRun } from '../db/refresh.js';
@@ -115,7 +116,7 @@ async function beginWalk(chain: Chain, step: StoredStep, spec: SpecOf<'walk'>): 
   const cfg = getConfig();
   const runId = createRun(
     chain.projectId,
-    { planner: cfg.llm.plannerModel, filter: cfg.llm.filterModel, writer: cfg.llm.writerModel, jev: plan.jev.model },
+    { planner: modelOf('planner', cfg), filter: modelOf('filter', cfg), writer: modelOf('writer', cfg), jev: plan.jev.model },
     plan.lookbackHours,
     snapshotsOf(plan),
     own,

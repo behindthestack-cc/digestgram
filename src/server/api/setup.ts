@@ -63,7 +63,7 @@ async function claudeCode(): Promise<ClaudeCodeStatus> {
 }
 
 /** Proves the connection with one tiny request, because Claude Code reports "logged in" for any token. */
-async function testClaudeCode(): Promise<ClaudeCodeStatus> {
+export async function testClaudeCode(): Promise<ClaudeCodeStatus> {
   const before = await claudeCode();
   if (before.state !== 'untested') return before;
   const reply = await askClaudeCode({ system: 'Answer with the one word ok.', prompt: 'ok?', model: 'claude-haiku-5-5', timeoutMs: 60_000 });

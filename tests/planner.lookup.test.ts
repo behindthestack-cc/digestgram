@@ -118,6 +118,16 @@ describe('POST /api/planner/lookup', () => {
     expect(chatMock.mock.calls[0]![0]).toMatchObject({ webSearch: true, json: true, reasoningEffort: 'high' });
   });
 
+  it('runs without web search on the Claude subscription, and says so', async () => {
+    const { switchChatModels } = await import('../src/server/appSettings.js');
+    switchChatModels(true);
+    chatMock.mockResolvedValueOnce({ ...reply(good), citations: undefined, searchCount: undefined });
+    const res = await post({ description });
+    switchChatModels(false);
+    expect(chatMock.mock.calls[0]![0].webSearch).toBeFalsy();
+    expect(res.json().warnings.join(' ')).toMatch(/without web search/);
+  });
+
   it('sends no tool when llm.plannerWebSearch is false', async () => {
     getConfig().llm.plannerWebSearch = false;
     chatMock.mockResolvedValueOnce({ ...reply(good), citations: undefined, searchCount: undefined });

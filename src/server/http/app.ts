@@ -1,6 +1,7 @@
 // An app with what every answer needs: no copy on the browser's disk, a body that may be empty, and errors as JSON.
 
 import Fastify, { type FastifyInstance } from 'fastify';
+import { holdingSource } from '../models/roles.js';
 import { errorMessage } from '../util.js';
 
 /** Some routes of the server: a function that gives them to an app. */
@@ -22,6 +23,10 @@ export function appWith(...parts: Routes[]): FastifyInstance {
   app.addHook('onRequest', async (req, reply) => {
     if (req.url.startsWith('/api/')) reply.header('cache-control', 'no-store');
   });
+
+  // A request asks by the switch as it found it, however long it takes to work out what it starts. After the
+  // body is read: what is stored before that isn't carried over to it.
+  app.addHook('preHandler', (_req, _reply, done) => holdingSource(done));
 
   // A bodyless POST is legitimate here ("start run", "cancel", "verify", "logout"). Fastify's
   // default JSON parser rejects an empty body with a 400, so treat it as an empty object.

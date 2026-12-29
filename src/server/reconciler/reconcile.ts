@@ -22,7 +22,7 @@ export type { Evidence };
 
 export type ReconcilerSettings = Material['settings'] & {
   model: string;
-  temperature: number;
+  temperature?: number;
   reasoningEffort: ChatOptions['reasoningEffort'];
   /** How many requests are on their way at once. */
   concurrency: number;

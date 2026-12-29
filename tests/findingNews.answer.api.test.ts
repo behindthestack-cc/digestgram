@@ -9,6 +9,7 @@ import type { NewsView } from '../src/shared/findingNews.js';
 import type { AnalysisView } from '../src/shared/questions.js';
 import type { ChangeAnswerView, ChangeRuns } from '../src/shared/findingNews.js';
 import { appOf, noCheck } from './helpers/appOf.js';
+import { switchChatModels } from '../src/server/appSettings.js';
 
 asks(async () => {
   const { registerProjects } = await import('../src/server/api/projects.js');
@@ -349,5 +350,18 @@ describe('the export of a repeated analysis', () => {
     expect(files['method.md']).toContain('gone, because its post is no longer returned by Telegram: 0 now, 1 before');
     expect(files['method.md']).toContain('1 new finding, 1 finding gone.');
     expect(files['answer.md']).toContain('What changed since the earlier analysis');
+  });
+});
+
+describe('the written answer to what changed', () => {
+  it('asks the Claude subscription, where it began, also when the switch is flipped back at once', async () => {
+    const { second } = await chain(changes);
+    vi.mocked(llm.chat).mockClear();
+    switchChatModels(true);
+    const started = await call<{ runId: string }>('POST', `/api/analyses/${second}/news/answer`, {});
+    switchChatModels(false);
+    const run = await ended(started.body.runId);
+    expect(run.status, run.error ?? '').toBe('done');
+    expect(vi.mocked(llm.chat).mock.calls.map(([o]) => o.model)).toEqual(['claude-subscription/claude-sonnet-5-5']);
   });
 });

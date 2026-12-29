@@ -1,7 +1,7 @@
 import { effectiveEffort, readerEffort, globalEffort } from '../appSettings.js';
 import { getConfig, type AppConfig } from '../config.js';
 import * as db from '../db.js';
-import { recorded, reconstructed, type DigestSnapshot, type Value } from '../snapshot.js';
+import { recorded, reconstructed, temperatureSent, type DigestSnapshot, type Value } from '../snapshot.js';
 import { paidUsage } from '../usage.js';
 import { appVersion } from '../version.js';
 import { errorMessage, formatUtc, readersAtOnce } from '../util.js';
@@ -11,10 +11,10 @@ import { inTransaction } from '../db/parts.js';
 import { jevGaveNoAnswer, survivingPostIds } from '../db/selectionPosts.js';
 import { inTurns, slices, type Turns } from '../readers/turns.js';
 import { valueOf } from '../../shared/snapshotValue.js';
-import { onSubscription } from '../../shared/subscription.js';
+import { effortSent, onSubscription } from '../../shared/subscription.js';
 import type { Id, LlmVerdict, PostRecord, Project, ReasoningEffort, RunStats } from '../../shared/types.js';
 import { topicForProject, type BriefFields } from '../filter/brief.js';
-import { hasOwnRoom, inputBudget, writerRoom } from './digestLimits.js';
+import { digestModels, hasOwnRoom, inputBudget, writerRoom, type DigestModels } from './digestLimits.js';
 import { mostOutputOf } from '../models/mostOutput.js';
 import { DIGEST_WRITER_INSTRUCTIONS, ownInstructions } from './digestPrompt.js';
 import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
@@ -85,6 +85,7 @@ export interface DigestShape {
   modelMaxOutput?: number;
   /** The model that judged the posts; null when Jev was off or unknown. */
   jevModel: string | null;
+  models: DigestModels;
   snapshot: DigestSnapshot;
 }
 
@@ -100,9 +101,11 @@ export interface ShapeInput {
   length: DigestLength;
   /** The most tokens the writer's model writes, where the list of models says it. */
   modelMaxOutput?: number;
+  /** Those that an earlier digest recorded; else those the config and the switch say. */
+  models?: DigestModels;
 }
 
-export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev, length, modelMaxOutput }: ShapeInput): DigestShape {
+export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev, length, modelMaxOutput, models = digestModels(cfg) }: ShapeInput): DigestShape {
   const own = topicForProject(project);
   const fromProject = (['topicStatement', 'coverage', 'filterRules'] as const).filter((k) => criteria[k] === undefined);
   const brief: BriefFields = {
@@ -132,17 +135,17 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev, len
     sections: recorded(brief.sections),
     sourceNote: recorded(brief.sourceNote),
     language: recorded(language),
-    reasoningEffort: recorded(reasoningEffort),
-    readerReasoningEffort: recorded(readerEffort()),
+    reasoningEffort: recorded(effortSent(models.writer, reasoningEffort)),
+    readerReasoningEffort: recorded(effortSent(models.reader, readerEffort())),
     window: { sinceUnix: start, untilUnix: windowEnd.value },
     instructions: recorded(DIGEST_INSTRUCTIONS),
     length: recorded(length),
     writerInstructions: recorded(writerInstructions ?? DIGEST_WRITER_INSTRUCTIONS),
     ownInstructions: recorded(writerInstructions !== null),
     models: {
-      writer: recorded(cfg.llm.writerModel),
-      reader: recorded(cfg.llm.readerModel || cfg.llm.filterModel),
-      proofread: recorded(cfg.llm.proofread ? cfg.llm.proofreadModel || cfg.llm.filterModel : null),
+      writer: recorded(models.writer),
+      reader: recorded(models.reader),
+      proofread: recorded(cfg.llm.proofread ? models.proofread : null),
       jev,
     },
     proofreading: recorded(cfg.llm.proofread),
@@ -151,14 +154,14 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev, len
     limits: {
       partChars: recorded(cfg.analysis.partChars),
       partPosts: recorded(DIGEST_PART_POSTS),
-      readerTemperature: recorded(READER_TEMPERATURE),
+      readerTemperature: temperatureSent(models.reader, READER_TEMPERATURE),
       writerMaxInputChars: recorded(writerMaxInputChars),
       fullShare: recorded(FULL_SHARE),
       gistChars: recorded(GIST_CHARS),
       mechanicalGistChars: recorded(MECHANICAL_GIST_CHARS),
       writerMaxChannels: recorded(WRITER_MAX_CHANNELS),
       writerMaxTokens: recorded(writerMaxTokens),
-      temperature: recorded(cfg.llm.temperature),
+      temperature: temperatureSent(models.writer, cfg.llm.temperature),
       sectionIds: recorded(sectionIdsOrDefault(cfg.digest.sections)),
     },
   };
@@ -176,6 +179,7 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev, len
     writerMaxTokens,
     modelMaxOutput,
     jevModel: valueOf(jev) ?? null,
+    models,
     snapshot,
   };
 }
@@ -280,7 +284,7 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
     sectionIds: cfg.digest.sections,
   });
   // The models of `shape`, which its snapshot names: a refresh has those of the digest it repeats.
-  const written = await writeDigest(writerInput, { model: cfg.llm.writerModel, temperature: cfg.llm.temperature }).catch((err: unknown) => {
+  const written = await writeDigest(writerInput, { model: shape.models.writer, temperature: cfg.llm.temperature }).catch((err: unknown) => {
     chargeFailedCall(err);
     // What the readers said is kept, and the digest can be continued.
     if (stopsAll(err)) ledger.count(markStopped);
@@ -308,7 +312,7 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
   let doc = written.doc;
   if (cfg.llm.proofread) {
     ledger.phase('proofread');
-    const model = cfg.llm.proofreadModel || cfg.llm.filterModel;
+    const model = shape.models.proofread;
     try {
       const proofread = await proofreadDigest(doc, {
         model,

@@ -22,6 +22,7 @@ import { analysisSnapshotJson, anythingRead, cannotCount, createAnswerRun, creat
 import { evidenceOf } from './view.js';
 import { inTransaction } from '../db/parts.js';
 import { mostOutputOf } from '../models/mostOutput.js';
+import { onClaude } from '../models/roles.js';
 import { runJob, type RunLedger } from '../runs.js';
 import { askedComments, type ReaderPost } from '../readers/split.js';
 import { resolveOnly } from './only.js';
@@ -33,7 +34,7 @@ import { originMaterial } from './origins.js';
 import type { OriginMaterial } from '../reconciler/origins.js';
 import { reconcile } from '../reconciler/reconcile.js';
 import { openRouterKey } from '../secrets.js';
-import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
+import { parseQuestionSnapshot, recorded, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { countWords } from '../../shared/words.js';
@@ -303,7 +304,7 @@ export function toWriteWith(analysisId: Id): { snapshot: QuestionSnapshot; stats
     snapshot: {
       ...snapshot,
       models: { ...snapshot.models, reconciler: now.model },
-      reconciler: { instructions: snapshot.reconciler.instructions, ownModel: snapshot.reconciler.ownModel, ...now.settings },
+      reconciler: { instructions: snapshot.reconciler.instructions, ownModel: onClaude() ? recorded(false) : snapshot.reconciler.ownModel, ...now.settings },
     },
     stats,
   };

@@ -1,6 +1,7 @@
 // Writing a digest again with the models and settings that an earlier one recorded, and with what its
 // readers already said: a refresh does this, and so does continuing a digest that was stopped.
 
+import { effortSent } from '../../shared/subscription.js';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { readerVerdicts } from '../db/analyses.js';
@@ -9,7 +10,8 @@ import { digestReady, shapeDigest, windowEndOf, writeDigestFrom, type DigestJob,
 import { standInVerdict } from './digestCorpus.js';
 import { digestCost, digestPrices } from './digestEstimate.js';
 import { mostOutputOf } from '../models/mostOutput.js';
-import { writerRoom } from './digestLimits.js';
+import { digestModels, writerRoom, type DigestModels } from './digestLimits.js';
+import { modelOf } from '../models/roles.js';
 import { runJob } from '../runs.js';
 import { recorded, type AnalysisSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
@@ -23,11 +25,9 @@ const lengthOf = (old: AnalysisSnapshot | null): DigestLength => (old?.version =
 function recordedSetup(old: AnalysisSnapshot | null, now: Project, length: DigestLength) {
   const cfg = structuredClone(getConfig());
   if (!old) return { cfg, owner: now };
-  const { models, limits } = old;
+  const { limits } = old;
   const llm = cfg.llm;
-  llm.writerModel = valueOf(models.writer) ?? llm.writerModel;
   llm.proofread = valueOf(old.proofreading) ?? llm.proofread;
-  llm.proofreadModel = valueOf(models.proofread) || llm.proofreadModel;
   llm.temperature = valueOf(limits.temperature) ?? llm.temperature;
   llm.writerMaxTokens = valueOf(limits.writerMaxTokens) ?? llm.writerMaxTokens;
   const inputChars = valueOf(limits.writerMaxInputChars);
@@ -36,7 +36,6 @@ function recordedSetup(old: AnalysisSnapshot | null, now: Project, length: Diges
   cfg.digest.sections = valueOf(limits.sectionIds) ?? cfg.digest.sections;
   const settings = { ...now.settings, language: valueOf(old.language) ?? now.settings.language };
   if (old.version === 3) {
-    llm.readerModel = valueOf(old.models.reader) ?? llm.readerModel;
     cfg.analysis.partChars = Math.min(valueOf(old.limits.partChars) ?? cfg.analysis.partChars, cfg.analysis.partChars);
     const own = valueOf(old.ownInstructions);
     if (own !== undefined) settings.digestInstructions = own ? (valueOf(old.writerInstructions) ?? '') : '';
@@ -50,6 +49,17 @@ function recordedSetup(old: AnalysisSnapshot | null, now: Project, length: Diges
   return { cfg, owner };
 }
 
+/** The models the old digest recorded, at their source, whatever the switch says; else those of today. */
+function recordedModels(old: AnalysisSnapshot | null, cfg: ReturnType<typeof getConfig>): DigestModels {
+  const now = digestModels(cfg);
+  if (!old) return now;
+  return {
+    writer: valueOf(old.models.writer) ?? now.writer,
+    reader: (old.version === 3 ? valueOf(old.models.reader) : undefined) ?? now.reader,
+    proofread: valueOf(old.models.proofread) || now.proofread,
+  };
+}
+
 /** The efforts, which the shape takes from the app's settings of today. */
 function withEfforts(shape: DigestShape, old: AnalysisSnapshot | null): DigestShape {
   const effort = valueOf(old?.reasoningEffort);
@@ -59,8 +69,8 @@ function withEfforts(shape: DigestShape, old: AnalysisSnapshot | null): DigestSh
     ...(effort === undefined ? {} : { effortForCall: () => effort }),
     snapshot: {
       ...shape.snapshot,
-      ...(effort === undefined ? {} : { reasoningEffort: recorded(effort) }),
-      ...(readers === undefined ? {} : { readerReasoningEffort: recorded(readers) }),
+      ...(effort === undefined ? {} : { reasoningEffort: recorded(effortSent(shape.models.writer, effort)) }),
+      ...(readers === undefined ? {} : { readerReasoningEffort: recorded(effortSent(shape.models.reader, readers)) }),
     },
   };
 }
@@ -70,8 +80,10 @@ export async function shapeAgain(selectionId: Id, old: AnalysisSnapshot | null, 
   const selection = db.selectionRecord(selectionId)!;
   const length = lengthOf(old);
   const { cfg, owner } = recordedSetup(old, project, length);
-  const modelMaxOutput = await mostOutputOf(cfg.llm.writerModel);
+  const models = recordedModels(old, cfg);
+  const modelMaxOutput = await mostOutputOf(models.writer);
   const shaped = shapeDigest({
+    models,
     project: owner,
     cfg,
     ...asked,
@@ -81,7 +93,7 @@ export async function shapeAgain(selectionId: Id, old: AnalysisSnapshot | null, 
     modelMaxOutput,
   });
   const shape = withEfforts(shaped, old);
-  const prices = await digestPrices(cfg);
+  const prices = await digestPrices(models);
   const range = (posts: PostRecord[], unread?: PostRecord[]) =>
     digestCost(cfg, prices, { snapshot: shape.snapshot, length, instructions: shape.writerInstructions, room: writerRoom(cfg, length, modelMaxOutput), posts, unread });
   return { cfg, shape, selection, range };
@@ -109,7 +121,7 @@ export function startDigestRun({ projectId, selectionId, cfg, shape, survivors, 
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
   if (earlier?.analysisId) stats.continues = { runId: earlier.id, costUsd: (earlier.stats.continues?.costUsd ?? 0) + earlier.stats.cost.totalUsd };
-  stats.models = { planner: '', filter: cfg.llm.filterModel, writer: cfg.llm.writerModel, jev: shape.jevModel ?? '' };
+  stats.models = { planner: '', filter: modelOf('filter', cfg), writer: shape.models.writer, jev: shape.jevModel ?? '' };
   stats.depthReached = earlier?.stats.depthReached ?? 0;
   stats.funnel.postsFetched = stageCounts(selectionId).read;
   stats.funnel.postsAfterJev = survivors.length;

@@ -305,8 +305,8 @@ export interface ClaudeRequest {
   timeoutMs: number;
   /** The longest answer, thinking included. */
   maxTokens?: number;
-  /** `low` when left out. */
-  effort?: ClaudeEffort;
+  /** `low` when left out; null sends none. */
+  effort?: ClaudeEffort | null;
 }
 
 /** Every part of what was read counts, whether it was cached or not. */
@@ -396,10 +396,10 @@ function cutOffReply({ text, first, limit }: Seen, maxTokens: number | undefined
 }
 
 /** The arguments of one request. */
-function argumentsFor(systemFile: string, model: string, effort: ClaudeEffort): string[] {
+function argumentsFor(systemFile: string, model: string, effort: ClaudeEffort | null): string[] {
   return [
     '-p', '--tools', '', '--system-prompt-file', systemFile, '--restricted', '--strict-mcp-config', '--disable-slash-commands',
-    '--no-session-persistence', '--effort', effort, '--model', model, '--output-format', 'stream-json', '--verbose',
+    '--no-session-persistence', ...(effort === null ? [] : ['--effort', effort]), '--model', model, '--output-format', 'stream-json', '--verbose',
   ];
 }
 

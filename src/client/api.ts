@@ -11,6 +11,7 @@ import type {
   DigestSummary,
   EffortChoice,
   GlobalSettings,
+  ChatModels,
   Id,
   PostRecord,
   Project,
@@ -123,6 +124,8 @@ export const api = {
   models: () => request<{ chat: ModelInfo[]; decisions: ModelInfo[] }>('/api/models'),
 
   // global settings
+  chatModels: () => request<ChatModels>('/api/settings/chat-models'),
+  saveChatModels: (source: ChatModels['source']) => post<ChatModels>('/api/settings/chat-models', { source }),
   settings: () => request<GlobalSettings>('/api/settings'),
   saveSettings: (patch: Partial<Record<'reasoningEffort' | 'plannerReasoningEffort' | 'readerReasoningEffort' | 'reconcilerReasoningEffort', EffortChoice | null>>) =>
     post<GlobalSettings>('/api/settings', patch),

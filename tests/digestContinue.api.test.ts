@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { asks, broken, call, db, llm, refresh, restart, seen, settled, walked } from './helpers/refreshApp.js';
 import { investigation } from './helpers/refreshInvestigation.js';
 import { waitForRun } from './fixtures/bubble.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import { noCheck } from './helpers/appOf.js';
 import type { Continuation } from '../src/shared/continuation.js';
 
 asks(async () => {
+  // After the imports of a restart, so that the app's own hooks are of the restarted server too.
+  const { appOf } = await import('./helpers/appOf.js');
   const { registerProjects } = await import('../src/server/api/projects.js');
   const { registerStartRun } = await import('../src/server/api/startRun.js');
   const { registerNewSelection } = await import('../src/server/api/newSelection.js');

@@ -1,6 +1,8 @@
 // The routes of what a digest is written with and what each length of it costs (#112), for a project
 // and for one of its selections.
 
+import { modelOf } from '../models/roles.js';
+import { digestModels } from '../pipeline/digestLimits.js';
 import type { FastifyInstance } from 'fastify';
 import { shapeOfSelection } from './job.js';
 import { getConfig } from '../config.js';
@@ -21,14 +23,15 @@ const NEEDS = 16_000;
 
 async function view(project: Project, costOf: (length: DigestLength, room: number) => CostRange): Promise<DigestPromptView> {
   const cfg = getConfig();
-  const modelMax = await mostOutputOf(cfg.llm.writerModel);
+  const writer = modelOf('writer', cfg);
+  const modelMax = await mostOutputOf(writer);
   const needs = (length: DigestLength) => DIGEST_LENGTHS[length].room ?? NEEDS;
   const choices = DIGEST_LENGTH_IDS.map((length, i): LengthChoice => {
     const choice = { length, ...costOf(length, writerRoom(cfg, length, modelMax)) };
     if (modelMax === undefined || modelMax >= Math.min(needs(length), writerRoom(cfg, length))) return choice;
     const shorterFits = DIGEST_LENGTH_IDS.slice(0, i).some((shorter) => modelMax >= needs(shorter));
     const warning =
-      `${cfg.llm.writerModel} writes at most ${modelMax.toLocaleString('en-US')} tokens, thinking included, and this digest may need ` +
+      `${writer} writes at most ${modelMax.toLocaleString('en-US')} tokens, thinking included, and this digest may need ` +
       `${needs(length).toLocaleString('en-US')}: it may be cut off and fail. Choose ${shorterFits ? 'a shorter one or ' : ''}another writer model.`;
     return { ...choice, warning };
   });
@@ -48,7 +51,7 @@ export function registerDigestPrompt(app: FastifyInstance): void {
     const project = db.getProject((req.params as { id: Id }).id);
     if (!project) return fail(reply, 'Project not found.', 404);
     const cfg = getConfig();
-    const prices = await digestPrices(cfg);
+    const prices = await digestPrices(digestModels(cfg));
     const own = ownInstructions(project.settings.digestInstructions);
     return reply.send(await view(project, (length, room) => writerCost(cfg, prices, length, own, room)));
   });
@@ -60,7 +63,7 @@ export function registerDigestPrompt(app: FastifyInstance): void {
     const project = db.getProject(selection.projectId);
     if (!project) return fail(reply, 'Project not found.', 404);
     const cfg = getConfig();
-    const prices = await digestPrices(cfg);
+    const prices = await digestPrices(digestModels(cfg));
     const posts = db.listPosts(id, { stage: 'jev' });
     return reply.send(
       await view(project, (length, room) => {

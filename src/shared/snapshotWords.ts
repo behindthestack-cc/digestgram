@@ -5,6 +5,7 @@ import type { AnalysisSnapshot, AnalysisSnapshotV2, CollectionSnapshot, DigestSn
 import { lengthLabel, lengthWords, type DigestLength } from './digestLength.js';
 import { formatNumber } from './format.js';
 import { KIND_WORDS, thresholdWords } from './selectionSettings.js';
+import { onSubscription } from './subscription.js';
 import { valueOf } from './snapshotValue.js';
 
 export interface FieldWords {
@@ -159,7 +160,7 @@ function readerRows({ models, limits, readerReasoningEffort }: DigestSnapshot): 
     { label: 'Reader effort', help: 'How hard the readers were asked to think.', value: readerReasoningEffort, format: (v: string | null) => v ?? 'not set' },
     { label: 'Characters per request to a reader', value: limits.partChars, format: formatNumber },
     { label: 'Most posts per request to a reader', value: limits.partPosts },
-    { label: 'Reader temperature', value: limits.readerTemperature },
+    { label: 'Reader temperature', value: temperatureShown(limits.readerTemperature, models.reader)! },
     { label: 'Most characters for the writer', value: limits.writerMaxInputChars, format: formatNumber },
     { label: 'Share of them for posts in full', help: 'The rest is for further posts, each as one sentence.', value: limits.fullShare, format: (v: number) => `${Math.round(v * 100)}%` },
     { label: 'Longest sentence of a reader', value: limits.gistChars },
@@ -177,6 +178,13 @@ function lengthRows(snapshot: AnalysisSnapshot): SnapshotField[] {
   ];
 }
 
+/** A temperature as it is shown: the subscription takes none, which is not the same as one not recorded. */
+export function temperatureShown(temperature: Value<number> | undefined, model: Value<string> | undefined): Value<number | string> | undefined {
+  const id = valueOf(model);
+  if (temperature?.origin !== 'unknown' || !id || !onSubscription(id)) return temperature;
+  return { origin: 'recorded', recorded: 'not set: Claude Code has no option for it' };
+}
+
 /** What shaped a digest, apart from what its page shows first. */
 export function digestSettings(snapshot: AnalysisSnapshot): SnapshotField[] {
   const { window, models, limits, proofreading, reasoningEffort, wording } = snapshot;
@@ -192,7 +200,7 @@ export function digestSettings(snapshot: AnalysisSnapshot): SnapshotField[] {
     ...(snapshot.version === 2 ? filterRows(snapshot) : readerRows(snapshot)),
     { label: 'Most channels named to the writer', value: limits.writerMaxChannels },
     { label: 'Longest answer, in tokens', value: limits.writerMaxTokens, format: formatNumber },
-    { label: 'Writer temperature', help: 'Higher means more varied wording.', value: limits.temperature },
+    { label: 'Writer temperature', help: 'Higher means more varied wording.', value: temperatureShown(limits.temperature, models.writer)! },
     { label: 'Sections when the project names none', value: limits.sectionIds, format: (v: string[]) => v.join(', ') },
     { label: 'Wording of the requests', help: 'Changes when the models are asked in other words.', value: wording },
   ];

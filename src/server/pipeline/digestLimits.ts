@@ -1,6 +1,7 @@
 // What a digest's length lets the writer read and write, from the one table (shared/digestLength.ts),
 // the config and the limit of the writer's model.
 
+import { modelOf } from '../models/roles.js';
 import type { AppConfig } from '../config.js';
 import { roomWithin } from '../outputLimit.js';
 import { DIGEST_LENGTHS, DIGEST_LENGTH_IDS, type DigestLength } from '../../shared/digestLength.js';
@@ -25,3 +26,16 @@ export const hasOwnRoom = (length: DigestLength): boolean => DIGEST_LENGTHS[leng
  */
 export const writerRoom = (cfg: AppConfig, length: DigestLength, modelMax?: number): number =>
   roomWithin(Math.max(cfg.llm.writerMaxTokens, DIGEST_LENGTHS[length].room ?? 0), modelMax);
+
+/** The models that read, write and proofread a digest. */
+export interface DigestModels {
+  writer: string;
+  reader: string;
+  proofread: string;
+}
+
+export const digestModels = (cfg: AppConfig): DigestModels => ({
+  writer: modelOf('writer', cfg),
+  reader: modelOf('reader', cfg),
+  proofread: modelOf('proofreader', cfg),
+});

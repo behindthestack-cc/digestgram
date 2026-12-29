@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PlugZap } from 'lucide-react';
 import type { ClaudeCodeStatus } from '../shared/types';
+import { CLAUDE_PROBLEMS } from '../shared/claudeWords';
 import { api } from './api';
 import { Button, Callout, Card, CardHeader, Pill, Spinner } from './ui';
 
@@ -16,24 +17,24 @@ interface Said {
 const LOG_IN = 'claude auth login';
 
 const NOT_ANSWERING: Record<Extract<ClaudeCodeStatus, { why: string }>['why'], Said> = {
-  outdated: { pill: 'Update Claude Code', tone: 'bad', text: 'This version of Claude Code is too old for Digestgram.', commands: ['claude update'] },
+  outdated: { pill: 'Update Claude Code', tone: 'bad', text: CLAUDE_PROBLEMS.outdated, commands: ['claude update'] },
   refused: {
     pill: 'Not answering',
     tone: 'bad',
-    text: 'Claude Code is logged in, but the login or token was refused.',
+    text: CLAUDE_PROBLEMS.refused,
     commands: [LOG_IN],
     after: 'If CLAUDE_CODE_OAUTH_TOKEN is set for Digestgram, make a new token with “claude setup-token”, set it there and restart Digestgram.',
   },
   'paid-login': {
     pill: 'Not answering',
     tone: 'bad',
-    text: 'This login costs dollars, such as an Anthropic Console account, so Digestgram does not use it. Log in with your Claude plan.',
+    text: CLAUDE_PROBLEMS['paid-login'],
     commands: [LOG_IN],
   },
   'no-reply': {
     pill: 'Not answering',
     tone: 'bad',
-    text: 'Claude Code is there but did not answer. Run this to see why:',
+    text: `${CLAUDE_PROBLEMS['no-reply']} Run this to see why:`,
     commands: ['claude -p "ok?"'],
   },
 };
@@ -42,14 +43,14 @@ const STATES: Record<Exclude<ClaudeCodeStatus['state'], 'not-answering'>, Said> 
   'not-installed': {
     pill: 'Not installed',
     tone: 'neutral',
-    text: 'Claude Code is not installed on the computer that runs Digestgram. Install it (the first line on macOS and Linux, the second in Windows PowerShell), then log in:',
+    text: `${CLAUDE_PROBLEMS['not-installed']} Install it (the first line on macOS and Linux, the second in Windows PowerShell), then log in:`,
     commands: ['curl -fsSL https://claude.ai/install.sh | bash', 'irm https://claude.ai/install.ps1 | iex', LOG_IN],
     after: 'Restart Digestgram if it still does not find it.',
   },
   'not-logged-in': {
     pill: 'Not logged in',
     tone: 'warn',
-    text: 'Claude Code is installed, but nobody is logged in.',
+    text: CLAUDE_PROBLEMS['not-logged-in'],
     commands: [LOG_IN],
     after: 'If Digestgram runs in Docker, run “claude setup-token” on your computer and start the container with CLAUDE_CODE_OAUTH_TOKEN.',
   },

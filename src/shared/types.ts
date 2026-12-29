@@ -33,6 +33,11 @@ export type ClaudeCodeStatus = { plan: string | null } & (
   | { state: 'not-answering'; why: 'outdated' | 'refused' | 'paid-login' | 'no-reply' }
 );
 
+/** The switch “Chat models” of Settings. */
+export interface ChatModels {
+  source: 'openrouter' | 'claude';
+}
+
 export interface SetupStatus {
   telegram: TelegramStatus;
   openrouter: OpenRouterStatus;

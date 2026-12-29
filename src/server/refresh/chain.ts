@@ -10,6 +10,7 @@ import type { Id, RunSummary } from '../../shared/types.js';
 import { beginStep, completeStep, completeWalk } from './steps.js';
 import type { StoredPlan, StoredStep } from './types.js';
 import { asJob, heldAtStop } from '../stop.js';
+import { holdingSource } from '../models/roles.js';
 
 export type Refresh = NonNullable<ReturnType<typeof load>>;
 
@@ -67,7 +68,7 @@ const whenEnded = (runId: Id): Promise<RunSummary | null> =>
 export function drive(id: Id): void {
   if (driving.has(id)) return;
   driving.add(id);
-  void asJob(() => loop(id))
+  void holdingSource(() => asJob(() => loop(id)))
     .catch((err) => console.error(`[refresh ${id}] crashed:`, errorMessage(err)))
     .finally(() => {
       driving.delete(id);

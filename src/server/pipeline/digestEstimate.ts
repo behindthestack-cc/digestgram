@@ -12,7 +12,7 @@ import type { CostRange } from '../../shared/questionForm.js';
 import { moreRoom } from '../outputLimit.js';
 import { selectWriterPosts } from './digestCorpus.js';
 import { digestParts, digestReaderTask } from './digestTask.js';
-import { inputBudget } from './digestLimits.js';
+import { inputBudget, type DigestModels } from './digestLimits.js';
 import type { DigestSnapshot } from '../snapshot.js';
 import { systemPrompt } from './writer.js';
 
@@ -22,10 +22,8 @@ export interface EstimatePrices {
   proofread: Price | null;
 }
 
-export async function digestPrices(cfg: AppConfig): Promise<EstimatePrices> {
-  const [reader, writer, proofread] = await Promise.all(
-    [cfg.llm.readerModel || cfg.llm.filterModel, cfg.llm.writerModel, cfg.llm.proofreadModel || cfg.llm.filterModel].map((m) => priceOf(m, 'chat')),
-  );
+export async function digestPrices(models: DigestModels): Promise<EstimatePrices> {
+  const [reader, writer, proofread] = await Promise.all([models.reader, models.writer, models.proofread].map((m) => priceOf(m, 'chat')));
   return { reader: reader!, writer: writer!, proofread: proofread! };
 }
 

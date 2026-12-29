@@ -38,10 +38,12 @@ import { registerSelections } from './selections/routes.js';
 import { registerTrials } from './questions/trialRoutes.js';
 import { registerWalkTopic } from './api/walkTopic.js';
 import { registerSecretsMask, registerSetup } from './api/setup.js';
+import { registerChatModels } from './api/chatModels.js';
 
 export const buildApp = (): FastifyInstance =>
   appWith(
     registerSetup,
+    registerChatModels,
     registerPlanner,
     registerProjects,
     registerStartRun,
