@@ -1,12 +1,12 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CommentPage, CommentSetView } from '../src/shared/comments.js';
-import type { QuestionDraft } from '../src/shared/commentQuestions.js';
-import { commentsApp } from './helpers/commentsApp.js';
-import { answerPlaces, seedSelection, type SeedPost } from './helpers/commentedSelection.js';
-import { fakeGateway, KEY } from './helpers/fakeGateway.js';
-import { appOf } from './helpers/appOf.js';
+import type { CommentPage, CommentSetView } from '../../src/shared/comments.js';
+import type { QuestionDraft } from '../../src/shared/commentQuestions.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import { answerPlaces, seedSelection, type SeedPost } from '../helpers/commentedSelection.js';
+import { fakeGateway, KEY } from '../helpers/fakeGateway.js';
+import { appOf } from '../helpers/appOf.js';
 
 /** The user's own questions about comments: asked, stored, counted and filtered like stance and hostility (#122). */
 
@@ -14,11 +14,11 @@ let t: Awaited<ReturnType<typeof commentsApp>>;
 const gateway = fakeGateway();
 beforeAll(async () => {
   t = await commentsApp(async () => {
-    const { registerProjects } = await import('../src/server/api/projects.js');
-    const { registerRuns } = await import('../src/server/api/runs.js');
-    const { registerDeletion } = await import('../src/server/api/deletion.js');
-    const { registerComments } = await import('../src/server/comments/routes.js');
-    const { registerCommentJudging } = await import('../src/server/comments/judgeRoutes.js');
+    const { registerProjects } = await import('../../src/server/api/projects.js');
+    const { registerRuns } = await import('../../src/server/api/runs.js');
+    const { registerDeletion } = await import('../../src/server/api/deletion.js');
+    const { registerComments } = await import('../../src/server/comments/routes.js');
+    const { registerCommentJudging } = await import('../../src/server/comments/judgeRoutes.js');
     return appOf(registerProjects, registerRuns, registerDeletion, registerComments, registerCommentJudging);
   });
   gateway.install();
@@ -341,6 +341,13 @@ describe('a question added to a finished set', () => {
     const { setId } = await t.fetchComments(s.selectionId, { questions: [violence] });
     const refused = await t.json('POST', `/api/comments/${setId}/questions`, { kind: 'choice', words: 'Who?', options: ['a'] });
     expect(refused).toMatchObject({ status: 400, body: { error: 'The question needs at least 2 different options. Add one, or make it a yes/no question.' } });
+  });
+
+  it('is refused when the set has no comment that Jev can be asked about, and nothing is stored', async () => {
+    const s = await selection([post([''])]);
+    const { setId } = await t.fetchComments(s.selectionId);
+    expect(await t.json('POST', `/api/comments/${setId}/questions`, violence)).toMatchObject({ status: 400, body: { error: 'This set has no comment that Jev can be asked about.' } });
+    expect((await setOf(setId)).questions).toEqual([]);
   });
 
   it('keeps the limit of ten, and stores nothing when Jev can’t be asked', async () => {

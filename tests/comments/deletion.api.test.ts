@@ -1,19 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { commentsApp } from './helpers/commentsApp.js';
-import { seedSelection } from './helpers/commentedSelection.js';
-import { appOf } from './helpers/appOf.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import { seedSelection } from '../helpers/commentedSelection.js';
+import { appOf } from '../helpers/appOf.js';
 
 /** Deleting comment sets, and what takes them along (#119). */
 
 let t: Awaited<ReturnType<typeof commentsApp>>;
 beforeAll(async () => {
   t = await commentsApp(async () => {
-    const { registerProjects } = await import('../src/server/api/projects.js');
-    const { registerRuns } = await import('../src/server/api/runs.js');
-    const { registerDeletion } = await import('../src/server/api/deletion.js');
-    const { registerComments } = await import('../src/server/comments/routes.js');
+    const { registerProjects } = await import('../../src/server/api/projects.js');
+    const { registerRuns } = await import('../../src/server/api/runs.js');
+    const { registerDeletion } = await import('../../src/server/api/deletion.js');
+    const { registerComments } = await import('../../src/server/comments/routes.js');
     return appOf(registerProjects, registerRuns, registerDeletion, registerComments);
   });
 });
@@ -27,7 +27,7 @@ async function fetched(comments: { sender?: 'person'; who?: number; text?: strin
   return { ...made, setId, n };
 }
 const count = async (sql: string, ...params: string[]) => {
-  const db = await import('../src/server/db.js');
+  const db = await import('../../src/server/db.js');
   return Number(db.getDb().prepare(sql).get(...params)!.n);
 };
 const onDisk = () =>

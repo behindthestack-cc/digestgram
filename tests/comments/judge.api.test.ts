@@ -1,11 +1,11 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CommentPage, CommentSetView } from '../src/shared/comments.js';
-import { commentsApp } from './helpers/commentsApp.js';
-import { answerPlaces, seedSelection, type SeedPost } from './helpers/commentedSelection.js';
-import { fakeGateway, KEY } from './helpers/fakeGateway.js';
-import { appOf } from './helpers/appOf.js';
+import type { CommentPage, CommentSetView } from '../../src/shared/comments.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import { answerPlaces, seedSelection, type SeedPost } from '../helpers/commentedSelection.js';
+import { fakeGateway, KEY } from '../helpers/fakeGateway.js';
+import { appOf } from '../helpers/appOf.js';
 
 /** Jev judges every comment together with its post, as the second step of the fetch (#121). */
 
@@ -13,10 +13,10 @@ let t: Awaited<ReturnType<typeof commentsApp>>;
 const gateway = fakeGateway();
 beforeAll(async () => {
   t = await commentsApp(async () => {
-    const { registerRuns } = await import('../src/server/api/runs.js');
-    const { registerDeletion } = await import('../src/server/api/deletion.js');
-    const { registerComments } = await import('../src/server/comments/routes.js');
-    const { registerCommentJudging } = await import('../src/server/comments/judgeRoutes.js');
+    const { registerRuns } = await import('../../src/server/api/runs.js');
+    const { registerDeletion } = await import('../../src/server/api/deletion.js');
+    const { registerComments } = await import('../../src/server/comments/routes.js');
+    const { registerCommentJudging } = await import('../../src/server/comments/judgeRoutes.js');
     return appOf(registerRuns, registerDeletion, registerComments, registerCommentJudging);
   });
   gateway.install();
@@ -177,8 +177,8 @@ describe('a fetch with a key', () => {
     gateway.fail = (_n, request) => (request.body.includes('two') ? 400 : null);
     const { run, setId } = await t.fetchComments(selectionId);
     // What a server that was killed leaves behind: a run that says it is running.
-    const { failInterruptedRuns } = await import('../src/server/atStart.js');
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { failInterruptedRuns } = await import('../../src/server/atStart.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     getDb().prepare("UPDATE runs SET status = 'running', phase = 'judge' WHERE id = ?").run(run.id);
     expect((await t.json('POST', `/api/comments/${setId}/judgement`)).status).toBe(400);
     failInterruptedRuns();
@@ -206,7 +206,8 @@ describe('a fetch with a key', () => {
     // The first request is answered at once, the others wait until the cancel is in.
     gateway.before = (n) => (n === 0 ? undefined : held);
     const started = await t.json('POST', `/api/selections/${selectionId}/comments`);
-    await vi.waitFor(() => expect(gateway.asked.length).toBeGreaterThan(1));
+    // Jev is asked several at once, as llm.maxConcurrency says: the first is back and four wait.
+    await vi.waitFor(() => expect(gateway.asked.length).toBe(5));
     await t.json('POST', `/api/runs/${started.body.runId}/cancel`);
     release();
     const run = await t.ended(started.body.runId);
@@ -322,6 +323,64 @@ describe('the rough cost before a fetch', () => {
     expect(real.body.comments).toBe(size);
     expect(before.body.costUsd / real.body.costUsd).toBeGreaterThan(0.8);
     expect(before.body.costUsd / real.body.costUsd).toBeLessThan(1.25);
+  });
+});
+
+describe('what the rough cost before a fetch is made of', () => {
+  const cost = async (selectionId: string, body: object = {}) => (await t.json('POST', `/api/selections/${selectionId}/comments/cost`, body)).body;
+  const many = (text: string, comments: number) => ({ msgId: 1, text, comments, thread: thread([]) });
+
+  it('takes a comment to be as heavy as the letters of the posts it will read', async () => {
+    const short = (text: string) => selection([many(text, 3000)]);
+    const [en, fa] = [await short('ferry'), await short('کشتی')];
+    expect((await cost(fa.selectionId, { perPost: 3000 })).costUsd / (await cost(en.selectionId, { perPost: 3000 })).costUsd).toBeGreaterThan(1.1);
+
+    // A post that the limit for the whole fetch leaves without a comment says nothing about them.
+    const unread = (text: string) => selection([many('ferry ferry ferry', 40), { msgId: 2, text, reactionsKnown: false, thread: thread([]) }]);
+    const [latin, persian] = [await unread('ferry'.repeat(100)), await unread('کشتی '.repeat(100))];
+    expect((await cost(persian.selectionId, { total: 40 })).costUsd).toBe((await cost(latin.selectionId, { total: 40 })).costUsd);
+  });
+
+  it('has the requests the judgement takes, with questions of the user and with little room in a request', async () => {
+    const { getConfig } = await import('../../src/server/config.js');
+    const room = getConfig().jev.maxCharsPerRequest;
+    const comments = Array.from({ length: 90 }, () => person('x'.repeat(100)));
+    const questions = Array.from({ length: 10 }, (_, i) => ({ kind: 'yesno', words: `Question ${i}?`, options: [] }));
+    const compared = async (body: object) => {
+      const { selectionId } = await selection([{ msgId: 1, text: 'ferry', comments: 90, thread: thread(comments) }]);
+      const before = await cost(selectionId, body);
+      delete process.env.OPENROUTER_API_KEY;
+      const { setId } = await t.fetchComments(selectionId, body);
+      process.env.OPENROUTER_API_KEY = KEY;
+      expect(before.requests).toBe((await t.json('GET', `/api/comments/${setId}/judgement`)).body.requests);
+    };
+    await compared({ questions });
+    getConfig().jev.maxCharsPerRequest = 1500;
+    try {
+      await compared({});
+    } finally {
+      getConfig().jev.maxCharsPerRequest = room;
+    }
+  });
+
+  it('adds what Jev charges for each question, before a fetch and for a stored set', async () => {
+    const { listModels } = await import('../../src/server/llm.js');
+    const { selectionId } = await selection([{ msgId: 1, text: 'ferry', comments: 40, thread: thread(Array.from({ length: 40 }, () => person('word'))) }]);
+    delete process.env.OPENROUTER_API_KEY;
+    const { setId } = await t.fetchComments(selectionId);
+    process.env.OPENROUTER_API_KEY = KEY;
+    const costs = async () => {
+      await listModels(true);
+      return [(await cost(selectionId)).costUsd, (await t.json('GET', `/api/comments/${setId}/judgement`)).body.costUsd] as number[];
+    };
+    const free = await costs();
+    gateway.jevCompletion = '0.000001';
+    const charged = await costs();
+    // Two questions about each of the 40 comments.
+    expect(charged[0]! - free[0]!).toBeCloseTo(80 * 0.000001, 10);
+    expect(charged[1]! - free[1]!).toBeCloseTo(80 * 0.000001, 10);
+    gateway.reset();
+    await listModels(true);
   });
 });
 

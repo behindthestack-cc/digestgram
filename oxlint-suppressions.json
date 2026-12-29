@@ -265,19 +265,6 @@
       "count": 1
     }
   },
-  "src/server/comments/plan.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/server/comments/question.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/server/days/check.ts": {
     "complexity": {
       "count": 1
@@ -691,22 +678,22 @@
       "count": 1
     }
   },
-  "tests/comments.api.test.ts": {
+  "tests/comments/adapter.test.ts": {
     "no-unused-vars": {
       "count": 1
     }
   },
-  "tests/commentsAdapter.test.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/commentsExport.api.test.ts": {
+  "tests/comments/export.api.test.ts": {
     "no-control-regex": {
       "count": 1
     }
   },
-  "tests/commentsWays.api.test.ts": {
+  "tests/comments/fetch.api.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/comments/ways.api.test.ts": {
     "no-unused-vars": {
       "count": 1
     }

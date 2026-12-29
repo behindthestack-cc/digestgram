@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { commentRequests, COMMENTS_WORDING, parseCommentAnswers, type CommentRequest, type PostThread, type ThreadComment } from '../src/server/comments/question.js';
-import { roughTokens } from '../src/server/selections/estimate.js';
+import { commentRequests, COMMENTS_WORDING, parseCommentAnswers, type CommentRequest, type PostThread, type ThreadComment } from '../../src/server/comments/question.js';
+import { roughTokens } from '../../src/server/selections/estimate.js';
 import { createHash } from 'node:crypto';
-import type { OwnQuestion } from '../src/shared/commentQuestions.js';
+import type { OwnQuestion } from '../../src/shared/commentQuestions.js';
 
 /** What Jev is asked about the comments of a post, and how its answers are read (#121). */
 
@@ -37,7 +37,8 @@ function random(seed: number) {
 
 /** A thread with every mix: answers to comments before them and to comments that aren't stored. */
 function madeThread(seed: number): PostThread {
-  const next = random(seed);
+  // Spread out: the first number of a small seed is close to 0, which made every thread one comment long.
+  const next = random(seed * 1_000_003);
   const size = Math.floor(next() * 150) + 1;
   const comments: ThreadComment[] = [];
   for (let msgId = 1; msgId <= size; msgId++) {
@@ -56,17 +57,19 @@ function madeThread(seed: number): PostThread {
 
 describe('the requests about the comments of a post', () => {
   it('ask about each comment exactly once, send the answered one along or say that it is missing', () => {
-    for (let seed = 1; seed <= 60; seed++) {
-      const made = madeThread(seed);
+    // Also with little room, where the answered comments that are sent along fill a request.
+    for (let seed = 1; seed <= 120; seed++) {
+      const made = madeThread(Math.ceil(seed / 2));
+      const room = seed % 2 ? limits : { ...limits, maxCharsPerRequest: 1500 };
       const stored = new Map(made.comments.map((c) => [c.msgId, c]));
-      const requests = commentRequests(made, limits);
+      const requests = commentRequests(made, room);
       const asked: string[] = [];
       for (const request of requests) {
         const state = stateOf(request);
         expect(state.comments.length).toBeGreaterThan(0);
         expect(state.comments.length).toBeLessThanOrEqual(30);
         const chars = [state.post, ...state.comments.map((c) => c.text), ...(state.context ?? []).map((c) => c.text)].join('').length;
-        if (state.comments.length > 1) expect(chars).toBeLessThanOrEqual(limits.maxCharsPerRequest);
+        if (state.comments.length > 1) expect(chars).toBeLessThanOrEqual(room.maxCharsPerRequest);
         const msgOf = new Map([...request.index.values()].map((v) => [v.name, v.msgId]));
         const inRequest = new Set(msgOf.values());
         // Every question of the request is about one of its comments, and no context comment has one.
@@ -97,6 +100,11 @@ describe('the requests about the comments of a post', () => {
       const expected = [...made.asked].flatMap(([msgId, questions]) => questions.map((q) => `${msgId} ${q}`));
       expect(asked.sort()).toEqual(expected.sort());
     }
+  });
+
+  it('hold one comment also when it alone is more than a request has room for', () => {
+    const requests = commentRequests(thread([comment(1, { text: 'x'.repeat(100) })]), { ...limits, maxCharsPerRequest: 50 });
+    expect(requests.map((r) => stateOf(r).comments.length)).toEqual([1]);
   });
 
   it('hold the text of the post and of the comments, and no number, date, link or name', () => {
@@ -147,6 +155,9 @@ describe('the requests about the comments of a post', () => {
     const [request] = commentRequests(thread([comment(1)], ''), limits);
     expect(Object.keys(request!.questions)).toEqual(['hostile_c0']);
     expect(stateOf(request!).post).toBe('(a post without text)');
+    // Nor is a text of nothing but spaces one.
+    const [spaces] = commentRequests({ ...thread([comment(1)], ''), postText: ' \n' }, limits);
+    expect(stateOf(spaces!).post).toBe('(a post without text)');
   });
 
   it('have the number they had when their text was last changed', () => {
@@ -270,6 +281,13 @@ describe('the requests with questions of the user', () => {
       const made = commentRequests(withOwn(many, long), limits);
       expect(made.reduce((n, r) => n + r.index.size, 0)).toBe(360);
       for (const request of made) expect(weight(request), letter).toBeLessThanOrEqual(largestToday * 1.02);
+    }
+    // What a comment answers makes its questions longer, which counts too.
+    const answering = thread(Array.from({ length: 30 }, (_, i) => comment(i + 1, { replyTo: i || null })));
+    for (const request of commentRequests(withOwn(answering, ten.slice(0, 2)), { ...limits, maxQuestionTokens: 2000 })) {
+      // What each question weighs, without the names they stand under.
+      const tokens = Object.values(request.questions).reduce<number>((n, q) => n + roughTokens(JSON.stringify(q)), 0);
+      if (request.questions.own0_c0) expect(tokens).toBeLessThanOrEqual(2000);
     }
     // Without questions of the user a request is as before.
     expect(commentRequests(many, limits)).toHaveLength(1);

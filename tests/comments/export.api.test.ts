@@ -3,16 +3,16 @@ import path from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { addReactions, reactionParts, shares } from '../src/shared/commentNumbers.js';
-import { CommentSetPage } from '../src/client/pages/Comments.js';
-import { channelsOf, NO_FIND } from '../src/shared/commentFind.js';
-import type { CommentSetView } from '../src/shared/comments.js';
-import { commentsApp } from './helpers/commentsApp.js';
-import { answerPlaces, seedSelection, type SeedPost } from './helpers/commentedSelection.js';
-import { fakeGateway } from './helpers/fakeGateway.js';
-import { parseCsv, unmarked } from './helpers/parseCsv.js';
-import { unzip } from './helpers/unzip.js';
-import { appOf } from './helpers/appOf.js';
+import { addReactions, reactionParts, shares } from '../../src/shared/commentNumbers.js';
+import { CommentSetPage } from '../../src/client/pages/Comments.js';
+import { channelsOf, NO_FIND } from '../../src/shared/commentFind.js';
+import type { CommentSetView } from '../../src/shared/comments.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import { answerPlaces, seedSelection, type SeedPost } from '../helpers/commentedSelection.js';
+import { fakeGateway } from '../helpers/fakeGateway.js';
+import { parseCsv, unmarked } from '../helpers/parseCsv.js';
+import { unzip } from '../helpers/unzip.js';
+import { appOf } from '../helpers/appOf.js';
 
 /**
  * The export of a comment set (#126): its CSVs against what the page shows and what is stored, for
@@ -37,9 +37,9 @@ function random(seed: number) {
 
 beforeAll(async () => {
   t = await commentsApp(async () => {
-    const { registerRuns } = await import('../src/server/api/runs.js');
-    const { registerComments } = await import('../src/server/comments/routes.js');
-    const { registerCommentExport } = await import('../src/server/export/commentRoutes.js');
+    const { registerRuns } = await import('../../src/server/api/runs.js');
+    const { registerComments } = await import('../../src/server/comments/routes.js');
+    const { registerCommentExport } = await import('../../src/server/export/commentRoutes.js');
     return appOf(registerRuns, registerComments, registerCommentExport);
   }, { comments: { perPost: 1000 } });
   gateway.install();

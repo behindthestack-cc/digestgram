@@ -1,15 +1,15 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { channelsOf, findPosts, NO_FIND } from '../src/shared/commentFind.js';
-import { addReactions } from '../src/shared/commentNumbers.js';
-import type { CommentExamples, CommentSetView } from '../src/shared/comments.js';
-import { commentsApp } from './helpers/commentsApp.js';
-import type { CommentSpec } from './helpers/fake-comments-telegram.js';
-import { answerPlaces, seedSelection, type SeedPost } from './helpers/commentedSelection.js';
-import { fakeGateway } from './helpers/fakeGateway.js';
-import { urlsOf } from './helpers/privacyOracle.js';
-import { wholeApp } from './helpers/wholeApp.js';
+import { channelsOf, findPosts, NO_FIND } from '../../src/shared/commentFind.js';
+import { addReactions } from '../../src/shared/commentNumbers.js';
+import type { CommentExamples, CommentSetView } from '../../src/shared/comments.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import type { CommentSpec } from '../helpers/fake-comments-telegram.js';
+import { answerPlaces, seedSelection, type SeedPost } from '../helpers/commentedSelection.js';
+import { fakeGateway } from '../helpers/fakeGateway.js';
+import { urlsOf } from '../helpers/privacyOracle.js';
+import { wholeApp } from '../helpers/wholeApp.js';
 
 /**
  * Finding posts by their reaction (#123): the numbers of each channel and of the whole set, the few
@@ -313,7 +313,7 @@ describe('a commenter’s number', () => {
   const NAMES = ['commenter', 'commenterId', 'commenter_id', 'number', 'who', 'author', 'account', 'sender', 'by', 'user', 'q', 'search', 'sort', 'show', 'filter'];
 
   it('as a parameter of any route changes nothing', { timeout: 60_000 }, async () => {
-    const { routesOf } = await import('../src/server/http/app.js');
+    const { routesOf } = await import('../../src/server/http/app.js');
     // Every route that reads; a run's events are a stream without an end, and hold no comments.
     const routes = [...new Set(routesOf.get(t.app)!.filter((r) => r.method === 'GET' && !r.url.endsWith('/events')).map((r) => r.url))];
     const d = new DatabaseSync(path.join(t.tmp, 'db.sqlite'), { readOnly: true });
