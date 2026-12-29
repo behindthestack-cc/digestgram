@@ -43,7 +43,10 @@ async function testsIn(vitest: Vitest, files: string[]): Promise<Test[]> {
     broken.push(...module.errors().map((e) => `${file}: ${e.message}`));
     for (const test of module.children.allTests()) {
       if (test.options.mode === 'skip' || test.options.mode === 'todo') continue;
-      const name = test.fullName.replaceAll(' > ', ' ').trim();
+      // As Stryker names it, the suites and the title with blanks between. `fullName` has ` > `, which a title may hold.
+      const names = [test.name];
+      for (let suite = test.parent; suite.type === 'suite'; suite = suite.parent) names.unshift(suite.name);
+      const name = names.join(' ').trim();
       const held = tests.get(testKey(file, name));
       if (held) held.count++;
       else tests.set(testKey(file, name), { file, name, count: 1, line: test.location?.line ?? 1 });
