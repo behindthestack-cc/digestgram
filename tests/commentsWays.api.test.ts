@@ -235,6 +235,13 @@ describe('a thread that changed since the walk', () => {
     if (way === 'most') expect(set.posts[0].pool).toBe(1000);
   });
 
+  it('that grew to just over a page still has the oldest comments in its spread', async () => {
+    // The first page was to hold all of the 90; of the 130 it ends inside the fourth block.
+    const { selectionId, id } = await selection([{ msgId: 1, comments: 90, thread: plain(130) }]);
+    const { setId } = await t.fetchComments(selectionId);
+    expect(await places(setId, id(1))).toEqual(spreadPlaces(130));
+  });
+
   it.each(['spread', 'most'] as const)('for %s that shrank is chosen from what is there', async (way) => {
     const { selectionId, id } = await selection([{ msgId: 1, comments: 3000, thread: plain(1200) }]);
     const { run, set, setId } = await t.fetchComments(selectionId, { choose: way });
@@ -324,6 +331,14 @@ describe('posts without a stored number of comments', () => {
     expect(set.posts.map((p: CommentPostView) => p.msgId)).toEqual([2, 4]);
     expect(estimate).toMatchObject({ posts: 2, atMost: true });
     expect(t.fake.requests().length - before).toBeLessThanOrEqual(estimate.requests);
+  });
+
+  it('take no more posts than wanted when one of them can’t be asked, and list that one last', async () => {
+    const { selectionId } = await selection([old(1, 3), old(2, 9), old(3, 5), { msgId: 4, comments: 7, thread: plain(7) }]);
+    // After the search for the channel the newest post without a number is asked first.
+    t.fake.failRequest(t.fake.requests().length + 2, 'MSG_ID_INVALID');
+    const { set } = await t.fetchComments(selectionId, { posts: 'most', most: 1 });
+    expect(set.posts.map((p: CommentPostView) => [p.msgId, p.state])).toEqual([[2, 'read'], [3, 'none']]);
   });
 });
 
