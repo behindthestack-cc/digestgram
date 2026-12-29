@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { commentsApp } from '../helpers/commentsApp.js';
 import { seedSelection } from '../helpers/commentedSelection.js';
 import { fakeGateway } from '../helpers/fakeGateway.js';
+import { withPrices } from '../helpers/withPrices.js';
 import type { CommentSpec } from '../helpers/fake-comments-telegram.js';
 import type { QuestionEstimate } from '../../src/shared/questionForm.js';
 import { appOf } from '../helpers/appOf.js';
@@ -351,22 +352,13 @@ describe('a trial of a question with comments', () => {
   });
 
   it('costs more at most where the trial’s reader thought more than is assumed', async () => {
-    const { listModels } = await import('../../src/server/llm.js');
-    const { getConfig } = await import('../../src/server/config.js');
-    const { readerModel, filterModel, reconcilerModel, writerModel } = getConfig().llm;
-    const chat = [readerModel || filterModel, reconcilerModel || writerModel].map((id) => ({ id, name: id, promptPrice: 1, completionPrice: 4 }));
-    vi.mocked(listModels).mockResolvedValue({ chat, decisions: [] } as never);
-    try {
-      const mostAfter = async (thinking: number) => {
-        reader.charged = { perPost: 1, perComment: [1, 1, 1], thinking };
-        const { after } = await triedOn([Array<number>(30).fill(50)]);
-        return after.costHighUsd!;
-      };
-      // What is assumed is 0.65 or 0.9 of what the reader is given, by its effort.
-      expect(await mostAfter(2)).toBeGreaterThan(await mostAfter(0.1));
-    } finally {
-      vi.mocked(listModels).mockResolvedValue({ chat: [], decisions: [] });
-    }
+    const mostAfter = async (thinking: number) => {
+      reader.charged = { perPost: 1, perComment: [1, 1, 1], thinking };
+      const { after } = await withPrices(() => triedOn([Array<number>(30).fill(50)]));
+      return after.costHighUsd!;
+    };
+    // What is assumed is 0.65 or 0.9 of what the reader is given, by its effort.
+    expect(await mostAfter(2)).toBeGreaterThan(await mostAfter(0.1));
   });
 
   it('still has a price where the trial found nothing in 30 comments', async () => {
