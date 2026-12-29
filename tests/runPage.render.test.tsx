@@ -71,7 +71,7 @@ describe('a digest that was stopped', () => {
     });
     const page = await mounted(<RunPage id="run_a" />);
     expect(page.text()).toContain('Reading stopped: no credit');
-    expect(page.text()).toContain('$0.12 to $0.34, on top of the $0.50 spent so far');
+    expect(page.text()).toContain('$0.12 to $0.34. Spent so far: $0.50.');
     await page.click('Continue');
     expect(window.location.hash).toBe('#/run/run_b');
   });

@@ -50,8 +50,8 @@ export function ContinueDigest({ run }: { run: RunSummary }) {
       <CardHeader title="Continue this digest" subtitle="What the readers read is kept, and the models and settings are those it started with." />
       <div className="space-y-3 p-5">
         <p className="text-[13px] text-ink">
-          Only what wasn’t read is asked, then the digest is written: {costWords(costUsd, costHighUsd ?? null)}, on top of the{' '}
-          {formatUsd(run.stats.cost.totalUsd + (run.stats.continues?.costUsd ?? 0))} spent so far.
+          Only what wasn’t read is asked, then the digest is written: {costWords(costUsd, costHighUsd ?? null)}. Spent so far:{' '}
+          {formatUsd(run.stats.cost.totalUsd + (run.stats.continues?.costUsd ?? 0))}.
         </p>
         {error ? <Callout tone="bad">{error}</Callout> : null}
         <Button variant="primary" onClick={() => void go()} loading={starting}>
