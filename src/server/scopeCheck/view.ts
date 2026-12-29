@@ -59,7 +59,7 @@ function measure(check: CheckRecord, rows: PostRow[], judged: number, draws?: nu
 /** What the second model did, from what was stored and the answers on the posts. */
 function readingOf(check: CheckRecord, rows: PostRow[]): ScopeReading | null {
   if (!check.reading) return null;
-  const { planned, limited, costKnown, note, why, leftUsd } = JSON.parse(check.reading) as StoredReading;
+  const { planned, limited, costKnown, note, why, leftUsd, leftPosts } = JSON.parse(check.reading) as StoredReading;
   const under = rows.filter((r) => r.place !== null && r.probability !== null && bandOf(r.probability) === 0);
   return {
     model: check.readerModel,
@@ -68,6 +68,7 @@ function readingOf(check: CheckRecord, rows: PostRow[]): ScopeReading | null {
     note,
     ...(why ? { why } : {}),
     ...(leftUsd === undefined ? {} : { leftUsd }),
+    ...(leftPosts === undefined ? {} : { leftPosts }),
     limited,
     costKnown,
     underPosts: under.length,

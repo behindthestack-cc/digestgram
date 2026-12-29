@@ -26,6 +26,8 @@ type Answer =
       apiKeySource?: string;
       /** A text that the program writes to stderr and puts into its answer. */
       secret?: string;
+      /** In place of the fixture's answer. */
+      text?: string;
     }
   /** As a version that doesn't know one of the options. */
   | { unknownOption: true }

@@ -35,7 +35,7 @@ function end(out, code, err = '') {
   process.exitCode = code;
 }
 
-function answer({ fixture, apiKeySource, secret, unknownOption, hang, ignoreSigterm }) {
+function answer({ fixture, apiKeySource, secret, text, unknownOption, hang, ignoreSigterm }) {
   if (hang) {
     if (ignoreSigterm) process.on('SIGTERM', () => {});
     setTimeout(() => {}, HANGS_MS);
@@ -45,6 +45,7 @@ function answer({ fixture, apiKeySource, secret, unknownOption, hang, ignoreSigt
   const events = fs.readFileSync(path.join(FIXTURES, `${fixture}.jsonl`), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
   for (const event of events) {
     if (apiKeySource && event.subtype === 'init') event.apiKeySource = apiKeySource;
+    if (text !== undefined && event.type === 'result') event.result = text;
     if (secret && event.type === 'result') event.result = `${event.result} ${secret}`;
   }
   const result = events.find((event) => event.type === 'result');

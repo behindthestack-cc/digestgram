@@ -1,8 +1,9 @@
 // The second model refuses or the server stops, while a question's check is read (#68, the last review):
 // Jev's result stays, the reason is said, and what was paid for is asked again by nobody.
 
-import { scopeApp, type ScopeApp } from '../fixtures/scopeApp.js';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readerOnSubscription, scopeApp, type ScopeApp } from '../fixtures/scopeApp.js';
+import { claudeStandIn } from '../helpers/claudeStandIn.js';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readingSentence } from '../../src/shared/scopeCheckWords.js';
 import { appOf } from '../helpers/appOf.js';
 import { CHECK_LIMIT_USD } from '../../src/shared/scopeCheck.js';
@@ -213,3 +214,61 @@ describe('the second model of a question’s check', () => {
     expect(asked('reader') - sent).toBe(Math.ceil((after.reading.planned - stopped.size) / 10));
   });
 });
+
+describe('the second model of a question’s check on the Claude subscription', () => {
+  let claude: ReturnType<typeof claudeStandIn>;
+  beforeAll(async () => {
+    claude = claudeStandIn();
+    await readerOnSubscription();
+  });
+  afterAll(() => claude.remove());
+
+  /** An answer about every post of a request. */
+  const reads = { fixture: 'haiku', text: JSON.stringify(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`p${i}`, false]))) };
+  const postsSent = () => claude.asked().map((c) => (JSON.parse(c.stdin) as unknown[]).length);
+  const sum = (counts: number[]) => counts.reduce((a, b) => a + b, 0);
+  /** More posts than a check reads, so that only the limit ends it. */
+  const many = () => t.walked({ kept: 300, matching: 150, dropped: 200, missed: 60 }, { postsPerChannel: 600, scopeCheck: { selected: 100, leftOut: 50 } });
+
+  it('reads at most 60 posts, and 300 where the user starts a larger sample, and costs only Jev’s dollars', async () => {
+    const { selectionId } = await many();
+    t.gate.reset();
+    // Unsure about every post, so the second model would read them all.
+    t.gate.jevSays = 0.5;
+    claude.play({ answers: [reads] });
+    const first = await start(selectionId);
+    await t.settled();
+    expect(sum(postsSent())).toBe(60);
+    const check = await view(first.checkId);
+    expect(check).toMatchObject({ reading: { read: 60, note: null, limited: true } });
+    // Jev and the search words; nothing for the 6 requests on the subscription.
+    expect(check.costUsd).toBeCloseTo((asked('jev') + asked('chat')) * 0.0001, 10);
+
+    claude.play({ answers: [reads] });
+    await start(selectionId, { selected: 300, leftOut: 200 });
+    await t.settled();
+    expect(sum(postsSent())).toBe(300);
+  });
+
+  it('keeps all attempts at a check that stopped to one limit of posts, and says why it stopped', async () => {
+    const { selectionId } = await many();
+    t.gate.reset();
+    claude.play({ answers: [reads, { fixture: 'weekly' }] });
+    const first = await start(selectionId);
+    await t.settled();
+    const stopped = await view(first.checkId);
+    expect(stopped).toMatchObject({ status: 'done', reading: { read: 10, note: 'stopped' } });
+    expect(stopped.reading.why).toContain('Claude Code says your Claude subscription reached its weekly usage limit');
+    expect(t.gate.asks.filter((a) => a.kind === 'jev').length).toBeGreaterThan(0);
+
+    t.gate.reset();
+    claude.play({ answers: [reads] });
+    const next = await start(selectionId);
+    await t.settled();
+    expect(next.checkId).not.toBe(first.checkId);
+    expect(asked('jev')).toBe(0);
+    expect(sum(postsSent())).toBe(50);
+    expect((await view(next.checkId)).reading).toMatchObject({ read: 60, note: null });
+  });
+});
+

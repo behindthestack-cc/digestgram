@@ -72,6 +72,8 @@ export interface ScopeReading {
   note: 'off' | 'failed' | 'stopped' | null;
   /** What the check's limit leaves for reading the rest, in USD. */
   leftUsd?: number;
+  /** The same in posts, where the second model is on the Claude subscription. */
+  leftPosts?: number;
   /** Why a request of it failed, where one did. */
   why?: string;
   /** Fewer than it would have read, because of the cost. */
@@ -84,8 +86,8 @@ export interface ScopeReading {
 }
 
 /** Whether the same start makes the check again: the second model couldn't be asked, or stopped with something left to spend. */
-export const madeAgain = (reading: Pick<ScopeReading, 'note' | 'leftUsd'> | null): boolean =>
-  reading?.note === 'failed' || (reading?.note === 'stopped' && (reading.leftUsd ?? 0) > 0);
+export const madeAgain = (reading: Pick<ScopeReading, 'note' | 'leftUsd' | 'leftPosts'> | null): boolean =>
+  reading?.note === 'failed' || (reading?.note === 'stopped' && (reading.leftPosts ?? reading.leftUsd ?? 0) > 0);
 
 export interface ScopeMeasurement {
   state: 'measured' | 'not_measured';
