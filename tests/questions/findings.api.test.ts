@@ -212,15 +212,6 @@ describe('excluding a finding by hand', () => {
     expect((await exclude(started.analysisId, [1])).body).toEqual({ changed: [1] });
     expect(await analysisOf(started.analysisId)).toMatchObject({ excludedSince: 1 });
   });
-
-  it('keeps a finding excluded before the answer out of the count since it was written', async () => {
-    reconciler = () => 'broken';
-    const { analysisId } = await ask();
-    await exclude(analysisId, [1]);
-    reconciler = goodReconciler;
-    await waitForRun(db, (await writeAnswer(analysisId)).body.runId);
-    expect(await analysisOf(analysisId)).toMatchObject({ excluded: 1, excludedSince: 0 });
-  });
 });
 
 describe('taking a finding back after the answer was written', () => {
@@ -236,7 +227,7 @@ describe('taking a finding back after the answer was written', () => {
     await exclude(late.analysisId, [1]);
     reconciler = goodReconciler;
     await waitForRun(db, (await writeAnswer(late.analysisId)).body.runId);
-    expect(await analysisOf(late.analysisId)).toMatchObject({ excludedSince: 0, takenBackSince: 0 });
+    expect(await analysisOf(late.analysisId)).toMatchObject({ excluded: 1, excludedSince: 0, takenBackSince: 0 });
     await include(late.analysisId, [1]);
     expect(await analysisOf(late.analysisId)).toMatchObject({ takenBackSince: 1 });
     await exclude(late.analysisId, [1]);
