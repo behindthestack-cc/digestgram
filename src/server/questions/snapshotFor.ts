@@ -30,7 +30,7 @@ export const QUESTIONS_OWN = 'the language of the question';
  */
 export const POSTS_OWN = 'the language most of the posts are written in';
 
-export const languageName = (code: string): string => LANGUAGES[code as LanguageCode]?.label ?? QUESTIONS_OWN;
+const languageName = (code: string): string => LANGUAGES[code as LanguageCode]?.label ?? QUESTIONS_OWN;
 
 /** Whether the answer is in the posts' language, which takes a look at all of them. */
 const inPostsLanguage = (code: string, question: string): boolean => !isLanguageCode(code) && SUPPLIED.some((s) => s.values.question === question.trim());
@@ -68,7 +68,7 @@ export function defaultReconciler(): string {
   return llm.reconcilerModel || llm.writerModel;
 }
 
-export interface AskedModels {
+interface AskedModels {
   reader: string;
   reconciler: string;
 }
@@ -98,6 +98,20 @@ export function reconcilerNow(model: string | undefined) {
   };
 }
 
+/** 5 where posts have origins, else 4 where comments are read, else 3. */
+function versionOf(origins: unknown, comments: unknown): 3 | 4 | 5 {
+  if (origins) return 5;
+  return comments ? 4 : 3;
+}
+
+function reconcilerBlock(request: QuestionRequest, settings: ReturnType<typeof reconcilerNow>['settings']): QuestionSnapshot['reconciler'] {
+  return {
+    instructions: recorded(request.instructions?.reconciler ?? RECONCILER_INSTRUCTIONS),
+    ownModel: recorded(request.models?.reconciler !== undefined),
+    ...settings,
+  };
+}
+
 /**
  * `loaded` are the selection's surviving posts with their origins, where the caller has them: all of
  * them, or those of `only`. `language` is what `askedPostsLanguage` found, `models` what `modelsAsked` did.
@@ -119,7 +133,7 @@ export function snapshotFor(
   const asked = amongAsked({ only, comments }, offered);
   const origins = originsToRecord(selectionId, asked, request.hideOrigin === true);
   return {
-    version: origins ? 5 : comments ? 4 : 3,
+    version: versionOf(origins, comments),
     kind: 'question',
     ...(only ? { only } : {}),
     question: recorded(request.question),
@@ -134,10 +148,6 @@ export function snapshotFor(
     wording: recorded(READER_WORDING),
     ...(comments ? { comments } : {}),
     ...(origins ? { origins } : {}),
-    reconciler: {
-      instructions: recorded(request.instructions?.reconciler ?? RECONCILER_INSTRUCTIONS),
-      ownModel: recorded(request.models?.reconciler !== undefined),
-      ...reconciler.settings,
-    },
+    reconciler: reconcilerBlock(request, reconciler.settings),
   };
 }

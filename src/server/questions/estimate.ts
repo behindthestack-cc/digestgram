@@ -40,7 +40,7 @@ export { chatTokens };
 // high one. Both ends were fitted to the four real runs of #104 and #125/#127, whose dense posts had 0.7,
 // 2.2, 2.4 and 3.4 findings each.
 
-export const FINDINGS_PER_POST = { low: 0.7, high: 3.5 };
+const FINDINGS_PER_POST = { low: 0.7, high: 3.5 };
 
 /** After a trial of the same question, its own findings and tokens a post, this much less and more. */
 const AROUND_TRIAL = { low: 0.75, high: 1.35 };
@@ -48,7 +48,7 @@ const AROUND_TRIAL = { low: 0.75, high: 1.35 };
 /** The same of its findings a comment: two trials and two questions about the same comments gave 0.92, 1.18, 1.18 and 1.31. */
 const AROUND_TRIAL_COMMENTS = { low: 0.65, high: 1.6 };
 
-export type End = keyof typeof FINDINGS_PER_POST;
+type End = keyof typeof FINDINGS_PER_POST;
 
 const quick = (effort: ReturnType<typeof questionTask>['reasoningEffort']): boolean => effort === 'low' || effort === 'minimal';
 
@@ -295,7 +295,7 @@ function answerSize({ stage, system, user }: Request, findings: number, grouped:
   return { inputTokens: chatTokens(system) + chatTokens(user), outputTokens: Math.min(limit, thinking + written[stage]) };
 }
 
-export interface Range {
+interface Range {
   low: number | null;
   high: number | null;
 }
@@ -324,7 +324,7 @@ export function requestsCost(snapshot: QuestionSnapshot, requests: Request[], fi
   return { low: at('low'), high: at('high') };
 }
 
-export interface Prices {
+interface Prices {
   reader: Price | null;
   reconciler: Price | null;
 }
@@ -343,7 +343,7 @@ function secondsOf(all: Sizes[], { wait, speed }: typeof READER, parallel: numbe
   return Math.ceil(all.length / parallel) * each;
 }
 
-export interface Answered {
+interface Answered {
   stage: Stage;
   size: Sizes;
 }
@@ -484,7 +484,11 @@ export function trialEstimateOf(snapshot: QuestionSnapshot, drawn: ReaderPost[],
   return { posts: drawn.length, costUsd: readers && costOf(readers.low, price), costHighUsd: readers && costOf(readers.high, price) };
 }
 
-const withoutComments = ({ comments: _, ...snapshot }: QuestionSnapshot): QuestionSnapshot => ({ ...snapshot, version: 3 });
+function withoutComments(snapshot: QuestionSnapshot): QuestionSnapshot {
+  const rest: QuestionSnapshot = { ...snapshot, version: 3 };
+  delete rest.comments;
+  return rest;
+}
 
 /** Of the posts the question would read with the comments of all of them, those that have some of the set. */
 function commentedOf(all: ReaderPost[], { only, comments }: QuestionSnapshot): { posts: number; of: number } {
