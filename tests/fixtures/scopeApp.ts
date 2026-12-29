@@ -87,21 +87,15 @@ function world(mix: Mix): World {
   return { channels: { alpha: channel(`${seed}`, 'alpha', 'Alpha') }, similar: { alpha: [] }, posts: { alpha: posts } };
 }
 
-/**
- * Puts the second model of every check on the Claude subscription, where the gateway asks the stand-in for
- * Claude Code (claudeStandIn.ts). The only place that sets such a model: #176 refuses it in the config.
- */
-export async function readerOnSubscription(): Promise<void> {
-  const { getConfig } = await import('../../src/server/config.js');
-  getConfig().scopeCheck.readerModel = 'claude-subscription/claude-sonnet-5-5';
-}
+/** The stand-in's answer to the request for search words, which a check of a new question sends first. */
+export const SEARCH_WORDS = { fixture: 'haiku', text: '{"words":["harbour"]}' };
 
 /** The stand-in's answer to a request of the second model: about every post of it, that it doesn't match. */
 export const NONE_MATCHES = { fixture: 'haiku', text: JSON.stringify(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`p${i}`, false]))) };
 
-/** How many posts the stand-in was asked about, in all its requests. */
+/** How many posts the stand-in was asked about as the second model, in all its requests. */
 export const postsSent = (claude: ReturnType<typeof claudeStandIn>): number =>
-  claude.asked().reduce((n, call) => n + (JSON.parse(call.stdin) as unknown[]).length, 0);
+  claude.asked().filter((call) => call.args.includes('claude-sonnet-5-5')).reduce((n, call) => n + (JSON.parse(call.stdin) as unknown[]).length, 0);
 
 export async function scopeApp(build: () => Promise<FastifyInstance>): Promise<ScopeApp> {
   const { db, llm, startRun } = await loadPipeline();

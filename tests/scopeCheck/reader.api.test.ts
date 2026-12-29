@@ -1,7 +1,7 @@
 // The second model refuses or the server stops, while a question's check is read (#68, the last review):
 // Jev's result stays, the reason is said, and what was paid for is asked again by nobody.
 
-import { NONE_MATCHES, postsSent, readerOnSubscription, scopeApp, type ScopeApp } from '../fixtures/scopeApp.js';
+import { NONE_MATCHES, postsSent, scopeApp, SEARCH_WORDS, type ScopeApp } from '../fixtures/scopeApp.js';
 import { claudeStandIn } from '../helpers/claudeStandIn.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readingSentence } from '../../src/shared/scopeCheckWords.js';
@@ -240,7 +240,7 @@ describe('a question’s check while the switch of the chat models is flipped', 
     t.gate.reset();
     // Unsure about every post, so that the second model reads.
     t.gate.jevSays = 0.5;
-    claude.play({ answers: [{ fixture: 'haiku', text: '{"words":["harbour"]}' }, NONE_MATCHES] });
+    claude.play({ answers: [SEARCH_WORDS, NONE_MATCHES] });
     flip(onClaude);
     // The prices are looked up first, and the models are chosen after them.
     const list = vi.mocked(llm.listModels).getMockImplementation()!;
@@ -256,11 +256,16 @@ describe('a question’s check while the switch of the chat models is flipped', 
 
 describe('the second model of a question’s check on the Claude subscription', () => {
   let claude: ReturnType<typeof claudeStandIn>;
+  let flip: (toClaude: boolean) => void;
   beforeAll(async () => {
     claude = claudeStandIn();
-    await readerOnSubscription();
+    flip = (await import('../../src/server/appSettings.js')).switchChatModels;
+    flip(true);
   });
-  afterAll(() => claude.remove());
+  afterAll(() => {
+    flip(false);
+    claude.remove();
+  });
 
   /** More posts than a check reads, so that only the limit ends it. */
   const many = () => t.walked({ kept: 300, matching: 150, dropped: 200, missed: 60 }, { postsPerChannel: 600, scopeCheck: { selected: 100, leftOut: 50 } });
@@ -270,14 +275,15 @@ describe('the second model of a question’s check on the Claude subscription', 
     t.gate.reset();
     // Unsure about every post, so the second model would read them all.
     t.gate.jevSays = 0.5;
-    claude.play({ answers: [NONE_MATCHES] });
+    claude.play({ answers: [SEARCH_WORDS, NONE_MATCHES] });
     const first = await start(selectionId);
     await t.settled();
     expect(postsSent(claude)).toBe(60);
     const check = await view(first.checkId);
     expect(check).toMatchObject({ reading: { read: 60, note: null, limited: true } });
-    // Jev and the search words; nothing for the 6 requests on the subscription.
-    expect(check.costUsd).toBeCloseTo((asked('jev') + asked('chat')) * 0.0001, 10);
+    // Nothing for the search words and the 6 requests of the second model.
+    expect(claude.asked()).toHaveLength(7);
+    expect(check.costUsd).toBeCloseTo(asked('jev') * 0.0001, 10);
 
     claude.play({ answers: [NONE_MATCHES] });
     await start(selectionId, { selected: 300, leftOut: 200 });
@@ -290,10 +296,10 @@ describe('the second model of a question’s check on the Claude subscription', 
     const { selectionId } = await many();
     t.gate.reset();
     t.gate.jevSays = 0.5;
-    claude.play({ answers: [{ ...NONE_MATCHES, weekUsed: 0.9 }] });
+    claude.play({ answers: [SEARCH_WORDS, { ...NONE_MATCHES, weekUsed: 0.9 }] });
     const first = await start(selectionId);
     await t.settled();
-    expect(claude.asked()).toHaveLength(1);
+    expect(claude.asked()).toHaveLength(2);
     expect((await view(first.checkId)).reading).toMatchObject({ read: 10, note: 'stopped', why: expect.stringContaining('usage stop') });
 
     const { selectionId: other } = await many();
@@ -307,10 +313,25 @@ describe('the second model of a question’s check on the Claude subscription', 
     (await import('../../src/server/models/usageStop.js')).clearUsage();
   });
 
+  it('leaves Jev two thirds of the dollar limit, though the second model costs none of it', async () => {
+    const { selectionId } = await t.walked({ kept: 300, matching: 150, dropped: 600, missed: 60 }, { postsPerChannel: 900 });
+    // Jev so dear that the limit decides how many posts it is asked about.
+    const llm = await import('../../src/server/llm.js');
+    const list = vi.mocked(llm.listModels).getMockImplementation()!;
+    vi.mocked(llm.listModels).mockImplementationOnce(async () => {
+      const { chat, decisions } = await list();
+      return { chat, decisions: decisions.map((m) => ({ ...m, promptPrice: 1 })) };
+    });
+    const { estimate } = (await t.call('POST', `/api/selections/${selectionId}/scope-checks/estimate`, question)).body;
+    expect(estimate.smaller).toBe(true);
+    expect(estimate.costUsd).toBeGreaterThan(CHECK_LIMIT_USD / 2);
+    expect(estimate.costUsd).toBeLessThanOrEqual((CHECK_LIMIT_USD * 2) / 3);
+  });
+
   it('keeps all attempts at a check that stopped to one limit of posts, and says why it stopped', async () => {
     const { selectionId } = await many();
     t.gate.reset();
-    claude.play({ answers: [NONE_MATCHES, { fixture: 'weekly' }] });
+    claude.play({ answers: [SEARCH_WORDS, NONE_MATCHES, { fixture: 'weekly' }] });
     const first = await start(selectionId);
     await t.settled();
     const stopped = await view(first.checkId);

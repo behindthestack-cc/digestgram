@@ -2,7 +2,7 @@
 // nothing is spent on it unasked. One check for a selection, shown by each of its digests.
 
 import fs from 'node:fs';
-import { NONE_MATCHES, postsSent, readerOnSubscription, scopeApp, type ScopeApp } from '../fixtures/scopeApp.js';
+import { NONE_MATCHES, postsSent, scopeApp, type ScopeApp } from '../fixtures/scopeApp.js';
 import { claudeStandIn } from '../helpers/claudeStandIn.js';
 import { unzip } from '../helpers/unzip.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -102,13 +102,12 @@ describe('a digest’s check', () => {
 
   it('on the Claude subscription reads at most 60 posts, over the button’s further attempts too', async () => {
     const claude = claudeStandIn();
-    const { getConfig } = await import('../../src/server/config.js');
-    const own = getConfig().scopeCheck.readerModel;
+    const { switchChatModels } = await import('../../src/server/appSettings.js');
+    // Dropped with a doubt, so that the second model would read each of them.
+    const { selectionId } = await t.walked({ kept: 300, dropped: 200, droppedAs: 0.4 }, { postsPerChannel: 600 });
+    const id = await digest(selectionId);
     try {
-      await readerOnSubscription();
-      // Dropped with a doubt, so that the second model would read each of them.
-      const { selectionId } = await t.walked({ kept: 300, dropped: 200, droppedAs: 0.4 }, { postsPerChannel: 600 });
-      const id = await digest(selectionId);
+      switchChatModels(true);
       claude.play({ answers: [NONE_MATCHES, { fixture: 'weekly' }] });
       await press(id);
       await t.settled();
@@ -121,7 +120,7 @@ describe('a digest’s check', () => {
       expect(postsSent(claude)).toBe(50);
       expect((await linked(id)).check.reading).toMatchObject({ note: null, read: 60 });
     } finally {
-      getConfig().scopeCheck.readerModel = own;
+      switchChatModels(false);
       claude.remove();
     }
   });
