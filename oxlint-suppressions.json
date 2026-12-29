@@ -265,19 +265,6 @@
       "count": 1
     }
   },
-  "src/server/comments/plan.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/server/comments/question.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "typescript/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/server/days/check.ts": {
     "complexity": {
       "count": 1
