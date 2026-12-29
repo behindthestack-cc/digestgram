@@ -110,7 +110,10 @@ function whyFailed(job: number): string {
     const red = lines.filter((l) => l.startsWith('RED WITHOUT ANY MISTAKE'));
     if (red.length) return red.join('\n');
     const first = lines.findLastIndex((l) => l.includes('tests failed in the initial test run'));
-    if (first >= 0) return lines.slice(first, first + 12).join('\n');
+    if (first >= 0) {
+      const said = lines.slice(first);
+      return said.slice(0, said.findIndex((l) => l.includes('ERROR Stryker'))).slice(0, 20).join('\n');
+    }
     const end = lines.findIndex((l) => l.startsWith('##[error]'));
     return lines.slice(0, end < 0 ? lines.length : end + 1).slice(-15).join('\n');
   } catch (err) {
