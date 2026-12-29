@@ -12,7 +12,8 @@
  *   claude.remove();  // gives `PATH` back
  *
  * `answers` answer the requests in this order; the last one answers all further ones. A `fixture` is the name of
- * a file in tests/fixtures/claude-code.
+ * a file in tests/fixtures/claude-code. As the real one, it refuses a request whose file with the system prompt
+ * is missing.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -53,6 +54,11 @@ export interface Call {
   cwd: string;
   /** What lay in the folder it was started in. */
   files: string[];
+  /** What the file with the system prompt held, of a request. */
+  system: string;
+  systemFile: string;
+  /** The rights of that file's folder and of the file, such as `700`. */
+  rights: [string, string];
 }
 
 export function claudeStandIn() {

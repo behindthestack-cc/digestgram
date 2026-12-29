@@ -25,7 +25,12 @@ const HANGS_MS = 120_000;
 const stubborn = `process.on('SIGTERM', () => {}); setTimeout(() => {}, ${HANGS_MS})`;
 const child = asks && chosen.hang ? spawn(process.execPath, ['-e', stubborn], { stdio: 'ignore' }) : undefined;
 
-const call = { pid: process.pid, childPid: child?.pid, args, env, stdin, cwd: process.cwd(), files: fs.readdirSync('.') };
+const systemFile = asks ? args[args.indexOf('--system-prompt-file') + 1] : undefined;
+const hasSystem = asks && args.includes('--system-prompt-file') && fs.existsSync(systemFile);
+const rights = (file) => (fs.statSync(file).mode & 0o777).toString(8);
+const told = hasSystem ? { system: fs.readFileSync(systemFile, 'utf8'), systemFile, rights: [rights(path.dirname(systemFile)), rights(systemFile)] } : {};
+
+const call = { pid: process.pid, childPid: child?.pid, args, env, stdin, cwd: process.cwd(), files: fs.readdirSync('.'), ...told };
 fs.appendFileSync(log, `${JSON.stringify(call)}\n`);
 
 /** `process.exitCode` and not `process.exit`, which would cut off what is still being written. */
@@ -60,6 +65,8 @@ if (args[0] === '--version') {
   const key = { 'logged out': 'auth status, not logged in', token: 'auth status, any token in CLAUDE_CODE_OAUTH_TOKEN' }[scenario.auth];
   const { exit, ...status } = said[key ?? 'auth status, logged in'];
   end(`${JSON.stringify(status)}\n`, exit);
+} else if (!hasSystem) {
+  end('', 1, `Error: System prompt file not found: ${systemFile}\n`);
 } else {
   answer(chosen);
 }

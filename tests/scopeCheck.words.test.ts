@@ -191,6 +191,14 @@ describe('what a check says of its second model', () => {
     expect(readingSentence(reading({ read: 100 }))).toContain('10 posts it was to read got no answer.');
   });
 
+  it('names the limit in posts, and no cost, where the second model is on the Claude subscription', () => {
+    const limited = (over: Partial<ScopeReading> = {}) => reading({ model: 'claude-subscription/claude-sonnet-5-5', read: 60, planned: 60, limited: true, ...over });
+    expect(readingSentence(limited())).toContain('It read fewer than it would have, because of the limit in posts of a check on your Claude subscription.');
+    expect(readingSentence(limited({ read: 0 }))).toContain('reached its limit in posts on your Claude subscription before a second model could read');
+    // Its limit in posts is not why there is no result.
+    expect(readingSentence(limited(), 'not_measured')).toBeNull();
+  });
+
   it('says that requests failed also where the cost kept the reading short, not that the cost was all', () => {
     const words = readingSentence(reading({ read: 30, planned: 229, limited: true, why: 'the OpenRouter account has no credit' }))!;
     expect(words).toContain('It read fewer than it would have, because of the cost. Some of its requests failed (the OpenRouter account has no credit).');

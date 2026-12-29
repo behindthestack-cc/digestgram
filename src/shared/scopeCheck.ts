@@ -76,7 +76,7 @@ export interface ScopeReading {
   leftPosts?: number;
   /** Why a request of it failed, where one did. */
   why?: string;
-  /** Fewer than it would have read, because of the cost. */
+  /** Fewer than it would have read, because of the cost, or of the limit in posts on the Claude subscription. */
   limited: boolean;
   /** False when its price isn't known, so that only a few were read. */
   costKnown: boolean;

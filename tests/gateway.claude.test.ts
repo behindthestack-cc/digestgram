@@ -26,8 +26,10 @@ const { asJob } = await import('../src/server/stop.js');
 const { loadConfig } = await import('../src/server/config.js');
 const { priceOf } = await import('../src/server/selections/estimate.js');
 const { mostOutputOf } = await import('../src/server/models/mostOutput.js');
+const { failureWords } = await import('../src/server/filter/jev.js');
 
 const MODEL = 'claude-subscription/claude-haiku-5-5';
+const LIMIT_OF_TOKENS = 20;
 const claude = claudeStandIn();
 afterAll(() => claude.remove());
 
@@ -46,6 +48,27 @@ afterEach(() => {
 
 const ask = (options: Partial<Parameters<typeof chat>[0]> = {}) => chat({ model: MODEL, system: 'You are a test.', user: 'Say ok.', ...options });
 const failure = async (call: Promise<unknown>) => (await call.then(() => expect.fail('it did not fail'), (e: unknown) => e)) as Failed;
+
+/** Reads one part of these posts. */
+const read = (...texts: string[]) => readWith({}, texts);
+const readWith = ({ cancelled = () => false, asked = () => {} }: { cancelled?: () => boolean; asked?: () => void }, texts: string[]) =>
+  readParts(
+    [texts.map((text, i) => ({ postId: i + 1, channelTgId: '1', msgId: i + 1, channel: 'alpha', date: 1_700_000_000, text }))],
+    {
+      model: MODEL,
+      temperature: 0,
+      reasoningEffort: 'low',
+      system: 'Read.',
+      user: (part) => {
+        asked();
+        return part.map((p) => p.text).join(' ');
+      },
+      maxTokens: () => LIMIT_OF_TOKENS,
+      check: () => ({ ok: false, reason: 'none' }),
+    },
+    1,
+    { charge: () => {}, cancelled, sentAgain: () => {} },
+  );
 
 interface Row {
   name: string;
@@ -96,23 +119,18 @@ describe('a request on the Claude subscription', () => {
   });
 
   it.each([
-    ['low', 'low'],
-    ['medium', 'medium'],
-    ['high', 'high'],
-    ['minimal', 'low'],
-    [null, 'low'],
-  ] as const)('passes on the effort %s as %s', async (reasoningEffort, effort) => {
+    ['low', { reasoningEffort: 'low' }],
+    ['medium', { reasoningEffort: 'medium' }],
+    ['high', { reasoningEffort: 'high' }],
+    ['low', { reasoningEffort: 'minimal' }],
+    ['low', { reasoningEffort: null }],
+    // To answer without thinking outranks the effort, and Claude Code can't.
+    ['low', { reasoningEffort: 'high', noThinking: true }],
+  ] as const)('asks for %s effort with %o', async (effort, options) => {
     claude.play({});
-    await ask({ reasoningEffort });
+    await ask(options);
     const { args } = claude.asked()[0]!;
     expect(args[args.indexOf('--effort') + 1]).toBe(effort);
-  });
-
-  it('asks for low effort where the model should answer without thinking', async () => {
-    claude.play({});
-    await ask({ noThinking: true, reasoningEffort: 'high' });
-    const { args } = claude.asked()[0]!;
-    expect(args[args.indexOf('--effort') + 1]).toBe('low');
   });
 
   it.each([
@@ -132,8 +150,6 @@ describe('a request on the Claude subscription', () => {
     expect(await mostOutputOf(MODEL)).toBeUndefined();
   });
 
-  const LIMIT_OF_TOKENS = 20;
-
   it.each([
     ['resume-default', /^START\n\nFerries(?![\s\S]*highways)/, 704],
     ['cutoff', /^Ferries are among the oldest and most enduring forms of transport$/, 689],
@@ -146,23 +162,28 @@ describe('a request on the Claude subscription', () => {
     expect(claude.asked().map((c) => c.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS)).toEqual(['20']);
   });
 
-  it('asks with more room where an answer was cut off while thinking', async () => {
+  it.each([
+    ['with low effort where it was higher', { reasoningEffort: 'high' }, [['high', '20'], ['low', '20']]],
+    ['with more room where it was low', { reasoningEffort: 'low' }, [['low', '20'], ['low', '40']]],
+    // Claude Code was asked for low effort already.
+    ['with more room where it should not think', { noThinking: true }, [['low', '20'], ['low', '40']]],
+  ] as const)('that was cut off while thinking is asked again %s', async (_name, options, sent) => {
     noWaiting();
     claude.play({ answers: [{ fixture: 'cutoff-thinking' }, { fixture: 'haiku' }] });
-    expect(await ask({ maxTokens: LIMIT_OF_TOKENS })).toMatchObject({ text: 'ok' });
-    expect(claude.asked().map((c) => c.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS)).toEqual(['20', '40']);
+    expect(await ask({ ...options, maxTokens: LIMIT_OF_TOKENS })).toMatchObject({ text: 'ok' });
+    expect(claude.asked().map((c) => [c.args[c.args.indexOf('--effort') + 1], c.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS])).toEqual(sent);
+  });
+
+  it('says that Claude Code gave no text, also in the short words for a part of a job', async () => {
+    claude.play({ answers: [{ fixture: 'haiku', text: '' }] });
+    const err = await failure(ask({ attempts: 1 }));
+    expect([err.message, failureWords(err)]).toEqual(Array(2).fill('Claude Code returned an empty response from Claude Haiku 5.5'));
   });
 
   it('halves a reader’s part whose answer is cut off', async () => {
     noWaiting();
     claude.play({ answers: [{ fixture: 'resume-default' }, { fixture: 'haiku' }] });
-    const posts = ['harbour', 'ferry'].map((text, i) => ({ postId: i + 1, channelTgId: '1', msgId: i + 1, channel: 'alpha', date: 1_700_000_000, text }));
-    await readParts(
-      [posts],
-      { model: MODEL, temperature: 0, reasoningEffort: 'low', system: 'Read.', user: (part: { text: string }[]) => part.map((p) => p.text).join(' '), maxTokens: () => LIMIT_OF_TOKENS, check: () => ({ ok: false as const, reason: 'none' }) },
-      1,
-      { charge: () => {}, cancelled: () => false, sentAgain: () => {} },
-    );
+    await read('harbour', 'ferry');
     const sent = claude.asked().map((c) => c.stdin);
     expect(sent[0]).toBe('harbour ferry');
     expect(sent.slice(1).filter((s) => s.startsWith('harbour') && !s.includes('ferry')).length).toBeGreaterThan(0);
@@ -182,7 +203,7 @@ describe('a request on the Claude subscription', () => {
     const err = await failure(ask({ timeoutMs: 3_000 }));
     expect(err.message).toMatch(/Claude Code gave no answer from Claude Haiku 5\.5 within 3 seconds/);
     expect(err.noAnswer).toBe('timed_out');
-    expect(claude.asked()).toHaveLength(1);
+    expect(logged.join()).not.toContain('sending the request again');
   });
 });
 
@@ -196,18 +217,50 @@ const running = (pid: number) => {
 };
 
 describe('the programs that run for requests on the subscription', () => {
+  const hanging = (user: string) => ask({ user, timeoutMs: 60_000 });
+  /** Requests of one job, and what became of them. */
+  const job = (count: number, user = 'job') => asJob(() => Promise.allSettled(Array.from({ length: count }, () => hanging(user))));
+  const started = (user: string) => claude.asked().filter((c) => c.stdin === user);
+  const seen = (user: string, count: number) => vi.waitFor(() => expect(started(user)).toHaveLength(count), { timeout: 30_000 });
+  const end = (calls: { pid: number }[]) => calls.forEach(({ pid }) => process.kill(-pid, 'SIGKILL'));
+
   it('are at most 8 over all jobs, and the request of a page waits behind none of them', async () => {
+    // Requests that couldn't start give their places back.
+    const kept = process.env.PATH;
+    process.env.PATH = tmp;
+    await job(9).finally(() => (process.env.PATH = kept));
+
     claude.play({ answers: [{ hang: true }] });
-    const job = () => asJob(() => Promise.allSettled(Array.from({ length: 6 }, () => ask({ timeoutMs: 10_000 }))));
-    const jobs = [job(), job()];
-    await vi.waitFor(() => expect(claude.asked()).toHaveLength(8), { timeout: 8_000 });
-    await new Promise((r) => setTimeout(r, 500));
-    expect(claude.asked()).toHaveLength(8);
-    const page = Promise.allSettled([ask({ timeoutMs: 5_000 })]);
-    await vi.waitFor(() => expect(claude.asked()).toHaveLength(9), { timeout: 4_000 });
-    // Those that waited get their whole time: it starts with their program.
+    const jobs = [job(6), job(6)];
+    await seen('job', 8);
+    const page = Promise.allSettled([hanging('page')]);
+    await seen('page', 1);
+    expect(started('job')).toHaveLength(8);
+
+    // The place of one that ends goes to one that waits.
+    const [first, ...others] = started('job');
+    end([first!]);
+    await seen('job', 9);
+    end(others);
+    await seen('job', 12);
+    end([...started('job').slice(8), ...started('page')]);
     await Promise.all([...jobs, page]);
-    expect(claude.asked()).toHaveLength(13);
+  });
+
+  it('are not started for a reading that was cancelled while it waited for a place', async () => {
+    claude.play({ answers: [{ hang: true }] });
+    const others = job(8);
+    await seen('job', 8);
+    let cancelled = false;
+    let asked!: () => void;
+    const waits = new Promise<void>((done) => (asked = done));
+    const reading = asJob(() => readWith({ cancelled: () => cancelled, asked }, ['harbour']));
+    await waits;
+    await new Promise((r) => setImmediate(r));
+    cancelled = true;
+    end(started('job'));
+    await Promise.all([others, reading]);
+    expect(started('harbour')).toEqual([]);
   });
 
   it.each(['SIGTERM', 'SIGINT twice'])('are gone when the app is stopped by %s', async (how) => {
@@ -242,7 +295,9 @@ describe('the programs that run for requests on the subscription', () => {
         server.kill('SIGINT');
       }
       await gone;
-      await vi.waitFor(() => expect([running(call!.pid), running(call!.childPid!)]).toEqual([false, false]));
+      await vi.waitFor(() => expect([running(call!.pid), running(call!.childPid!)]).toEqual([false, false]), { timeout: 10_000 });
+      // The folder holds the system prompt.
+      expect(fs.existsSync(path.dirname(call!.systemFile))).toBe(false);
     } finally {
       server.kill('SIGKILL');
     }

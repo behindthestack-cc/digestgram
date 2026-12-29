@@ -2,7 +2,7 @@
 // What happened comes back as plain data: llm.ts is not imported here, so that it can import this file.
 
 import { spawn } from 'node:child_process';
-import fs from 'node:fs/promises';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
@@ -16,13 +16,6 @@ export const OLDEST = [2, 1, 345] as const;
 const COMMAND_TIMEOUT_MS = 15_000;
 /** How long a program may take to end after SIGTERM. */
 const KILL_AFTER_MS = 5_000;
-/**
- * The longest system prompt that goes as an argument, in bytes: Linux takes 128 KB in one argument, Windows
- * 32,767 characters in the whole command line. A longer one goes on stdin in front of the prompt, so that no
- * request is lost to it.
- */
-const SYSTEM_ARG_BYTES = process.platform === 'win32' ? 24_000 : 120_000;
-const SYSTEM_ON_STDIN = 'Your instructions are at the start of the message, between <instructions> and </instructions>. Follow them.';
 
 /**
  * The variables of the app's environment that the program gets. An allow-list, because `.env` is loaded into
@@ -62,8 +55,29 @@ interface Ended {
   cut: 'not-installed' | 'not-started' | 'timeout' | 'stopped' | null;
 }
 
-/** Those that run, so that none is left when the app stops. */
-const running = new Set<{ end: () => void; kill: () => void; closed: Promise<unknown> }>();
+const NOT_STARTED: Ended = { code: null, stdout: '', stderr: '', cut: 'not-started' };
+
+/** One start of the program. */
+interface Start {
+  /** `systemFile` is the file that holds `system`. */
+  args: (systemFile: string) => string[];
+  system?: string;
+  input?: string;
+  timeoutMs: number;
+  maxTokens?: number;
+  /** Is asked about every line, and ends the program when it says so. */
+  stop?: (line: string) => boolean;
+}
+
+interface Program {
+  folder: string;
+  end: () => void;
+  kill: () => void;
+  closed: Promise<void>;
+}
+
+/** Those that run, so that none is left when the app stops, nor its folder. */
+const running = new Set<Program>();
 /** The app is stopping: none is started any more. */
 let over = false;
 
@@ -77,74 +91,93 @@ export async function endClaudeCode(): Promise<void> {
 /** The same without waiting, for a process that ends now. */
 export function killClaudeCode(): void {
   over = true;
-  for (const program of running) program.kill();
+  for (const { kill, folder } of running) {
+    kill();
+    try {
+      fs.rmSync(folder, { recursive: true, force: true });
+    } catch {
+      // Windows keeps the folder of a program that is just ending.
+    }
+  }
 }
 
-/**
- * Runs `claude` in an empty folder, in a process group of its own, so that Ctrl-C reaches the app first and
- * ending the program ends what it started. `stop` is asked about every line and ends the program when it says so.
- */
-async function runProgram(args: string[], input: string, timeoutMs: number, stop?: (line: string) => boolean, maxTokens?: number): Promise<Ended> {
-  // The folder's path reaches the model, so it says nothing about the user or the project.
-  const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'claude-'));
+/** Runs `claude` in an empty folder. It never throws: what the system refuses is a program that wasn't started. */
+async function runProgram(start: Start): Promise<Ended> {
+  if (over) return NOT_STARTED;
   let closed!: () => void;
-  const program = { end: () => {}, kill: () => {}, closed: new Promise<void>((done) => (closed = done)) };
+  const program: Program = { folder: '', end: () => {}, kill: () => {}, closed: new Promise((done) => (closed = done)) };
   try {
-    return await new Promise<Ended>((resolve) => {
-      // Asked right before the start: the stop can have come while the folder was made.
-      if (over) return resolve({ code: null, stdout: '', stderr: '', cut: 'not-started' });
-      const child = spawn('claude', args, { cwd, env: environment(maxTokens), detached: true, windowsHide: true });
-      let stdout = '';
-      let stderr = '';
-      let cut: Ended['cut'] = null;
-      let kill: NodeJS.Timeout | undefined;
-      let unread = 0;
-
-      const signal = (name: NodeJS.Signals) => {
-        try {
-          if (process.platform === 'win32' || child.pid === undefined) child.kill(name);
-          else process.kill(-child.pid, name);
-        } catch {
-          // Gone already.
-        }
-      };
-      const end = (why: Ended['cut']) => {
-        if (cut) return;
-        cut = why;
-        signal('SIGTERM');
-        kill = setTimeout(() => signal('SIGKILL'), KILL_AFTER_MS);
-      };
-      const limit = setTimeout(() => end('timeout'), timeoutMs);
-      program.end = () => end('not-started');
-      program.kill = () => signal('SIGKILL');
-      running.add(program);
-
-      child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
-        stdout += chunk;
-        for (let next = stdout.indexOf('\n', unread); next >= 0; next = stdout.indexOf('\n', unread)) {
-          if (stop?.(stdout.slice(unread, next))) end('stopped');
-          unread = next + 1;
-        }
-      });
-      child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
-      // A program that ends without reading its input breaks the pipe; how it ended says what happened.
-      child.stdin.on('error', () => {});
-      child.stdin.end(input);
-
-      child.on('error', (err: NodeJS.ErrnoException) => (cut = err.code === 'ENOENT' ? 'not-installed' : 'not-started'));
-      child.on('close', (code) => {
-        clearTimeout(limit);
-        clearTimeout(kill);
-        // What it started can ignore SIGTERM and outlive it.
-        if (kill) signal('SIGKILL');
-        resolve({ code, stdout, stderr, cut });
-      });
-    });
+    // Nothing is waited for until the program runs, so that a stop at any moment finds it and its folder.
+    // Only the user can open the folder. Its path reaches the model, so it says nothing about the user or the project.
+    program.folder = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-'));
+    running.add(program);
+    const cwd = path.join(program.folder, 'empty');
+    const systemFile = path.join(program.folder, 'system.txt');
+    fs.mkdirSync(cwd);
+    if (start.system !== undefined) fs.writeFileSync(systemFile, start.system, { mode: 0o600 });
+    return await untilItEnds(start, start.args(systemFile), cwd, program);
+  } catch {
+    return NOT_STARTED;
   } finally {
-    await fs.rm(cwd, { recursive: true, force: true });
+    if (program.folder) await fs.promises.rm(program.folder, { recursive: true, force: true }).catch(() => {});
     running.delete(program);
     closed();
   }
+}
+
+/**
+ * The program gets a process group of its own, so that Ctrl-C reaches the app first and ending the program ends
+ * what it started.
+ */
+function untilItEnds({ input = '', timeoutMs, maxTokens, stop }: Start, args: string[], cwd: string, program: Program): Promise<Ended> {
+  return new Promise((resolve) => {
+    const child = spawn('claude', args, { cwd, env: environment(maxTokens), detached: true, windowsHide: true });
+    let stdout = '';
+    let stderr = '';
+    let cut: Ended['cut'] = null;
+    let kill: NodeJS.Timeout | undefined;
+    let unread = 0;
+
+    const signal = (name: NodeJS.Signals) => {
+      try {
+        if (process.platform === 'win32' || child.pid === undefined) child.kill(name);
+        else process.kill(-child.pid, name);
+      } catch {
+        // Gone already.
+      }
+    };
+    const end = (why: Ended['cut']) => {
+      if (cut) return;
+      cut = why;
+      signal('SIGTERM');
+      kill = setTimeout(() => signal('SIGKILL'), KILL_AFTER_MS);
+    };
+    const limit = setTimeout(() => end('timeout'), timeoutMs);
+    program.end = () => end('not-started');
+    program.kill = () => signal('SIGKILL');
+
+    // Before its pipes are touched: with too many files open there are none, and an error nobody hears ends the app.
+    child.on('error', (err: NodeJS.ErrnoException) => (cut = err.code === 'ENOENT' ? 'not-installed' : 'not-started'));
+    child.on('close', (code) => {
+      clearTimeout(limit);
+      clearTimeout(kill);
+      // What it started can ignore SIGTERM and outlive it.
+      if (kill) signal('SIGKILL');
+      resolve({ code, stdout, stderr, cut });
+    });
+
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+      stdout += chunk;
+      for (let next = stdout.indexOf('\n', unread); next >= 0; next = stdout.indexOf('\n', unread)) {
+        if (stop?.(stdout.slice(unread, next))) end('stopped');
+        unread = next + 1;
+      }
+    });
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
+    // A program that ends without reading its input breaks the pipe; how it ended says what happened.
+    child.stdin.on('error', () => {});
+    child.stdin.end(input);
+  });
 }
 
 let taken = 0;
@@ -363,14 +396,12 @@ function cutOffReply({ text, first, limit }: Seen, maxTokens: number | undefined
 }
 
 /** The arguments of one request. */
-function argumentsFor(system: string, model: string, effort: ClaudeEffort): string[] {
+function argumentsFor(systemFile: string, model: string, effort: ClaudeEffort): string[] {
   return [
-    '-p', '--tools', '', '--system-prompt', system, '--restricted', '--strict-mcp-config', '--disable-slash-commands',
+    '-p', '--tools', '', '--system-prompt-file', systemFile, '--restricted', '--strict-mcp-config', '--disable-slash-commands',
     '--no-session-persistence', '--effort', effort, '--model', model, '--output-format', 'stream-json', '--verbose',
   ];
 }
-
-const tooLongForAnArgument = (system: string) => Buffer.byteLength(system) > SYSTEM_ARG_BYTES;
 
 function replyOf(seen: Seen, ended: Ended): ClaudeReply {
   const { keySource, result, limit } = seen;
@@ -385,27 +416,33 @@ function replyOf(seen: Seen, ended: Ended): ClaudeReply {
   };
 }
 
-/** One request, without tools, settings or a saved session. */
-export const askClaudeCode = (request: ClaudeRequest): Promise<ClaudeReply> => inAPlace(() => runRequest(request));
+/**
+ * One request, without tools, settings or a saved session. `beforeStart` is called once the request has its
+ * place; where it throws, nothing is started.
+ */
+export const askClaudeCode = (request: ClaudeRequest, beforeStart?: () => void): Promise<ClaudeReply> =>
+  inAPlace(() => {
+    beforeStart?.();
+    return runRequest(request);
+  });
 
 async function runRequest({ system, prompt, model, timeoutMs, maxTokens, effort = 'low' }: ClaudeRequest): Promise<ClaudeReply> {
-  const long = tooLongForAnArgument(system);
-  const args = argumentsFor(long ? SYSTEM_ON_STDIN : system, model, effort);
-  const input = long ? `<instructions>\n${system}\n</instructions>\n\n${prompt}` : prompt;
   const seen: Seen = { text: '' };
   // Any key is paid for in dollars, so such a program is ended before it asks.
   const paid = () => seen.keySource !== undefined && seen.keySource !== 'none';
-  const ended = await runProgram(
-    args,
-    input,
+  const ended = await runProgram({
+    // A file, because one argument holds no more than 128 KB on Linux.
+    args: (systemFile) => argumentsFor(systemFile, model, effort),
+    system,
+    input: prompt,
     timeoutMs,
-    (line) => {
+    maxTokens,
+    stop: (line) => {
       read(seen, line);
       // The first sign that an answer was cut off ends the program: what follows would lose its beginning.
       return paid() || seen.cutOff === true;
     },
-    maxTokens,
-  );
+  });
   if (paid()) return { ok: false, failure: 'paid-login' };
   return seen.cutOff && seen.keySource === 'none' ? cutOffReply(seen, maxTokens) : replyOf(seen, ended);
 }
@@ -424,14 +461,14 @@ const isOld = (version: number[]) => {
 
 /** What `claude --version` and `claude auth status` say, without asking a model. */
 export async function claudeCodeInstall(): Promise<ClaudeInstall> {
-  const version = await runProgram(['--version'], '', COMMAND_TIMEOUT_MS);
+  const version = await runProgram({ args: () => ['--version'], timeoutMs: COMMAND_TIMEOUT_MS });
   if (version.cut === 'not-installed') return { found: 'not-installed' };
   const numbers = /^(\d+)\.(\d+)\.(\d+)/.exec(version.stdout)?.slice(1).map(Number);
   if (version.code !== 0 || !numbers) return { found: 'broken' };
   if (isOld(numbers)) return { found: 'outdated' };
 
   // Ends with exit 1 when nobody is logged in, and still prints its JSON.
-  const auth = await runProgram(['auth', 'status'], '', COMMAND_TIMEOUT_MS);
+  const auth = await runProgram({ args: () => ['auth', 'status'], timeoutMs: COMMAND_TIMEOUT_MS });
   const status = authStatus.safeParse(json(auth.stdout)).data;
   if (!status) return { found: unknownOption(auth) ? 'outdated' : 'broken' };
   if (!status.loggedIn) return { found: 'logged-out' };

@@ -189,9 +189,13 @@ function retryAfterMs(header: string | null): number {
   return Number.isNaN(ms) ? 0 : Math.min(Math.max(ms, 0), LONGEST_RETRY_AFTER_MS);
 }
 
+function unlessGivenUp(patience: Patience | undefined): void {
+  if (patience?.cancelled()) throw new GivenUp('The wait for the model’s endpoint was ended.', 429);
+}
+
 async function waitUnlessGivenUp(ms: number, patience: Patience): Promise<void> {
   for (let left = ms; ; left -= CANCEL_SEEN_MS) {
-    if (patience.cancelled()) throw new GivenUp('The wait for the model’s endpoint was ended.', 429);
+    unlessGivenUp(patience);
     if (left <= 0) return;
     await sleep(Math.min(left, CANCEL_SEEN_MS));
   }
@@ -321,8 +325,9 @@ function claudeError(reply: Extract<ClaudeReply, { ok: false }>, name: string, l
 }
 
 /** One run of Claude Code, as `repeated` counts sendings. */
-async function claudeOnce(asked: SubscriptionModel, request: Omit<ClaudeRequest, 'model' | 'timeoutMs'>, limit: TimeLimit): Promise<Sent> {
-  const reply = await askClaudeCode({ ...request, model: asked.model, timeoutMs: limit.ms });
+async function claudeOnce(asked: SubscriptionModel, request: Omit<ClaudeRequest, 'model' | 'timeoutMs'>, limit: TimeLimit, patience?: Patience): Promise<Sent> {
+  // A caller with patience can have ended its wait for a place.
+  const reply = await askClaudeCode({ ...request, model: asked.model, timeoutMs: limit.ms }, () => unlessGivenUp(patience));
   if (reply.ok) return { answer: reply };
   const failure = claudeError(reply, asked.name, limit);
   if (!SENT_AGAIN.has(reply.failure)) throw failure;
@@ -341,7 +346,7 @@ async function askClaude(
   patience?: Patience,
 ): ReturnType<typeof postJson> {
   const request = { system: opts.system ?? '', prompt: opts.user, maxTokens, effort };
-  const reply = (await repeated(asked.name, () => claudeOnce(asked, request, limit), patience)) as Extract<ClaudeReply, { ok: true }>;
+  const reply = (await repeated(asked.name, () => claudeOnce(asked, request, limit, patience), patience)) as Extract<ClaudeReply, { ok: true }>;
   const { inputTokens, outputTokens, thinkingTokens } = reply.usage;
   return {
     model: opts.model,
@@ -471,16 +476,18 @@ export async function chat(opts: ChatOptions, patience?: Patience): Promise<Chat
     ];
   }
 
-  // Reasoning models must be told how hard to think. Left alone, minimax/minimax-m4 puts
-  // every completion token into `reasoning`, stops on finish_reason=length and returns an
-  // empty `content` — which used to fail the whole run.
-  let effort: string | null = opts.noThinking ? 'none' : effectiveEffort(opts.reasoningEffort);
-  if (effort) body.reasoning = { effort };
-
-  const url = `${cfg.llm.baseUrl.replace(/\/$/, '')}/chat/completions`;
   const claude = onSubscription(opts.model);
   /** As the log and the messages name it: an id on the subscription is never shown. */
   const called = claude?.name ?? opts.model;
+
+  // Reasoning models must be told how hard to think. Left alone, minimax/minimax-m4 puts
+  // every completion token into `reasoning`, stops on finish_reason=length and returns an
+  // empty `content` — which used to fail the whole run.
+  const wanted = opts.noThinking ? 'none' : effectiveEffort(opts.reasoningEffort);
+  let effort: string | null = claude ? claudeEffort(wanted) : wanted;
+  if (effort) body.reasoning = { effort };
+
+  const url = `${cfg.llm.baseUrl.replace(/\/$/, '')}/chat/completions`;
 
   let diagnostic = 'no choices in the response';
   let spent = zeroUsage;
@@ -568,7 +575,10 @@ export async function chat(opts: ChatOptions, patience?: Patience): Promise<Chat
     }
     await sleep(1500 * attempt);
   }
-  throw withPaidUsage(new LlmError(`Model ${called} returned an empty response (${diagnostic}).`, undefined, cutOff, undefined, true), spent);
+  const words = claude ? `Claude Code returned an empty response from ${called}` : `Model ${called} returned an empty response (${diagnostic}).`;
+  const empty = new LlmError(words, undefined, cutOff, undefined, true);
+  if (claude) empty.inOwnWords = true;
+  throw withPaidUsage(empty, spent);
 }
 
 // ------------------------------------------------------------------ decisions (Jev)

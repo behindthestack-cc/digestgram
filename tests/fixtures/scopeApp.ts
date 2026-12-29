@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { expect, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import type { claudeStandIn } from '../helpers/claudeStandIn.js';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './bubble.js';
 
 fs.writeFileSync(
@@ -94,6 +95,13 @@ export async function readerOnSubscription(): Promise<void> {
   const { getConfig } = await import('../../src/server/config.js');
   getConfig().scopeCheck.readerModel = 'claude-subscription/claude-sonnet-5-5';
 }
+
+/** The stand-in's answer to a request of the second model: about every post of it, that it doesn't match. */
+export const NONE_MATCHES = { fixture: 'haiku', text: JSON.stringify(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`p${i}`, false]))) };
+
+/** How many posts the stand-in was asked about, in all its requests. */
+export const postsSent = (claude: ReturnType<typeof claudeStandIn>): number =>
+  claude.asked().reduce((n, call) => n + (JSON.parse(call.stdin) as unknown[]).length, 0);
 
 export async function scopeApp(build: () => Promise<FastifyInstance>): Promise<ScopeApp> {
   const { db, llm, startRun } = await loadPipeline();
