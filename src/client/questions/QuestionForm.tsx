@@ -36,6 +36,7 @@ import { TrialSection } from './Trial';
 import { ScopeCheckSection } from '../scopeCheck/ScopeCheckSection';
 import { OriginChoice } from './OriginChoice';
 import { WhichPosts } from './WhichPosts';
+import { useClaudeName } from '../claudeModels';
 import { MoreSettings, missingModels, type ModelList } from './MoreSettings';
 import { PromptChoice } from './PromptChoice';
 import { CommentsChoice } from './CommentsChoice';
@@ -128,6 +129,7 @@ export function QuestionForm({
   initial?: FormState;
   onAsk: (question: QuestionBody) => Promise<void>;
 }) {
+  const claudeAsked = useClaudeName();
   const [prompts, setPrompts] = useState(loaded.prompts ?? []);
   // With the prompts saved in this form, which say as well what is read.
   const data = useMemo(() => ({ ...loaded, prompts }), [loaded, prompts]);
@@ -241,7 +243,7 @@ export function QuestionForm({
   const source = chosen ?? (basedOn && 'analysis' in basedOn ? prompts.find((p) => p.id === data.from?.prompt?.id) : undefined);
   const originals = source ? stateOf(source.values, data).instructions : data.defaults.instructions;
   const supplied = prompts.some((p) => p.kind === 'supplied' && p.values.question === state.question.trim());
-  const missing = missingModels(models, state);
+  const missing = missingModels(models, state, claudeAsked('reader') !== null);
   return (
     <form
       onSubmit={(e) => {

@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AppContext } from '../src/client/appState.js';
+import { claudeModels } from './helpers/claudeModels.js';
 import { QuestionForm } from '../src/client/questions/QuestionForm.js';
 import { EstimateStart, type EstimateShown } from '../src/client/questions/EstimateStart.js';
 import { bodyOf, estimateBodyOf, forgetDraft, loadDraft, partCharsProblem, saveDraft, startingState } from '../src/client/questions/draft.js';
@@ -101,6 +103,33 @@ describe('the form of a question', () => {
       { name: 'Actor', description: '', type: 'text', values: [] },
     ]);
     expect(added.map((c) => c.name)).toEqual(['Side', 'Actor']);
+  });
+});
+
+describe('the models of a question while the chat models are on the Claude subscription', () => {
+  const d = data();
+  const chosen = { ...startingState(d), models: { reader: 'test/mine', reconciler: 'test/reconciler' } };
+  const shown = (on: boolean) =>
+    renderToStaticMarkup(
+      <AppContext.Provider value={{ status: null, loading: false, refresh: async () => {}, setStatus: () => {}, claude: claudeModels(on) }}>
+        <QuestionForm selectionId="sel_1" data={d} fromId={null} initial={chosen} onAsk={async () => {}} />
+      </AppContext.Provider>,
+    );
+  const locked = (page: string) => page.match(/<select[^>]*disabled=""/g)?.length ?? 0;
+
+  it('keeps the saved names, can’t be changed, and says which Claude model is asked instead', () => {
+    const page = shown(true);
+    expect(page).toContain('Claude Haiku 4.5 is asked instead');
+    expect(page).toContain('Claude Sonnet 5.5 is asked instead');
+    expect(page).toContain('<option value="test/mine" selected="">');
+    expect(locked(page)).toBe(2);
+    expect(page).not.toContain('claude-subscription');
+  });
+
+  it('says nothing of it on OpenRouter', () => {
+    const page = shown(false);
+    expect(page).not.toContain('asked instead');
+    expect(locked(page)).toBe(0);
   });
 });
 

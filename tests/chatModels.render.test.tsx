@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import { App } from '../src/client/App.js';
+import { claudeModels } from './helpers/claudeModels.js';
 import { ChatModelsCard } from '../src/client/settings/ChatModels.js';
 import type { ChatModels, UsageStop } from '../src/shared/types.js';
 import { mounted } from './helpers/mounted.js';
@@ -34,6 +36,94 @@ async function card(refusal: string | null, { start = 'openrouter', usage = UNKN
   const shown = await mounted(<ChatModelsCard />);
   return { shown, posted, stops };
 }
+
+const STATUS = {
+  telegram: { authorized: true, hasCredentials: true, user: null, pendingAuth: null, phone: null, credentialsSource: null },
+  openrouter: { hasKey: true, keySource: 'env', models: { planner: 'test/planner', filter: 'test/filter', writer: 'test/writer', jev: 'test/jev' } },
+  ready: true,
+  config: {
+    scopeCheck: { readerModel: 'test/second' },
+    crawl: { maxDepth: 1, maxSimilarPerChannel: 1, maxChannelsTotal: 1, postsPerChannel: 1, lookbackHours: 24, expandMinKeptPosts: 1, expandMinChannelScore: 0.5 },
+    prefilter: { nearDuplicateThreshold: 0.9 },
+    llm: { plannerModel: 'test/planner', filterModel: 'test/filter', proofreadModel: '', writerModel: 'test/writer', readerModel: '', reconcilerModel: '', writerMaxTokens: 100 },
+    jev: { model: 'test/jev', relevanceThreshold: 0.5, minSignal: 1 },
+    selection: { relevanceThreshold: 0.5, minSignal: 1, from: { relevanceThreshold: 'config', minSignal: 'config' } },
+  },
+};
+const EFFORTS = { reasoningEffort: 'low', plannerReasoningEffort: 'high', readerReasoningEffort: 'low', reconcilerReasoningEffort: 'low' };
+const SOURCES = Object.fromEntries(Object.keys(EFFORTS).map((k) => [k, 'yaml']));
+
+describe('the pages that name the chat models', () => {
+  it.each([
+    ['name what config.yaml names on OpenRouter', false, ['plannertest/planner', 'readertest/filter', 'writertest/writer', 'With the writer minimax/minimax-m4'], ['readerClaude Haiku 4.5', 'plannerClaude', 'With the writer Claude']],
+    ['name the models that are asked on the Claude subscription', true, ['plannerClaude Sonnet 5.5', 'readerClaude Haiku 4.5', 'With the writer Claude Sonnet 5.5, minimal is sent as low'], ['test/planner', 'test/writer', 'test/filter', 'minimax']],
+  ])('%s', async (_name, on, said, unsaid) => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      const body = {
+        '/api/status': STATUS,
+        '/api/version': { version: '1.0.0' },
+        '/api/settings': { ...EFFORTS, source: SOURCES, yaml: EFFORTS },
+        '/api/settings/claude-models': claudeModels(on),
+        '/api/settings/chat-models': { source: on ? 'claude' : 'openrouter' },
+        '/api/settings/usage-stop': UNKNOWN,
+        '/api/scope-check/settings': { automatic: false, automaticDigest: false },
+      }[url.split('?')[0]!];
+      return new Response(JSON.stringify(body ?? { error: 'Not found' }), { status: body ? 200 : 404 });
+    });
+    window.location.hash = '#/settings';
+    const shown = await mounted(<App />);
+    await vi.waitFor(async () => {
+      await shown.act();
+      expect(shown.text()).toContain('Read-only — these live in config/config.yaml.');
+    });
+    // The cards’ text and the footer’s.
+    const text = shown.text();
+    for (const words of said) expect(text).toContain(words);
+    for (const words of unsaid) expect(text).not.toContain(words);
+    await shown.leave();
+  });
+});
+
+describe('the Claude model of each role on the Settings page', () => {
+  async function roles(refusal: string | null) {
+    const posted: object[] = [];
+    let view = claudeModels(true);
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+      if (url === '/api/settings/usage-stop') return reply(UNKNOWN);
+      if (url === '/api/settings/chat-models') return reply({ source: 'claude' });
+      if (url !== '/api/settings/claude-models') return reply({ error: 'Not found' }, 404);
+      if (init?.method !== 'POST') return reply(view);
+      const asked = JSON.parse(init.body as string) as { role: 'reader'; model: string | null };
+      posted.push(asked);
+      if (refusal) return reply({ error: refusal }, 400);
+      view = { ...view, roles: { ...view.roles, [asked.role]: { ...view.roles[asked.role], model: asked.model ?? view.roles[asked.role].usual } } };
+      return reply(view);
+    });
+    const shown = await mounted(<ChatModelsCard />);
+    const field = (label: string) => [...shown.box.querySelectorAll('label')].find((l) => l.textContent!.startsWith(label))!.querySelector('input')!;
+    return { shown, posted, field };
+  }
+
+  it('takes another exact version, and goes back to the default', async () => {
+    const { shown, posted, field } = await roles(null);
+    expect(field('Reader').value).toBe('claude-haiku-4-5-20251001');
+    await shown.enter(field('Writer'), 'claude-opus-5-6');
+    expect(shown.text()).toContain('Claude Opus 5.6');
+    await shown.click('Back to claude-haiku-5-5');
+    expect(posted).toEqual([{ role: 'writer', model: 'claude-opus-5-6' }, { role: 'reader', model: null }]);
+    expect(field('Reader').value).toBe('claude-haiku-5-5');
+    await shown.leave();
+  });
+
+  it('says why a model isn’t taken, and shows the one that stays', async () => {
+    const { shown, field } = await roles('claude-nothing-9-9 wasn’t saved.');
+    await shown.enter(field('Planner'), 'claude-nothing-9-9');
+    expect(shown.text()).toContain('claude-nothing-9-9 wasn’t saved.');
+    expect(field('Planner').value).toBe('claude-sonnet-5-5');
+    await shown.leave();
+  });
+});
 
 describe('the switch of the chat models on the Settings page', () => {
   it('names the models it would ask, turns to the subscription and back', async () => {

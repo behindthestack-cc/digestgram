@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { api, paidCost } from '../api';
 import { useApp } from '../appState';
+import { useClaudeName } from '../claudeModels';
 import { navigate } from '../navigation/route';
 import {
   Button,
@@ -30,7 +31,7 @@ import { NUMBER_SETTINGS } from '../../shared/projectLimits';
 import { scopeApi } from '../scopeCheck/api';
 import { SeedsFromCheck } from '../scopeCheck/SeedsFromCheck';
 import type { SeedWithMatches } from '../../shared/wayOut';
-import { EFFORT_OPTIONS, SETTINGS_INFO, WRITER_EFFORT_HINT } from '../settingsCopy';
+import { EFFORT_OPTIONS, SETTINGS_INFO, writerEffortHint } from '../settingsCopy';
 import type {
   ProjectSettings,
   ReasoningEffort,
@@ -41,6 +42,7 @@ const STEPS = ['Describe', 'Interview', 'Seeds', 'Settings & sample'];
 
 export function NewProjectPage({ check }: { /** A scope check found too little: its question fills the start in (#149). */ check?: string }) {
   const { status } = useApp();
+  const claudeWriter = useClaudeName()('writer');
   const [step, setStep] = useState(0);
 
   // step 0
@@ -526,7 +528,7 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
                 />
               ) : null}
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Model effort" info={SETTINGS_INFO.reasoningEffort} hint={WRITER_EFFORT_HINT}>
+                <Field label="Model effort" info={SETTINGS_INFO.reasoningEffort} hint={writerEffortHint(claudeWriter)}>
                   <Select
                     value={settings.reasoningEffort ?? 'low'}
                     onChange={(e) => setSettings((s) => ({ ...s, reasoningEffort: e.target.value as ReasoningEffort }))}

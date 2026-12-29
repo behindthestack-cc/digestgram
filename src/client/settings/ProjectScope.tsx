@@ -2,6 +2,7 @@
 // behind an "i" and the app's value as its placeholder. An empty field keeps the app's.
 
 import React, { useEffect, useState } from 'react';
+import { askedInstead, useClaudeName } from '../claudeModels';
 import { request } from '../api';
 import { Button, Callout, Card, Field, Input, Select, Textarea } from '../ui';
 import { CHECK_LIMIT_USD, DEFAULT_LIMITS, DEFAULT_SIZES } from '../../shared/scopeCheck';
@@ -77,6 +78,7 @@ export function ProjectScopeCard({
   /** Gives back why it couldn't be saved. */
   onSave: (settings: ProjectScopeSettings) => Promise<string | null>;
 }) {
+  const claudeAsked = useClaudeName()('second');
   const [typed, setTyped] = useState(() => typedFrom(own));
   // The page says it too, far above this last part of it.
   const [error, setError] = useState<string | null>(null);
@@ -100,8 +102,8 @@ export function ProjectScopeCard({
                 <Input inputMode="decimal" placeholder={String(app_)} value={typed[key]} onChange={(e) => change({ [key]: e.target.value })} />
               </Field>
             ))}
-            <Field label="Second model" info="The model that reads in full the posts Jev is unsure about.">
-              <Input placeholder={app.readerModel} value={typed.readerModel} onChange={(e) => change({ readerModel: e.target.value })} />
+            <Field label="Second model" info="The model that reads in full the posts Jev is unsure about." hint={claudeAsked ? askedInstead(claudeAsked) : undefined}>
+              <Input disabled={claudeAsked !== null} placeholder={app.readerModel} value={typed.readerModel} onChange={(e) => change({ readerModel: e.target.value })} />
             </Field>
           </div>
           <Field label="Search words that always count (one a line)" info="Every check of this project also searches for these words, such as names and local expressions.">

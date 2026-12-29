@@ -179,7 +179,7 @@ describe('the Claude model chosen for a role', () => {
     const run = await post(`/api/projects/${projectId}/runs`, { thenRun: 'digest' });
     broken.during = null;
     expect(models).toContain(`claude-subscription/${CHOSEN}`);
-    expect(valueOf(madeFromOfDigest(run.digestId!)!.snapshot!.models.reader)).toBe(`claude-subscription/${CHOSEN}`);
+    expect(madeFromOfDigest(run.digestId!)!.snapshot).toMatchObject({ models: { reader: { recorded: `claude-subscription/${CHOSEN}` } } });
   });
 
   it('leaves a prompt saved while the switch is on with OpenRouter’s names only', async () => {
