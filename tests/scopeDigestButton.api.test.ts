@@ -185,3 +185,25 @@ describe('a digest’s check', () => {
     expect(await made()).toBe(false);
   });
 });
+
+// Last in the file: each walk changes the invented posts of the ones after it.
+describe('what a digest’s check is made with', () => {
+  it('takes the limit of the selection’s project for its button and for its cost', async () => {
+    const { selectionId } = await t.walked({}, { scopeCheck: { limitUsd: 0.07, automaticDigest: true } });
+    const { digestCheckUsd } = await import('../src/server/scopeCheck/ofCriteria.js');
+    expect(await digestCheckUsd(selectionId)).toBe(0.07);
+    const other = await t.walked({}, { scopeCheck: { limitUsd: 0.07 } });
+    expect(await linked(await digest(other.selectionId))).toMatchObject({ offer: { limitUsd: 0.07 } });
+  });
+
+  it('says nothing of covered subjects where the criteria name none', async () => {
+    const { selectionId } = await t.walked();
+    const { getDb } = await import('../src/server/sqlite.js');
+    getDb().prepare(`UPDATE selections SET snapshot = json_set(snapshot, '$.criteria.coverage', json('{"origin":"recorded","recorded":[]}')) WHERE id = ?`).run(selectionId);
+    const { body } = await press(await digest(selectionId));
+    await t.settled();
+    const { checkRecord } = await import('../src/server/db/scopeChecks.js');
+    expect(checkRecord(body.checkId)!.postQuestion).toContain('harbour life');
+    expect(checkRecord(body.checkId)!.postQuestion).not.toContain('Covered');
+  });
+});
