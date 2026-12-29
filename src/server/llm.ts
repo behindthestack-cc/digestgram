@@ -342,17 +342,20 @@ async function askClaude(
   limit: TimeLimit,
   patience?: Patience,
 ): ReturnType<typeof postJson> {
-  const request = { system: opts.system ?? '', prompt: opts.user, maxTokens, effort };
+  const request = { system: opts.system ?? '', prompt: opts.user, maxTokens, effort, webSearch: opts.webSearch };
   const reply = (await repeated(asked.name, () => claudeOnce(asked, request, limit, patience), patience)) as Extract<ClaudeReply, { ok: true }>;
   const { inputTokens, outputTokens, thinkingTokens } = reply.usage;
+  // A source has no excerpt here.
+  const annotations = reply.search?.sources.map((source) => ({ type: 'url_citation', url_citation: source }));
   return {
     model: opts.model,
     allowance: reply.allowance,
-    choices: [{ finish_reason: reply.cutOff ? 'length' : 'stop', message: { content: reply.text } }],
+    choices: [{ finish_reason: reply.cutOff ? 'length' : 'stop', message: { content: reply.text, annotations } }],
     usage: {
       prompt_tokens: inputTokens,
       completion_tokens: outputTokens,
       cost: 0,
+      server_tool_use_details: { web_search_requests: reply.search?.count },
       ...(thinkingTokens === undefined ? {} : { completion_tokens_details: { reasoning_tokens: thinkingTokens } }),
     },
   };
@@ -386,7 +389,7 @@ export interface ChatOptions {
   reasoningEffort?: ReasoningEffort | null;
   /** Ask a model that may, to answer without thinking. It outranks `reasoningEffort`. */
   noThinking?: boolean;
-  /** Let the model search the web (OpenRouter's `openrouter:web_search` server tool). */
+  /** Let the model search the web (OpenRouter's `openrouter:web_search` server tool, or Claude Code's WebSearch). */
   webSearch?: boolean;
   /** How often it is asked in all while the answer is empty; 3 when left out. With 1 it costs at most what one answer does. */
   attempts?: number;

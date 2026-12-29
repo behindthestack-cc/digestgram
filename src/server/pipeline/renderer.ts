@@ -3,6 +3,7 @@ import { isRightToLeft, rtlLanguageOf } from './direction.js';
 import { modelTextDirection, type Direction } from '../../shared/textDirection.js';
 import type { DigestBlock, DigestDoc, DigestMeta } from '../../shared/types.js';
 import { modelName, priceWords } from '../../shared/subscription.js';
+import { isWebUrl } from '../util.js';
 
 /**
  * Stage 5: render the typed digest into a standalone, printable HTML document.
@@ -39,7 +40,7 @@ export function escapeHtml(text: string): string {
 
 function safeUrl(url: string): string | null {
   const trimmed = url.trim();
-  if (!/^https?:\/\//i.test(trimmed)) return null;
+  if (!isWebUrl(trimmed)) return null;
   return trimmed;
 }
 

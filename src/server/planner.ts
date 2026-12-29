@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { plannerEffort } from './appSettings.js';
 import { modelOf, onClaude } from './models/roles.js';
+import type { LlmError } from './llm.js';
 import { getConfig } from './config.js';
 import { chatJson, repairFor, UnusableAnswer } from './structuredChat.js';
 import { paidUsage, zeroUsage } from './usage.js';
@@ -54,12 +55,6 @@ function descriptionKeywords(description: string): string[] {
   return [...new Set(words)].slice(0, 6);
 }
 
-/** Whether the lookup searches the web. The Claude subscription is asked without a search for now, and the user is told. */
-function searches(wanted: boolean, warnings: string[]): boolean {
-  if (wanted && onClaude()) warnings.push('The lookup ran without web search, which the Claude subscription doesn’t have here yet.');
-  return wanted && !onClaude();
-}
-
 /**
  * What the planner finds out on its own before the first round: one planner call with web search
  * (keywords and a fact sheet), then the largest channels those keywords find on Telegram and
@@ -84,6 +79,8 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
         system: [
           'You look up a Telegram "bubble" (a cluster of channels with overlapping audiences) before the user is interviewed about it.',
           webSearch ? 'Search the web for what the bubble is about: who and what it covers, and the facts a newcomer would need.' : 'Use what you know about what the bubble is about.',
+          // OpenRouter's search is limited in the request itself.
+          ...(webSearch && onClaude() ? ['Search at most 3 times.'] : []),
           'Answer with JSON only: {"keywords":["4-8 Telegram search terms, 1-3 words each, in the language the channels post in"],"factSheet":"a short fact sheet, at most 150 words, written in the language of the description"}',
         ].join('\n'),
         user: userPrompt,
@@ -105,13 +102,14 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
 
   try {
     let res;
-    if (searches(cfg.llm.plannerWebSearch, warnings)) {
+    if (cfg.llm.plannerWebSearch) {
       try {
         res = await ask(true);
         sources = res.citations ?? [];
       } catch (err) {
-        // The model answered, just not usably: that is not a web search failure.
-        if (err instanceof UnusableAnswer) throw err;
+        // The model answered, just not usably: that is not a web search failure. And where every further
+        // request would fail alike, none is made.
+        if (err instanceof UnusableAnswer || (err as LlmError).stopsAll) throw err;
         console.warn('[planner] web search failed:', (err as Error).message);
         warnings.push(`Web search failed (${(err as Error).message}); the lookup went on without it.`);
         res = await ask(false);

@@ -159,6 +159,24 @@ describe('a request on the Claude subscription', () => {
     expect(await mostOutputOf(MODEL)).toBeUndefined();
   });
 
+  it('counts the searches and the tokens of the model that searched, and a search is no cut-off', async () => {
+    claude.play({ answers: [{ fixture: 'search' }] });
+    const res = await ask({ webSearch: true });
+    expect(res.cutOff).toBeUndefined();
+    expect(res.searchCount).toBe(1);
+    // The helper's 14102 and 855 (255 thinking) on top of the main model's 4421 and 488 (105).
+    expect(res.usage).toMatchObject({ inputTokens: 18523, outputTokens: 1343, thinkingTokens: 360, costUsd: 0 });
+  });
+
+  it('gives each address of the sources once, only what a page may link, and only what the search listed', async () => {
+    claude.play({ answers: [{ fixture: 'search-strangers' }] });
+    expect((await ask({ webSearch: true })).citations).toEqual([
+      { url: 'https://wall.example/a', title: 'Wall again', content: '' },
+      { url: 'http://untitled.example/', title: '', content: '' },
+      { url: 'https://second.example/', title: 'Second', content: '' },
+    ]);
+  });
+
   it.each([
     ['resume-default', /^START\n\nFerries(?![\s\S]*highways)/, 704],
     ['cutoff', /^Ferries are among the oldest and most enduring forms of transport$/, 689],
