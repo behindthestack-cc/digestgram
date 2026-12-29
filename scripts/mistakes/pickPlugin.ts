@@ -24,15 +24,6 @@ export function keyOf(m: Place): string {
 type Mutant = Place & { id: string; static?: boolean; coveredBy?: string[] };
 
 /**
- * For `new-tests` (#251), which has little time: the ids of the new tests, as `file#name`, and the source files a new
- * test file imports. Only mistakes that a new test may reach are tried then.
- */
-interface New {
-  tests: string[];
-  sources: string[];
-}
-
-/**
  * The order in which `new-tests` tries them, so that a run cut off has something on most new tests: next is the mistake
  * whose new tests have had the fewest so far, the cheapest of those. A mistake outside every test runs all, so it is last.
  */
@@ -54,19 +45,19 @@ function spread(mutants: Mutant[], wanted: Set<string>): Mutant[] {
 class Pick {
   static inject = [] as const;
   private readonly picked = new Set<string>(JSON.parse(fs.readFileSync(process.env.MISTAKES_PICKS ?? '', 'utf8')));
-  private readonly wanted: New | undefined = process.env.MISTAKES_NEW ? JSON.parse(fs.readFileSync(process.env.MISTAKES_NEW, 'utf8')) : undefined;
-  private readonly tests = new Set(this.wanted?.tests);
+  /** For `new-tests` (#251), which has little time: the new tests, as `file#name`. Only what one may reach is tried then. */
+  private readonly wanted = process.env.MISTAKES_NEW ? new Set<string>(JSON.parse(fs.readFileSync(process.env.MISTAKES_NEW, 'utf8'))) : undefined;
   async init() {}
   private tried(m: Mutant) {
     if (!this.picked.has(keyOf(m))) return false;
-    if (!this.wanted) return true;
-    return !!m.coveredBy?.some((t) => this.tests.has(t)) || (!!m.static && this.wanted.sources.includes(keyOf(m).split('|')[0]!));
+    // `new-tests` picks only in sources that a new test's file imports, so every test that runs for a static one may be new.
+    return !this.wanted || !!m.static || !!m.coveredBy?.some((t) => this.wanted!.has(t));
   }
   async check(mutants: Mutant[]) {
     return Object.fromEntries(mutants.map((m) => [m.id, this.tried(m) ? { status: 'passed' } : { status: 'compileError', reason: 'not picked' }]));
   }
   async group(mutants: Mutant[]) {
-    return (this.wanted ? spread(mutants, this.tests) : mutants).map((m) => [m.id]);
+    return (this.wanted ? spread(mutants, this.wanted) : mutants).map((m) => [m.id]);
   }
 }
 

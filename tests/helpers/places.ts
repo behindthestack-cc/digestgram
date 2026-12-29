@@ -7,8 +7,8 @@
  * A place is a SQLite file that a run has locked. The system gives the lock back when the process ends, killed
  * or not, so nobody has to find out whether a holder is still alive.
  *
- * A command that starts vitest many times holds a place itself and names its file in DIGESTGRAM_TEST_PLACE: the
- * limit in vitest then stands back, instead of counting each start as one more run (`new-tests`, #251).
+ * A command that starts vitest many times holds a place itself and names it in DIGESTGRAM_TEST_PLACE: the limit in
+ * vitest then stands back, instead of counting each start as one more run (`new-tests`, #251).
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -37,11 +37,16 @@ function lock(file: string): DatabaseSync | null {
   }
 }
 
-/** Whether somebody holds this file locked. Anything else, such as no file or one that is no place, is `false`. */
-export function isHeld(file: string | undefined): boolean {
-  if (!file || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return false;
+/**
+ * Whether the process that named this place (`<process id>:<place>`) still runs and the place is locked. The process
+ * counts because a name left in a shell would otherwise switch the limit off whenever another run has that place.
+ */
+export function isHeld(name: string | undefined, folder: string): boolean {
+  const [, holder, place] = /^([1-9]\d*):(place\d)$/.exec(name ?? '') ?? [];
+  if (!holder || !place) return false;
   try {
-    const free = lock(file);
+    process.kill(Number(holder), 0);
+    const free = lock(path.join(folder, place));
     free?.close();
     return !free;
   } catch {
@@ -50,22 +55,17 @@ export function isHeld(file: string | undefined): boolean {
 }
 
 /**
- * Waits for `count` places and returns what gives them back, with the files of those places. `waiting` is called once,
- * if there is a wait.
+ * Waits for `count` places and returns what gives them back, with their names for DIGESTGRAM_TEST_PLACE. `waiting` is
+ * called once, if there is a wait.
  */
-export async function takePlaces(count: number, folder: string, waiting: () => void): Promise<(() => void) & { files: string[] }> {
+export async function takePlaces(count: number, folder: string, waiting: () => void): Promise<(() => void) & { names: string[] }> {
   fs.mkdirSync(folder, { recursive: true });
   let told = false;
-  const files: string[] = [];
   const oneOf = async (names: string[]) => {
     for (;;) {
       for (const name of names) {
-        const file = path.join(folder, name);
-        const locked = lock(file);
-        if (locked) {
-          files.push(file);
-          return locked;
-        }
+        const locked = lock(path.join(folder, name));
+        if (locked) return { locked, name };
       }
       if (!told) waiting();
       told = true;
@@ -75,13 +75,14 @@ export async function takePlaces(count: number, folder: string, waiting: () => v
   // Only one run at a time is at the door and takes places. So a full run gets its 4 although others keep
   // coming, and two full runs never hold 2 each.
   const door = await oneOf(['door']);
-  const held: DatabaseSync[] = [];
+  const held: Awaited<ReturnType<typeof oneOf>>[] = [];
   try {
     while (held.length < count) held.push(await oneOf(Array.from({ length: PLACES }, (_, i) => `place${i + 1}`)));
   } finally {
-    door.close();
+    door.locked.close();
   }
-  return Object.assign(() => held.splice(0).forEach((place) => place.close()), { files: files.slice(1) });
+  const names = held.map(({ name }) => `${process.pid}:${name}`);
+  return Object.assign(() => held.splice(0).forEach(({ locked }) => locked.close()), { names });
 }
 
 export function testPlaces(): Plugin {
@@ -93,7 +94,7 @@ export function testPlaces(): Plugin {
 }
 
 function limit(vitest: Vitest): void {
-  if (process.env.GITHUB_ACTIONS || isHeld(process.env.DIGESTGRAM_TEST_PLACE)) return;
+  if (process.env.GITHUB_ACTIONS || isHeld(process.env.DIGESTGRAM_TEST_PLACE, FOLDER)) return;
   const allow = (most: number | undefined) => {
     const { forks, threads, vmForks, vmThreads } = vitest.config.poolOptions ?? {};
     const processes = { maxForks: most, minForks: undefined };

@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -44,12 +44,14 @@ describe('the places for test runs', () => {
     await later.has;
   });
 
-  it('counts a named place as held only while its file is locked', async () => {
+  it('counts a named place as held only while the process that named it holds it', async () => {
     const giveBack = await takePlaces(1, folder, () => {});
-    const [file] = giveBack.files;
-    expect(isHeld(file)).toBe(true);
+    const [name] = giveBack.names;
+    expect(isHeld(name, folder)).toBe(true);
+    const ended = spawnSync(process.execPath, ['--version']).pid;
+    for (const wrong of ['', undefined, path.join(folder, 'place1'), `${ended}:place1`, `${process.pid}:place2`]) expect(isHeld(wrong, folder), wrong).toBe(false);
     giveBack();
-    for (const name of [file, '', undefined, folder, path.join(folder, 'none')]) expect(isHeld(name)).toBe(false);
+    expect(isHeld(name, folder)).toBe(false);
   });
 
   it('has the place of a killed run again', async () => {
