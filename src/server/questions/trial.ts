@@ -93,21 +93,15 @@ async function read(ledger: RunLedger, trialId: Id, snapshot: QuestionSnapshot, 
 type Trial = NonNullable<ReturnType<typeof trialRecord>>;
 type TrialRow = Trial['parts'][number]['rows'][number] & { part: number };
 
-/** What a finding says of its post; nothing where the post is gone. */
-const ofPost = (post?: TrialPost): Pick<FindingView, 'channelId' | 'postId' | 'channel' | 'date' | 'url'> => ({
-  channelId: post?.channelId ?? null,
-  postId: post?.postId ?? null,
-  channel: post?.channel ?? null,
-  date: post?.date ?? null,
-  url: post?.url ?? null,
-});
+/** What a finding says of its post where it names none, or one that is gone. */
+const NO_POST = { channelId: null, postId: null, channel: null, date: null, url: null };
 
 /** A stored row as the table shows it, with the texts it was quoted from. */
 function findingOf(r: TrialRow, i: number, posts: Map<number, TrialPost>, comments: ReturnType<typeof commentsByMsg>): StoredFinding {
   const post = r.postId === null ? undefined : posts.get(r.postId);
   const commentOf = (msgId: number | null | undefined) => comments.get(`${r.postId}:${msgId}`);
   const comment = commentOf(r.commentMsgId);
-  const of = ofPost(post);
+  const of = post ?? NO_POST;
   const texts = { post: post ?? null, comment: r.commentMsgId === undefined ? undefined : (comment ?? null), answered: commentOf(comment?.replyTo) ?? null };
   return { texts, finding: {
     id: i + 1,
@@ -134,7 +128,7 @@ function findingOf(r: TrialRow, i: number, posts: Map<number, TrialPost>, commen
 }
 
 /** The posts with an entry that wasn't read, once for each such entry. */
-function unreadBy(trial: Trial): number[] {
+function unreadEntries(trial: Trial): number[] {
   return trial.parts.flatMap((p) => {
     const left = [...readIn(p)];
     return p.posts.filter((id) => {
@@ -169,7 +163,7 @@ export function trialView(id: Id): TrialView | null {
   const comments = snapshot.comments ? commentsByMsg(snapshot.comments.setId, drawn) : new Map<string, never>();
   const rows = trial.parts.flatMap((p, i) => p.rows.map((row) => ({ ...row, part: i + 1 })));
   const findings = rows.map((r, i) => findingOf(r, i, posts, comments));
-  const notRead = new Set(unreadBy(trial));
+  const notRead = new Set(unreadEntries(trial));
   const read = drawn.filter((id) => !notRead.has(id));
   const found = new Set(rows.map((r) => r.postId));
   const silent = read.filter((p) => !found.has(p)).map((p) => posts.get(p)!);

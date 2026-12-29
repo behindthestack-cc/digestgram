@@ -8,6 +8,7 @@ import { answerPlaces, seedSelection } from '../helpers/commentedSelection.js';
 import { fakeGateway } from '../helpers/fakeGateway.js';
 import { parseCsv } from '../helpers/parseCsv.js';
 import { unzip } from '../helpers/unzip.js';
+import { withPrices } from '../helpers/withPrices.js';
 import type { CommentSpec } from '../helpers/fake-comments-telegram.js';
 import { QuestionForm } from '../../src/client/questions/QuestionForm.js';
 import type { QuestionFormData } from '../../src/shared/questionForm.js';
@@ -459,12 +460,7 @@ describe('the form of a question and the comment sets of the selection', () => {
     expect(form.commentSets).toMatchObject([{ id: made.setId, way: 'spread', comments: made.asked.length, posts: 2 }]);
     const estimate = async (more: object) => (await t.json('POST', `/api/selections/${made.selectionId}/question-estimate`, { question: 'What about the pier?', columns: [], ...more })).body.estimate;
     // With prices, so that there is a cost to compare.
-    const { listModels } = await import('../../src/server/llm.js');
-    const { getConfig } = await import('../../src/server/config.js');
-    const { readerModel, filterModel, reconcilerModel, writerModel } = getConfig().llm;
-    const chat = [readerModel || filterModel, reconcilerModel || writerModel].map((id) => ({ id, name: id, promptPrice: 1, completionPrice: 4 }));
-    vi.mocked(listModels).mockResolvedValue({ chat, decisions: [] } as never);
-    const withThem = await estimate({ comments: { set: made.setId } }).finally(() => vi.mocked(listModels).mockResolvedValue({ chat: [], decisions: [] }));
+    const withThem = await withPrices(() => estimate({ comments: { set: made.setId } }));
     expect(withThem.comments).toEqual({ read: made.asked.length, posts: 2 });
     expect(withThem.without.costUsd).toBeGreaterThan(0);
     expect(withThem.costUsd).toBeGreaterThan(withThem.without.costUsd);
