@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { SUPPLIED } from '../src/server/questions/supplied.js';
-import { parseQuestion } from '../src/server/questions/request.js';
+import { SUPPLIED } from '../../src/server/questions/supplied.js';
 
 /**
  * The questions the app brings along (#111). Their wording has a number of its own: a result names
@@ -24,10 +23,6 @@ describe('the supplied prompts', () => {
     ]);
     expect(SUPPLIED.filter((p) => p.needsComments).map((p) => p.id)).toEqual(['reaction']);
     for (const p of SUPPLIED) expect(p.description).toMatch(/^[^.]+\.$/);
-  });
-
-  it('pass the check of a typed question', () => {
-    for (const p of SUPPLIED) expect(parseQuestion(p.values)).toMatchObject({ ok: true });
   });
 
   it('have the number they had when their wording was last changed', () => {

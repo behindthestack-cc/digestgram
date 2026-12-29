@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { columnProblems } from '../src/shared/columnCheck.js';
-import { parseQuestion } from '../src/server/questions/request.js';
-import type { Column } from '../src/shared/questions.js';
+import { columnProblems } from '../../src/shared/columnCheck.js';
+import { parseQuestion } from '../../src/server/questions/request.js';
+import type { Column } from '../../src/shared/questions.js';
 
 /** The one check of columns, which the server and the form share (#107). */
 

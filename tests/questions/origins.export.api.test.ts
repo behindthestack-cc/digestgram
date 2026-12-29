@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { combineWorld, type CombineWorld } from './helpers/combineWorld.js';
-import { random } from './helpers/mergeWorld.js';
-import { parseCsv } from './helpers/parseCsv.js';
-import { unzip } from './helpers/unzip.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import { combineWorld, type CombineWorld } from '../helpers/combineWorld.js';
+import { random } from '../helpers/mergeWorld.js';
+import { parseCsv } from '../helpers/parseCsv.js';
+import { unzip } from '../helpers/unzip.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 /** The export of an analysis on posts with origins (#162): its counts are those of its own table. */
 
@@ -11,14 +11,14 @@ let w: CombineWorld;
 let writerFails = false;
 beforeAll(async () => {
   w = await combineWorld(async () => {
-    const { registerQuestions } = await import('../src/server/questions/routes.js');
-    const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
-    const { registerExport } = await import('../src/server/export/routes.js');
-    const { registerCombine } = await import('../src/server/combined/routes.js');
+    const { registerQuestions } = await import('../../src/server/questions/routes.js');
+    const { registerFindings } = await import('../../src/server/questions/findingRoutes.js');
+    const { registerExport } = await import('../../src/server/export/routes.js');
+    const { registerCombine } = await import('../../src/server/combined/routes.js');
     return appOf(registerQuestions(noCheck), registerFindings, registerExport, registerCombine);
   });
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
-  const llm = await import('../src/server/llm.js');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  const llm = await import('../../src/server/llm.js');
   vi.mocked(llm.chat).mockImplementation((async (request: { model: string; user: string }) => {
     const body = JSON.parse(request.user.split('\n\nYour previous')[0]!);
     const unusable = Array.isArray(body.posts) ? body.posts.some((p: any) => p.text.startsWith('Unreadable')) : writerFails && body.groups;

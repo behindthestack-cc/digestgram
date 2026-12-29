@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
-import { numbersSent, staged, writes } from './fixtures/staged.js';
-import { NO_FILTER, facetsOf, filterFindings } from '../src/shared/findingFilter.js';
-import type { AnalysisView, FindingView } from '../src/shared/questions.js';
-import { wholeWords } from './helpers/wholeWords.js';
-import { appOf } from './helpers/appOf.js';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
+import { numbersSent, staged, writes } from '../fixtures/staged.js';
+import { NO_FILTER, facetsOf, filterFindings } from '../../src/shared/findingFilter.js';
+import type { AnalysisView, FindingView } from '../../src/shared/questions.js';
+import { wholeWords } from '../helpers/wholeWords.js';
+import { appOf } from '../helpers/appOf.js';
 
 /**
  * Working with the findings (#108), through the HTTP API with a fake model gateway: excluding by
@@ -56,16 +56,16 @@ const world: World = {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  const { registerRuns } = await import('../src/server/api/runs.js');
-  const { registerQuestions } = await import('../src/server/questions/routes.js');
-  const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
-  const { registerMissingParts } = await import('../src/server/questions/missingRoutes.js');
-  const { registerPrompts } = await import('../src/server/api/prompts.js');
-  const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
-  const { registerDeletion } = await import('../src/server/api/deletion.js');
-  const { checkForRun } = await import('../src/server/scopeCheck/attach.js');
+  const { registerRuns } = await import('../../src/server/api/runs.js');
+  const { registerQuestions } = await import('../../src/server/questions/routes.js');
+  const { registerFindings } = await import('../../src/server/questions/findingRoutes.js');
+  const { registerMissingParts } = await import('../../src/server/questions/missingRoutes.js');
+  const { registerPrompts } = await import('../../src/server/api/prompts.js');
+  const { registerTrials } = await import('../../src/server/questions/trialRoutes.js');
+  const { registerDeletion } = await import('../../src/server/api/deletion.js');
+  const { checkForRun } = await import('../../src/server/scopeCheck/attach.js');
   app = appOf(registerRuns, registerQuestions(checkForRun), registerFindings, registerMissingParts, registerPrompts, registerTrials, registerDeletion);
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
@@ -212,15 +212,6 @@ describe('excluding a finding by hand', () => {
     expect((await exclude(started.analysisId, [1])).body).toEqual({ changed: [1] });
     expect(await analysisOf(started.analysisId)).toMatchObject({ excludedSince: 1 });
   });
-
-  it('keeps a finding excluded before the answer out of the count since it was written', async () => {
-    reconciler = () => 'broken';
-    const { analysisId } = await ask();
-    await exclude(analysisId, [1]);
-    reconciler = goodReconciler;
-    await waitForRun(db, (await writeAnswer(analysisId)).body.runId);
-    expect(await analysisOf(analysisId)).toMatchObject({ excluded: 1, excludedSince: 0 });
-  });
 });
 
 describe('taking a finding back after the answer was written', () => {
@@ -236,7 +227,7 @@ describe('taking a finding back after the answer was written', () => {
     await exclude(late.analysisId, [1]);
     reconciler = goodReconciler;
     await waitForRun(db, (await writeAnswer(late.analysisId)).body.runId);
-    expect(await analysisOf(late.analysisId)).toMatchObject({ excludedSince: 0, takenBackSince: 0 });
+    expect(await analysisOf(late.analysisId)).toMatchObject({ excluded: 1, excludedSince: 0, takenBackSince: 0 });
     await include(late.analysisId, [1]);
     expect(await analysisOf(late.analysisId)).toMatchObject({ takenBackSince: 1 });
     await exclude(late.analysisId, [1]);
@@ -389,7 +380,7 @@ describe('writing the answer again', () => {
     expect(rowsOf(analysisId)).toBe(rows);
   });
 
-  it('is refused without an answer, while a job runs, and for an analysis that isn’t there', async () => {
+  it('is refused without an answer, and for an analysis that isn’t there', async () => {
     reconciler = () => 'broken';
     const { analysisId } = await ask();
     expect((await rewrite(analysisId)).status).toBe(409);
@@ -414,7 +405,7 @@ describe('writing the answer again', () => {
     reconciler = () => 'broken';
     const { analysisId } = await ask();
     await exclude(analysisId, (await findingsOf(analysisId)).map((f) => f.number));
-    const { setSecret } = await import('../src/server/secrets.js');
+    const { setSecret } = await import('../../src/server/secrets.js');
     setSecret('llm.apiKey', null);
     try {
       const first = await writeAnswer(analysisId);
@@ -429,7 +420,7 @@ describe('writing the answer again', () => {
   });
 
   it('says of the parts a cancelled question never reached that it was cancelled', async () => {
-    const { getConfig } = await import('../src/server/config.js');
+    const { getConfig } = await import('../../src/server/config.js');
     const { maxConcurrency } = getConfig().llm;
     getConfig().llm.maxConcurrency = 1;
     try {

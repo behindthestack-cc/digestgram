@@ -2,15 +2,15 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
-import { wholeWords } from './helpers/wholeWords.js';
-import { LANGUAGES, LANGUAGE_CODES } from '../src/shared/languages.js';
-import type { AnalysisView, FindingView, QuestionSummary } from '../src/shared/questions.js';
-import type { PromptEntry, PromptPage, PromptValues } from '../src/shared/prompts.js';
-import { SUPPLIED } from '../src/server/questions/supplied.js';
-import { bodyOf, stateOf } from '../src/client/questions/draft.js';
-import type { QuestionFormData } from '../src/shared/questionForm.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
+import { wholeWords } from '../helpers/wholeWords.js';
+import { LANGUAGES, LANGUAGE_CODES } from '../../src/shared/languages.js';
+import type { AnalysisView, FindingView, QuestionSummary } from '../../src/shared/questions.js';
+import type { PromptEntry, PromptPage, PromptValues } from '../../src/shared/prompts.js';
+import { SUPPLIED } from '../../src/server/questions/supplied.js';
+import { bodyOf, stateOf } from '../../src/client/questions/draft.js';
+import type { QuestionFormData } from '../../src/shared/questionForm.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 /** Saved and supplied prompts (#111), over the HTTP API with a fake model gateway. */
 
@@ -55,13 +55,13 @@ const world: World = {
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  const { registerQuestions } = await import('../src/server/questions/routes.js');
-  const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
-  const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
-  const { registerPrompts } = await import('../src/server/api/prompts.js');
-  const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
+  const { registerQuestions } = await import('../../src/server/questions/routes.js');
+  const { registerFindings } = await import('../../src/server/questions/findingRoutes.js');
+  const { registerQuestionForm } = await import('../../src/server/questions/formRoutes.js');
+  const { registerPrompts } = await import('../../src/server/api/prompts.js');
+  const { registerTrials } = await import('../../src/server/questions/trialRoutes.js');
   app = appOf(registerQuestions(noCheck), registerFindings, registerQuestionForm, registerPrompts, registerTrials);
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
@@ -184,7 +184,7 @@ describe('the list of prompts', () => {
     expect(shown.differences[0]).toMatchObject({ original: positions.values.question, yours: 'Who wants the wall?' });
 
     // The original was improved since the copy was made: the stored number is older than today's.
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     getDb().prepare('UPDATE prompts SET copied_wording = 0 WHERE id = ?').run(copy.id);
     expect((await page(copy.id)).prompt.copiedFrom).toMatchObject({ wording: 0, improved: true });
 

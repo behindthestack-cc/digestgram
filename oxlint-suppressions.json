@@ -622,11 +622,6 @@
       "count": 1
     }
   },
-  "tests/dayMarks.comments.api.test.ts": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/digestCorpus.test.ts": {
     "no-unused-vars": {
       "count": 1
@@ -654,11 +649,6 @@
   },
   "tests/fixtures/bubble.ts": {
     "unicorn/no-thenable": {
-      "count": 1
-    }
-  },
-  "tests/followUp.api.test.ts": {
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -693,6 +683,16 @@
     }
   },
   "tests/originLists.large.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/questions/dayMarks.comments.api.test.ts": {
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/questions/followUp.api.test.ts": {
     "no-unused-vars": {
       "count": 1
     }

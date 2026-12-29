@@ -2,13 +2,13 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './fixtures/bubble.js';
-import { staged } from './fixtures/staged.js';
-import { wholeWords } from './helpers/wholeWords.js';
-import type { AnalysisView, FindingView, QuestionSummary } from '../src/shared/questions.js';
-import type { ProjectCollections, SelectionDetail } from '../src/shared/collections.js';
-import type { PostPage } from '../src/shared/postPages.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
+import { staged } from '../fixtures/staged.js';
+import { wholeWords } from '../helpers/wholeWords.js';
+import type { AnalysisView, FindingView, QuestionSummary } from '../../src/shared/questions.js';
+import type { ProjectCollections, SelectionDetail } from '../../src/shared/collections.js';
+import type { PostPage } from '../../src/shared/postPages.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 /**
  * From a result to the next question and to a selection of the posts it found (#113), through the
@@ -66,20 +66,20 @@ let digestId = '';
 
 beforeAll(async () => {
   ({ db, llm, startRun } = await loadPipeline());
-  const { registerNewSelection } = await import('../src/server/api/newSelection.js');
-  const { registerAnalyses } = await import('../src/server/analyses/routes.js');
-  const { registerQuestions } = await import('../src/server/questions/routes.js');
-  const { registerFindings } = await import('../src/server/questions/findingRoutes.js');
-  const { registerFollowUp } = await import('../src/server/questions/toSelectionRoutes.js');
-  const { registerMissingParts } = await import('../src/server/questions/missingRoutes.js');
-  const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
-  const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
-  const { registerCollections } = await import('../src/server/api/collections.js');
-  const { registerSelections } = await import('../src/server/selections/routes.js');
-  const { registerCompare } = await import('../src/server/selections/compareRoutes.js');
-  const { registerDeletion } = await import('../src/server/api/deletion.js');
+  const { registerNewSelection } = await import('../../src/server/api/newSelection.js');
+  const { registerAnalyses } = await import('../../src/server/analyses/routes.js');
+  const { registerQuestions } = await import('../../src/server/questions/routes.js');
+  const { registerFindings } = await import('../../src/server/questions/findingRoutes.js');
+  const { registerFollowUp } = await import('../../src/server/questions/toSelectionRoutes.js');
+  const { registerMissingParts } = await import('../../src/server/questions/missingRoutes.js');
+  const { registerQuestionForm } = await import('../../src/server/questions/formRoutes.js');
+  const { registerTrials } = await import('../../src/server/questions/trialRoutes.js');
+  const { registerCollections } = await import('../../src/server/api/collections.js');
+  const { registerSelections } = await import('../../src/server/selections/routes.js');
+  const { registerCompare } = await import('../../src/server/selections/compareRoutes.js');
+  const { registerDeletion } = await import('../../src/server/api/deletion.js');
   app = appOf(registerNewSelection, registerAnalyses, registerQuestions(noCheck), registerFindings, registerFollowUp, registerMissingParts, registerQuestionForm, registerTrials, registerCollections, registerSelections, registerCompare, registerDeletion);
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
@@ -265,6 +265,21 @@ describe('a new selection from findings', () => {
   });
 
   it('refuses while the question is read, and without findings to take', async () => {
+    let free = () => {};
+    const held = new Promise<void>((go) => (free = go));
+    // Some parts are read and have their findings, the others are still waited for.
+    reader = async (req) => {
+      if (req.posts.some((p: Asked) => p.channel === 'Beta')) await held;
+      return twoPerPost(req);
+    };
+    const started = await call<{ runId: string; analysisId: string }>('POST', `/api/selections/${selectionId}/analyses`, { question: 'q', columns: COLUMNS });
+    await vi.waitFor(async () => expect((await findingsOf(started.body.analysisId)).length).toBeGreaterThan(0));
+    const reading = await choose(started.body.analysisId, { filter: '' });
+    free();
+    await waitForRun(db, started.body.runId);
+    expect([reading.status, reading.body.error]).toEqual([409, expect.stringContaining('being worked on')]);
+
+    reader = twoPerPost;
     const { analysisId } = await ask();
     expect((await choose(analysisId, {})).status).toBe(400);
     expect((await choose(analysisId, { ids: [], filter: '' })).status).toBe(400);
@@ -351,7 +366,7 @@ describe('a question on only the posts a result cites', () => {
     const done = await analysisOf(next.analysisId);
     expect(done).toMatchObject({ status: 'finished', posts: before.posts, postsRead: before.posts });
 
-    const { rebuildRequests } = await import('../src/server/questions/rebuild.js');
+    const { rebuildRequests } = await import('../../src/server/questions/rebuild.js');
     const texts = rebuildRequests(next.analysisId).flatMap((r) => (JSON.parse(r.user).posts as Asked[]).map((p) => p.text as string));
     const ids = db.listPosts(selectionId).filter((p) => texts.includes(p.text)).map(keyOf).sort();
     expect(texts).toHaveLength(before.posts);
