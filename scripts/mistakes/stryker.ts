@@ -2,6 +2,7 @@
  * The Stryker set-up of this repo (#242), for a run on GitHub (`ci.ts`) and for `new-tests` on this machine (#251):
  * which mistakes there are, Stryker's settings and how its report is read.
  */
+import type { ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Instrumenter } from '@stryker-mutator/instrumenter';
@@ -143,6 +144,16 @@ export function strykerSettings(picks: Planned[], kinds: string[], report: strin
     tempDirName,
     ignorePatterns: ['dist', 'data', '.claude', '.stryker-tmp'],
   };
+}
+
+/** Ends a process that was started `detached`, and every process it started: they are one group. */
+export function end(child: ChildProcess | undefined) {
+  if (!child?.pid) return;
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    // All of them are gone.
+  }
 }
 
 export const testKey = (file: string, name: string) => `${file}\n${name}`;

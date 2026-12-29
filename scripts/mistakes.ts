@@ -21,7 +21,7 @@ const USE = `Use:
 
 const sh = (command: string, args: string[]) => execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 /** As `sh`, but a signal is heard while it runs. `child` is the process. */
-const shLater = (command: string, args: string[]) => promisify(execFile)(command, args, { encoding: 'utf8' });
+const shLater = (command: string, args: string[]) => promisify(execFile)(command, args, { encoding: 'utf8', maxBuffer: 1 << 26 });
 
 /**
  * In a process group of its own, so that it goes on when this script is killed, which may be seconds after the signal
@@ -43,6 +43,16 @@ function goesOn(command: string, args: string[]): Promise<string | undefined> {
   });
 }
 
+/** GitHub may still carry out a push that was killed, after the first removal: hence a second one. */
+const REMOVE_TWICE = 'git push origin "$0"; sleep 5; git push origin "$0"';
+/** GitHub shows the run of a tag some seconds after the push. */
+const FIND_AND_CANCEL = `for i in 1 2 3 4 5; do
+  id=$(gh run list --workflow mistakes.yml --branch "$0" --json databaseId --jq '.[].databaseId')
+  [ "$id" ] && exec gh run cancel "$id"
+  sleep 5
+done
+exit 1`;
+
 const OLD = 'It is from before runs recorded which tests a timeout or a broken file hid, and how many tests bear one name.';
 type Test = Result['tests'][number];
 const several = (t: Test) => (t.count && t.count > 1 ? `  (${t.count} tests of this name, not told apart)` : '');
@@ -57,7 +67,10 @@ function list(r: Result) {
   console.log(`\nNOT NOTICED (${open.length})`);
   for (const m of open) console.log(`  ${place(m)}${m.status === 'notReached' ? '  (no test reaches it)' : ''}`);
   const { same, notJudged, rest } = groups(r);
-  const line = (t: number) => `${testName(r.tests[t]!)}${several(r.tests[t]!)}`;
+  const line = (t: number) => {
+    const name = testName(r.tests[t]!);
+    return `${name}${several(r.tests[t]!)}${r.redAlone?.includes(name) ? '  (red alone, so it may notice more than is said here)' : ''}`;
+  };
   console.log(`\nSAME SET: tests that notice exactly the same mistakes (${same.length} groups)`);
   same.forEach((g, i) => {
     console.log(`  group ${i + 1}, ${g.mistakes} ${g.mistakes === 1 ? 'mistake' : 'mistakes'}${hidden(g.unnamed)}`);
@@ -125,9 +138,9 @@ function compare(first: Result, second: Result): number {
 }
 
 /** What a failed job of a run says went red, else the last lines of its log. */
-function whyFailed(job: number): string {
+async function whyFailed(job: number): Promise<string> {
   try {
-    const log = execFileSync('gh', ['api', `repos/{owner}/{repo}/actions/jobs/${job}/logs`], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    const { stdout: log } = await shLater('gh', ['api', `repos/{owner}/{repo}/actions/jobs/${job}/logs`]);
     const all = log.split('\n').map((l) => stripVTControlCharacters(l).replace(/^\S+Z /, ''));
     // What was red once and green when run again is not why it failed.
     const lines = all.slice(all.findLastIndex((l) => /^(Green in a second run|Stryker broke off before any mistake)/.test(l)) + 1);
@@ -163,7 +176,8 @@ async function run(module: string, files: string[], out: string): Promise<number
   const tag = `mistakes/${module}/${name}`;
 
   const remove = async () => {
-    const removing = goesOn('git', ['push', 'origin', `:refs/tags/${tag}`]);
+    const ref = `:refs/tags/${tag}`;
+    const removing = pushing ? goesOn('sh', ['-c', REMOVE_TWICE, ref]) : goesOn('git', ['push', 'origin', ref]);
     try {
       sh('git', ['tag', '-d', tag]); // here only if a fetch of this repo took it while the run lasted
     } catch {
@@ -193,7 +207,10 @@ async function run(module: string, files: string[], out: string): Promise<number
   const cancelRun = async () => {
     if (over) return;
     if (!id) {
-      console.log(`The number of the run isn't known yet. ${byHand}`);
+      console.log("The number of the run isn't known yet. Looking for it for up to half a minute, to cancel it; that goes on without this command.");
+      const failed = await goesOn('sh', ['-c', FIND_AND_CANCEL, tag]);
+      if (failed === undefined) console.log('Asked GitHub to cancel the run.');
+      else console.error(`No run was cancelled. ${byHand}\n${failed}`);
       return;
     }
     const failed = await goesOn('gh', ['run', 'cancel', String(id)]);
@@ -204,7 +221,7 @@ async function run(module: string, files: string[], out: string): Promise<number
     process.on(signal, async () => {
       if (stopping) return;
       stopping = true;
-      pushing?.kill(); // a push that came through after the removal would leave the tag
+      pushing?.kill(); // what isn't public yet stays so
       // Both at once: whoever stops this script may kill it a moment later.
       await Promise.all([cancelRun(), removeTag()]);
       process.exit(130);
@@ -238,7 +255,7 @@ async function run(module: string, files: string[], out: string): Promise<number
       if (failed) {
         // There is no result without it: GitHub stops the other parts (`fail-fast`), and nothing is left to wait for.
         over = true;
-        throw new Error(`The run is red, there is no result: ${failed.name} failed.\n${whyFailed(failed.databaseId)}\n${failed.url}`);
+        throw new Error(`The run is red, there is no result: ${failed.name} failed.\n${await whyFailed(failed.databaseId)}\n${failed.url}`);
       }
     }
     over = true;
@@ -247,7 +264,7 @@ async function run(module: string, files: string[], out: string): Promise<number
       throw new Error(`The run is red, there is no result (${state.conclusion}). ${red.join(', ')}\n${state.url}`);
     }
     const target = path.join(out, `${module}-${runName}`);
-    sh('gh', ['run', 'download', String(id), '-n', 'mistakes-result', '-D', target]);
+    await shLater('gh', ['run', 'download', String(id), '-n', 'mistakes-result', '-D', target]);
     const file = path.join(target, 'result.json');
     console.log(`${summary(readResult(file))}\nResult: ${file}`);
     return 0;

@@ -42,7 +42,7 @@ export interface Result {
   mistakes: Mistake[];
   /** Tests that were red once without any mistake, and green when run again. */
   redOnce?: string[];
-  /** Tests that noticed something and were red alone without any mistake; see `alone.ts`. */
+  /** Tests that noticed something and were red alone without any mistake; not every test was tried, see `alone.ts`. */
   redAlone?: string[];
 }
 
