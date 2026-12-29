@@ -60,7 +60,7 @@ describe('the setup page', () => {
 describe('the setup page: the Claude subscription', () => {
   it.each<[ClaudeCodeStatus, string[]]>([
     [{ state: 'not-installed', plan: null }, ['not installed', 'https://claude.ai/install.sh', 'claude auth login']],
-    [{ state: 'not-logged-in', plan: null }, ['nobody is logged in', 'claude auth login']],
+    [{ state: 'not-logged-in', plan: null }, ['nobody is logged in', 'claude auth login', 'Docker', 'claude setup-token', 'CLAUDE_CODE_OAUTH_TOKEN']],
     [{ state: 'untested', plan: 'pro' }, ['installed and logged in', 'Plan: Pro']],
     [{ state: 'working', plan: null }, ['Claude Code answers']],
     [{ state: 'not-answering', why: 'refused', plan: null }, ['refused', 'claude auth login', 'claude setup-token']],

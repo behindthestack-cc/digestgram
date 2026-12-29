@@ -8,7 +8,7 @@ import path from 'node:path';
 import { z } from 'zod';
 
 /** The oldest version that was tried. */
-const OLDEST = [2, 1, 345] as const;
+export const OLDEST = [2, 1, 345] as const;
 /** For `--version` and `auth status`, which ask nothing of anybody. */
 const COMMAND_TIMEOUT_MS = 15_000;
 /** How long a program may take to end after SIGTERM. */
