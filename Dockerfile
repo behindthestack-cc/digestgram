@@ -19,6 +19,13 @@ FROM node:26-slim
 WORKDIR /app
 ENV NODE_ENV=production
 
+# Claude Code, for a Claude subscription: one exact version, the one the tests' recordings were made with. Not a
+# package of the app, because an install without Docker uses the user's own. Its postinstall puts the program in
+# place, and npm 12 runs that only when it is allowed by name; `claude --version` fails the build without it.
+RUN npm install -g --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@2.1.356 \
+ && claude --version \
+ && npm cache clean --force
+
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node package.json ./
