@@ -8,7 +8,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { getConfig } from '../config.js';
 import { heldAtStop, isJob } from '../stop.js';
-import { readersAtOnce } from '../util.js';
+import { isWebUrl, readersAtOnce } from '../util.js';
 
 /** The oldest version that was tried. */
 export const OLDEST = [2, 1, 345] as const;
@@ -221,8 +221,18 @@ const tokenCount = z.object({
   output_tokens: z.number(),
   output_tokens_details: z.object({ thinking_tokens: z.number().nullish() }).nullish(),
 });
+/** What one model used over the whole run. The one that searches the web for another stands only here. */
+const modelCount = z.object({
+  inputTokens: z.number(),
+  cacheCreationInputTokens: z.number().nullish(),
+  cacheReadInputTokens: z.number().nullish(),
+  outputTokens: z.number(),
+  thinkingTokens: z.number().nullish(),
+  webSearchRequests: z.number().nullish(),
+});
 const resultEvent = z.object({
   type: z.literal('result'),
+  modelUsage: z.record(z.string(), modelCount).nullish(),
   is_error: z.boolean(),
   result: z.string().optional(),
   usage: tokenCount.nullish(),
@@ -237,8 +247,11 @@ const assistantEvent = z.object({
     usage: tokenCount.nullish(),
   }),
 });
-/** Without tools, only Claude Code's own request to go on with an answer that was cut off. */
+/** Only Claude Code's own request to go on with an answer that was cut off. */
 const askedToGoOn = z.object({ type: z.literal('user'), message: z.object({ content: z.array(z.object({ type: z.string() })) }) });
+/** What a tool gave back, as text. */
+const toolResults = z.object({ type: z.literal('user'), message: z.object({ content: z.array(z.object({ type: z.string(), content: z.unknown() })) }) });
+const link = z.object({ title: z.string().catch(''), url: z.string() });
 const window = z.object({ utilization: z.number().nullish(), resetsAt: z.number().nullish() });
 const rateLimitEvent = z.object({
   type: z.literal('rate_limit_event'),
@@ -276,7 +289,7 @@ export interface UsageLimit {
 
 export type ClaudeReply =
   /** `cutOff`: it was longer than its limit, and `text` is what had been written by then. */
-  | { ok: true; text: string; usage: ClaudeUsage; cutOff?: true; allowance?: ClaudeAllowance }
+  | { ok: true; text: string; usage: ClaudeUsage; cutOff?: true; allowance?: ClaudeAllowance; search?: ClaudeSearch }
   /** `status` is HTTP's, where the program says one. */
   | { ok: false; failure: ClaudeFailure; status?: number; limit?: UsageLimit };
 
@@ -284,6 +297,13 @@ interface ClaudeUsage {
   inputTokens: number;
   outputTokens: number;
   thinkingTokens?: number;
+}
+
+/** Of a request with the web search. */
+interface ClaudeSearch {
+  /** Each address once, and only those a page may link. Titles and addresses are of strangers' pages. */
+  sources: { url: string; title: string }[];
+  count: number;
 }
 
 export type ClaudeEffort = 'low' | 'medium' | 'high';
@@ -307,6 +327,8 @@ export interface ClaudeRequest {
   maxTokens?: number;
   /** `low` when left out; null sends none. */
   effort?: ClaudeEffort | null;
+  /** The one tool that a request can get. */
+  webSearch?: boolean;
 }
 
 /** Every part of what was read counts, whether it was cached or not. */
@@ -318,6 +340,34 @@ function usageOf(count: z.infer<typeof tokenCount> | null | undefined): ClaudeUs
     outputTokens: count.output_tokens,
     ...(thinking == null ? {} : { thinkingTokens: thinking }),
   };
+}
+
+/** The tokens of all models of a search, the one that did the searching included, and how often it searched. */
+function searchUsage({ modelUsage, usage }: Result): { usage: ClaudeUsage; count: number } {
+  const models = Object.values(modelUsage ?? {});
+  const sum = (of: (model: z.infer<typeof modelCount>) => number | null | undefined) => models.reduce((total, model) => total + (of(model) ?? 0), 0);
+  if (!models.length) return { usage: usageOf(usage), count: 0 };
+  return {
+    usage: {
+      inputTokens: sum((m) => m.inputTokens + (m.cacheCreationInputTokens ?? 0) + (m.cacheReadInputTokens ?? 0)),
+      outputTokens: sum((m) => m.outputTokens),
+      thinkingTokens: sum((m) => m.thinkingTokens),
+    },
+    count: sum((m) => m.webSearchRequests),
+  };
+}
+
+/**
+ * The sources in what the search gave back: its first `Links:` line. What follows is written from strangers'
+ * pages, so a later line of that look is theirs.
+ */
+function linksIn(content: unknown): ClaudeSearch['sources'] {
+  if (typeof content !== 'string') return [];
+  const found = z.array(z.unknown()).safeParse(json(/^Links: (\[.*\])$/m.exec(content)?.[1] ?? ''));
+  return (found.data ?? []).flatMap((entry) => {
+    const source = link.safeParse(entry).data;
+    return source && isWebUrl(source.url) ? [source] : [];
+  });
 }
 
 /** What a program that ran but has no answer says about the cause. */
@@ -349,6 +399,8 @@ interface Seen {
   text: string;
   first?: z.infer<typeof tokenCount>;
   cutOff?: boolean;
+  /** By address. */
+  sources: Map<string, ClaudeSearch['sources'][number]>;
 }
 
 function readPiece(seen: Seen, event: unknown): void {
@@ -359,6 +411,13 @@ function readPiece(seen: Seen, event: unknown): void {
   seen.text += written.content.map((part) => (part.type === 'text' ? (part.text ?? '') : '')).join('');
 }
 
+function readSources(seen: Seen, event: unknown): void {
+  for (const part of toolResults.safeParse(event).data?.message.content ?? []) {
+    if (part.type !== 'tool_result') continue;
+    for (const source of linksIn(part.content)) seen.sources.set(source.url, source);
+  }
+}
+
 function read(seen: Seen, line: string): void {
   // What follows a sign of a cut-off is a piece of its own, which lines already received can hold.
   if (seen.cutOff) return;
@@ -367,6 +426,7 @@ function read(seen: Seen, line: string): void {
   seen.result = resultEvent.safeParse(event).data ?? seen.result;
   seen.limit = rateLimitEvent.safeParse(event).data?.rate_limit_info ?? seen.limit;
   readPiece(seen, event);
+  readSources(seen, event);
   const goesOn = askedToGoOn.safeParse(event).data?.message.content.some((part) => part.type === 'text');
   seen.cutOff ||= goesOn || seen.result?.api_error === 'max_output_tokens';
 }
@@ -395,17 +455,26 @@ function cutOffReply({ text, first, limit }: Seen, maxTokens: number | undefined
   return { ok: true, text, cutOff: true, usage, ...allowanceOf(limit) };
 }
 
-/** The arguments of one request. */
-function argumentsFor(systemFile: string, model: string, effort: ClaudeEffort | null): string[] {
+/** The arguments of one request. No tool, unless it searches the web; then that one, which also has to be allowed. */
+function argumentsFor(systemFile: string, model: string, effort: ClaudeEffort | null, webSearch: boolean): string[] {
   return [
-    '-p', '--tools', '', '--system-prompt-file', systemFile, '--restricted', '--strict-mcp-config', '--disable-slash-commands',
+    '-p', '--tools', webSearch ? 'WebSearch' : '', '--system-prompt-file', systemFile, '--restricted', '--strict-mcp-config', '--disable-slash-commands',
     '--no-session-persistence', ...(effort === null ? [] : ['--effort', effort]), '--model', model, '--output-format', 'stream-json', '--verbose',
+    // Last, because it takes every word that follows.
+    ...(webSearch ? ['--allowedTools', 'WebSearch'] : []),
   ];
 }
 
-function replyOf(seen: Seen, ended: Ended): ClaudeReply {
+function answerOf(seen: Seen, result: Result, webSearch: boolean): ClaudeReply {
+  const reply = { ok: true, text: result.result ?? '', ...allowanceOf(seen.limit) } as const;
+  if (!webSearch) return { ...reply, usage: usageOf(result.usage) };
+  const { usage, count } = searchUsage(result);
+  return { ...reply, usage, search: { sources: [...seen.sources.values()], count } };
+}
+
+function replyOf(seen: Seen, ended: Ended, webSearch: boolean): ClaudeReply {
   const { keySource, result, limit } = seen;
-  if (!ended.cut && keySource === 'none' && result && !result.is_error) return { ok: true, text: result.result ?? '', usage: usageOf(result.usage), ...allowanceOf(limit) };
+  if (!ended.cut && keySource === 'none' && result && !result.is_error) return answerOf(seen, result, webSearch);
   const failure = failureOf(result, ended);
   const status = result?.api_error_status ?? undefined;
   return {
@@ -417,7 +486,7 @@ function replyOf(seen: Seen, ended: Ended): ClaudeReply {
 }
 
 /**
- * One request, without tools, settings or a saved session. `beforeStart` is called once the request has its
+ * One request, without settings or a saved session, and without tools unless it searches the web. `beforeStart` is called once the request has its
  * place; where it throws, nothing is started.
  */
 export const askClaudeCode = (request: ClaudeRequest, beforeStart?: () => void): Promise<ClaudeReply> =>
@@ -426,13 +495,13 @@ export const askClaudeCode = (request: ClaudeRequest, beforeStart?: () => void):
     return runRequest(request);
   });
 
-async function runRequest({ system, prompt, model, timeoutMs, maxTokens, effort = 'low' }: ClaudeRequest): Promise<ClaudeReply> {
-  const seen: Seen = { text: '' };
+async function runRequest({ system, prompt, model, timeoutMs, maxTokens, effort = 'low', webSearch = false }: ClaudeRequest): Promise<ClaudeReply> {
+  const seen: Seen = { text: '', sources: new Map() };
   // Any key is paid for in dollars, so such a program is ended before it asks.
   const paid = () => seen.keySource !== undefined && seen.keySource !== 'none';
   const ended = await runProgram({
     // A file, because one argument holds no more than 128 KB on Linux.
-    args: (systemFile) => argumentsFor(systemFile, model, effort),
+    args: (systemFile) => argumentsFor(systemFile, model, effort, webSearch),
     system,
     input: prompt,
     timeoutMs,
@@ -444,7 +513,7 @@ async function runRequest({ system, prompt, model, timeoutMs, maxTokens, effort 
     },
   });
   if (paid()) return { ok: false, failure: 'paid-login' };
-  return seen.cutOff && seen.keySource === 'none' ? cutOffReply(seen, maxTokens) : replyOf(seen, ended);
+  return seen.cutOff && seen.keySource === 'none' ? cutOffReply(seen, maxTokens) : replyOf(seen, ended, webSearch);
 }
 
 const authStatus = z.object({ loggedIn: z.boolean(), subscriptionType: z.string().optional() });
