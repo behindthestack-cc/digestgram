@@ -4,7 +4,7 @@ import { app, asked, asks, broken, call, db, llm, post as aPost, refresh, settle
 import { NEW } from './helpers/refreshInvestigation.js';
 import { setWorld, waitForRun } from './fixtures/bubble.js';
 import { appOf, noCheck } from './helpers/appOf.js';
-import { claudeSwitchedOn, switchChatModels, writeGlobalSettings } from '../src/server/appSettings.js';
+import { chooseClaudeModel, claudeSwitchedOn, switchChatModels, writeGlobalSettings } from '../src/server/appSettings.js';
 import { getConfig } from '../src/server/config.js';
 import { madeFromOfDigest } from '../src/server/db/analyses.js';
 import { analysisSnapshotJson } from '../src/server/db/questions.js';
@@ -158,6 +158,40 @@ describe('a job keeps its models when the switch is flipped', () => {
     expect(claudeSwitchedOn()).toBe(!onClaude);
     expect(models.length).toBeGreaterThan(0);
     expect(onClaudeIds()).toEqual(onClaude ? models : []);
+  });
+});
+
+describe('the Claude model chosen for a role', () => {
+  const CHOSEN = 'claude-haiku-4-5-20251001';
+  afterEach(() => {
+    chooseClaudeModel('reader', null);
+    switchChatModels(false);
+  });
+
+  it('is asked and recorded, and a job keeps it when Settings changes it while Jev is asked', async () => {
+    const { projectId } = await walked();
+    switchChatModels(true);
+    chooseClaudeModel('reader', CHOSEN);
+    models = [];
+    broken.during = (what) => {
+      if (what === 'jev') chooseClaudeModel('reader', null);
+    };
+    const run = await post(`/api/projects/${projectId}/runs`, { thenRun: 'digest' });
+    broken.during = null;
+    expect(models).toContain(`claude-subscription/${CHOSEN}`);
+    expect(valueOf(madeFromOfDigest(run.digestId!)!.snapshot!.models.reader)).toBe(`claude-subscription/${CHOSEN}`);
+  });
+
+  it('leaves a prompt saved while the switch is on with OpenRouter’s names only', async () => {
+    const { selectionId } = await walked();
+    switchChatModels(true);
+    const analysisId = await asked(selectionId, { models: { reader: 'own/reader' } });
+    const values = { question: 'What is said about the ferry?', columns: [], models: { reader: getConfig().llm.readerModel || getConfig().llm.filterModel, reconciler: 'own/reconciler' } };
+    const fromResult = await call<{ prompt: { values: object } }>('POST', '/api/prompts', { name: `Result ${analysisId}`, fromAnalysis: analysisId });
+    const fromForm = await call<{ prompt: { values: object } }>('POST', '/api/prompts', { name: `Form ${analysisId}`, values });
+    expect(fromResult.body.prompt.values).not.toHaveProperty('models');
+    expect(fromForm.body.prompt.values).toMatchObject({ models: { reconciler: 'own/reconciler' } });
+    expect(JSON.stringify(fromForm.body.prompt.values)).not.toContain(getConfig().llm.filterModel);
   });
 });
 
