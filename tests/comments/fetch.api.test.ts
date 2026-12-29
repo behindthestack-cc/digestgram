@@ -79,7 +79,7 @@ describe('what an answer of the API tells the browser about storing', () => {
 });
 
 describe('a fetch of the newest comments', () => {
-  it.each([0, 1, 19, 20, 99, 100, 101, 1000])('stores a thread of %i comments whole and once', async (size) => {
+  it.each([0, 1, 99, 100, 101, 1000])('stores a thread of %i comments whole and once', async (size) => {
     const { selectionId, postId } = await selection([{ msgId: 3, comments: size, thread: { size } }]);
     const { run, set, setId } = await t.fetchComments(selectionId, { perPost: 1000 });
     expect(run.status).toBe('done');

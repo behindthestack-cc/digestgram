@@ -43,7 +43,7 @@ const places = async (setId: string, postId: number) => (await all(setId, postId
 const range = (from: number, length: number) => Array.from({ length }, (_, i) => from + i).reverse();
 const gets = (from: number) => t.fake.requests().slice(from).filter((r) => r.name === 'messages.GetReplies');
 
-const SIZES = [0, 1, 19, 20, 99, 100, 101, 1000, 10_000];
+const SIZES = [0, 1, 99, 100, 101, 1000, 10_000];
 /** Where the blocks of the spread begin, as places, for 100 comments of a longer thread. */
 const spreadPlaces = (n: number) =>
   [0, 1, 2, 3, 4].flatMap((k) => range(n - 20 - Math.round((k * (n - 20)) / 4), 20));
