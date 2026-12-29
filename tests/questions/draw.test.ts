@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { drawPosts, otherDraw } from '../src/server/questions/draw.js';
-import type { ReaderPost } from '../src/server/readers/split.js';
-import { MAX_DRAW, TRIAL_POSTS } from '../src/shared/trials.js';
+import { drawPosts, otherDraw } from '../../src/server/questions/draw.js';
+import type { ReaderPost } from '../../src/server/readers/split.js';
+import { MAX_DRAW, TRIAL_POSTS } from '../../src/shared/trials.js';
 
 /** The posts a trial reads (#110): a function of the selection's posts and a number, and of nothing else. */
 

@@ -1,16 +1,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commentsApp } from './helpers/commentsApp.js';
-import { answerPlaces, seedSelection, type SeedPost } from './helpers/commentedSelection.js';
-import { fakeGateway } from './helpers/fakeGateway.js';
-import type { CommentSpec } from './helpers/fake-comments-telegram.js';
-import type { AnalysisView } from '../src/shared/questions.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import { answerPlaces, seedSelection, type SeedPost } from '../helpers/commentedSelection.js';
+import { fakeGateway } from '../helpers/fakeGateway.js';
+import type { CommentSpec } from '../helpers/fake-comments-telegram.js';
+import type { AnalysisView } from '../../src/shared/questions.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 /**
  * Which posts a question reads, over the HTTP API with a fake model: the price, the start, the page, a
  * trial, the missing parts and the rebuilt requests are of the posts a count of the stored rows gives,
  * in its order. All posts, only the cited ones (#113), only those with comments (#125), and both.
- * Origins and taken-over posts are in questionReads.refresh.oracle.test.ts.
+ * Origins and taken-over posts are in postsRead.refresh.oracle.test.ts.
  */
 
 interface SentPost {
@@ -19,7 +19,7 @@ interface SentPost {
 
 const models = vi.hoisted(() => ({ sent: [] as string[][], reads: null as ((texts: string[]) => boolean) | null }));
 
-vi.mock('../src/server/llm.js', async (original) => ({
+vi.mock('../../src/server/llm.js', async (original) => ({
   ...(await original<object>()),
   listModels: vi.fn(async () => ({ chat: [], decisions: [] })),
   chat: vi.fn(async (request: { model: string; system: string; user: string }) => {
@@ -45,16 +45,16 @@ vi.mock('../src/server/llm.js', async (original) => ({
 let t: Awaited<ReturnType<typeof commentsApp>>;
 beforeAll(async () => {
   t = await commentsApp(async () => {
-    const { registerRuns } = await import('../src/server/api/runs.js');
-    const { registerQuestions } = await import('../src/server/questions/routes.js');
-    const { registerMissingParts } = await import('../src/server/questions/missingRoutes.js');
-    const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
-    const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
-    const { registerComments } = await import('../src/server/comments/routes.js');
+    const { registerRuns } = await import('../../src/server/api/runs.js');
+    const { registerQuestions } = await import('../../src/server/questions/routes.js');
+    const { registerMissingParts } = await import('../../src/server/questions/missingRoutes.js');
+    const { registerQuestionForm } = await import('../../src/server/questions/formRoutes.js');
+    const { registerTrials } = await import('../../src/server/questions/trialRoutes.js');
+    const { registerComments } = await import('../../src/server/comments/routes.js');
     return appOf(registerRuns, registerQuestions(noCheck), registerMissingParts, registerQuestionForm, registerTrials, registerComments);
   }, { llm: { maxConcurrency: 1 } });
   fakeGateway().install();
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
 });
 beforeEach(() => {
   models.sent.length = 0;
@@ -65,7 +65,7 @@ afterAll(async () => {
   await t.close();
 });
 
-const db = async () => (await import('../src/server/db.js')).getDb();
+const db = async () => (await import('../../src/server/db.js')).getDb();
 /** The texts of the posts in the order they were first sent; a post with comments can be sent in several entries. */
 const inOrder = (requests: string[][]) => [...new Set(requests.flat())];
 const sentSince = () => inOrder(models.sent.splice(0));
@@ -172,7 +172,7 @@ async function readsExactly(selectionId: string, more: object, expected: string[
   expect(await view(id)).toMatchObject({ status: 'finished', posts: expected.length, postsRead: expected.length });
 
   // The rebuilt requests.
-  const { rebuildRequests } = await import('../src/server/questions/rebuild.js');
+  const { rebuildRequests } = await import('../../src/server/questions/rebuild.js');
   expect(inOrder(rebuildRequests(id).map((r) => (JSON.parse(r.user) as { posts: SentPost[] }).posts.map((p) => p.text)))).toEqual(expected);
 
   // A trial draws from the same posts; up to 20 it takes all, in their order.

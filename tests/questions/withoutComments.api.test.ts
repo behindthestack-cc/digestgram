@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { commentsApp } from './helpers/commentsApp.js';
-import { seedSelection } from './helpers/commentedSelection.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import { seedSelection } from '../helpers/commentedSelection.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 /**
  * A question that reads no comments stays as it was before comments could be read (#125): request for
@@ -12,7 +12,7 @@ import { appOf, noCheck } from './helpers/appOf.js';
 
 const sent = vi.hoisted(() => [] as unknown[]);
 
-vi.mock('../src/server/llm.js', async (original) => ({
+vi.mock('../../src/server/llm.js', async (original) => ({
   ...(await original<object>()),
   listModels: vi.fn(async () => ({ chat: [], decisions: [] })),
   chat: vi.fn(async (request: { model: string; system?: string; user: string }) => {
@@ -39,10 +39,10 @@ let t: Awaited<ReturnType<typeof commentsApp>>;
 let selectionId: string;
 beforeAll(async () => {
   t = await commentsApp(async () => {
-    const { registerRuns } = await import('../src/server/api/runs.js');
-    const { registerQuestions } = await import('../src/server/questions/routes.js');
-    const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
-    const { registerComments } = await import('../src/server/comments/routes.js');
+    const { registerRuns } = await import('../../src/server/api/runs.js');
+    const { registerQuestions } = await import('../../src/server/questions/routes.js');
+    const { registerQuestionForm } = await import('../../src/server/questions/formRoutes.js');
+    const { registerComments } = await import('../../src/server/comments/routes.js');
     return appOf(registerRuns, registerQuestions(noCheck), registerQuestionForm, registerComments);
   }, { llm: { maxConcurrency: 1 } });
   const posts = Array.from({ length: 24 }, (_, i) => ({
@@ -57,7 +57,7 @@ beforeAll(async () => {
   ]));
   await t.fetchComments(selectionId);
   // Only now: with a key, the fetch has its comments judged at OpenRouter.
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
 });
 afterAll(async () => {
   await t.close();
@@ -74,7 +74,7 @@ describe('a question without comments', () => {
     expect(asked.status, JSON.stringify(asked.body)).toBe(202);
     const run = await t.ended(asked.body.runId);
     expect(run.status, run.error).toBe('done');
-    const db = await import('../src/server/db.js');
+    const db = await import('../../src/server/db.js');
     const id = asked.body.analysisId as string;
     const snapshot = db.getDb().prepare('SELECT snapshot FROM analyses WHERE id = ?').get(id) as { snapshot: string };
     const { analysis } = (await t.json('GET', `/api/analyses/${id}`)).body;

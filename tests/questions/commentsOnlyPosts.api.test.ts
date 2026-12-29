@@ -1,11 +1,11 @@
 import crypto from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commentsApp } from './helpers/commentsApp.js';
-import { seedSelection, type SeedPost } from './helpers/commentedSelection.js';
-import { fakeGateway } from './helpers/fakeGateway.js';
-import type { CommentSpec } from './helpers/fake-comments-telegram.js';
-import type { AnalysisView } from '../src/shared/questions.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import { seedSelection, type SeedPost } from '../helpers/commentedSelection.js';
+import { fakeGateway } from '../helpers/fakeGateway.js';
+import type { CommentSpec } from '../helpers/fake-comments-telegram.js';
+import type { AnalysisView } from '../../src/shared/questions.js';
+import { appOf, noCheck } from '../helpers/appOf.js';
 
 /** A question that reads only the posts whose comments were fetched (#125), over the HTTP API with a fake model. */
 
@@ -22,7 +22,7 @@ interface Call {
 
 const models = vi.hoisted(() => ({ calls: [] as unknown[], broken: null as string | null }));
 
-vi.mock('../src/server/llm.js', async (original) => ({
+vi.mock('../../src/server/llm.js', async (original) => ({
   ...(await original<object>()),
   listModels: vi.fn(async () => ({ chat: [], decisions: [] })),
   chat: vi.fn(async (request: { model: string; system: string; user: string }) => {
@@ -48,16 +48,16 @@ vi.mock('../src/server/llm.js', async (original) => ({
 let t: Awaited<ReturnType<typeof commentsApp>>;
 beforeAll(async () => {
   t = await commentsApp(async () => {
-    const { registerRuns } = await import('../src/server/api/runs.js');
-    const { registerQuestions } = await import('../src/server/questions/routes.js');
-    const { registerMissingParts } = await import('../src/server/questions/missingRoutes.js');
-    const { registerQuestionForm } = await import('../src/server/questions/formRoutes.js');
-    const { registerTrials } = await import('../src/server/questions/trialRoutes.js');
-    const { registerComments } = await import('../src/server/comments/routes.js');
+    const { registerRuns } = await import('../../src/server/api/runs.js');
+    const { registerQuestions } = await import('../../src/server/questions/routes.js');
+    const { registerMissingParts } = await import('../../src/server/questions/missingRoutes.js');
+    const { registerQuestionForm } = await import('../../src/server/questions/formRoutes.js');
+    const { registerTrials } = await import('../../src/server/questions/trialRoutes.js');
+    const { registerComments } = await import('../../src/server/comments/routes.js');
     return appOf(registerRuns, registerQuestions(noCheck), registerMissingParts, registerQuestionForm, registerTrials, registerComments);
   }, { llm: { maxConcurrency: 1 } });
   fakeGateway().install();
-  (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+  (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
 });
 beforeEach(() => {
   models.calls.length = 0;
@@ -70,7 +70,7 @@ afterAll(async () => {
 
 const readerCalls = () => (models.calls as Call[]).filter((c) => c.posts);
 const sentTexts = () => [...new Set(readerCalls().flatMap((c) => c.posts!.map((p) => p.text)))].sort();
-const db = async () => (await import('../src/server/db.js')).getDb();
+const db = async () => (await import('../../src/server/db.js')).getDb();
 
 interface Kind {
   /** Comments with words. */
@@ -139,12 +139,12 @@ describe('a question of only the posts with the comments', () => {
     const sent = (models.calls as Call[]).filter((c) => !c.posts);
     expect(JSON.parse(sent.at(-1)!.user).posts).toEqual({ read: 1, withFindings: 1, of: 2 });
     expect(sent.at(-1)!.system).toContain('Only the posts whose comments were fetched were read');
-    const { rebuildReconcilerRequests, rebuildRequests } = await import('../src/server/questions/rebuild.js');
+    const { rebuildReconcilerRequests, rebuildRequests } = await import('../../src/server/questions/rebuild.js');
     expect(rebuildReconcilerRequests(id).at(-1)!.system).toBe(sent.at(-1)!.system);
     expect(rebuildReconcilerRequests(id).at(-1)!.user).toBe(sent.at(-1)!.user);
     // The estimate counts the same words.
-    const { expectedRequests } = await import('../src/server/questions/estimate.js');
-    const { evidenceOf } = await import('../src/server/questions/view.js');
+    const { expectedRequests } = await import('../../src/server/questions/estimate.js');
+    const { evidenceOf } = await import('../../src/server/questions/view.js');
     expect(expectedRequests(await snapshotOf(id), evidenceOf(id), 1).at(-1)!.system).toBe(sent.at(-1)!.system);
     expect(rebuildRequests(id).map((r) => r.user)).toEqual(readerCalls().map((c) => c.user));
 

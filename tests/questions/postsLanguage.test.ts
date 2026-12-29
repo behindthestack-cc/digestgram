@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mostWrittenIn } from '../src/server/questions/postsLanguage.js';
+import { mostWrittenIn } from '../../src/server/questions/postsLanguage.js';
 
 /** The language most posts are written in, told once for a whole analysis (#111). All texts are invented. */
 

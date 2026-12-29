@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { PART_POSTS } from '../src/server/readers/limits.js';
-import { READER_TEMPERATURE, READER_WORDING } from '../src/server/questions/prompt.js';
-import { SUPPLIED } from '../src/server/questions/supplied.js';
-import { requestsFor } from '../src/server/questions/task.js';
-import { recorded, type QuestionSnapshot } from '../src/server/snapshot.js';
-import { MAX_COLUMN_DESCRIPTION, type Column } from '../src/shared/questions.js';
+import { PART_POSTS } from '../../src/server/readers/limits.js';
+import { READER_TEMPERATURE, READER_WORDING } from '../../src/server/questions/prompt.js';
+import { SUPPLIED } from '../../src/server/questions/supplied.js';
+import { requestsFor } from '../../src/server/questions/task.js';
+import { recorded, type QuestionSnapshot } from '../../src/server/snapshot.js';
+import { MAX_COLUMN_DESCRIPTION, type Column } from '../../src/shared/questions.js';
 
 /**
  * The rules that the first real run of the supplied prompts asked for (#131). They are in what code
