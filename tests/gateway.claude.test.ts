@@ -272,6 +272,17 @@ describe('what holds back a request to the subscription', () => {
     expect(claude.calls()).toEqual([]);
   });
 
+  it('for a script that opened the database read-only, without losing its answer', async () => {
+    // Modules of its own: a database once read-only stays so.
+    vi.resetModules();
+    const script = await import('../src/server/llm.js');
+    (await import('../src/server/db.js')).openReadOnlyDb(path.join(tmp, 'test.sqlite'));
+    claude.play({ answers: [{ fixture: 'haiku', weekUsed: 0.9 }, { fixture: 'haiku' }] });
+    await script.chat({ model: MODEL, system: 'You are a test.', user: 'Say ok.' });
+    await expect(script.chat({ model: MODEL, system: 'You are a test.', user: 'Say ok.' })).rejects.toThrow('usage stop');
+    expect(claude.asked()).toHaveLength(1);
+  });
+
   it('keeps the share that a refusal said, too', async () => {
     claude.play({ answers: [{ fixture: 'fivehour' }] });
     await failure(ask());

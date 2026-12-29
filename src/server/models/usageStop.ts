@@ -2,7 +2,7 @@
 // so that it survives a restart; each entry counts until its reset time.
 
 import { usageStop } from '../appSettings.js';
-import { getSetting, setSetting } from '../db.js';
+import { getSetting, openedReadOnly, setSetting } from '../db.js';
 import { reachedWords, stopWords } from '../failureWords.js';
 import { onSubscription } from '../../shared/subscription.js';
 import type { UsageStop } from '../../shared/types.js';
@@ -29,15 +29,21 @@ const UNKNOWN_RESET_SECONDS = 5 * 3600;
 
 const now = () => Date.now() / 1000;
 
+/** What a script that opened the database read-only was told: it holds until the script ends. */
+const unstored = new Map<string, string>();
+
 /** The stored entry, unless its time has passed. */
 function holding<T extends { resetsAt: number }>(key: string): T | null {
-  const stored = getSetting(key);
+  const stored = unstored.get(key) ?? getSetting(key);
   if (stored === null) return null;
   const entry = JSON.parse(stored) as T;
   return entry.resetsAt > now() ? entry : null;
 }
 
-const store = (key: string, entry: Week | Reached) => setSetting(key, JSON.stringify(entry));
+function store(key: string, entry: Week | Reached): void {
+  if (openedReadOnly()) unstored.set(key, JSON.stringify(entry));
+  else setSetting(key, JSON.stringify(entry));
+}
 
 /** Within a week the share can only grow, and answers can come in another order than they were asked. */
 function keepWeek({ used, resetsAt }: Week): void {

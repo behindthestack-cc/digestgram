@@ -3,7 +3,7 @@
 import { getDb, newId, nowIso } from './sqlite.js';
 
 export { getDb, newId, nowIso };
-export { closeDbForGood, openDbForScript, openReadOnlyDb } from './sqlite.js';
+export { closeDbForGood, openDbForScript, openedReadOnly, openReadOnlyDb } from './sqlite.js';
 export { DatabaseRefusal } from './db/refusal.js';
 export { createProject, getProject, listProjects } from './db/projects.js';
 export { planParts, savePartState } from './db/analysisParts.js';
