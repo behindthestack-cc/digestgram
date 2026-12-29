@@ -16,7 +16,7 @@ const USE = `Use:
   npm run mistakes -- run <module> [source files] [--out <folder>]
   npm run mistakes -- list <result>
   npm run mistakes -- compare <first result> <second result>
-  npm run mistakes -- new-tests <commit> [--all]`;
+  npm run mistakes -- new-tests <commit> [--all] [--minutes <n>]   (5 minutes unless said)`;
 
 const sh = (command: string, args: string[]) => execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
@@ -209,9 +209,14 @@ async function main(): Promise<number> {
   const at = args.indexOf('--out');
   const out = at >= 0 ? args.splice(at, 2)[1] : path.join(os.tmpdir(), 'digestgram-mistakes');
   const [command, ...rest] = args;
-  if (command === 'new-tests' && rest[0] && rest.length <= 2 && (rest.length === 1 || rest[1] === '--all')) {
-    // Loaded here: it brings vitest and Stryker's parts with it, which the other commands don't need.
-    return (await import('./mistakes/newTests.js')).newTests(rest[0], rest[1] === '--all');
+  if (command === 'new-tests' && rest[0]) {
+    const flags = rest.slice(1);
+    const at = flags.indexOf('--minutes');
+    const minutes = at >= 0 ? Number(flags.splice(at, 2)[1]) : 5;
+    if (flags.every((f) => f === '--all') && minutes > 0) {
+      // Loaded here: it brings vitest and Stryker's parts with it, which the other commands don't need.
+      return (await import('./mistakes/newTests.js')).newTests(rest[0], flags.length > 0, minutes);
+    }
   }
   if (command === 'run' && rest[0] && out) return run(rest[0], rest.slice(1), path.resolve(out));
   if (command === 'list' && rest.length === 1) return list(readResult(rest[0]!)), 0;

@@ -18,8 +18,6 @@ import { place, type Result } from './result.js';
 const MOST_BY_HAND = 30;
 /** How many of the tests that notice the same are named beside a suspect. */
 const MOST_BESIDE = 4;
-/** The reviewer waits for this list: after so many seconds it says what it has (waiting for a place aside). */
-const SECONDS = 300;
 /** A mistake is taken to hang after three times the normal time of its tests, and this long at least. */
 const SLOW = { timeoutFactor: 3, timeoutMS: 5000 };
 
@@ -163,7 +161,7 @@ interface Said {
  * Runs Stryker over the picked mistakes in a process group of its own, so that all of it can be ended at once, and
  * stops it when the time is up.
  */
-async function runStryker(picks: Planned[], newIds: string[], testFiles: string[], folder: string, own: string, placeName: string, seconds: number, started: (child: ChildProcess) => void): Promise<Said> {
+async function runStryker(picks: Planned[], newIds: string[], testFiles: string[], folder: string, own: string, placeName: string, minutes: number, seconds: number, started: (child: ChildProcess) => void): Promise<Said> {
   const tried = path.join(folder, 'tried.jsonl');
   const write = (name: string, value: unknown) => {
     const file = path.join(folder, name);
@@ -209,7 +207,7 @@ async function runStryker(picks: Planned[], newIds: string[], testFiles: string[
   // The last line may be half written.
   if (fs.existsSync(tried)) for (const line of fs.readFileSync(tried, 'utf8').split('\n').slice(0, -1)) said.push(JSON.parse(line));
   const plan = said.find((l) => l.plan)?.plan;
-  if (cut && !plan) throw new Error(`Not one mistake was tried in ${SECONDS / 60} minutes: the first run of the tests, without mistakes, took longer.`);
+  if (cut && !plan) throw new Error(`Not one mistake was tried in ${minutes} minutes: the first run of the tests, without mistakes, took longer.`);
   if ((!cut && code !== 0) || !plan) throw new Error(`Stryker broke off (${code}). Its last lines:\n${fs.readFileSync(log, 'utf8').split('\n').slice(-40).join('\n')}`);
   const keys = new Map(plan.map((m) => [m.id, m.key]));
   const results = new Map(said.flatMap((l) => (l.result ? [[keys.get(l.result.id)!, l.result] as const] : [])));
@@ -275,7 +273,8 @@ function judge(mistakes: Planned[], given: Planned[], tests: Test[], reached: Ma
   return { seen, noticers, unreached, untried, timeouts, tried };
 }
 
-export async function newTests(since: string, all: boolean): Promise<number> {
+/** `minutes`: the reviewer waits for this list, so after that long it says what it has (waiting for a place aside). */
+export async function newTests(since: string, all: boolean, minutes: number): Promise<number> {
   const began = Date.now();
   process.chdir(git('rev-parse', '--show-toplevel').trim());
   let commit: string;
@@ -339,13 +338,13 @@ export async function newTests(since: string, all: boolean): Promise<number> {
     let said: Said = { tests: [], covering: new Map(), results: new Map(), cut: false };
     let waited = 0;
     if (given.length) {
-      console.log(`${given.length} mistakes in changed lines of ${new Set(given.map((m) => m.file)).size} files that new tests import. The list comes after ${SECONDS / 60} minutes at most.`);
+      console.log(`${given.length} mistakes in changed lines of ${new Set(given.map((m) => m.file)).size} files that new tests import. The list comes after ${minutes} minutes at most.`);
       const asked = Date.now();
       const held = await takePlaces(1, FOLDER, () => console.error(`Waiting for one of the places for test runs on this machine. Who holds them: lsof ${FOLDER}/*`));
       waited = Date.now() - asked;
       try {
-        const left = Math.max(1, SECONDS - (Date.now() - began - waited) / 1000);
-        said = await runStryker(given, newIds, testFiles, folder, own, held.names[0]!, left, (c) => (child = c));
+        const left = Math.max(1, minutes * 60 - (Date.now() - began - waited) / 1000);
+        said = await runStryker(given, newIds, testFiles, folder, own, held.names[0]!, minutes, left, (c) => (child = c));
       } finally {
         held();
       }
