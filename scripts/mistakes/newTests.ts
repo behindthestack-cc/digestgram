@@ -168,14 +168,8 @@ async function runStryker(picks: Planned[], newIds: string[], testFiles: string[
     fs.writeFileSync(file, JSON.stringify(value));
     return file;
   };
-  // Only the picked places are instrumented: the counting in every expression of whole files makes the tests so much
-  // slower that they run into their time limits.
-  const ranges = picks.map((m) => {
-    const [, line, column, endLine, endColumn] = m.key.split('|');
-    return `${m.file}:${Number(line) + 1}:${column}-${Number(endLine) + 1}:${endColumn}`;
-  });
   const settings = write('stryker.json', {
-    ...strykerSettings(ranges, path.join(folder, 'report.json'), `${own}/sandbox`, PROCESSES),
+    ...strykerSettings(picks, ORDER, path.join(folder, 'report.json'), `${own}/sandbox`, PROCESSES),
     ...SLOW,
     reporters: ['tried', 'progress-append-only'],
   });

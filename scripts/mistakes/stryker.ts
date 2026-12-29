@@ -28,6 +28,8 @@ export const ORDER = [
   'BlockStatement',
   'ArrayDeclaration',
 ];
+/** Stryker's other kinds: no line gets one of them. */
+const OTHERS = ['BitwiseOperator', 'EmptyExpression', 'ObjectLiteral', 'StringLiteral'];
 /** `comments` is small enough for every kind; the others get comparisons and and/or (ticket #242). */
 export const kindsOf = (module: string) => (module === 'comments' ? ORDER : ORDER.slice(0, 2));
 
@@ -111,14 +113,25 @@ function unnamedOf(m: Outcome, offered: number[], killers: Set<number>, tests: R
   return offered.filter((t) => !named.has(tests[t]!.file));
 }
 
-/** `mutate` are the source files or places in them, `tempDirName` takes Stryker's copy of the repo. */
-export function strykerSettings(mutate: string[], report: string, tempDirName: string, concurrency: number) {
+/**
+ * The picked places as Stryker's `mutate`. It puts a counter on every mistake inside what it instruments, picked or not:
+ * with whole files the loops of a source ran several times slower, and tests ran into their limit.
+ */
+export const placesOf = (picks: Planned[]) =>
+  picks.map((m) => {
+    const [, line, column, endLine, endColumn] = m.key.split('|');
+    return `${m.file}:${Number(line) + 1}:${column}-${Number(endLine) + 1}:${endColumn}`;
+  });
+
+/** `tempDirName` takes Stryker's copy of the repo. Kinds that are not in `kinds` get no counter either. */
+export function strykerSettings(picks: Planned[], kinds: string[], report: string, tempDirName: string, concurrency: number) {
   return {
     testRunner: 'vitest',
     vitest: { configFile: 'scripts/mistakes/vitest.config.ts', related: true, pool: 'forks' },
     plugins: ['@stryker-mutator/vitest-runner', './scripts/mistakes/pickPlugin.ts'],
     checkers: ['pick'],
-    mutate,
+    mutate: placesOf(picks),
+    mutator: { excludedMutations: [...ORDER, ...OTHERS].filter((k) => !kinds.includes(k)) },
     coverageAnalysis: 'perTest',
     disableBail: true,
     timeoutMS: 60_000,

@@ -6,6 +6,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import { createVitest } from 'vitest/node';
 import { kindsOf, mistakesIn, RANK, reach, readReport, STATUS, strykerSettings, testKey, testsOf, type Planned, type Report } from './stryker.js';
 import { summary, testName, type Mistake, type Result, type Status } from './result.js';
@@ -31,6 +32,7 @@ interface Plan {
   /** The tests that ran on the unchanged code. Stryker takes those with the same file and full name for one. */
   tests: { file: string; name: string; count: number }[];
   parts: Part[];
+  redOnce?: string[];
 }
 
 interface Part {
@@ -53,17 +55,47 @@ function fromRef(ref: string) {
   return { module, files: files.map((f) => `src/server/${module}/${f.replaceAll('=', '/')}`) };
 }
 
-/** One run of the test files on the unchanged code: the seconds of each and its tests. Skipped tests are left out. */
-function runUnchanged(testFiles: string[]): { seconds: Map<string, number>; tests: Plan['tests'] } {
+interface FileResult {
+  name: string;
+  status: string;
+  message: string;
+  startTime: number;
+  endTime: number;
+  assertionResults: { fullName: string; status: string; failureMessages: string[] }[];
+}
+
+/** Runs the test files once; what is red is named with its first error line. */
+function vitestRun(testFiles: string[]): { green: boolean; results: FileResult[]; named: string[] } {
+  const named: string[] = [];
   const report = `${OUT}/times.json`;
+  fs.rmSync(report, { force: true });
   const run = spawnSync('npx', ['vitest', 'run', ...testFiles, '--reporter=json', `--outputFile=${report}`], { stdio: ['ignore', 'inherit', 'inherit'] });
-  if (run.status !== 0) {
-    const failed = fs.existsSync(report) ? json(report).testResults.filter((f: { status: string }) => f.status !== 'passed') : [];
-    throw new Error(`The tests are red without any mistake: ${failed.map((f: { name: string }) => path.relative('.', f.name)).join(', ') || 'see the log'}`);
+  const results: FileResult[] = fs.existsSync(report) ? json(report).testResults : [];
+  for (const f of results.filter((f) => f.status !== 'passed')) {
+    const red = f.assertionResults.filter((t) => t.status === 'failed').map((t) => [t.fullName.trim(), t.failureMessages[0] ?? '']);
+    for (const [name, why] of red.length ? red : [['(the file)', f.message]]) {
+      named.push(testName({ file: path.relative('.', f.name), name: name! }));
+      console.log(`RED WITHOUT ANY MISTAKE: ${named.at(-1)}: ${why!.split('\n')[0]}`);
+    }
+  }
+  return { green: run.status === 0, results, named };
+}
+
+/**
+ * One run of the test files on the unchanged code: the seconds of each and its tests. Skipped tests are left out. A file
+ * that is red runs once more, for a test that fails now and then (#224).
+ */
+function runUnchanged(testFiles: string[]): { seconds: Map<string, number>; tests: Plan['tests']; redOnce: string[] } {
+  let { green, results, named: redOnce } = vitestRun(testFiles);
+  if (!green) {
+    const red = results.filter((f) => f.status !== 'passed').map((f) => path.relative('.', f.name));
+    const again = red.length ? vitestRun(red) : undefined;
+    if (!again?.green) throw new Error(`The tests are red without any mistake: ${red.join(', ') || 'see the log'}`);
+    console.log(`Green in a second run, so the run goes on: ${red.join(', ')}`);
+    results = [...results.filter((f) => f.status === 'passed'), ...again.results];
   }
   const seconds = new Map<string, number>();
   const tests = new Map<string, Plan['tests'][number]>();
-  const results: { name: string; startTime: number; endTime: number; assertionResults: { fullName: string; status: string }[] }[] = json(report).testResults;
   for (const f of results) {
     const file = path.relative('.', f.name);
     for (const { fullName, status } of f.assertionResults) {
@@ -75,7 +107,7 @@ function runUnchanged(testFiles: string[]): { seconds: Map<string, number>; test
       else tests.set(testKey(file, name), { file, name, count: 1 });
     }
   }
-  return { seconds, tests: [...tests.values()] };
+  return { seconds, tests: [...tests.values()], redOnce };
 }
 
 /**
@@ -129,13 +161,13 @@ async function plan() {
   await vitest.close();
   const testFiles = [...new Set([...reached.values()].flat())].sort();
   if (testFiles.length === 0) throw new Error('No test reaches these files.');
-  const { seconds, tests } = runUnchanged(testFiles);
+  const { seconds, tests, redOnce } = runUnchanged(testFiles);
   if (tests.length === 0) throw new Error('No test ran: all that reach these files are skipped.');
   // A file whose tests are all skipped has nothing to notice with.
   for (const [source, files] of reached) reached.set(source, files.filter((f) => seconds.has(f)));
   const parts = cutIntoParts(reached, mistakes, seconds);
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  const planned: Plan = { module, commit, startedAt, sources, partial: files.length > 0, kinds, mistakes, reached: Object.fromEntries(reached), tests, parts: parts.map(({ testFiles, only }) => ({ testFiles, only })) };
+  const planned: Plan = { module, commit, startedAt, sources, partial: files.length > 0, kinds, mistakes, reached: Object.fromEntries(reached), tests, parts: parts.map(({ testFiles, only }) => ({ testFiles, only })), ...(redOnce.length && { redOnce }) };
   write(`${OUT}/plan.json`, planned);
   console.log(`${mistakes.length} mistakes in ${sources.length} files, ${seconds.size} test files, ${parts.length} parts`);
   parts.forEach((p, i) => console.log(`part ${i + 1}: weight ${Math.round(p.weight)}, ${p.testFiles.length} files${p.only ? `, ${p.only.length} of the mistakes` : ''}`));
@@ -151,15 +183,34 @@ function part(n: number) {
   const tests = path.resolve(OUT, `tests-${n}.json`);
   const picks = path.resolve(OUT, `picks-${n}.json`);
   write(tests, testFiles);
-  write(picks, planned.mistakes.filter((_, i) => !only || only.includes(i)).map((m) => m.key));
+  const picked = planned.mistakes.filter((_, i) => !only || only.includes(i));
+  write(picks, picked.map((m) => m.key));
   const report = `${OUT}/report-${n}.json`;
-  write(`${OUT}/stryker-${n}.json`, strykerSettings(planned.sources, report, `${OUT}/sandbox-${n}`, Number(process.env.MISTAKES_CONCURRENCY ?? 4)));
-  const run = spawnSync('npx', ['stryker', 'run', `${OUT}/stryker-${n}.json`], {
-    stdio: 'inherit',
-    env: { ...process.env, MISTAKES_TESTS: tests, MISTAKES_PICKS: picks },
-  });
+  const settings = strykerSettings(picked, planned.kinds, report, `${OUT}/sandbox-${n}`, Number(process.env.MISTAKES_CONCURRENCY ?? 4));
+  write(`${OUT}/stryker-${n}.json`, { ...settings, reporters: [...settings.reporters, 'tried'] });
+  const tried = path.resolve(OUT, `tried-${n}.jsonl`);
+  const log = path.resolve(OUT, `stryker-${n}.log`);
+  const stryker = () => {
+    fs.rmSync(tried, { force: true });
+    // Through `tee`: the log shows how far the part is while it runs, and the file names the red tests afterwards.
+    return spawnSync('bash', ['-c', 'set -o pipefail; npx stryker run "$0" 2>&1 | tee "$1"', `${OUT}/stryker-${n}.json`, log], {
+      stdio: 'inherit',
+      env: { ...process.env, MISTAKES_TESTS: tests, MISTAKES_PICKS: picks, MISTAKES_TRIED: tried },
+    });
+  };
+  let run = stryker();
+  let redOnce: string[] = [];
+  // Broken off in its first run, without any mistake: once more, for a test that fails now and then (#224). The plan of
+  // the mistakes is written down only after that run.
+  if (run.status !== 0 && !(fs.existsSync(tried) && fs.readFileSync(tried, 'utf8').includes('{"plan"'))) {
+    const said = stripVTControlCharacters(fs.readFileSync(log, 'utf8')).split('tests failed in the initial test run:')[1];
+    const names = [...(said?.split('ERROR')[0] ?? '').matchAll(/^\t(?!\t)(.+)$/gm)].map((m) => m[1]!.trim());
+    redOnce = (names.length ? names : ['its first run broke off, no test named']).map((name) => `part ${n}: ${name}`);
+    console.log(`Stryker broke off before any mistake: part ${n} starts once more. Red: ${redOnce.join('; ')}`);
+    run = stryker();
+  }
   if (run.status !== 0 || !fs.existsSync(report)) throw new Error(`Stryker broke off in part ${n}.`);
-  write(`${OUT}/part-${n}.json`, { part: n, seconds: (Date.now() - started) / 1000, report: json(report) });
+  write(`${OUT}/part-${n}.json`, { part: n, seconds: (Date.now() - started) / 1000, redOnce, report: json(report) });
 }
 
 function merge() {
@@ -167,10 +218,12 @@ function merge() {
   const found = planned.mistakes.map(() => ({ status: 'notReached' as Status, tests: new Set<number>(), unnamed: new Set<number>(), testFiles: new Set<string>() }));
   const tests: Result['tests'] = planned.tests;
   const parts: Result['parts'] = [];
+  const redOnce = [...(planned.redOnce ?? [])];
   for (const [i, { testFiles, only }] of planned.parts.entries()) {
     const file = `${OUT}/part-${i + 1}.json`;
     if (!fs.existsSync(file)) throw new Error(`Part ${i + 1} of ${planned.parts.length} has no result: the run broke off.`);
-    const { seconds, report }: { seconds: number; report: Report } = json(file);
+    const { seconds, report, redOnce: red }: { seconds: number; report: Report; redOnce?: string[] } = json(file);
+    redOnce.push(...(red ?? []));
     parts.push({ part: i + 1, seconds, testFiles });
     const { own, outcomes } = readReport(report, tests);
     const here = new Set(own.values());
@@ -212,6 +265,7 @@ function merge() {
     parts,
     tests,
     mistakes,
+    ...(redOnce.length && { redOnce }),
   };
   write(`${OUT}/result.json`, result);
   console.log(summary(result));

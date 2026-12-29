@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { stripVTControlCharacters } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { counts, groups, isComplete, isNoticed, match, place, readResult, summary, testName, type Result } from './mistakes/result.js';
 
@@ -101,6 +102,22 @@ function compare(first: Result, second: Result): number {
   return lost.length ? 1 : 0;
 }
 
+/** What a failed job of a run says went red, else the last lines of its log. */
+function whyFailed(job: number): string {
+  try {
+    const log = execFileSync('gh', ['api', `repos/{owner}/{repo}/actions/jobs/${job}/logs`], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    const lines = log.split('\n').map((l) => stripVTControlCharacters(l).replace(/^\S+Z /, ''));
+    const red = lines.filter((l) => l.startsWith('RED WITHOUT ANY MISTAKE'));
+    if (red.length) return red.join('\n');
+    const first = lines.findLastIndex((l) => l.includes('tests failed in the initial test run'));
+    if (first >= 0) return lines.slice(first, first + 12).join('\n');
+    const end = lines.findIndex((l) => l.startsWith('##[error]'));
+    return lines.slice(0, end < 0 ? lines.length : end + 1).slice(-15).join('\n');
+  } catch (err) {
+    return `Its log can't be read: ${(err as Error).message}`;
+  }
+}
+
 async function run(module: string, files: string[], out: string): Promise<number> {
   const folder = `src/server/${module}`;
   if (!fs.existsSync(folder)) throw new Error(`There is no module ${module} (no ${folder}).`);
@@ -175,7 +192,7 @@ async function run(module: string, files: string[], out: string): Promise<number
     }
     if (!id) throw new Error('GitHub started no run for the tag within three minutes.');
     console.log(`Run ${id} on GitHub. It may wait for another mistake run first.`);
-    let state: { status: string; conclusion: string; url: string; jobs: { name: string; conclusion: string }[] } | undefined;
+    let state: { status: string; conclusion: string; url: string; jobs: { databaseId: number; name: string; conclusion: string; url: string }[] } | undefined;
     let failures = 0;
     while (state?.status !== 'completed') {
       await sleep(30_000);
@@ -184,6 +201,12 @@ async function run(module: string, files: string[], out: string): Promise<number
         failures = 0;
       } catch (err) {
         if (++failures === 10) throw err;
+      }
+      const failed = state?.jobs.find((j) => /^(Plan|Part \d+)$/.test(j.name) && ['failure', 'timed_out'].includes(j.conclusion));
+      if (failed) {
+        // There is no result without it: GitHub stops the other parts (`fail-fast`), and nothing is left to wait for.
+        over = true;
+        throw new Error(`The run is red, there is no result: ${failed.name} failed.\n${whyFailed(failed.databaseId)}\n${failed.url}`);
       }
     }
     over = true;

@@ -49,7 +49,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     strategy:
-      fail-fast: false
+      fail-fast: true # one missing part means no result
       max-parallel: 12 # there are more parts than that; a machine that is done takes the next
       matrix:
         part: ${{ fromJSON(needs.plan.outputs.parts) }}
