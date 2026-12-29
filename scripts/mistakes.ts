@@ -88,6 +88,11 @@ async function run(module: string, files: string[], out: string): Promise<number
     if (!pushed) return;
     pushed = false;
     try {
+      sh('git', ['tag', '-d', tag]); // here only if a fetch of this repo took it while the run lasted
+    } catch {
+      // There is none.
+    }
+    try {
       sh('git', ['push', 'origin', `:refs/tags/${tag}`]);
       console.log(`Removed the tag ${tag} on GitHub.`);
     } catch (err) {
