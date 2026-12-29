@@ -100,14 +100,20 @@ describe('a server that cuts a jump short', () => {
     expect((await all(setId, id(1))).map((c) => c.text)).toEqual(['Comment 999', 'Comment 0']);
   });
 
-  it.each([30, 300])('by %i comments under "most reactions" changes nothing about what is chosen', async (short) => {
+  /** Of 2,000 comments the two with reactions are chosen, however much too early the jump to the oldest 1,000 begins. */
+  async function mostWithJumpCutShort(short: number) {
     const { selectionId, id } = await selection([
       { msgId: 1, comments: 2000, thread: { ...plain(2000, (i) => ({ reactions: i === 990 || i === 5 ? [9] : [] })), jumpShortfall: short } },
     ]);
     const { setId, set } = await t.fetchComments(selectionId, { choose: 'most', perPost: 2 });
     expect(await places(setId, id(1))).toEqual([990, 5]);
     expect(set.posts[0]).toMatchObject({ pool: 1000, total: 2000 });
-  });
+  }
+
+  it('under "most reactions" changes nothing about what is chosen', () => mostWithJumpCutShort(300));
+
+  // Cut short by little, the first page reaches into the oldest 1,000, so its places have to be put right.
+  it('by less than a page under "most reactions" keeps the places of the comments right', () => mostWithJumpCutShort(30));
 });
 
 describe('most reactions or replies', () => {
