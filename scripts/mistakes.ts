@@ -142,16 +142,17 @@ async function run(module: string, files: string[], out: string): Promise<number
   };
   let id: number | undefined;
   let over = false;
+  const byHand = `Look with: gh run list --workflow mistakes.yml --branch ${tag}\nand cancel what is there with: gh run cancel <id>`;
   // A run that nobody waits for would hold up the next mistake run: only one goes at a time.
   const cancelRun = () => {
     if (over) return;
     if (!id) {
-      console.log(`The number of the run isn't known yet. Look with: gh run list --workflow mistakes.yml --branch ${tag}\nand cancel what is there with: gh run cancel <id>`);
+      console.log(`The number of the run isn't known yet. ${byHand}`);
       return;
     }
     try {
       sh('gh', ['run', 'cancel', String(id)]);
-      console.log(`Cancelled run ${id} on GitHub.`);
+      console.log(`Asked GitHub to cancel run ${id}.`);
     } catch (err) {
       console.error(`COULD NOT CANCEL run ${id} on GitHub. Cancel it with: gh run cancel ${id}\n${(err as Error).message}`);
     }
@@ -198,6 +199,8 @@ async function run(module: string, files: string[], out: string): Promise<number
   } catch (err) {
     // Ctrl-C also ends the `git` or `gh` that is running, which throws before the signal is heard here.
     await sleep(100);
+    // Not cancelled here: `gh` may only have failed for a while, and the run still brings its result.
+    if (!over) console.error(id ? `Run ${id} goes on on GitHub. Cancel it with: gh run cancel ${id}` : `If GitHub started a run, it goes on. ${byHand}`);
     throw err;
   } finally {
     removeTag();

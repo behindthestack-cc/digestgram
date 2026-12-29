@@ -195,10 +195,11 @@ async function runStryker(picks: Planned[], newIds: string[], testFiles: string[
   });
   started(child);
   let cut = false;
+  // A timer for longer than 2 ** 31 - 1 ms (24 days) would go off at once.
   const timer = setTimeout(() => {
     cut = true;
     end(child);
-  }, seconds * 1000);
+  }, Math.min(seconds * 1000, 2 ** 31 - 1));
   const [code] = await once(child, 'exit');
   clearTimeout(timer);
   fs.closeSync(out);
@@ -332,8 +333,7 @@ export async function newTests(since: string, all: boolean, minutes: number): Pr
 
     // Stryker puts a counter on every mistake inside an instrumented place, not only on the picked one. A mistake that
     // spans lines, such as an emptied body, brings hundreds along and made tests several times slower.
-    const oneLine = (m: { location: { start: { line: number }; end: { line: number } } }) => m.location.start.line === m.location.end.line;
-    const inSources = sources.length ? await mistakesIn(sources, ORDER, oneLine) : [];
+    const inSources = sources.length ? await mistakesIn(sources, ORDER, (m) => m.location.start.line === m.location.end.line) : [];
     const mistakes = inSources.filter((m) => changed.lines.get(m.file)!.includes(m.line));
     const newIds = tests.filter((t) => added.has(t)).map((t) => `${t.file}#${t.name}`);
     const newFiles = new Set([...added.keys()].map((t) => t.file));
