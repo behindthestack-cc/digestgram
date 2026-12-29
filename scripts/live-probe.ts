@@ -41,16 +41,18 @@ async function main() {
   t = performance.now();
   const posts = await fetchPosts(described, { limit: cfg.crawl.postsPerChannel, sinceUnix });
   line(`ok in ${ms(t)}: ${posts.length} posts`);
-  if (posts.length) {
-    const newest = new Date(posts[0].date * 1000).toISOString().slice(0, 16);
-    const oldest = new Date(posts[posts.length - 1].date * 1000).toISOString().slice(0, 16);
+  const newestPost = posts[0];
+  const oldestPost = posts.at(-1);
+  if (newestPost && oldestPost) {
+    const newest = new Date(newestPost.date * 1000).toISOString().slice(0, 16);
+    const oldest = new Date(oldestPost.date * 1000).toISOString().slice(0, 16);
     const withLinks = posts.filter((p) => p.links.length > 0).length;
     const fwd = posts.filter((p) => p.isForward).length;
     const media = posts.filter((p) => p.hasMedia).length;
     const views = posts.map((p) => p.views).sort((a, b) => a - b);
     line(`  window ${oldest} … ${newest} (UTC)`);
     line(`  links=${withLinks} forwards=${fwd} media=${media} medianViews=${views[Math.floor(views.length / 2)] ?? 0}`);
-    line(`  sample: ${posts[0].text.replace(/\s+/g, ' ').slice(0, 110)}…`);
+    line(`  sample: ${newestPost.text.replace(/\s+/g, ' ').slice(0, 110)}…`);
   }
 
   head('prefilter (deterministic, stage 1)');
@@ -95,7 +97,7 @@ async function main() {
   line(`  kinds: ${[...kinds].map(([k, n]) => `${k}=${n}`).join(' ')}`);
   const rel = all.map((v) => v.relevance).sort((a, b) => a - b);
   const sig = all.map((v) => v.signal).sort((a, b) => a - b);
-  const q = (arr: number[], p: number) => (arr.length ? arr[Math.floor((arr.length - 1) * p)].toFixed(2) : '-');
+  const q = (arr: number[], p: number) => arr[Math.floor((arr.length - 1) * p)]?.toFixed(2) ?? '-';
   line(`  relevance p10/p50/p90 = ${q(rel, 0.1)}/${q(rel, 0.5)}/${q(rel, 0.9)}`);
   line(`  signal    p10/p50/p90 = ${q(sig, 0.1)}/${q(sig, 0.5)}/${q(sig, 0.9)}`);
   line(
@@ -104,8 +106,8 @@ async function main() {
   );
   const dropped = all.filter((v) => !v.keep);
   line(`  drop reasons: ${[...new Set(dropped.map((v) => v.reason ?? 'threshold'))].join(', ') || '-'}`);
-  if (keep.length) {
-    const best = [...outcome.verdicts.entries()].filter(([, v]) => v.keep).sort((a, b) => b[1].signal - a[1].signal)[0];
+  const best = [...outcome.verdicts.entries()].filter(([, v]) => v.keep).sort((a, b) => b[1].signal - a[1].signal)[0];
+  if (best) {
     const post = inputs.find((p) => p.key === best[0]);
     line(`  top signal ${best[1].signal.toFixed(2)} rel ${best[1].relevance.toFixed(2)} (${best[1].kind}): ${post?.text.replace(/\s+/g, ' ').slice(0, 100)}…`);
   }

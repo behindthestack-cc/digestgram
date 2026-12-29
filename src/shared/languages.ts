@@ -262,7 +262,8 @@ export function matchLanguageName(answer: string): LanguageMatch {
     });
     if (hit) found.push(code);
   }
-  if (found.length === 1) return { status: 'match', code: found[0] };
-  if (found.length === 0) return { status: 'unknown' };
+  const [first, ...others] = found;
+  if (!first) return { status: 'unknown' };
+  if (others.length === 0) return { status: 'match', code: first };
   return { status: 'ambiguous', codes: found };
 }

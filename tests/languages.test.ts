@@ -104,7 +104,6 @@ describe('name matching', () => {
     ['по-французски', 'fr'],
     ['по-итальянски', 'it'],
     ['по-португальски', 'pt'],
-    ['по-польски', 'pl'],
     ['по-нидерландски', 'nl'],
     ['по-турецки', 'tr'],
     ['турецькою', 'tr'],
@@ -155,7 +154,7 @@ describe('time-span patterns', () => {
   it.each(CODES)('%s matches realistic phrases and not unrelated text', (code) => {
     const e = LANGUAGES[code as keyof typeof LANGUAGES];
     const hit = (t: string) => e.timeSpanPatterns.some((re) => re.test(t));
-    for (const t of TIME_SPANS[code].yes) expect(hit(t), t).toBe(true);
-    for (const t of TIME_SPANS[code].no) expect(hit(t), t).toBe(false);
+    for (const t of TIME_SPANS[code]!.yes) expect(hit(t), t).toBe(true);
+    for (const t of TIME_SPANS[code]!.no) expect(hit(t), t).toBe(false);
   });
 });

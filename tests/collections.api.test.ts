@@ -105,7 +105,7 @@ describe('the posts of a selection', SLOW, () => {
       const all = await paged(url, 200);
       const [{ n }] = getDb()
         .prepare('SELECT count(*) AS n FROM selections s JOIN collection_posts p ON p.collection_id = s.collection_id WHERE s.id = ?')
-        .all(id) as { n: number }[];
+        .all(id) as [{ n: number }];
       expect(new Set(all.map(key)).size).toBe(n);
       expect(all).toHaveLength(n);
       expect(all.map((p) => p.date)).toEqual(all.map((p) => p.date).sort((a, b) => b - a));
