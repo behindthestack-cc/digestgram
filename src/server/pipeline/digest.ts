@@ -5,12 +5,13 @@ import { recorded, reconstructed, type DigestSnapshot, type Value } from '../sna
 import { paidUsage } from '../usage.js';
 import { appVersion } from '../version.js';
 import { errorMessage, formatUtc, readersAtOnce } from '../util.js';
+import { stopsAll } from '../failureWords.js';
 import { citedKeys } from '../db/cited.js';
 import { inTransaction } from '../db/parts.js';
 import { jevGaveNoAnswer, survivingPostIds } from '../db/selectionPosts.js';
 import { inTurns, slices, type Turns } from '../readers/turns.js';
 import { valueOf } from '../../shared/snapshotValue.js';
-import type { Id, LlmVerdict, PostRecord, Project, ReasoningEffort } from '../../shared/types.js';
+import type { Id, LlmVerdict, PostRecord, Project, ReasoningEffort, RunStats } from '../../shared/types.js';
 import { topicForProject, type BriefFields } from '../filter/brief.js';
 import { hasOwnRoom, inputBudget, writerRoom } from './digestLimits.js';
 import { mostOutputOf } from '../models/mostOutput.js';
@@ -220,6 +221,8 @@ export interface DigestJob {
   known?: Map<number, LlmVerdict>;
 }
 
+const markStopped = (stats: RunStats): void => void (stats.stopped = true);
+
 function* survivingPosts(selectionId: Id): Turns<PostRecord[]> {
   const ids = survivingPostIds(selectionId);
   yield;
@@ -278,6 +281,8 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
   // The models of `shape`, which its snapshot names: a refresh has those of the digest it repeats.
   const written = await writeDigest(writerInput, { model: cfg.llm.writerModel, temperature: cfg.llm.temperature }).catch((err: unknown) => {
     chargeFailedCall(err);
+    // What the readers said is kept, and the digest can be continued.
+    if (stopsAll(err)) ledger.count(markStopped);
     throw err;
   });
   ledger.chargeChat(1, written.usage);
@@ -473,7 +478,10 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled, known
   });
   if (cancelled?.()) return null;
   // A refused key or no credit would fail the writer too: the job ends here, with that reason.
-  if (stopped !== null) throw new Error(`Reading stopped: ${stopped}`);
+  if (stopped !== null) {
+    ledger.count(markStopped);
+    throw new Error(`Reading stopped: ${stopped}`);
+  }
   if (gaveUp) ledger.event('llm', 'warn', gaveUp);
 
   const read = survivors.map((p) => ({ ...p, llm: verdicts.get(p.id!) ?? null }));

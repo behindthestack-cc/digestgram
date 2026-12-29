@@ -6,8 +6,9 @@ import { Button, Stat, formatNumber, formatUsd } from '../ui';
 import { JobPage, type JobProps } from './JobPage';
 import { digestRows, fromBefore } from './digestRows';
 import { UnreadNote } from './UnreadNote';
+import { ContinueDigest, useContinuation } from './ContinueDigest';
 import { WRITING_PHASES } from '../../shared/runPhases';
-import type { RunPhase } from '../../shared/types';
+import type { RunPhase, RunStats } from '../../shared/types';
 
 const STEPS: Partial<Record<RunPhase, string>> = {
   queued: 'Starting.',
@@ -18,8 +19,12 @@ const STEPS: Partial<Record<RunPhase, string>> = {
   render: 'The document is put together.',
 };
 
+const costHint = (before: RunStats['continues']): string =>
+  before ? `For going on with this digest only. What it went on from cost ${formatUsd(before.costUsd)}.` : 'For writing this digest only.';
+
 export function DigestRun(props: JobProps) {
   const { run } = props;
+  const continuation = useContinuation(run);
   const tooLate = WRITING_PHASES.includes(run.phase);
   const f = run.stats.funnel;
   const rows = fromBefore(run.stats) ? [{ label: 'Read by the writer', value: f.postsInDigest, writer: true }] : digestRows(run.stats);
@@ -30,7 +35,12 @@ export function DigestRun(props: JobProps) {
       about="It writes from the posts a selection kept; Telegram isn’t used."
       step={`${STEPS[run.phase] ?? ''} ${tooLate ? 'It is too late to cancel.' : 'You can cancel until the writer starts.'}`}
       canCancel={!tooLate}
-      notice={<UnreadNote note={run.stats.reading?.note} />}
+      notice={
+        <>
+          <UnreadNote note={run.stats.reading?.note} />
+          <ContinueDigest run={run} continuation={continuation} />
+        </>
+      }
       result={
         run.digestId && !run.deleted?.includes('digest') ? (
           <Button variant="primary" onClick={() => (window.location.hash = `#/digest/${run.digestId}`)} icon={<BookOpen className="h-4 w-4" />}>
@@ -44,7 +54,7 @@ export function DigestRun(props: JobProps) {
           {rows.map((row) => (
             <Stat key={row.label} label={row.label} value={run.status === 'done' || !row.writer ? formatNumber(row.value) : '—'} />
           ))}
-          <Stat label="Cost" value={formatUsd(run.stats.cost.totalUsd)} hint="For writing this digest only." />
+          <Stat label="Cost" value={formatUsd(run.stats.cost.totalUsd)} hint={costHint(run.stats.continues)} />
         </>
       }
     />

@@ -389,6 +389,11 @@
       "count": 1
     }
   },
+  "src/server/pipeline/digestAgain.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "src/server/pipeline/oldSelection.ts": {
     "complexity": {
       "count": 1
@@ -440,11 +445,6 @@
     }
   },
   "src/server/refresh/chain.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/server/refresh/digestAgain.ts": {
     "complexity": {
       "count": 1
     }

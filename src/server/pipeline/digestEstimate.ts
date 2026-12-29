@@ -71,12 +71,14 @@ export const writerCost = (cfg: AppConfig, prices: EstimatePrices, length: Diges
 export function digestCost(
   cfg: AppConfig,
   prices: EstimatePrices,
-  { snapshot, length, instructions, room, posts }: {
+  { snapshot, length, instructions, room, posts, unread = posts }: {
     snapshot: DigestSnapshot;
     length: DigestLength;
     instructions: string | null;
     room: number;
     posts: PostRecord[];
+    /** Those the readers still have to read, where an earlier attempt read some. */
+    unread?: PostRecord[];
   },
 ): CostRange {
   if (posts.length === 0) return { costUsd: 0, costHighUsd: 0 };
@@ -85,8 +87,8 @@ export function digestCost(
   const written = writing(cfg, prices, length, input, room);
   if (written.costUsd === null || written.costHighUsd === null || !prices.reader) return UNPRICED;
   const task = digestReaderTask(snapshot);
-  const parts = digestParts(snapshot, readerPosts(posts));
+  const parts = digestParts(snapshot, readerPosts(unread));
   const sent = parts.reduce((n, part) => n + chatTokens(task.system) + chatTokens(task.user(part)), 0);
-  const read = (end: 'min' | 'max') => cost(prices.reader!, sent, posts.length * POST_TOKENS[end] + parts.length * PART_THINKING[end]);
+  const read = (end: 'min' | 'max') => cost(prices.reader!, sent, unread.length * POST_TOKENS[end] + parts.length * PART_THINKING[end]);
   return { costUsd: written.costUsd + read('min'), costHighUsd: written.costHighUsd + read('max') };
 }

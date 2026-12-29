@@ -24,6 +24,8 @@ export function followCost(runs: RunSummary[], choice: string, length: DigestLen
       if (choice !== DIGEST) return r.kind === 'question' && r.stats.promptId === choice ? r.stats.cost.totalUsd : 0;
       // Before the readers most posts were left unread: such a digest says nothing of what one costs now.
       if (!r.stats.reading) return 0;
+      // One that went on from a stopped digest paid only for the rest.
+      if (r.stats.continues) return 0;
       // A digest of another length costs something else.
       if ((r.stats.digestLength ?? DEFAULT_LENGTH) !== length) return 0;
       // A walk's chat cost is what its digest cost; its Jev cost is the selection's.
