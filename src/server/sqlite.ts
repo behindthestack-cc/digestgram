@@ -6,6 +6,10 @@ import type { Id } from '../shared/types.js';
 
 let db: DatabaseSync | null = null;
 let closedForGood = false;
+let readOnly = false;
+
+/** True once a script has opened the database read-only: nothing can be stored in it. */
+export const openedReadOnly = (): boolean => readOnly;
 
 const configuredFile = (): string => absolutePath(getConfig().storage.dbPath);
 
@@ -35,6 +39,7 @@ export function openReadOnlyDb(file: string): DatabaseSync {
   db?.close();
   db = null;
   db = openCurrentReadOnly(file);
+  readOnly = true;
   return db;
 }
 

@@ -117,6 +117,8 @@ describe('a digest’s check', () => {
       await t.settled();
       expect((await linked(id)).check.reading).toMatchObject({ note: 'stopped', read: 10, leftPosts: 50 });
       claude.play({ answers: [NONE_MATCHES] });
+      // The limit's time has passed.
+      (await import('../../src/server/models/usageStop.js')).clearUsage();
       await press(id);
       await t.settled();
       expect(postsSent(claude)).toBe(50);

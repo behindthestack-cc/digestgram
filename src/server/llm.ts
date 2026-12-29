@@ -2,6 +2,7 @@ import { effectiveEffort, globalEffort } from './appSettings.js';
 import { getConfig } from './config.js';
 import { claudeRefusal, moreTime, refusedRequest, whatHappened } from './failureWords.js';
 import { askClaudeCode, type ClaudeAllowance, type ClaudeEffort, type ClaudeFailure, type ClaudeReply, type ClaudeRequest, type UsageLimit } from './models/claudeCode.js';
+import { heldBack, noteReply } from './models/usageStop.js';
 import { openRouterKey } from './secrets.js';
 import { heldAtStop, unlessStopped } from './stop.js';
 import { moreRoom, timeToFill, type CutOff } from './outputLimit.js';
@@ -324,10 +325,27 @@ function claudeError(reply: Extract<ClaudeReply, { ok: false }>, name: string, l
   return error;
 }
 
+/** Throws where the usage stop or a reached limit lets no further request start. It costs nothing. */
+function unlessHeldBack(name: string): void {
+  const held = heldBack(name);
+  if (!held) return;
+  const error = new LlmError(held.words);
+  error.stopsAll = true;
+  error.inOwnWords = true;
+  error.usageLimit = held.limit;
+  throw error;
+}
+
 /** One run of Claude Code, as `repeated` counts sendings. */
 async function claudeOnce(asked: SubscriptionModel, request: Omit<ClaudeRequest, 'model' | 'timeoutMs'>, limit: TimeLimit, patience?: Patience): Promise<Sent> {
-  // A caller with patience can have ended its wait for a place.
-  const reply = await askClaudeCode({ ...request, model: asked.model, timeoutMs: limit.ms }, () => unlessGivenUp(patience));
+  // Looked at before it waits for a place, and again when it has one.
+  unlessHeldBack(asked.name);
+  const reply = await askClaudeCode({ ...request, model: asked.model, timeoutMs: limit.ms }, () => {
+    // A caller with patience can have ended its wait for a place.
+    unlessGivenUp(patience);
+    unlessHeldBack(asked.name);
+  });
+  noteReply(reply);
   if (reply.ok) return { answer: reply };
   const failure = claudeError(reply, asked.name, limit);
   if (!SENT_AGAIN.has(reply.failure)) throw failure;

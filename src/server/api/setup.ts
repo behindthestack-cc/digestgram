@@ -6,6 +6,7 @@ import { globalEffort, plannerEffort, readerEffort, reconcilerEffort, readGlobal
 import { getConfig, publicConfig } from '../config.js';
 import { listModels, verifyKey } from '../llm.js';
 import { askClaudeCode, claudeCodeInstall, type ClaudeFailure } from '../models/claudeCode.js';
+import { clearUsage, noteReply } from '../models/usageStop.js';
 import { getSecret, maskSecret, openRouterKey, setSecret, telegramCredentials } from '../secrets.js';
 import * as tg from '../telegram.js';
 import { errorMessage } from '../util.js';
@@ -67,6 +68,9 @@ export async function testClaudeCode(): Promise<ClaudeCodeStatus> {
   const before = await claudeCode();
   if (before.state !== 'untested') return before;
   const reply = await askClaudeCode({ system: 'Answer with the one word ok.', prompt: 'ok?', model: 'claude-haiku-5-5', timeoutMs: 60_000 });
+  // The test is never held back. One that isn't paid as extra usage says that the plan can be used again.
+  if (reply.ok && !reply.allowance?.paidExtra) clearUsage();
+  noteReply(reply);
   const { plan } = before;
   if (reply.ok) return { state: 'working', plan };
   if (reply.failure === 'not-installed') return { state: 'not-installed', plan };

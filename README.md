@@ -569,6 +569,10 @@ A long digest costs and takes more: one of 360 posts, at effort `medium`, cost $
 
 Prices are OpenRouter's and change.
 
+### The usage stop on the Claude subscription
+
+With the chat models on your Claude subscription (Settings, "Chat models"), Digestgram asks nothing further once 80% of your weekly usage limit is used, so that your own work with Claude has room. Settings shows the used share and when it resets; you can change the percentage or turn the stop off. A job that is stopped keeps what was read and says when the limit resets; it is never moved to OpenRouter. Up to 8 requests (twice `llm.maxConcurrency` in `config.yaml`) may be on their way when the stop comes, and they finish. A reached limit, also the 5-hour one, stops a job too, and where a plan goes on over its limit for money (paid extra usage), Digestgram keeps the answer that came and asks nothing more, with the stop turned off as well. Some of the requests that were on their way may then be paid. If you changed your plan, run the connection test on the Setup page. With the switch back on OpenRouter, the setting stays while something of your plan is known, because a continued digest and the missing parts of a question ask the models they began with. Work that needs only Jev goes on: walks, selections and the judging of comments.
+
 ## Versions and upgrading
 
 The app version lives in `package.json` (`version`) and is the one source of truth: it is printed in the startup line, shown in the footer of the navigation sidebar on every page (`GET /api/version` feeds it), used as the Telegram client's `appVersion`, and stamped on every new run and digest (the digest sidebar shows it next to the models and the cost; older runs and digests carry no stamp). Releases are tagged `vX.Y.Z` and published on GitHub with the notes from [`CHANGELOG.md`](CHANGELOG.md), which lists what changed in each version.

@@ -2,6 +2,7 @@
 
 import * as db from '../db.js';
 import { mustStillExist } from '../db/parts.js';
+import { refusedStart } from '../models/usageStop.js';
 import { survivorsOf, type DigestShape } from '../pipeline/digest.js';
 import { saidBefore, shapeAgain, startDigestRun } from '../pipeline/digestAgain.js';
 import { checkForDigest, digestCheckUsd } from '../scopeCheck/ofCriteria.js';
@@ -61,6 +62,8 @@ export async function beginDigest(chain: Chain, step: StoredStep, spec: SpecOf<'
     return { done: true };
   }
   const { cfg, shape, range } = await digestFor(selectionId, spec.snapshot, chain.projectId);
+  const held = refusedStart(shape.models.writer);
+  if (held) return { error: held };
   const earlier = step.runId ? db.getRun(step.runId) : null;
   const survivors = await survivorsOf(selectionId);
   // It can be deleted while they are read, and then nothing below says so in words.

@@ -23,6 +23,7 @@ import { evidenceOf } from './view.js';
 import { inTransaction } from '../db/parts.js';
 import { mostOutputOf } from '../models/mostOutput.js';
 import { onClaude } from '../models/roles.js';
+import { refusedStart } from '../models/usageStop.js';
 import { runJob, type RunLedger } from '../runs.js';
 import { askedComments, type ReaderPost } from '../readers/split.js';
 import { resolveOnly } from './only.js';
@@ -197,6 +198,8 @@ export type StartCheck = (runId: Id, selectionId: Id, asked: CheckAsked) => void
 export function startQuestion({ selectionId, request, snapshot, parts, stats, aboutComments }: Prepared, startCheck: StartCheck): StartQuestionResult {
   const from = startable(selectionId, request.comments);
   if (!from.ok) return from;
+  const held = refusedStart(valueOf(snapshot.models.reader));
+  if (held) return fail(held);
   const { selection, project } = from;
   const { runId, analysisId } = createQuestionRun({
     projectId: project.id,
@@ -328,6 +331,8 @@ export function startAnswerJob(analysisId: Id): StartAnswerResult {
   if (evidenceOf(analysisId).length > 0 && !openRouterKey()) return refuse(NO_KEY);
 
   const { snapshot: changed, stats } = toWriteWith(analysisId);
+  const held = evidenceOf(analysisId).length > 0 ? refusedStart(valueOf(changed.models.reconciler)) : null;
+  if (held) return refuse(held);
   const runId = createAnswerRun(analysisId, stats, changed);
   if (!runId) return refuse(BUSY, 409);
   runJob(runId, (ledger) => write(ledger, analysisId));

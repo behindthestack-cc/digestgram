@@ -12,6 +12,7 @@ import type {
   EffortChoice,
   GlobalSettings,
   ChatModels,
+  UsageStop,
   Id,
   PostRecord,
   Project,
@@ -128,6 +129,8 @@ export const api = {
   // global settings
   chatModels: () => request<ChatModels>('/api/settings/chat-models'),
   saveChatModels: (source: ChatModels['source']) => post<ChatModels>('/api/settings/chat-models', { source }),
+  usageStop: () => request<UsageStop>('/api/settings/usage-stop'),
+  saveUsageStop: (patch: Partial<Pick<UsageStop, 'on' | 'percent'>>) => post<UsageStop>('/api/settings/usage-stop', patch),
   settings: () => request<GlobalSettings>('/api/settings'),
   saveSettings: (patch: Partial<Record<'reasoningEffort' | 'plannerReasoningEffort' | 'readerReasoningEffort' | 'reconcilerReasoningEffort', EffortChoice | null>>) =>
     post<GlobalSettings>('/api/settings', patch),
