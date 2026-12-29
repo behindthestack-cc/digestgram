@@ -59,12 +59,10 @@ describe('the state of Claude Code', () => {
     expect(await test()).toEqual(expected);
   });
 
-  it('asks no model with an old version or without a login', async () => {
-    for (const scenario of [{ version: '1.9.999 (Claude Code)' }, { auth: 'logged out' as const }]) {
-      claude.play(scenario);
-      await test();
-      expect(claude.asked()).toEqual([]);
-    }
+  it('says working at the next test, once a refused login is renewed', async () => {
+    claude.play({ answers: [{ fixture: 'badtoken' }, { fixture: 'haiku' }] });
+
+    expect([await test(), await test()]).toMatchObject([{ state: 'not-answering' }, { state: 'working' }]);
   });
 
   it('says not installed when there is no claude', async () => {

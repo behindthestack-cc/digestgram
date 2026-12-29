@@ -90,10 +90,4 @@ describe('a request to Claude Code', () => {
     const [call] = claude.asked();
     expect(running(call!.pid)).toBe(false);
   });
-
-  it('answers requests in the order the scenario gives', async () => {
-    claude.play({ answers: [{ fixture: 'badtoken' }, { fixture: 'haiku' }] });
-
-    expect([await ask(), await ask()]).toEqual([{ ok: false, failure: 'refused' }, { ok: true, text: 'ok' }]);
-  });
 });
