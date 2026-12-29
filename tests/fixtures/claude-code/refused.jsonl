@@ -1,0 +1,9 @@
+{"type": "system", "subtype": "init", "tools": [], "mcp_servers": [], "model": "claude-haiku-5-5", "slash_commands": [], "apiKeySource": "none"}
+{"type": "system", "subtype": "api_retry", "attempt": 1, "max_retries": 10, "retry_delay_ms": 511, "error_status": null, "error": "unknown"}
+{"type": "system", "subtype": "api_retry", "attempt": 2, "max_retries": 10, "retry_delay_ms": 1136, "error_status": null, "error": "unknown"}
+{"type": "system", "subtype": "api_retry", "attempt": 3, "max_retries": 10, "retry_delay_ms": 2271, "error_status": null, "error": "unknown"}
+{"type": "system", "subtype": "api_retry", "attempt": 4, "max_retries": 10, "retry_delay_ms": 4260, "error_status": null, "error": "unknown"}
+{"type": "system", "subtype": "api_retry", "attempt": 5, "max_retries": 10, "retry_delay_ms": 9699, "error_status": null, "error": "unknown"}
+{"type": "system", "subtype": "api_retry", "attempt": 6, "max_retries": 10, "retry_delay_ms": 16295, "error_status": null, "error": "unknown"}
+{"type": "system", "subtype": "api_retry", "attempt": 7, "max_retries": 10, "retry_delay_ms": 37801, "error_status": null, "error": "unknown"}
+{"type": "system", "subtype": "api_retry", "attempt": 8, "max_retries": 10, "retry_delay_ms": 38817, "error_status": null, "error": "unknown"}

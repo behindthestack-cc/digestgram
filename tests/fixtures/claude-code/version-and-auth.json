@@ -1,0 +1,28 @@
+{
+ "version": "2.1.356 (Claude Code)",
+ "auth status, logged in": {
+  "exit": 0,
+  "loggedIn": true,
+  "authMethod": "claude.ai",
+  "apiProvider": "firstParty",
+  "subscriptionType": "pro",
+  "planTier": "pro"
+ },
+ "auth status, not logged in": {
+  "exit": 1,
+  "loggedIn": false,
+  "authMethod": "none",
+  "apiProvider": "firstParty"
+ },
+ "auth status, any token in CLAUDE_CODE_OAUTH_TOKEN": {
+  "exit": 0,
+  "loggedIn": true,
+  "authMethod": "oauth_token",
+  "apiProvider": "firstParty"
+ },
+ "unknown option": {
+  "exit": 1,
+  "stdout": "",
+  "stderr": "error: unknown option '--no-such-option'"
+ }
+}
