@@ -80,6 +80,22 @@ describe('a fetch with a key', () => {
     expect(comments[5]!.probabilities).toEqual({ stance: { oppose: 0.7 }, hostile: 0.9 });
   });
 
+  it('goes on while a limit of the Claude subscription is reached, because only Jev is asked', async () => {
+    const { switchChatModels } = await import('../../src/server/appSettings.js');
+    const { setSetting } = await import('../../src/server/db.js');
+    switchChatModels(true);
+    setSetting('usage:reached', JSON.stringify({ resetsAt: 1900000000 }));
+    try {
+      const { selectionId } = await selection([{ msgId: 1, comments: 1, thread: thread([person('[support] yes')]) }]);
+      const { run, set } = await t.fetchComments(selectionId);
+      expect(run.status, run.error).toBe('done');
+      expect(set.posts[0].reaction).toMatchObject({ judged: 1 });
+    } finally {
+      switchChatModels(false);
+      setSetting('usage:reached', null);
+    }
+  });
+
   it('says for comments in Russian how far the judgement was tried, and nothing for English ones', async () => {
     const setFor = async (...comments: object[]) =>
       (await t.fetchComments((await selection([{ msgId: 1, comments: comments.length, thread: thread(comments) }])).selectionId)).setId;

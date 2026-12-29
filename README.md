@@ -172,6 +172,10 @@ the real cost afterwards. On a collection of 5,496 posts, other criteria cost $0
 `typesafe/jev-1.16`, $0.08 estimated), and a digest of the 361 posts that were kept cost $0.19 and took
 about nine minutes. Prices are OpenRouter's and change.
 
+### The usage stop on the Claude subscription
+
+With the chat models on your Claude subscription (Settings, "Chat models"), Digestgram asks nothing further once 80% of your weekly usage limit is used, so that your own work with Claude has room. Settings shows the used share and when it resets; you can change the percentage or turn the stop off. A job that is stopped keeps what was read and says when the limit resets; it is never moved to OpenRouter. Up to 8 requests may be on their way when the stop comes, and they finish. A reached limit, also the 5-hour one, stops a job too, and where a plan goes on over its limit for money (paid extra usage), Digestgram keeps the answer that came and asks nothing more, with the stop turned off as well. Some of the requests that were on their way may then be paid. If you changed your plan, run the connection test on the Setup page. Work that needs only Jev goes on: walks, selections and the judging of comments.
+
 Because a repeated post can take the place of one that was dropped, changing a prefilter rule can let
 posts through even when you tighten it. For selections made before 0.5.0 that didn't store what Jev was
 asked, such a change asks Jev about every post that passes again. The form shows this before you start.
@@ -568,6 +572,10 @@ These are two runs, not a promise. What reading comments needs is in [Reading th
 A long digest costs and takes more: one of 360 posts, at effort `medium`, cost $0.23 (the app showed $0.10 to $0.42 before the start) and took about nine minutes, half of it proofreading, which now thinks no harder than low and so should be faster.
 
 Prices are OpenRouter's and change.
+
+### The usage stop on the Claude subscription
+
+With the chat models on your Claude subscription (Settings, "Chat models"), Digestgram asks nothing further once 80% of your weekly usage limit is used, so that your own work with Claude has room. Settings shows the used share and when it resets; you can change the percentage or turn the stop off. A job that is stopped keeps what was read and says when the limit resets; it is never moved to OpenRouter. Up to 8 requests may be on their way when the stop comes, and they finish. A reached limit, also the 5-hour one, stops a job too, and where a plan goes on over its limit for money (paid extra usage), Digestgram keeps the answer that came and asks nothing more, with the stop turned off as well. Some of the requests that were on their way may then be paid. If you changed your plan, run the connection test on the Setup page. Work that needs only Jev goes on: walks, selections and the judging of comments.
 
 ## Versions and upgrading
 

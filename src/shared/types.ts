@@ -38,6 +38,16 @@ export interface ChatModels {
   source: 'openrouter' | 'claude';
 }
 
+/** The usage stop as Settings shows it. */
+export interface UsageStop {
+  on: boolean;
+  percent: number;
+  /** The used share of the weekly limit, from 0 to 1; null while it isn't known. */
+  used: number | null;
+  /** Seconds since 1970. */
+  resetsAt: number | null;
+}
+
 export interface SetupStatus {
   telegram: TelegramStatus;
   openrouter: OpenRouterStatus;

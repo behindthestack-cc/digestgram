@@ -14,6 +14,7 @@ import { openRouterKey } from '../secrets.js';
 import { chatJson, repairFor } from '../structuredChat.js';
 import { chatJsonWithWriterLimit } from '../writerLimit.js';
 import { stopsAll } from '../failureWords.js';
+import { refusedStart } from '../models/usageStop.js';
 import { paidUsage, type Usage } from '../usage.js';
 import { errorMessage } from '../util.js';
 import { checkSchema, checkSections, writeSchema } from '../reconciler/check.js';
@@ -137,7 +138,9 @@ export async function startChangeAnswer(analysisId: Id, since?: Id): Promise<Sta
   const from = await loaded(analysisId, since);
   if (!from.ok) return from;
   if (!openRouterKey()) return { ok: false, error: 'No OpenRouter key is set, so no model can be asked. Add one on the Setup page.', status: 400 };
-  const { stats } = toWriteWith(analysisId);
+  const { stats, snapshot } = toWriteWith(analysisId);
+  const held = refusedStart(valueOf(snapshot.models.reconciler));
+  if (held) return { ok: false, error: held, status: 400 };
   stats.changeAnswer = true;
   const runId = createRun(analysisId, stats);
   if (!runId) return { ok: false, error: 'This question is being worked on right now.', status: 409 };

@@ -75,6 +75,7 @@ GET /api/selections/:id/question-form
 GET /api/selections/:id/scope-check-switch
 GET /api/settings
 GET /api/settings/chat-models
+GET /api/settings/usage-stop
 GET /api/setup/claude-code
 GET /api/status
 GET /api/telegram/search
@@ -136,6 +137,7 @@ POST /api/selections/:id/selections
 POST /api/selections/:id/trials
 POST /api/settings
 POST /api/settings/chat-models
+POST /api/settings/usage-stop
 POST /api/setup/claude-code/test
 POST /api/setup/openrouter
 POST /api/setup/openrouter/clear

@@ -278,7 +278,7 @@ export type ClaudeReply =
   /** `cutOff`: it was longer than its limit, and `text` is what had been written by then. */
   | { ok: true; text: string; usage: ClaudeUsage; cutOff?: true; allowance?: ClaudeAllowance }
   /** `status` is HTTP's, where the program says one. */
-  | { ok: false; failure: ClaudeFailure; status?: number; limit?: UsageLimit };
+  | { ok: false; failure: ClaudeFailure; status?: number; limit?: UsageLimit; allowance?: ClaudeAllowance };
 
 interface ClaudeUsage {
   inputTokens: number;
@@ -296,6 +296,8 @@ export interface ClaudeAllowance {
   weekResetsAt?: number;
   /** The request is paid as extra usage, in dollars. */
   paidExtra: boolean;
+  /** With `paidExtra`: the limit that is reached. */
+  reached?: UsageLimit;
 }
 
 export interface ClaudeRequest {
@@ -371,6 +373,8 @@ function read(seen: Seen, line: string): void {
   seen.cutOff ||= goesOn || seen.result?.api_error === 'max_output_tokens';
 }
 
+const limitOf = (limit: RateLimit | undefined): UsageLimit => ({ window: limit?.rateLimitType ?? undefined, resetsAt: limit?.resetsAt ?? undefined });
+
 /** A status such as `allowed_warning` or `rejected` says nothing here: only a result says that a limit is reached. */
 function allowanceOf(limit: RateLimit | undefined): { allowance?: ClaudeAllowance } {
   if (!limit) return {};
@@ -380,6 +384,7 @@ function allowanceOf(limit: RateLimit | undefined): { allowance?: ClaudeAllowanc
       ...(week?.utilization == null ? {} : { weekUsed: week.utilization }),
       ...(week?.resetsAt == null ? {} : { weekResetsAt: week.resetsAt }),
       paidExtra: limit.isUsingOverage === true,
+      ...(limit.isUsingOverage === true ? { reached: limitOf(limit) } : {}),
     },
   };
 }
@@ -412,7 +417,8 @@ function replyOf(seen: Seen, ended: Ended): ClaudeReply {
     ok: false,
     failure,
     ...(status ? { status } : {}),
-    ...(failure === 'usage-limit' ? { limit: { window: limit?.rateLimitType ?? undefined, resetsAt: limit?.resetsAt ?? undefined } } : {}),
+    ...(failure === 'usage-limit' ? { limit: limitOf(limit) } : {}),
+    ...allowanceOf(limit),
   };
 }
 

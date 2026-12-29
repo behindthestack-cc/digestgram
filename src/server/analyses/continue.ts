@@ -4,6 +4,7 @@
 import * as db from '../db.js';
 import { analysisSnapshot } from '../db/analyses.js';
 import { mustStillExist } from '../db/parts.js';
+import { refusedStart } from '../models/usageStop.js';
 import { refreshOfRun } from '../db/refresh.js';
 import { continuationOf } from '../db/runs.js';
 import { survivorsOf } from '../pipeline/digest.js';
@@ -74,6 +75,8 @@ export async function continueDigest(runId: Id): Promise<ContinueResult> {
   mustStillExist('selection', from.selectionId);
   const now = continuable(runId);
   if ('there' in now) return refuse(now.there);
+  const held = refusedStart(shape.models.writer);
+  if (held) return { ok: false, error: held, status: 400 };
   const known = saidBefore(from.analysisId, survivors);
   return {
     ok: true,

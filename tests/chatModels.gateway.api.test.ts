@@ -1,22 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { commentsApp } from './helpers/commentsApp.js';
 import { seedSelection } from './helpers/commentedSelection.js';
-import { claudeStandIn } from './helpers/claudeStandIn.js';
+import { ANY_ANSWER as ANSWER, claudeStandIn } from './helpers/claudeStandIn.js';
 import { appOf } from './helpers/appOf.js';
 
 /** Whole jobs through the real gateway (#176): `fetch` answers for OpenRouter, and the stand-in for Claude Code. */
-
-/** One answer that every chat role can read: each takes the fields it knows. */
-const ANSWER = JSON.stringify({
-  findings: [1, 2, 3].map((post) => ({ post, quote: 'about the harbour', translation: 'T', values: {} })),
-  items: [1, 2, 3].map((post) => ({ post, gist: 'The harbour.', topic: 'harbour', importance: 4 })),
-  words: ['harbour'],
-  groups: [],
-  ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`p${i}`, true])),
-  title: 'The harbour',
-  summary: 'What was said about the harbour.',
-  sections: [{ id: 'a', heading: 'A', blocks: [{ type: 'paragraph', text: 'The harbour.' }], title: 'A', statements: [{ text: 'The harbour.', findings: [1] }] }],
-});
 
 /** What was sent to OpenRouter apart from looking at its lists: the system prompt of a chat request, or “Jev”. */
 let sent: string[] = [];

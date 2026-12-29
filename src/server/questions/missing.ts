@@ -4,6 +4,7 @@
 import * as db from '../db.js';
 import { analysisSnapshotJson, commentsDeleted, createReadRun, storedAnalysis, type StoredAnalysis, type Piece } from '../db/questions.js';
 import { runJob } from '../runs.js';
+import { refusedStart } from '../models/usageStop.js';
 import { halfway, type ReaderPost } from '../readers/split.js';
 import { PARTS_NO_LONGER_FIT, partsWithPosts, postsAsked } from './posts.js';
 import { openRouterKey } from '../secrets.js';
@@ -71,6 +72,8 @@ export function startReadJob(analysisId: Id): StartReadResult {
   if (!got.ok) return got;
   if (!openRouterKey()) return { ok: false, error: NO_KEY, status: 400 };
   const { view } = got;
+  const held = refusedStart(view.reader);
+  if (held) return { ok: false, error: held, status: 400 };
   const { snapshot, parts } = got.missing;
   const work = workOf(got.missing);
   // With comments a post stands in the work once for each of its entries.

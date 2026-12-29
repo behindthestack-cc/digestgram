@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { UsageStopSettings } from './UsageStop';
 import { Button, Callout, Card, CardHeader, Spinner } from '../ui';
 import type { ChatModels } from '../../shared/types';
 import { CLAUDE_MODELS, onSubscription } from '../../shared/subscription';
@@ -65,6 +66,7 @@ export function ChatModelsCard() {
           see that it answers.
         </p>
         <p className="text-muted">A job that is running keeps the models it began with.</p>
+        {current?.source === 'claude' ? <UsageStopSettings /> : null}
       </div>
     </Card>
   );

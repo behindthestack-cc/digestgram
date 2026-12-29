@@ -8,6 +8,7 @@ import { checkForDigest } from '../scopeCheck/ofCriteria.js';
 import { digestReady, shapeDigest, windowEndOf, writeDigestFrom } from '../pipeline/digest.js';
 import { runJob } from '../runs.js';
 import { modelOf } from '../models/roles.js';
+import { refusedStart } from '../models/usageStop.js';
 import { recorded, reconstructed, unknown, type SelectionSnapshot, type Value } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
@@ -85,6 +86,8 @@ export function startDigestJob(selectionId: Id, requested?: unknown, modelMaxOut
   const cfg = getConfig();
   const length = requested ?? project.settings.digestLength ?? DEFAULT_LENGTH;
   const shape = shapeOfSelection(selectionId, selection, project, length, modelMaxOutput);
+  const held = refusedStart(shape.models.writer);
+  if (held) return { ok: false, error: held };
   if (requested !== undefined) rememberDigestLength(project.id, requested);
 
   const stats = statsOf(selection.collectionId, selectionId);

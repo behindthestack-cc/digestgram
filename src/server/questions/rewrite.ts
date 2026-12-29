@@ -6,6 +6,7 @@ import { createRewriteRun } from '../db/findings.js';
 import { evidenceOf } from './view.js';
 import { cannotCount, storedAnalysis } from '../db/questions.js';
 import { runJob } from '../runs.js';
+import { refusedStart } from '../models/usageStop.js';
 import { openRouterKey } from '../secrets.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Id } from '../../shared/types.js';
@@ -43,6 +44,8 @@ export function startRewriteJob(madeFromId: Id): StartRewriteResult {
   if (evidenceOf(madeFromId).length > 0 && !openRouterKey()) return refuse(NO_KEY);
 
   const { snapshot, stats } = toWriteWith(madeFromId);
+  const held = evidenceOf(madeFromId).length > 0 ? refusedStart(valueOf(snapshot.models.reconciler)) : null;
+  if (held) return refuse(held);
   // Counted of the original: the copy of a finished one isn't finished yet, so parts that no longer fit would leave it unknown.
   const origins = originMaterial(madeFromId, snapshot);
   const { runId, analysisId } = createRewriteRun({
