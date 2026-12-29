@@ -46,6 +46,9 @@ export interface Cost {
   most: number | null;
   /** What is expected, where that follows from the window; null when it doesn't. */
   expected: number | null;
+  /** The same in tokens of the Claude subscription; absent where nothing is asked there. */
+  mostTokens?: number;
+  expectedTokens?: number;
 }
 
 export interface PlanLine {

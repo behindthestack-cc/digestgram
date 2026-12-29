@@ -10,7 +10,7 @@ import { hasJudged } from '../db/scopeJudged.js';
 import { collectionRow } from '../combine/read.js';
 import { seedsOfCollection } from '../db/seedsOfCollection.js';
 import { costOfFetch } from '../comments/cost.js';
-import { digestCheckUsd } from '../scopeCheck/ofCriteria.js';
+import { digestCheckTokens, digestCheckUsd } from '../scopeCheck/ofCriteria.js';
 import { defaultsFor } from '../selections/source.js';
 import { requestSettings } from '../selections/question.js';
 import { parseAnalysisSnapshot, parseQuestionSnapshot, type SelectionSnapshot } from '../snapshot.js';
@@ -26,7 +26,7 @@ import { readRefresh, stateOf } from './chain.js';
 import { setRecordOf } from './commentChoice.js';
 import { digestFor } from './digestAgain.js';
 import { analysisSteps, numbered, ticksOf } from './labels.js';
-import { costFor, jevCosts, plus } from './prices.js';
+import { costFor, jevCosts, plus, tokenCost } from './prices.js';
 import { questionCost } from './questionAgain.js';
 import { about, assumedOf, FROM } from './recordedOr.js';
 import { newStep, type StepSpec, type StoredStep } from './types.js';
@@ -171,9 +171,12 @@ export async function planRefresh(collectionId: Id, choice: RefreshChoice): Prom
       }
       const s = a.snapshot ? parseAnalysisSnapshot(a.snapshot) : null;
       const again = await digestFor(id, s, row.projectId);
-      const { costUsd, costHighUsd } = again.range(db.listPosts(id, { stage: 'jev' }));
+      const { costUsd, costHighUsd, tokens = 0, tokensHigh = 0 } = again.range(db.listPosts(id, { stage: 'jev' }));
       const check = await digestCheckUsd(id, true);
-      add({ kind: 'digest', of: ofAnalysis, oldSelectionId: id, snapshot: s }, step, { most: plus(forAll(costHighUsd), check), expected: plus(forAll(costUsd), check) }, {
+      const checkTokens = await digestCheckTokens(id, true);
+      const times = Math.max(1, built.expected.times);
+      const cost = { most: plus(forAll(costHighUsd), check), expected: plus(forAll(costUsd), check), ...tokenCost(tokensHigh * times + checkTokens, tokens * times + checkTokens) };
+      add({ kind: 'digest', of: ofAnalysis, oldSelectionId: id, snapshot: s }, step, cost, {
         seconds: (oldRun('analysis_id', a.id, 'walk') ?? oldRun('analysis_id', a.id, 'digest'))?.seconds ?? null,
         telegram: '',
         ...(check ? { checkUsd: check } : {}),
@@ -183,6 +186,7 @@ export async function planRefresh(collectionId: Id, choice: RefreshChoice): Prom
   }
 
   const sum = (get: (c: Cost) => number | null) => lines.reduce<number | null>((n, l) => plus(n, get(l.cost)), 0);
+  const tokens = (get: (c: Cost) => number | undefined) => lines.reduce((n, l) => n + (get(l.cost) ?? 0), 0);
   const seeds = otherSeeds(seedsOfCollection(collectionId), project.seeds);
   const going = refreshIdsOf(collectionId).some((id) => {
     const refresh = readRefresh(id);
@@ -197,7 +201,7 @@ export async function planRefresh(collectionId: Id, choice: RefreshChoice): Prom
       choice,
       selections,
       lines,
-      total: { most: sum((c) => c.most), expected: sum((c) => c.expected), seconds: lines.reduce((n, l) => n + (l.seconds ?? 0), 0), untimed: lines.filter((l) => l.seconds === null).length },
+      total: { most: sum((c) => c.most), expected: sum((c) => c.expected), ...tokenCost(tokens((c) => c.mostTokens), tokens((c) => c.expectedTokens)), seconds: lines.reduce((n, l) => n + (l.seconds ?? 0), 0), untimed: lines.filter((l) => l.seconds === null).length },
       basis: built.basis,
       window: { fromMs: built.from, untilMs: now, perChannel: built.perChannel },
       missing: judged ? [...missing, NOT_JUDGED_AGAIN] : missing,

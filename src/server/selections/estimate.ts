@@ -17,12 +17,31 @@ import { requestSettings } from './question.js';
 import type { Source } from './source.js';
 import { heldAtStop } from '../stop.js';
 import { onSubscription } from '../../shared/subscription.js';
+import type { CostRange } from '../../shared/questionForm.js';
 
 /** Dollars per million tokens. */
 export interface Price {
   prompt: number;
   completion: number;
+  /** Dollars a request costs by itself; only a count of tokens has it. */
+  perRequest?: number;
 }
+
+/** What Claude Code adds of its own to each request: 500 to 700 tokens as tried. */
+const OWN_TOKENS = 600;
+
+/**
+ * A dollar a token for a model on the Claude subscription and nothing for any other: a function that
+ * prices a piece of work, run with this, counts the tokens it takes on the subscription (#179).
+ */
+export function tokenPrice(model: string): Price {
+  const here = onSubscription(model) ? 1 : 0;
+  return { prompt: here * 1_000_000, completion: here * 1_000_000, perRequest: here * OWN_TOKENS };
+}
+
+/** A range of dollars with the tokens counted beside it; unchanged where nothing is asked on the subscription. */
+export const withTokens = <T extends CostRange>(cost: T, { costUsd: low, costHighUsd: high }: CostRange): T =>
+  high ? { ...cost, tokens: Math.round(low!), tokensHigh: Math.round(high) } : cost;
 
 const PRICE_WAIT_MS = 5000;
 

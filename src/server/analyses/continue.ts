@@ -10,7 +10,7 @@ import { continuationOf } from '../db/runs.js';
 import { survivorsOf } from '../pipeline/digest.js';
 import { saidBefore, shapeAgain, startDigestRun } from '../pipeline/digestAgain.js';
 import { INTERRUPTED_MESSAGE } from '../runs.js';
-import { checkForDigest, digestCheckUsd } from '../scopeCheck/ofCriteria.js';
+import { checkForDigest, digestCheckTokens, digestCheckUsd } from '../scopeCheck/ofCriteria.js';
 import type { AnalysisSnapshot } from '../snapshot.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { Continuation } from '../../shared/continuation.js';
@@ -54,8 +54,10 @@ export async function continuationFor(runId: Id): Promise<Continuation> {
   const known = saidBefore(from.analysisId, survivors);
   const cost = again.range(survivors, survivors.filter((p) => !known.has(p.id!)));
   const check = await digestCheckUsd(from.selectionId);
+  const checkTokens = await digestCheckTokens(from.selectionId);
   const plus = (usd: number | null) => (usd === null || check === null ? null : usd + check);
-  return { costUsd: plus(cost.costUsd), costHighUsd: plus(cost.costHighUsd) };
+  const tokens = (n?: number) => (n ?? 0) + checkTokens;
+  return { costUsd: plus(cost.costUsd), costHighUsd: plus(cost.costHighUsd), ...(tokens(cost.tokensHigh) ? { tokens: tokens(cost.tokens), tokensHigh: tokens(cost.tokensHigh) } : {}) };
 }
 
 export type ContinueResult = { ok: true; runId: Id } | { ok: false; error: string; status: number };

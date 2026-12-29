@@ -90,6 +90,14 @@ describe('the page of a check', () => {
   });
 });
 
+describe('a larger sample on the Claude subscription', () => {
+  it('says before the start its tokens and how many posts the second model reads at most', () => {
+    const html = details(view(['fits', 'may_miss'], { larger: { selected: 360, leftOut: 3000, all: false, costUsd: 0.06, tokens: 912_000, readsUpTo: 300 } }));
+    expect(html).toContain('at most $0.06 · about 910,000 tokens on your Claude subscription');
+    expect(html).toContain('The second model reads at most 300 posts.');
+  });
+});
+
 describe('a check that a larger sample wouldn’t settle', () => {
   const sentence = 'A larger sample wouldn’t settle it: the second model is too often wrong about posts like these.';
   const reading = { model: 'm', read: 40, planned: 40, note: null, limited: false, costKnown: true, underPosts: 0, underRead: 0 };

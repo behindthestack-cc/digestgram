@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QuestionForm } from '../src/client/questions/QuestionForm.js';
-import { EstimateStart, type EstimateShown } from '../src/client/questions/EstimateStart.js';
+import { EstimateStart, costLabel, costWords, trialShown, type EstimateShown } from '../src/client/questions/EstimateStart.js';
 import { bodyOf, estimateBodyOf, forgetDraft, loadDraft, partCharsProblem, saveDraft, startingState } from '../src/client/questions/draft.js';
-import { withSuggested } from '../src/client/questions/SuggestColumns.js';
+import { SuggestColumns, withSuggested } from '../src/client/questions/SuggestColumns.js';
 import { newColumn } from '../src/client/questions/ColumnEditor.js';
 import type { QuestionFormData } from '../src/shared/questionForm.js';
 
@@ -162,6 +162,26 @@ describe('the estimate and the start', () => {
     expect(page).toContain('The price of test/reader isn’t known.');
     expect(page).toContain('Ask · price unknown');
     expect(page).not.toContain('$0');
+  });
+
+  it('says on the Claude subscription the tokens, and no price as unknown; a trial names its own', () => {
+    const onClaude = { ...estimate, costUsd: 0, costHighUsd: 0, tokens: 151_234, tokensHigh: 151_234, trial: { posts: 20, costUsd: 0, costHighUsd: 0, tokens: 9_000, tokensHigh: 21_000 } };
+    const shown = { estimate: onClaude, current: true, failed: null };
+    const page = show(shown);
+    expect(page).toContain('Ask · about 150,000 tokens on your Claude subscription');
+    expect(page).not.toContain('isn’t known');
+    expect(page).not.toContain('$');
+    expect(costLabel(trialShown(shown))).toBe('about 9,000 to 21,000 tokens on your Claude subscription');
+    expect(show({ ...shown, estimate: { ...onClaude, costUsd: 0.004, costHighUsd: 0.004 } })).toContain('Ask · under $0.01 · about 150,000 tokens on your Claude subscription');
+    // Where one of the models is OpenRouter's and has no price, such as in a digest that is continued.
+    expect(costWords(null, null, onClaude)).toBe('price unknown · about 150,000 tokens on your Claude subscription');
+  });
+
+  it('names no cent for suggested columns where they are asked on the Claude subscription', () => {
+    const page = (subscription: boolean) => renderToStaticMarkup(<SuggestColumns selectionId="sel_1" question="Who?" subscription={subscription} columns={[]} onChange={() => {}} />);
+    expect(page(false)).toContain('Usually for less than a cent. It sends your question and the selection’s criteria, no posts.');
+    expect(page(true)).toContain('It uses your Claude subscription. It sends your question');
+    expect(page(true)).not.toContain('cent.');
   });
 
   it('can still be started when the estimate failed', () => {

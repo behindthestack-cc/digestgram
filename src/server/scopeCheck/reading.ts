@@ -85,7 +85,9 @@ export function readerSettings(own?: string): ReaderSettings | null {
 
 const usdOf = (inputTokens: number, posts: number, price: Price, effort: ReaderSettings['effort']): number => {
   const output = effort === 'low' || effort === 'minimal' || effort === 'none' ? OUTPUT_TOKENS_PER_POST : UNMEASURED_OUTPUT_TOKENS;
-  return (BILLED_OVER_LISTED * (inputTokens * price.prompt + posts * output * price.completion)) / 1_000_000;
+  // A count of tokens isn't billed, so nothing is charged over it.
+  const billed = price.perRequest === undefined ? BILLED_OVER_LISTED : 1;
+  return (billed * (inputTokens * price.prompt + posts * output * price.completion)) / 1_000_000;
 };
 
 /** A post in a request, which holds no words of the question. Kept, for the form asks at each pause (#148). */
@@ -103,8 +105,8 @@ export function postTokens(post: Pick<GroupablePost, 'channel' | 'text'>): numbe
 export function readingUsd(posts: Pick<GroupablePost, 'channel' | 'text'>[], postQuestion: string, price: Price, postsPerRequest: number, effort: ReaderSettings['effort']): number {
   const overhead = roughTokens(readerPrompt([], readerQuestion(postQuestion)).system);
   const tokens = posts.reduce((n, p) => n + postTokens(p), 0);
-  const input = tokens + overhead * Math.ceil(posts.length / postsPerRequest);
-  return usdOf(input, posts.length, price, effort);
+  const requests = Math.ceil(posts.length / postsPerRequest);
+  return usdOf(tokens + overhead * requests, posts.length, price, effort) + requests * (price.perRequest ?? 0);
 }
 
 /** What is left of a check's limit for the reading; a sample the user asked for still keeps the third. */

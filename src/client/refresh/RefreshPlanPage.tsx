@@ -115,7 +115,8 @@ export function RefreshPlan({ id, preview, choice, onChoice, busy, error, onStar
           </p>
           {preview.lines.some((l) => !['walk', 'merge'].includes(l.kind)) ? (
             <p className="mt-1 text-[12.5px] text-muted">
-              The walk pays as it reads. Every step after it asks you first if it would cost more than shown, or if its price isn’t known.
+              The walk pays as it reads. Every step after it asks you first if it would cost more {preview.total.mostTokens ? 'dollars ' : ''}than shown, or if its price isn’t known
+              {preview.total.mostTokens ? ', but not if it takes more tokens' : ''}.
             </p>
           ) : null}
         </div>

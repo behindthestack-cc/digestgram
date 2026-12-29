@@ -11,7 +11,7 @@ import { amongAsked, chosenPosts, type KeptSelection } from './posts.js';
 import { saidIn, type Stage } from '../reconciler/prompt.js';
 import { atMostSteps, CHECK_MAX_TOKENS, checkSteps, MOST_CHECKED_SETS, requestsAtMost, type Evidence, type Material, type Request } from '../reconciler/requests.js';
 import type { OriginMaterial } from '../reconciler/origins.js';
-import { priceOf, type Price } from '../selections/estimate.js';
+import { priceOf, tokenPrice, withTokens, type Price } from '../selections/estimate.js';
 import { moreRoom } from '../outputLimit.js';
 import { LANGUAGES } from '../../shared/languages.js';
 import { countSides, sidesOfLetters } from '../../shared/commentSide.js';
@@ -181,7 +181,7 @@ const perComment = (end: End, measured: Measured | null): ((comment: EntryCommen
 };
 
 const costOf = (all: Sizes[], price: Price): number =>
-  all.reduce((sum, s) => sum + s.inputTokens * price.prompt + s.outputTokens * price.completion, 0) / 1_000_000;
+  all.reduce((sum, s) => sum + s.inputTokens * price.prompt + s.outputTokens * price.completion, 0) / 1_000_000 + all.length * (price.perRequest ?? 0);
 
 /** The letters repeated, for a text nobody has written yet: what it costs depends on its script. */
 const filled = (letters: string, length: number): string => letters.repeat(Math.ceil(length / letters.length)).slice(0, length);
@@ -296,11 +296,6 @@ function answerSize({ stage, system, user }: Request, findings: number, grouped:
   return { inputTokens: chatTokens(system) + chatTokens(user), outputTokens: Math.min(limit, thinking + written[stage]) };
 }
 
-interface Range {
-  low: number | null;
-  high: number | null;
-}
-
 /** What each of these requests would be given and write. */
 const answerSizesOf = (...of: Parameters<typeof sizing>): Answered[] => atOnce(sizing(...of));
 
@@ -309,20 +304,23 @@ function* sizing(requests: Request[], findings: number, snapshot: QuestionSnapsh
   return yield* eachOf(requests, (r) => ({ stage: r.stage, size: answerSize(r, findings, grouped, snapshot, end) }));
 }
 
+/** The prices that count the tokens of this question's requests on the subscription. */
+const tokenPrices = ({ models }: QuestionSnapshot): Prices => ({ reader: tokenPrice(must(valueOf(models.reader))), reconciler: tokenPrice(must(valueOf(models.reconciler))) });
+
 /** What asking the reconciler about these findings costs; nothing without a finding, unknown without a price. */
-export function answerCost(snapshot: QuestionSnapshot, findings: Evidence[], read: number, price: Price | null, origins?: OriginMaterial): Range {
-  if (findings.length === 0) return { low: 0, high: 0 };
-  if (!price) return { low: null, high: null };
-  const requests = expectedRequests(snapshot, findings, read, origins);
-  const at = (end: End) => costOf(answerSizesOf(requests, findings.length, snapshot, end).map((a) => a.size), price);
-  return { low: at('low'), high: at('high') };
+export function answerCost(snapshot: QuestionSnapshot, findings: Evidence[], read: number, price: Price | null, origins?: OriginMaterial): CostRange {
+  if (findings.length === 0) return { costUsd: 0, costHighUsd: 0 };
+  return requestsCost(snapshot, expectedRequests(snapshot, findings, read, origins), findings.length, price);
 }
 
 /** What just these requests cost, at the low and the high end. */
-export function requestsCost(snapshot: QuestionSnapshot, requests: Request[], findings: number, price: Price | null): Range {
-  if (!price) return { low: null, high: null };
-  const at = (end: End) => costOf(answerSizesOf(requests, findings, snapshot, end).map((a) => a.size), price);
-  return { low: at('low'), high: at('high') };
+export function requestsCost(snapshot: QuestionSnapshot, requests: Request[], findings: number, price: Price | null): CostRange {
+  const sizes = { low: answerSizesOf(requests, findings, snapshot, 'low'), high: answerSizesOf(requests, findings, snapshot, 'high') };
+  const range = (at: Price | null): CostRange => ({
+    costUsd: at && costOf(sizes.low.map((a) => a.size), at),
+    costHighUsd: at && costOf(sizes.high.map((a) => a.size), at),
+  });
+  return withTokens(range(price), range(tokenPrices(snapshot).reconciler));
 }
 
 interface Prices {
@@ -423,12 +421,9 @@ export function* estimating(
     ...(prices.reader ? [] : [must(valueOf(snapshot.models.reader))]),
     ...(prices.reconciler ? [] : [must(valueOf(snapshot.models.reconciler))]),
   ];
-  const cost = (end: End) =>
-    parts.length === 0
-      ? 0
-      : prices.reader && prices.reconciler
-        ? costOf(readers[end], prices.reader) + costOf(answer[end].map((a) => a.size), prices.reconciler)
-        : null;
+  const cost = (end: End, { reader, reconciler }: Prices) =>
+    parts.length === 0 ? 0 : reader && reconciler ? costOf(readers[end], reader) + costOf(answer[end].map((a) => a.size), reconciler) : null;
+  const range = (at: Prices): CostRange => ({ costUsd: cost('low', at), costHighUsd: cost('high', at) });
   const comments = snapshot.comments ? entriesFor(snapshot, posts).flatMap(askedOf) : [];
   const assumed = (end: End) =>
     assumedCount(posts.length, perPost(end, measured)) + assumedCount(comments.length, sum(comments.map(perComment(end, measured))) / comments.length);
@@ -441,8 +436,7 @@ export function* estimating(
   return {
     posts: posts.length,
     parts: parts.length,
-    costUsd: cost('low'),
-    costHighUsd: cost('high'),
+    ...withTokens(range(prices), range(tokenPrices(snapshot))),
     unpriced: parts.length === 0 ? [] : [...new Set(unpriced)],
     assumedFindings: assumed('low'),
     assumedFindingsHigh: assumed('high'),
@@ -467,22 +461,28 @@ function* costingWithKnown(
 ): Turns<CostRange> {
   const parts = givenParts ?? (yield* partsInSteps(snapshot, posts));
   const readers = yield* readerSizes(snapshot, parts, null);
-  function* at(end: End): Turns<number | null> {
+  function* sizesAt(end: End): Turns<Sizes[] | null> {
     const findings = [...known, ...(yield* assumedEvidence(snapshot, posts, perPost(end, null), perComment(end, null)))].map((f, i) => ({ ...f, number: i + 1 }));
-    const reading = parts.length === 0 ? 0 : prices.reader && costOf(readers[end], prices.reader);
-    const answering =
-      findings.length === 0 ? 0 : prices.reconciler && costOf((yield* sizing(yield* expecting(snapshot, findings, of.length, materialOf(snapshot, of)), findings.length, snapshot, end)).map((a) => a.size), prices.reconciler);
-    return reading === null || answering === null ? null : reading + answering;
+    if (findings.length === 0) return null;
+    return (yield* sizing(yield* expecting(snapshot, findings, of.length, materialOf(snapshot, of)), findings.length, snapshot, end)).map((a) => a.size);
   }
-  return { costUsd: yield* at('low'), costHighUsd: yield* at('high') };
+  const answers = { low: yield* sizesAt('low'), high: yield* sizesAt('high') };
+  const cost = (end: End, { reader, reconciler }: Prices): number | null => {
+    const reading = parts.length === 0 ? 0 : reader && costOf(readers[end], reader);
+    const answer = answers[end];
+    const answering = answer === null ? 0 : reconciler && costOf(answer, reconciler);
+    return reading === null || answering === null ? null : reading + answering;
+  };
+  const range = (at: Prices): CostRange => ({ costUsd: cost('low', at), costHighUsd: cost('high', at) });
+  return withTokens(range(prices), range(tokenPrices(snapshot)));
 }
 
 /** What a trial of these drawn posts costs: its readers alone, with no written answer. */
-export function trialEstimateOf(snapshot: QuestionSnapshot, drawn: ReaderPost[], price: Price | null): { posts: number; costUsd: number | null; costHighUsd: number | null } {
+export function trialEstimateOf(snapshot: QuestionSnapshot, drawn: ReaderPost[], price: Price | null): CostRange & { posts: number } {
   if (drawn.length === 0) return { posts: 0, costUsd: 0, costHighUsd: 0 };
-  const parts = questionParts(snapshot, drawn);
-  const readers = price && atOnce(readerSizes(snapshot, parts, null));
-  return { posts: drawn.length, costUsd: readers && costOf(readers.low, price), costHighUsd: readers && costOf(readers.high, price) };
+  const readers = atOnce(readerSizes(snapshot, questionParts(snapshot, drawn), null));
+  const range = (at: Price | null) => ({ costUsd: at && costOf(readers.low, at), costHighUsd: at && costOf(readers.high, at) });
+  return withTokens({ posts: drawn.length, ...range(price) }, range(tokenPrices(snapshot).reader));
 }
 
 function withoutComments(snapshot: QuestionSnapshot): QuestionSnapshot {
@@ -496,6 +496,8 @@ function commentedOf(all: ReaderPost[], { only, comments }: QuestionSnapshot): {
   const { offered, asked } = chosenPosts({ only, commentedIn: comments!.setId }, all);
   return { posts: asked.length, of: offered.length };
 }
+
+const rangeOf = ({ costUsd, costHighUsd, tokens, tokensHigh }: QuestionEstimate): CostRange => ({ costUsd, costHighUsd, ...(tokensHigh ? { tokens, tokensHigh } : {}) });
 
 /**
  * The price the form of a question shows. What is read of the database and the config is read before
@@ -516,7 +518,7 @@ export async function estimateQuestion(selectionId: Id, kept: KeptSelection, sna
   const estimate = await inTurns(estimating(snapshot, posts, prices, { measured, answer, concurrency }));
   const drawn = await inTurns(drawing(posts, draw, mixing));
   return {
-    ...(without ? { without: { costUsd: without.costUsd, costHighUsd: without.costHighUsd } } : {}),
+    ...(without ? { without: rangeOf(without) } : {}),
     ...(commented ? { commented } : {}),
     ...estimate,
     trial: trialEstimateOf(snapshot, drawn, prices.reader),

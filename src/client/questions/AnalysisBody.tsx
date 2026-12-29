@@ -25,7 +25,8 @@ import { NewsLine } from '../findingNews/NewsLine';
 import { NewsFilter, newsColumn } from '../findingNews/NewsFilter';
 import { useNews } from '../findingNews/useNews';
 import { RunLog } from '../runs/RunLog';
-import { costWords, expectedUsd } from './EstimateStart';
+import { costWords } from './EstimateStart';
+import { costSentence } from '../digests/LengthPicker';
 import { countWords } from '../../shared/words';
 import {
   commentsSentence,
@@ -473,7 +474,7 @@ function Table({
 /** What writing the answer again costs, as a part of a sentence. */
 function answerCostWords(cost: CostRange | null): string {
   if (!cost || cost.costUsd === null || cost.costHighUsd === null) return 'the price isn’t known';
-  return `the answer costs ${expectedUsd(cost.costUsd, cost.costHighUsd)}`;
+  return costSentence(cost, 'the answer');
 }
 
 /** Which posts weren't read, why, and how to have them read. While it runs, only the parts that failed: the others are still to come. */
@@ -521,8 +522,8 @@ function Unread({
           ) : null}
           {a.comments?.deleted ? null : (
             <>
-              <Button variant={a.readerRefused ? 'secondary' : 'primary'} size="sm" onClick={onRead} loading={busy} icon={<BookOpen className="h-3.5 w-3.5" />}>
-                Read the missing parts{cost === undefined ? '' : ` · ${costWords(cost?.costUsd ?? null, cost?.costHighUsd ?? null)}`}
+              <Button variant={a.readerRefused ? 'secondary' : 'primary'} size="sm" className="max-w-full text-left whitespace-normal!" onClick={onRead} loading={busy} icon={<BookOpen className="h-3.5 w-3.5" />}>
+                Read the missing parts{cost === undefined ? '' : ` · ${costWords(cost?.costUsd ?? null, cost?.costHighUsd ?? null, cost ?? {})}`}
               </Button>
               <p className="text-[12.5px]">
                 Only these posts are asked about, then the answer is written{a.answer ? ' again' : ''} from all findings, whose numbers can change.

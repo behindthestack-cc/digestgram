@@ -54,7 +54,7 @@ export function criteriaRequest(way: CriteriaWay, question: string, columns: Col
 
 /** The most the request can cost; null without a price. */
 export const criteriaUsd = (request: { system: string; user: string }, price: Price | null): number | null =>
-  price ? (roughTokens(request.system + request.user) * price.prompt + MAX_TOKENS * price.completion) / 1_000_000 : null;
+  price ? (roughTokens(request.system + request.user) * price.prompt + MAX_TOKENS * price.completion) / 1_000_000 + (price.perRequest ?? 0) : null;
 
 const SCRIPTS = [/\p{Script=Latin}/gu, /\p{Script=Cyrillic}/gu, /\p{Script=Arabic}/gu];
 /** The script most letters are written in; -1 where none of the three is. */

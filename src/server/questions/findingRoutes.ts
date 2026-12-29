@@ -35,7 +35,9 @@ export function registerFindings(app: FastifyInstance): void {
 
   app.get('/api/analyses/:id/rewrite', async (req, reply) => {
     const cost = await rewriteCost((req.params as { id: Id }).id);
-    return cost.ok ? reply.send({ costUsd: cost.costUsd, costHighUsd: cost.costHighUsd }) : fail(reply, 'Analysis not found.', 404);
+    if (!cost.ok) return fail(reply, 'Analysis not found.', 404);
+    const { ok: _, ...shown } = cost;
+    return reply.send(shown);
   });
 
   app.post('/api/analyses/:id/rewrite', async (req, reply) => {

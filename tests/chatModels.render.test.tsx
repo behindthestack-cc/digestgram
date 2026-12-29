@@ -2,6 +2,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ChatModelsCard } from '../src/client/settings/ChatModels.js';
 import type { ChatModels, UsageStop } from '../src/shared/types.js';
+import { SelectionView } from '../src/client/pages/Selection.js';
+import type { SelectionDetail } from '../src/shared/collections.js';
 import { mounted } from './helpers/mounted.js';
 
 /** The switch “Chat models” on the Settings page (#176). */
@@ -78,6 +80,22 @@ describe('the switch of the chat models on the Settings page', () => {
 
     await shown.click('Claude subscription');
     expect(shown.text()).toContain('Nobody is logged in.');
+    await shown.leave();
+  });
+});
+
+describe('where a selection offers a question', () => {
+  const selection = { id: 'sel_1', status: 'finished', createdAt: '2026-03-01T10:00:00.000Z', digests: [], snapshot: null, projectId: 'prj_1', projectName: 'Rock pools',
+    stages: { read: 20, droppedByPrefilter: 0, withoutAnswer: 0, droppedByJev: 8, kept: 12 },
+    collection: { id: 'col_1', name: null, status: 'finished', window: { hours: { value: 168 }, sinceUnix: { value: 1 } } } } as unknown as SelectionDetail;
+
+  it.each([
+    ['openrouter', 'It costs money.'],
+    ['claude', 'It uses your Claude subscription.'],
+  ] as const)('with the chat models on %s says “%s”', async (source, words) => {
+    vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === '/api/settings/chat-models' ? { source } : {}), { status: url === '/api/settings/chat-models' ? 200 : 404 }));
+    const shown = await mounted(<SelectionView selection={selection} />);
+    expect(shown.text()).toContain(`you get a table of quotes. ${words}`);
     await shown.leave();
   });
 });
