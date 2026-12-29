@@ -36,19 +36,21 @@ export function UsageStopSettings() {
         </label>
         <label className="flex items-center gap-2">
           at
-          <Input
-            key={percent}
-            type="number"
-            min={1}
-            max={100}
-            className="w-20"
-            defaultValue={percent}
-            disabled={!on}
-            onBlur={(e) => {
-              const typed = Number(e.target.value);
-              if (typed !== percent) save({ percent: typed });
-            }}
-          />
+          {/* The field fills what holds it. */}
+          <span className="w-20">
+            <Input
+              key={percent}
+              type="number"
+              min={1}
+              max={100}
+              defaultValue={percent}
+              disabled={!on}
+              onBlur={(e) => {
+                const typed = Number(e.target.value);
+                if (typed !== percent) save({ percent: typed });
+              }}
+            />
+          </span>
           % of the weekly limit
         </label>
       </div>
