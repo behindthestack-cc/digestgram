@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sampleSizes } from '../src/server/scopeCheck/sizes.js';
+import { sampleSizes } from '../../src/server/scopeCheck/sizes.js';
 
 /** How many posts a check asks, worked out before the first request (#145). */
 

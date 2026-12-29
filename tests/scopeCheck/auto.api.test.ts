@@ -1,18 +1,18 @@
 // The check that starts by itself (#148): one for ten pauses, never the same one again, and none where
 // it is switched off.
 
-import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
+import { scopeApp, type ScopeApp } from '../fixtures/scopeApp.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { numbersSentence, rareSentence } from '../src/shared/scopeCheckWords.js';
-import { appOf } from './helpers/appOf.js';
+import { numbersSentence, rareSentence } from '../../src/shared/scopeCheckWords.js';
+import { appOf } from '../helpers/appOf.js';
 
 let t: ScopeApp;
 beforeAll(async () => {
   t = await scopeApp(async () => {
-    const { registerProjects } = await import('../src/server/api/projects.js');
-    const { registerRuns } = await import('../src/server/api/runs.js');
-    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
-    const { registerDeletion } = await import('../src/server/api/deletion.js');
+    const { registerProjects } = await import('../../src/server/api/projects.js');
+    const { registerRuns } = await import('../../src/server/api/runs.js');
+    const { registerScopeChecks } = await import('../../src/server/scopeCheck/routes.js');
+    const { registerDeletion } = await import('../../src/server/api/deletion.js');
     return appOf(registerProjects, registerRuns, registerScopeChecks, registerDeletion);
   });
 });
@@ -165,14 +165,14 @@ describe('what the form is told about the check', () => {
     expect(await told(selectionId)).toEqual({ automatic: true, jevOff: false, limitUsd: 0.03, skipped: null });
     const off = await t.walked({}, { scopeCheck: { automatic: false } });
     expect(await told(off.selectionId)).toMatchObject({ automatic: false });
-    const { getConfig } = await import('../src/server/config.js');
+    const { getConfig } = await import('../../src/server/config.js');
     getConfig().jev.enabled = false;
     try {
       expect(await told(selectionId)).toMatchObject({ jevOff: true });
     } finally {
       getConfig().jev.enabled = true;
     }
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     getDb().prepare("UPDATE selections SET status = 'being_made' WHERE id = ?").run(off.selectionId);
     expect(await told(off.selectionId)).toMatchObject({ skipped: expect.stringContaining('being made') });
   });
@@ -227,7 +227,7 @@ describe('a project’s own values', () => {
 describe('a project’s own words', () => {
   it('are searched where the model gives none, and the check says so', async () => {
     const { selectionId } = await t.walked({}, { scopeCheck: { words: ['harbour'] } });
-    const llm = await import('../src/server/llm.js');
+    const llm = await import('../../src/server/llm.js');
     vi.mocked(llm.chat).mockRejectedValueOnce(new llm.LlmError('refused on purpose', 400));
     const { checkId } = (await auto(selectionId, 'Who speaks of the storm?')).body;
     await t.settled();

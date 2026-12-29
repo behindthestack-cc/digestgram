@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { staysOpen } from '../src/server/scopeCheck/settle.js';
-import { estimateStages, type StageGroup } from '../src/server/scopeCheck/secondStage.js';
-import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
+import { staysOpen } from '../../src/server/scopeCheck/settle.js';
+import { estimateStages, type StageGroup } from '../../src/server/scopeCheck/secondStage.js';
+import { DEFAULT_LIMITS } from '../../src/shared/scopeCheck.js';
 
 /** Whether the second model's mistakes keep a check open, whatever it reads (#151). */
 

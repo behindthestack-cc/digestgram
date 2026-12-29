@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { KnownPosts } from '../src/server/scopeCheck/estimate.js';
-import type { Answer } from '../src/server/scopeCheck/judged.js';
-import { BANDS, estimateStages, randoms, surelyMatching, type SaidBand, type StageGroup } from '../src/server/scopeCheck/secondStage.js';
-import { DEFAULT_LIMITS } from '../src/shared/scopeCheck.js';
+import type { KnownPosts } from '../../src/server/scopeCheck/estimate.js';
+import type { Answer } from '../../src/server/scopeCheck/judged.js';
+import { BANDS, estimateStages, randoms, surelyMatching, type SaidBand, type StageGroup } from '../../src/server/scopeCheck/secondStage.js';
+import { DEFAULT_LIMITS } from '../../src/shared/scopeCheck.js';
 
 /** What a person says of a left-out post, as the estimate takes it (#167). */
 

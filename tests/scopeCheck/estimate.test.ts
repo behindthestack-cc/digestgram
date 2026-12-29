@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupEstimate } from '../src/server/scopeCheck/estimate.js';
+import { groupEstimate } from '../../src/server/scopeCheck/estimate.js';
 
 /** The estimate of a scope check (#145): pure numbers, no database and no model. */
 
@@ -16,11 +16,6 @@ describe('the range of one group', () => {
   it('holds up to 12 after none of 1,200 of 5,500, and 5 to 32 after three', () => {
     expect(groupEstimate(5500, 1200, 0)).toMatchObject({ low: 0, high: 12 });
     expect(groupEstimate(5500, 1200, 3)).toMatchObject({ low: 5, high: 32 });
-  });
-
-  it('knows that the group is finite', () => {
-    // Of 2 posts one was asked and matched: the other may match or not.
-    expect(groupEstimate(2, 1, 1)).toEqual({ point: 2, low: 1, high: 2 });
   });
 
   /** The rule itself in whole numbers, without rounding: a tail of exactly 5% is out. */

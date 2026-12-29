@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BANDS, estimateStages, randoms, READER_FACTOR, READER_FALSE_YES, READER_MISSES } from '../src/server/scopeCheck/secondStage.js';
-import { DEFAULT_LIMITS, MATCHES_FROM } from '../src/shared/scopeCheck.js';
-import { bandedGroup, FAR, madeGroup, MEASURED_READER, NEAR, randomFrom, REAL_LEFT, seen, type MadePost, type Reader } from './helpers/madeUpChecks.js';
+import { BANDS, estimateStages, randoms, READER_FACTOR, READER_FALSE_YES, READER_MISSES } from '../../src/server/scopeCheck/secondStage.js';
+import { DEFAULT_LIMITS, MATCHES_FROM } from '../../src/shared/scopeCheck.js';
+import { bandedGroup, FAR, madeGroup, MEASURED_READER, NEAR, randomFrom, REAL_LEFT, seen, type MadePost, type Reader } from '../helpers/madeUpChecks.js';
 
 /**
  * The oracle for the check of a digest (#148): a whole made-up collection that Jev judged by the

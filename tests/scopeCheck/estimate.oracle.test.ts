@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { drawOrder, type SampledGroup } from '../src/server/scopeCheck/draw.js';
-import { groupEstimate, probabilityOf } from '../src/server/scopeCheck/estimate.js';
+import { drawOrder, type SampledGroup } from '../../src/server/scopeCheck/draw.js';
+import { groupEstimate, probabilityOf } from '../../src/server/scopeCheck/estimate.js';
 
 /**
  * The oracle for the estimate (#145): made-up groups with a known number of matching posts, drawn

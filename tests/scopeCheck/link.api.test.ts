@@ -1,20 +1,20 @@
 // The check of a question (#148): every start uses that of its pair or starts one beside itself, the
 // link stands beside the snapshot, and the analysis never waits for it.
 
-import { scopeApp, type ScopeApp } from './fixtures/scopeApp.js';
-import { unzip } from './helpers/unzip.js';
+import { scopeApp, type ScopeApp } from '../fixtures/scopeApp.js';
+import { unzip } from '../helpers/unzip.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { appOf } from './helpers/appOf.js';
+import { appOf } from '../helpers/appOf.js';
 
 let t: ScopeApp;
 beforeAll(async () => {
   t = await scopeApp(async () => {
-    const { registerQuestions } = await import('../src/server/questions/routes.js');
-    const { registerFollowUp } = await import('../src/server/questions/toSelectionRoutes.js');
-    const { registerPrompts } = await import('../src/server/api/prompts.js');
-    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
-    const { registerExport } = await import('../src/server/export/routes.js');
-    const { checkForRun } = await import('../src/server/scopeCheck/attach.js');
+    const { registerQuestions } = await import('../../src/server/questions/routes.js');
+    const { registerFollowUp } = await import('../../src/server/questions/toSelectionRoutes.js');
+    const { registerPrompts } = await import('../../src/server/api/prompts.js');
+    const { registerScopeChecks } = await import('../../src/server/scopeCheck/routes.js');
+    const { registerExport } = await import('../../src/server/export/routes.js');
+    const { checkForRun } = await import('../../src/server/scopeCheck/attach.js');
     return appOf(registerQuestions(checkForRun), registerFollowUp, registerPrompts, registerScopeChecks, registerExport);
   });
 });
@@ -106,7 +106,7 @@ describe('a question that starts', () => {
 
   it('says why where its check can’t be started, and is answered', async () => {
     const { selectionId } = await t.walked();
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     getDb().exec("CREATE TRIGGER broken BEFORE INSERT ON scope_checks BEGIN SELECT RAISE(ABORT, 'broken on purpose'); END");
     vi.spyOn(console, 'error').mockImplementationOnce(() => {});
     const res = await ask(selectionId, { question: 'Who speaks of the wall?' });
@@ -120,11 +120,11 @@ describe('a question that starts', () => {
     const { selectionId } = await t.walked();
     const { runId } = (await ask(selectionId, { question: 'Who speaks of the net?', scopeCheck: false })).body;
     await t.settled();
-    const { getDb } = await import('../src/server/sqlite.js');
+    const { getDb } = await import('../../src/server/sqlite.js');
     const forget = () => getDb().prepare('DELETE FROM checks_of_runs WHERE run_id = ?').run(runId);
     forget();
     const before = checks().length;
-    (await import('../src/server/scopeCheck/attach.js')).checkForRun(runId, selectionId, { question: 'Who speaks of the net?', columns: [], cited: false, off: false, aboutComments: false });
+    (await import('../../src/server/scopeCheck/attach.js')).checkForRun(runId, selectionId, { question: 'Who speaks of the net?', columns: [], cited: false, off: false, aboutComments: false });
     forget(); // as the deletion of its analysis does
     await new Promise((r) => setTimeout(r, 100));
     expect(checks()).toHaveLength(before);
@@ -135,8 +135,8 @@ describe('a question that starts', () => {
     const { selectionId } = await t.walked();
     const res = await ask(selectionId, { question: 'Who?', scopeCheck: false });
     await t.settled();
-    (await import('../src/server/sqlite.js')).getDb().prepare('UPDATE checks_of_runs SET why = NULL WHERE run_id = ?').run(res.body.runId);
-    (await import('../src/server/atStart.js')).failInterruptedRuns();
+    (await import('../../src/server/sqlite.js')).getDb().prepare('UPDATE checks_of_runs SET why = NULL WHERE run_id = ?').run(res.body.runId);
+    (await import('../../src/server/atStart.js')).failInterruptedRuns();
     expect((await linked(res.body.analysisId)).why).toBe('The server stopped before the check could start.');
   });
 
@@ -173,7 +173,7 @@ describe('a question that starts', () => {
     const res = await ask(selectionId, { question: 'Who speaks of the crane?' });
     await t.settled();
     const { id } = (await linked(res.body.analysisId)).check;
-    (await import('../src/server/sqlite.js')).getDb().prepare('DELETE FROM scope_checks WHERE id = ?').run(id);
+    (await import('../../src/server/sqlite.js')).getDb().prepare('DELETE FROM scope_checks WHERE id = ?').run(id);
     expect((await linked(res.body.analysisId)).check).toMatchObject({ id, status: 'done', measurement: { results: ['fits'] } });
   });
 
@@ -182,7 +182,7 @@ describe('a question that starts', () => {
     const release = t.gate.hold();
     const res = await ask(selectionId, { question: 'Who speaks of the net?' });
     await vi.waitFor(async () => expect((await linked(res.body.analysisId)).check).toMatchObject({ status: 'running' }));
-    const { failInterruptedRuns } = await import('../src/server/atStart.js');
+    const { failInterruptedRuns } = await import('../../src/server/atStart.js');
     failInterruptedRuns();
     expect((await linked(res.body.analysisId)).check).toMatchObject({ status: 'failed', error: expect.stringMatching(/server stopped/) });
     release();
@@ -198,7 +198,7 @@ describe('a question that starts without the form', () => {
     const id = await savedPrompt('Quay');
     const { projectId, selectionId } = await t.walked();
     const release = t.gate.hold();
-    const { startRun } = await import('../src/server/runNow.js');
+    const { startRun } = await import('../../src/server/runNow.js');
     const walk = await startRun(projectId, { thenRun: id });
     const questionRun = () => t.db.listRuns().find((r) => r.kind === 'question' && r.projectId === projectId);
     await vi.waitFor(() => expect(questionRun()?.status, t.db.getRun(walk.runId)!.error ?? '').toBe('done'), { timeout: 30_000 });
@@ -211,7 +211,7 @@ describe('a question that starts without the form', () => {
 
   /** A first answer whose readers cite the first post of each request. */
   async function answered(selectionId: string, question: string) {
-    const llm = await import('../src/server/llm.js');
+    const llm = await import('../../src/server/llm.js');
     const chat = vi.mocked(llm.chat).getMockImplementation()!;
     vi.mocked(llm.chat).mockImplementation(async (opts) => {
       const given = String(opts.system).includes('search words') ? undefined : (JSON.parse(opts.user) as { posts?: { post: number; text: string }[] }).posts;
@@ -268,7 +268,7 @@ describe('the method note of an export', () => {
     const { selectionId } = await t.walked();
     const res = await ask(selectionId, { question: 'Who speaks of the dredger?' });
     await t.settled();
-    (await import('../src/server/sqlite.js')).getDb().prepare('DELETE FROM checks_of_runs').run();
+    (await import('../../src/server/sqlite.js')).getDb().prepare('DELETE FROM checks_of_runs').run();
     expect(await methodOf(res.body.analysisId)).toContain('No check was made: the version of the app that made this result didn’t have one.');
   });
 });

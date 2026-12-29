@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { LinkedCheck } from '../src/shared/linkedCheck.js';
-import type { PromptEntry } from '../src/shared/prompts.js';
-import type { ScopeCheckView, ScopeEstimate } from '../src/shared/scopeCheck.js';
-import { unzip } from './helpers/unzip.js';
-import { commentsApp } from './helpers/commentsApp.js';
-import { seedSelection } from './helpers/commentedSelection.js';
-import { appOf } from './helpers/appOf.js';
+import type { LinkedCheck } from '../../src/shared/linkedCheck.js';
+import type { PromptEntry } from '../../src/shared/prompts.js';
+import type { ScopeCheckView, ScopeEstimate } from '../../src/shared/scopeCheck.js';
+import { unzip } from '../helpers/unzip.js';
+import { commentsApp } from '../helpers/commentsApp.js';
+import { seedSelection } from '../helpers/commentedSelection.js';
+import { appOf } from '../helpers/appOf.js';
 
 /**
  * A scope check looks at the posts of a selection and never at their comments (ADR 0004): the same
@@ -15,7 +15,7 @@ import { appOf } from './helpers/appOf.js';
 /** Everything that was sent to a model. */
 const sent = vi.hoisted(() => [] as { what: 'decide' | 'chat'; body: string }[]);
 
-vi.mock('../src/server/llm.js', async (original) => ({
+vi.mock('../../src/server/llm.js', async (original) => ({
   ...(await original<object>()),
   listModels: vi.fn(async () => ({ chat: [], decisions: [] })),
   decide: vi.fn(async (request: { state: { posts: { id: string; text: string }[] } }) => {
@@ -33,14 +33,14 @@ vi.mock('../src/server/llm.js', async (original) => ({
 let t: Awaited<ReturnType<typeof commentsApp>>;
 beforeAll(async () => {
   t = await commentsApp(async () => {
-    const { registerRuns } = await import('../src/server/api/runs.js');
-    const { registerQuestions } = await import('../src/server/questions/routes.js');
-    const { registerPrompts } = await import('../src/server/api/prompts.js');
-    const { registerScopeChecks } = await import('../src/server/scopeCheck/routes.js');
-    const { registerExport } = await import('../src/server/export/routes.js');
-    const { registerDeletion } = await import('../src/server/api/deletion.js');
-    const { registerComments } = await import('../src/server/comments/routes.js');
-    const { checkForRun } = await import('../src/server/scopeCheck/attach.js');
+    const { registerRuns } = await import('../../src/server/api/runs.js');
+    const { registerQuestions } = await import('../../src/server/questions/routes.js');
+    const { registerPrompts } = await import('../../src/server/api/prompts.js');
+    const { registerScopeChecks } = await import('../../src/server/scopeCheck/routes.js');
+    const { registerExport } = await import('../../src/server/export/routes.js');
+    const { registerDeletion } = await import('../../src/server/api/deletion.js');
+    const { registerComments } = await import('../../src/server/comments/routes.js');
+    const { checkForRun } = await import('../../src/server/scopeCheck/attach.js');
     return appOf(registerRuns, registerQuestions(checkForRun), registerPrompts, registerScopeChecks, registerExport, registerDeletion, registerComments);
   });
 });
@@ -89,7 +89,7 @@ const QUESTION = { question: 'What changes for the ferry?', columns: [{ name: 'W
 
 /** A check from nothing: what it says of the selection, and everything it sent. */
 async function check(selectionId: string) {
-  const db = await import('../src/server/db.js');
+  const db = await import('../../src/server/db.js');
   db.getDb().exec('DELETE FROM scope_check_posts; DELETE FROM scope_checks');
   sent.length = 0;
   const estimate = (await t.json<{ estimate: ScopeEstimate }>('POST', `/api/selections/${selectionId}/scope-checks/estimate`, QUESTION)).body.estimate;
@@ -111,10 +111,10 @@ async function check(selectionId: string) {
 describe('a scope check of a selection whose posts have comments', () => {
   it('has the same groups, sizes, sample and requests as without them, and sends no word of a comment', async () => {
     const { selectionId } = await selection();
-    (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+    (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
     const without = await check(selectionId);
     const fetched = await t.fetchComments(selectionId);
-    const db = await import('../src/server/db.js');
+    const db = await import('../../src/server/db.js');
     expect(Number(db.getDb().prepare('SELECT count(*) AS n FROM comments WHERE set_id = ?').get(fetched.setId)!.n)).toBeGreaterThan(100);
     const with_ = await check(selectionId);
     expect(with_).toEqual(without);
@@ -146,7 +146,7 @@ describe('the check that starts by itself beside a question with comments (#148)
   let selectionId: string;
   let setId: string;
   beforeAll(async () => {
-    (await import('../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
+    (await import('../../src/server/secrets.js')).setSecret('llm.apiKey', 'sk-or-invented-test-key-000000000000');
     ({ selectionId } = await selection('pier_notes', '9200'));
     ({ setId } = await t.fetchComments(selectionId));
     await t.json('POST', '/api/scope-check/settings', { automatic: true });
@@ -205,7 +205,7 @@ describe('the check that starts by itself beside a question with comments (#148)
   it('goes with the selection, its comments and its questions', async () => {
     const { list: _, token } = (await t.json<{ list: object; token: string }>('GET', `/api/selections/${selectionId}/deletion`)).body;
     expect((await t.json('DELETE', `/api/selections/${selectionId}`, { token })).status).toBe(200);
-    const db = await import('../src/server/db.js');
+    const db = await import('../../src/server/db.js');
     for (const table of ['scope_checks', 'checks_of_runs', 'comment_sets', 'analyses'])
       expect(db.getDb().prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n, table).toBe(0);
   });
