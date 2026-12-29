@@ -229,6 +229,17 @@ describe('a digest', () => {
     const found = (await t.call('POST', `/api/selections/${selectionId}/scope-checks/find`, { question: 'harbour life', columns: [] })).body;
     expect(found).toEqual({ check: null, matches: false });
   });
+
+  it('says why it has none where the selection was chosen by hand from findings, and where to make a check', async () => {
+    const { selectionId } = await t.walked();
+    const { getDb } = await import('../../src/server/sqlite.js');
+    // As the snapshot of such a selection records it.
+    const recorded = { selectionId: 'sel_x', analysisId: 'ana_x', question: 'q', chosen: 'marked', filter: '', filterWords: '', findings: 1, posts: 1, withoutPost: 0, excludedLeftOut: 0 };
+    getDb().prepare("UPDATE selections SET snapshot = json_set(snapshot, '$.version', 3, '$.startedFrom', json(?)) WHERE id = ?").run(JSON.stringify({ origin: 'recorded', recorded }), selectionId);
+    t.gate.reset();
+    expect(await linked(await digest(selectionId))).toMatchObject({ check: null, why: expect.stringMatching(/chosen from findings.*Make a check of the selection the findings came from\./) });
+    expect(t.gate.asks).toEqual([]);
+  });
 });
 
 describe('the way out of a bad check of criteria', () => {
