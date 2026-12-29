@@ -96,6 +96,11 @@ describe('lookup panel', () => {
     expect(html).toContain('Planner spend');
     expect(html).toContain('$0.05');
   });
+  it('links a source that has no excerpt, by its address where it has no title either', () => {
+    const sources = [{ url: 'https://example.com/untitled', title: '', content: '' }];
+    const html = renderToStaticMarkup(<LookupPanel lookup={{ ...LOOKUP, sources }} spendUsd={0} />);
+    expect(html).toMatch(/href="https:\/\/example\.com\/untitled"[^>]*>https:\/\/example\.com\/untitled</);
+  });
   it('says when Telegram is not connected', () => {
     const html = renderToStaticMarkup(
       <LookupPanel

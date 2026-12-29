@@ -32,6 +32,8 @@ asks(async () => {
 
 /** The requests to a model, as the id each was made with. */
 let models: string[] = [];
+/** Those that asked for the web search, the only tool a request can get. */
+let searched: string[] = [];
 /** Runs once, at the next list of models, which the start of a job asks for. */
 let atListing: (() => void) | null = null;
 
@@ -47,6 +49,7 @@ beforeAll(() => {
   const chat = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
     models.push(opts.model);
+    if (opts.webSearch) searched.push(opts.model);
     return chat({ ...opts, model: standingFor(opts) });
   });
   const list = vi.mocked(llm.listModels).getMockImplementation()!;
@@ -254,13 +257,15 @@ const roles: [string, string[], Job][] = [
 ];
 
 describe('with the switch on the Claude subscription', () => {
-  it.each(roles)('asks %s with its Claude model', async (_name, expected, prepared) => {
+  it.each(roles)('asks %s with its Claude model', async (role, expected, prepared) => {
     switchChatModels(false);
     const job = await prepared();
     switchChatModels(true);
     models = [];
+    searched = [];
     await job();
     switchChatModels(false);
     expect(models.filter((model, i) => model !== models[i - 1])).toEqual(expected);
+    expect(searched).toEqual(role === 'the planner’s lookup' ? [SONNET] : []);
   });
 });
