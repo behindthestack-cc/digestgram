@@ -277,17 +277,19 @@ describe('the estimate of a question', () => {
     expect(await priceIn('auto')).toBeGreaterThan(0.99 * (await priceIn('ru')));
   });
 
-  it('names the posts’ language for a supplied question also where the caller hasn’t looked for it', async () => {
+  it('answers in the posts’ language where the project is set to it while a supplied question is prepared', async () => {
     const id = await walked('russian');
     const { SUPPLIED } = await import('../src/server/questions/supplied.js');
-    const { parseQuestion } = await import('../src/server/questions/request.js');
-    const { snapshotFor } = await import('../src/server/questions/snapshotFor.js');
-    const { valueOf } = await import('../src/shared/snapshotValue.js');
     const { question, columns } = SUPPLIED[0]!.values;
-    const parsed = parseQuestion({ question, columns, language: 'auto' });
-    if (!parsed.ok) throw new Error(parsed.error);
     const project = db.getProject(db.selectionRecord(id)!.projectId)!;
-    expect(valueOf(snapshotFor(parsed.question, project, id).language)).toBe('Russian, the language most of the posts are written in');
+    const models = await llm.listModels();
+    vi.mocked(llm.listModels).mockImplementationOnce(async () => {
+      await call('PATCH', `/api/projects/${project.id}`, { settings: { ...project.settings, language: 'auto' } });
+      return models;
+    });
+    const { analysisId } = await ask(id, { question, columns });
+    const { body } = await call<{ form: QuestionFormData }>('GET', `/api/selections/${id}/question-form?from=${analysisId}`);
+    expect(body.form.from!.languageName).toBe('Russian, the language most of the posts are written in');
   });
 
   it('counts a check only where findings may be put together: never for those of one post', async () => {

@@ -418,7 +418,7 @@ describe('a reader that answers badly', () => {
       for (let chunk = events.stream().read(); chunk !== null; chunk = events.stream().read()) sent += String(chunk);
       (events.raw.res as unknown as { req: { emit(e: string): void } }).req.emit('close');
       expect(sent).toMatch(/was cut off after 22 characters with 1 finding begun; it is halved/);
-      expect(sent).toMatch(/it is asked once more with more room/);
+      expect(sent).toMatch(/\(post \d+ of it\) was cut off after 22 characters with 1 finding begun; it is asked once more with more room/);
     } finally {
       vi.mocked(llm.chat).mockImplementation(real);
     }

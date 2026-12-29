@@ -98,7 +98,6 @@ export function reconcilerNow(model: string | undefined) {
   };
 }
 
-/** 5 where posts have origins, else 4 where comments are read, else 3. */
 function versionOf(origins: unknown, comments: unknown): 3 | 4 | 5 {
   if (origins) return 5;
   return comments ? 4 : 3;

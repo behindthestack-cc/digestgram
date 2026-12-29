@@ -136,7 +136,6 @@ function quoteFields(found: Source['found'], quote: string, said: (text: string)
     readerQuote: typeof found?.readerQuote === 'string' ? said(found.readerQuote) : null,
     quoteStart: found?.start ?? null,
     quoteEnd: found?.end ?? null,
-    verified: found?.verified ?? false,
   };
 }
 
@@ -156,6 +155,7 @@ function* rowOf(given: unknown, asked: Asked, finderOf: Finder): Generator<void,
       postId: post?.postId ?? null,
       ...quoteFields(found, quote, said),
       translation: said(translation),
+      verified: found?.verified ?? false,
       reason: reasonOf(source),
       values: valuesOf(asked.columns, item.values).map((v) => ({ value: said(v.value), ...(v.said === undefined ? {} : { said: said(v.said) }) })),
       ...(comment ? { commentMsgId: comment.msgId, ...(comment.side ? { side: comment.side } : {}) } : {}),

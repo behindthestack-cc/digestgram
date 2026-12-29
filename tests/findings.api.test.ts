@@ -407,7 +407,7 @@ describe('writing the answer again', () => {
     const refused = await rewrite(analysisId);
     free();
     await waitForRun(db, read.body.runId);
-    expect(refused.status).toBe(409);
+    expect([refused.status, refused.body.error]).toEqual([409, 'This question is being worked on right now.']);
   });
 
   it('needs no key where no finding is left to write from, for a first answer and another', async () => {

@@ -14,7 +14,7 @@ import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import type { CommentAuthor, FindingView } from '../../shared/questions.js';
 import { commentsByMsg, commentUrl } from '../db/commentEntries.js';
-import type { TrialStatus, TrialView } from '../../shared/trials.js';
+import type { TrialPost, TrialStatus, TrialView } from '../../shared/trials.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import { drawing, otherDraw } from './draw.js';
 import { trialEstimateOf } from './estimate.js';
@@ -94,7 +94,7 @@ type Trial = NonNullable<ReturnType<typeof trialRecord>>;
 type TrialRow = Trial['parts'][number]['rows'][number] & { part: number };
 
 /** What a finding says of its post; nothing where the post is gone. */
-const ofPost = (post?: ReturnType<typeof trialPosts> extends Map<number, infer P> ? P : never): Pick<FindingView, 'channelId' | 'postId' | 'channel' | 'date' | 'url'> => ({
+const ofPost = (post?: TrialPost): Pick<FindingView, 'channelId' | 'postId' | 'channel' | 'date' | 'url'> => ({
   channelId: post?.channelId ?? null,
   postId: post?.postId ?? null,
   channel: post?.channel ?? null,
@@ -103,7 +103,7 @@ const ofPost = (post?: ReturnType<typeof trialPosts> extends Map<number, infer P
 });
 
 /** A stored row as the table shows it, with the texts it was quoted from. */
-function findingOf(r: TrialRow, i: number, posts: ReturnType<typeof trialPosts>, comments: ReturnType<typeof commentsByMsg>): StoredFinding {
+function findingOf(r: TrialRow, i: number, posts: Map<number, TrialPost>, comments: ReturnType<typeof commentsByMsg>): StoredFinding {
   const post = r.postId === null ? undefined : posts.get(r.postId);
   const commentOf = (msgId: number | null | undefined) => comments.get(`${r.postId}:${msgId}`);
   const comment = commentOf(r.commentMsgId);
