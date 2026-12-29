@@ -11,15 +11,24 @@ import { claudeStandIn } from './helpers/claudeStandIn.js';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'digestgram-cheap-judge-'));
 const config = path.join(dir, 'config.yaml');
 let claude: ReturnType<typeof claudeStandIn>;
-let openRouter: http.Server;
-const asked: string[] = [];
+/** The requests to a chat model of OpenRouter. */
+let chatted = 0;
+const MODELS = [
+  { id: 'test/dear', pricing: { prompt: '0.001', completion: '0.001' } },
+  { id: 'test/free', pricing: { prompt: '0', completion: '0' } },
+  // What OpenRouter gives for a model that picks another one.
+  { id: 'test/picks', pricing: { prompt: '-1', completion: '-1' } },
+  { id: 'test/unpriced' },
+];
+const openRouter = http.createServer((req, res) => {
+  res.setHeader('content-type', 'application/json');
+  if (req.url!.startsWith('/models')) return res.end(JSON.stringify({ data: MODELS }));
+  if (req.url !== '/chat/completions') return res.writeHead(404).end('{}');
+  chatted++;
+  res.end(JSON.stringify({ model: 'test/free', choices: [{ message: { content: '{"p0":false}' }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 10, cost: 0 } }));
+});
 
 beforeAll(async () => {
-  openRouter = http.createServer((req, res) => {
-    asked.push(req.url!);
-    res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify({ data: [{ id: 'test/dear', pricing: { prompt: '0.001', completion: '0.001' } }] }));
-  });
   await new Promise<void>((done) => openRouter.listen(0, '127.0.0.1', done));
   const real = fs.readFileSync(path.join(process.cwd(), 'config', 'config.yaml'), 'utf8');
   fs.writeFileSync(
@@ -69,15 +78,17 @@ function cheapJudge(model: string, out: string): Promise<{ code: number; said: s
 
 describe('the limit in dollars of the measurement of a second reader', () => {
   it.each([
-    ['asks a model of the Claude subscription, which costs nothing', 'claude-subscription/claude-sonnet-5-5', 0, 'Paid $0.00000', 1],
-    ['refuses a model of OpenRouter that could break it', 'test/dear', 1, 'That could break the limit.', 0],
+    ['asks a model of the Claude subscription, which costs nothing', 'claude-subscription/claude-sonnet-5-5', 0, 'Paid $0.00000 (0.000000 per post), 0 unusable.', { claude: 1, openRouter: 0 }],
+    ['asks a free model of OpenRouter', 'test/free', 0, 'Paid $0.00000 (0.000000 per post), 0 unusable.', { claude: 0, openRouter: 1 }],
+    ['refuses a model of OpenRouter that could break it', 'test/dear', 1, 'That could break the limit.', { claude: 0, openRouter: 0 }],
+    ['refuses one whose price isn’t fixed', 'test/picks', 1, 'OpenRouter gives no price for test/picks.', { claude: 0, openRouter: 0 }],
+    ['refuses one that is listed without a price', 'test/unpriced', 1, 'OpenRouter gives no price for test/unpriced.', { claude: 0, openRouter: 0 }],
   ])('%s', async (_name, model, code, says, requests) => {
     claude.play({ answers: [{ fixture: 'haiku', text: '{"p0":false}' }] });
-    asked.length = 0;
+    chatted = 0;
     const out = fs.mkdtempSync(path.join(dir, 'out-'));
     const got = await cheapJudge(model, out);
     expect(got).toMatchObject({ code, said: expect.stringContaining(says) });
-    expect(claude.asked()).toHaveLength(requests);
-    expect(asked.filter((url) => url.includes('chat'))).toEqual([]);
+    expect({ claude: claude.asked().length, openRouter: chatted }).toEqual(requests);
   });
 });
