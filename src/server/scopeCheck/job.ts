@@ -17,7 +17,7 @@ import { costOfRequests, roughTokens, type Price } from '../selections/estimate.
 import { appVersion } from '../version.js';
 import { mapPool } from '../util.js';
 import { changesOf, fromFindingsOf } from '../../shared/madeFrom.js';
-import { madeAgain, type ScopeEstimate, type ScopeGroup, type ScopeLimits } from '../../shared/scopeCheck.js';
+import { type ScopeEstimate, type ScopeGroup, type ScopeLimits } from '../../shared/scopeCheck.js';
 import { MAX_MATCHES } from '../../shared/scopeSearch.js';
 import { MAX_DRAW } from '../../shared/trials.js';
 import { countWords } from '../../shared/words.js';
@@ -32,7 +32,7 @@ import { buildCheckRequest, makePostQuestion, parseCheckAnswers, SCOPE_WORDING }
 import type { CheckRequest } from './request.js';
 import { jevLimit, sampleSizes } from './sizes.js';
 import { isMeasured, unjudgedMeasurement } from './view.js';
-import { leftOf, readingBudget, readingUsd, readUnclear, UNPRICED_POSTS, type StoredReading } from './reading.js';
+import { budgetOf, keepLeft, leftOf, readingUsd, readUnclear, unread, UNPRICED_POSTS } from './reading.js';
 import type { ReaderSettings } from '../filter/secondReader.js';
 import { scopeValues } from './values.js';
 
@@ -193,7 +193,8 @@ function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatP
   const lost = lostOf(base, known);
   const settled = new Set([...known.keys(), ...lost.keys()]);
   const requests = costFunction(selection.collectionId, ordered, postQuestion, cfg, price, settled);
-  const jevUsd = jevLimit(limitUsd);
+  const spending = goingOn(stopped, limited);
+  const jevUsd = jevLimit(spending.leftUsd ?? limitUsd);
   const search = planSearch(earlier, request, postQuestion, groups, seed, chatPrice, jevUsd, own.words);
   const auto = sampleSizes(groups.selected.length, groups.leftOut.length, requests.cost, jevUsd - search.suggestionUsd, own);
   const sizes = sizesOf(groups, request, base, limited, auto);
@@ -210,13 +211,13 @@ function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatP
     perPost: (n) => alike.cost(0, n),
     sampleUsd: requests.cost(sizes.selected, sizes.leftOut),
     jevUsd,
-    limited,
+    limited: spending.limited,
   });
   return {
     limits,
     limitUsd,
     reader,
-    collectionId: selection.collectionId, projectId: selection.projectId, columns: request.columns, madeQuestion, postQuestion, key, cfg, groups, seed, ordered, sizes, ...goingOn(stopped, limited), known, requests,
+    collectionId: selection.collectionId, projectId: selection.projectId, columns: request.columns, madeQuestion, postQuestion, key, cfg, groups, seed, ordered, sizes, ...spending, known, requests,
     search: { ...search, places: costs.places },
     lost,
     searchUsd: costs.usd,
@@ -237,7 +238,7 @@ function there(selectionId: Id, key: string, request: CheckRequest): CheckRecord
       (c) =>
         covers(c, request) &&
         // Jev's answers are there already, so only what the second model has left is asked.
-        !(c.reading && madeAgain(JSON.parse(c.reading) as StoredReading) && reader()) &&
+        !(unread(c) && reader()) &&
         c.status === 'done' &&
         isMeasured(c),
     ) ?? null
@@ -317,7 +318,7 @@ function readingAtMost(p: Planned, spentUsd: number): { posts: number; usd: numb
   if (!settings || sampled.length === 0) return { posts: 0, usd: 0 };
   if (!p.readerPrice) return { posts: Math.min(sampled.length, UNPRICED_POSTS), usd: null };
   const all = readingUsd(sampled, p.postQuestion, p.readerPrice, settings.postsPerRequest, settings.effort);
-  const usd = Math.min(all, p.leftUsd === undefined ? readingBudget(spentUsd, p.limited, p.limitUsd) : Math.max(0, p.leftUsd - spentUsd));
+  const usd = Math.min(all, budgetOf({ ...p, spentUsd }));
   return { posts: Math.floor((sampled.length * usd) / all), usd };
 }
 
@@ -409,6 +410,8 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): P
   let why = '';
   let underWay = 0;
   let spentUsd = search.costUsd;
+  const keep = () => p.leftUsd !== undefined && keepLeft(checkId, p.leftUsd - spentUsd);
+  keep();
   let dearestUsd = 0;
   let limitReached = false;
   let refused = false;
@@ -445,6 +448,7 @@ async function ask(ledger: RunLedger, checkId: Id, p: Planned, auto: boolean): P
         failure: probability === null ? REFUSED : null,
       })),
     );
+    keep();
     ledger.event('jev', 'info', `Jev batch ${i + 1}/${batches.length}: ${batch.length} posts answered`);
     ledger.checkpoint();
   };

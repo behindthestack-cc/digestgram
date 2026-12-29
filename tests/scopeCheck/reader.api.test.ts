@@ -17,7 +17,7 @@ beforeAll(async () => {
 beforeEach(() => t.gate.reset());
 
 const question = { question: 'What is said about the harbour wall?', columns: [{ name: 'claim', description: 'what is claimed' }] };
-const start = async (selectionId: string) => (await t.call('POST', `/api/selections/${selectionId}/scope-checks`, question)).body as { checkId: string; runId: string };
+const start = async (selectionId: string, more: object = {}) => (await t.call('POST', `/api/selections/${selectionId}/scope-checks`, { ...question, ...more })).body as { checkId: string; runId: string };
 const view = async (id: string) => (await t.call('GET', `/api/scope-checks/${id}`)).body.check;
 const asked = (kind: string) => t.gate.asks.filter((a) => a.kind === kind).length;
 /** The second model answers its first request, then refuses with this status. */
@@ -94,7 +94,7 @@ describe('the second model of a question’s check', () => {
     const { selectionId } = await t.walked();
     t.gate.reset();
     refuseAfterFirst(402);
-    await t.call('POST', `/api/selections/${selectionId}/scope-checks`, { ...question, selected: 40, leftOut: 20 });
+    await start(selectionId, { selected: 40, leftOut: 20 });
     await t.settled();
     t.gate.reset();
     const next = await start(selectionId);
@@ -123,19 +123,57 @@ describe('the second model of a question’s check', () => {
     expect(spent.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(CHECK_LIMIT_USD);
   });
 
+  /** A check that found more matches than it may ask about, whose second model stopped with this much left. */
+  const stoppedBeforeAllMatches = async (selectionId: string, leftUsd: number) => {
+    const words = { words: ['match'], commonToo: ['match'] };
+    t.gate.reset();
+    // The second request is dear, while those beside it are refused.
+    t.gate.readerPlan = (n) => (n === 1 ? {} : n === 2 ? { usd: CHECK_LIMIT_USD - leftUsd - (asked('jev') + 1) * 0.0001, waitMs: 100 } : { status: 402 });
+    const first = await start(selectionId, { ...words, selected: 40, leftOut: 20 });
+    await t.settled();
+    expect((await view(first.checkId)).reading.leftUsd).toBeCloseTo(leftUsd, 10);
+    t.gate.reset();
+    return { first, again: () => start(selectionId, words) };
+  };
+
+  it('the next attempt asks Jev about further matches only within what is left', async () => {
+    const { selectionId } = await t.walked({ dropped: 300, missed: 160 });
+    const { first, again } = await stoppedBeforeAllMatches(selectionId, 0.000001);
+    const next = await again();
+    await t.settled();
+    expect(next.checkId).not.toBe(first.checkId);
+    expect(t.gate.asks).toEqual([]);
+  });
+
+  it('an attempt cancelled while Jev was asked has spent its part of the limit too', async () => {
+    const { selectionId } = await t.walked({ dropped: 300, missed: 160 });
+    const { first, again } = await stoppedBeforeAllMatches(selectionId, 0.02);
+    const release = t.gate.hold();
+    const cut = await again();
+    await vi.waitFor(() => expect(asked('jev')).toBeGreaterThan(0), { timeout: 10_000 });
+    (await import('../../src/server/runs.js')).cancelRun(cut.runId);
+    release();
+    await t.settled();
+    expect(await view(cut.checkId)).toMatchObject({ status: 'cancelled' });
+    const last = await again();
+    await t.settled();
+    const spent = await Promise.all([first, cut, last].map(async (c) => (await view(c.checkId)).costUsd as number));
+    expect(spent[1]).toBeGreaterThan(0);
+    expect((await view(last.checkId)).reading.leftUsd).toBeCloseTo(CHECK_LIMIT_USD - spent.reduce((a, b) => a + b, 0), 10);
+  });
+
   it('with nothing left the same start makes no request, and a larger sample can still be started', async () => {
     const { selectionId } = await t.walked();
     t.gate.reset();
     // The second request costs more than the whole limit while those beside it are refused.
     t.gate.readerPlan = (n) => (n === 1 ? {} : n === 2 ? { usd: 2 * CHECK_LIMIT_USD, waitMs: 100 } : { status: 402 });
-    const small = { ...question, selected: 40, leftOut: 20 };
-    const first = (await t.call('POST', `/api/selections/${selectionId}/scope-checks`, small)).body;
+    const first = await start(selectionId, { selected: 40, leftOut: 20 });
     await t.settled();
     expect((await view(first.checkId)).reading).toMatchObject({ note: 'stopped', leftUsd: 0 });
     t.gate.reset();
     expect((await start(selectionId)).checkId).toBe(first.checkId);
     expect(t.gate.asks).toEqual([]);
-    const larger = (await t.call('POST', `/api/selections/${selectionId}/scope-checks`, { ...question, selected: 70, leftOut: 40 })).body;
+    const larger = await start(selectionId, { selected: 70, leftOut: 40 });
     await t.settled();
     expect(larger.checkId).not.toBe(first.checkId);
     expect(asked('reader')).toBeGreaterThan(0);

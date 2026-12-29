@@ -10,7 +10,7 @@ import type { RunLedger } from '../runs.js';
 import { roughTokens, type Price } from '../selections/estimate.js';
 import { chunk, mapPool } from '../util.js';
 import { countWords } from '../../shared/words.js';
-import { CHECK_LIMIT_USD } from '../../shared/scopeCheck.js';
+import { CHECK_LIMIT_USD, madeAgain } from '../../shared/scopeCheck.js';
 import { readerQuestion } from './question.js';
 import { BANDS, bandOf, isUnclear, planReading, type StageGroup } from './secondStage.js';
 
@@ -46,6 +46,13 @@ export interface StoredReading {
 
 /** What earlier attempts at a check left of its limit; undefined where it didn't stop. */
 export const leftOf = (check: Pick<CheckRecord, 'reading'>): number | undefined => (check.reading ? (JSON.parse(check.reading) as StoredReading).leftUsd : undefined);
+
+/** Whether a check is one that the same start makes again. */
+export const unread = (check: Pick<CheckRecord, 'reading'>): boolean => !!check.reading && madeAgain(JSON.parse(check.reading) as StoredReading);
+
+/** Kept while Jev is asked, so that an attempt that is cut short before the reading has spent its part too. */
+export const keepLeft = (checkId: string, leftUsd: number): void =>
+  saveReading(checkId, { planned: 0, limited: false, costKnown: true, note: 'stopped', leftUsd: Math.max(0, leftUsd) } satisfies StoredReading);
 
 /** Whether a failed request means that the next ones fail too, so that the rest can be read once its cause is gone. */
 const stoppedReading = (request: ReaderRequest | undefined): boolean => !!request?.error && (request.stopsAll || request.status === 429 || request.noAnswer === 'not_connected');
@@ -200,10 +207,7 @@ export interface Asking {
  * Asks about the posts, and after each request compares what was really charged with what is left.
  * The first request goes alone: nothing is charged before it, so nothing says what one costs.
  */
-export async function askReader(
-  posts: ReaderPost[],
-  { question, settings, budgetUsd, cancelled, onRequest }: Asking,
-): Promise<Asked> {
+export async function askReader(posts: ReaderPost[], { question, settings, budgetUsd, cancelled, onRequest }: Asking): Promise<Asked> {
   const batches = chunk(posts, settings.postsPerRequest);
   let spent = 0;
   let underWay = 0;
@@ -282,7 +286,7 @@ function noteOf({ answered, stopped, halted, why }: Asked, goesOn: boolean): Sto
 }
 
 /** What this reading may cost: of an attempt that goes on, only what the earlier ones left. */
-const budgetOf = ({ spentUsd, limited, limitUsd, leftUsd }: ReadingJob): number =>
+export const budgetOf = ({ spentUsd, limited, limitUsd, leftUsd }: Pick<ReadingJob, 'spentUsd' | 'limited' | 'limitUsd' | 'leftUsd'>): number =>
   leftUsd === undefined ? readingBudget(spentUsd, limited, limitUsd) : Math.max(0, leftUsd - spentUsd);
 
 /** Stores and charges what one request of the second model brought. */
@@ -308,7 +312,7 @@ export async function readUnclear(ledger: RunLedger, job: ReadingJob): Promise<v
   const rows = checkPosts(checkId);
   const before = rows.filter((r) => r.reader !== null).length;
   const choice = choosePosts(check, rows, byId, { budgetUsd, price, perRequest: settings.postsPerRequest, effort: settings.effort });
-  const stored: StoredReading = { planned: before + choice.rows.length, limited: choice.limited, costKnown: price !== null, note: null };
+  const stored: StoredReading = { planned: before + choice.rows.length, limited: choice.limited, costKnown: price !== null, note: null, ...(goesOn ? { leftUsd: budgetUsd } : {}) };
   saveReading(checkId, stored);
   saveReader(checkId, new Map(choice.rows.flatMap((r) => (job.searched.has(r.postId) ? [[r.postId, job.searched.get(r.postId)!]] : []))));
   const open = choice.rows.filter((r) => !job.searched.has(r.postId));

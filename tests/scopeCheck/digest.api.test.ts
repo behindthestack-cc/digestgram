@@ -17,7 +17,8 @@ beforeAll(async () => {
     const { registerWayOut } = await import('../../src/server/scopeCheck/wayOutRoutes.js');
     const { registerDigests } = await import('../../src/server/analyses/digestRoutes.js');
     const { registerExport } = await import('../../src/server/export/routes.js');
-    return appOf(registerNewSelection, registerAnalyses, registerQuestionForm, registerScopeChecks, registerWayOut, registerDigests, registerExport);
+    const { registerRefresh } = await import('../../src/server/refresh/routes.js');
+    return appOf(registerNewSelection, registerAnalyses, registerQuestionForm, registerScopeChecks, registerWayOut, registerDigests, registerExport, registerRefresh);
   });
   const llm = await import('../../src/server/llm.js');
   const chat = vi.mocked(llm.chat).getMockImplementation()!;
@@ -239,6 +240,23 @@ describe('a digest', () => {
     t.gate.reset();
     expect(await linked(await digest(selectionId))).toMatchObject({ check: null, why: expect.stringMatching(/chosen from findings.*Make a check of the selection the findings came from\./) });
     expect(t.gate.asks).toEqual([]);
+  });
+});
+
+describe('a digest’s check whose second model stopped halfway', () => {
+  it('goes on for the next digest with what is left; for a refresh, whose posts are new, it has the whole limit', async () => {
+    const { selectionId } = await t.walked();
+    t.gate.reset();
+    t.gate.readerPlan = (n) => (n > 1 ? { status: 402 } : { usd: 0.01 });
+    const first = await linked(await digest(selectionId));
+    expect(first.check.reading).toMatchObject({ note: 'stopped' });
+    const { collectionId } = t.db.selectionRecord(selectionId)!;
+    const { lines } = (await t.call('POST', `/api/collections/${collectionId}/refresh/preview`, {})).body;
+    expect(lines.find((l: { kind: string }) => l.kind === 'digest').checkUsd).toBe(0.03);
+    t.gate.reset();
+    const next = await linked(await digest(selectionId));
+    expect(next.check.id).not.toBe(first.check.id);
+    expect(next.check.reading).toMatchObject({ note: null, read: first.check.reading.planned });
   });
 });
 

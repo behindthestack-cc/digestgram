@@ -199,6 +199,8 @@ describe('what a check says of its second model', () => {
 
   it('says that the numbers rest on Jev alone where it read nothing', () => {
     expect(readingSentence(reading({ read: 0, note: 'failed' }))).toBe('The second model couldn’t be asked, so the numbers rest on Jev’s answers alone and the ranges are wide.');
+    // Another model than the one that stopped was to read the rest, and gave no answer either.
+    expect(readingSentence(reading({ read: 0, note: 'stopped', why: 'no credit' }))).toContain('The second model couldn’t be asked (no credit)');
     expect(readingSentence(reading({ read: 0, planned: 0, note: 'off' }))).toBe('No second model reads after Jev here (it is switched off), so the ranges are wide.');
     expect(readingSentence(reading({ read: 0, planned: 0, limited: true }))).toContain('reached the limit of what it may cost before a second model could read');
     expect(readingSentence(null)).toBeNull();

@@ -3,7 +3,6 @@
 // sample of the first stage: both groups are there whole, and the second model reads some of each
 // (#147), with the question Jev was asked and the criteria of the selection's snapshot.
 
-import { madeAgain } from '../../shared/scopeCheck.js';
 import { COMBINED_NO_CHECK } from '../../shared/combine.js';
 import { combinationOf } from '../../shared/madeFrom.js';
 import { createHash } from 'node:crypto';
@@ -28,7 +27,7 @@ import { drawOrder } from './draw.js';
 import { factsOf, warm } from './facts.js';
 import { unfit, type Refusal } from './job.js';
 import { SCOPE_WORDING } from './question.js';
-import { leftOf, readUnclear, type StoredReading } from './reading.js';
+import { leftOf, readUnclear, unread } from './reading.js';
 import { digestStartsByItself, switchedOff } from './switches.js';
 import { scopeValues, type ScopeValues } from './values.js';
 import { unjudgedMeasurement } from './view.js';
@@ -76,9 +75,6 @@ const inWords = ({ topicStatement, coverage, filterRules }: FilterBrief): string
 /** Takes the check of the selection's criteria or starts one beside the digest. Nothing here is waited for. */
 export const checkForDigest = (runId: Id, selectionId: Id): void => beside(runId, () => link(runId, selectionId));
 
-/** A check that is made again: its second model couldn't be asked, or stopped with something left to spend. */
-const unread = (c: CheckRecord): boolean => !!c.reading && madeAgain(JSON.parse(c.reading) as StoredReading);
-
 /** What earlier attempts left of the limit of a check of these criteria; undefined where none stopped. */
 const leftFor = (selectionId: Id, criteria: Criteria): number | undefined =>
   checksOf(selectionId, pairKey(criteria))
@@ -117,7 +113,9 @@ export async function digestCheckUsd(selectionId: Id, anew = false): Promise<num
   const { byItself, values, criteria, existing } = situation(selectionId);
   if (!byItself || !values.reader || !openRouterKey() || criteria === WITHOUT_JEV) return 0;
   if (!anew && (typeof criteria === 'string' || existing())) return 0;
-  return (await priceOf(values.reader.model, 'chat')) && ((typeof criteria !== 'string' && leftFor(selectionId, criteria)) || values.limitUsd);
+  // The selection of a refresh is a new one, so nothing of its limit is spent.
+  const left = anew || typeof criteria === 'string' ? undefined : leftFor(selectionId, criteria);
+  return (await priceOf(values.reader.model, 'chat')) && (left ?? values.limitUsd);
 }
 
 async function link(runId: Id, selectionId: Id): Promise<void> {
