@@ -28,6 +28,11 @@ describe('what follows the selection may cost', () => {
     expect(followCost(runs, 'digest')).toEqual({ min: 0.03, max: 0.09, runs: 2 });
   });
 
+  it('doesn’t go by a digest that went on from a stopped one and paid only for the rest', () => {
+    const runs = [run('digest', 0.01, {}, { reading, continues: { runId: 'run_a', costUsd: 0.07 } }), run('digest', 0.08, {}, { reading })];
+    expect(followCost(runs, 'digest')).toEqual({ min: 0.09, max: 0.09, runs: 1 });
+  });
+
   it('doesn’t go by digests from before the readers, which left most posts unread', () => {
     expect(followCost([run('walk', 0.03), run('digest', 0.02)], 'digest')).toBeNull();
     expect(followCost([run('walk', 0.09, {}, { reading }), run('walk', 0.03)], 'digest')).toEqual({ min: 0.09, max: 0.09, runs: 1 });

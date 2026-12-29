@@ -36,7 +36,7 @@ export const levels = [
     { name: 'questions', files: ['questions/'], entries: ['commentsAsked.ts', 'estimate.ts', 'formDefaults.ts', 'job.ts', 'madeFor.ts', 'missing.ts', 'mix.ts', 'origins.ts', 'posts.ts', 'postsLanguage.ts', 'prompt.ts', 'prompts.ts', 'reading.ts', 'request.ts', 'snapshotFor.ts', 'supplied.ts', 'task.ts', 'view.ts'] },
   ],
   [
-    { name: 'pipeline', files: ['pipeline/'], entries: ['criteriaSelection.ts', 'digest.ts', 'digestCorpus.ts', 'digestEstimate.ts', 'digestLimits.ts', 'digestPrompt.ts', 'expansionGate.ts', 'lookback.ts', 'mtprotoTelegram.ts', 'proofread.ts', 'renderer.ts', 'run.ts', 'runPlan.ts', 'runWalk.ts', 'sources.ts', 'walk.ts', 'walkLedger.ts', 'writer.ts'] },
+    { name: 'pipeline', files: ['pipeline/'], entries: ['criteriaSelection.ts', 'digest.ts', 'digestAgain.ts', 'digestCorpus.ts', 'digestEstimate.ts', 'digestLimits.ts', 'digestPrompt.ts', 'expansionGate.ts', 'lookback.ts', 'mtprotoTelegram.ts', 'proofread.ts', 'renderer.ts', 'run.ts', 'runPlan.ts', 'runWalk.ts', 'sources.ts', 'walk.ts', 'walkLedger.ts', 'writer.ts'] },
     { name: 'scopeCheck', files: ['scopeCheck/'], entries: ['attach.ts', 'facts.ts', 'job.ts', 'linked.ts', 'ofCriteria.ts', 'prices.ts', 'projectSettings.ts', 'switches.ts', 'values.ts'] },
   ],
   [

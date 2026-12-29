@@ -53,6 +53,7 @@ GET /api/refreshes/:id
 GET /api/runs
 GET /api/runs/:id
 GET /api/runs/:id/channels
+GET /api/runs/:id/continue
 GET /api/runs/:id/events
 GET /api/runs/:id/posts
 GET /api/scope-check/settings
@@ -114,6 +115,7 @@ POST /api/prompts/:id/original
 POST /api/refreshes/:id/cancel
 POST /api/refreshes/:id/go-on
 POST /api/runs/:id/cancel
+POST /api/runs/:id/continue
 POST /api/scope-check/settings
 POST /api/scope-checks/:id/criteria
 POST /api/scope-checks/:id/posts/:postId/answer

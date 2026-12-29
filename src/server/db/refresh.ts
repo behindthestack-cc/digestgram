@@ -51,6 +51,12 @@ export function saveStep(refreshId: Id, number: number, step: unknown): void {
   getDb().prepare('UPDATE refresh_steps SET step = ? WHERE refresh_id = ? AND number = ?').run(JSON.stringify(step), refreshId, number);
 }
 
+/** The refresh that has a step made by this run; null where none has. */
+export function refreshOfRun(runId: Id): Id | null {
+  const row = getDb().prepare("SELECT refresh_id FROM refresh_steps WHERE json_extract(step, '$.runId') = ?").get(runId) as Row | undefined;
+  return (row?.refresh_id as string | undefined) ?? null;
+}
+
 /** The refreshes of a collection, newest first. */
 export function refreshIdsOf(collectionId: Id): Id[] {
   const rows = getDb().prepare('SELECT id FROM refreshes WHERE collection_id = ? ORDER BY created_at DESC, rowid DESC').all(collectionId) as Row[];
