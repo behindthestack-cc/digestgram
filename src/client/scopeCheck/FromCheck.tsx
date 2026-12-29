@@ -5,7 +5,7 @@ import React from 'react';
 import { Sparkles } from 'lucide-react';
 import { Button, Card, CardHeader } from '../ui';
 import { costWords } from './words';
-import { formatUsd } from '../../shared/format';
+import { priceWords } from '../../shared/subscription';
 import type { SelectionPrefill } from '../../shared/wayOut';
 import { modelTextDirection } from '../../shared/textDirection';
 
@@ -20,6 +20,7 @@ export function FromCheckView({
   added,
   note,
   costUsd,
+  tokens,
   busy,
   onSuggest,
 }: {
@@ -29,6 +30,7 @@ export function FromCheckView({
   note: string | null;
   /** What the suggestions cost; null before one was asked for. */
   costUsd: number | null;
+  tokens?: number;
   busy: boolean;
   onSuggest: () => void;
 }) {
@@ -57,7 +59,7 @@ export function FromCheckView({
             <Button type="button" className="max-w-full text-left whitespace-normal!" loading={busy} icon={<Sparkles className="h-4 w-4" />} onClick={onSuggest}>
               Suggest criteria from the question · {costWords(prefill.suggest)}
             </Button>
-            {costUsd !== null ? <p className="text-[12.5px] text-muted">Suggestions cost {formatUsd(costUsd)} so far.</p> : null}
+            {costUsd !== null ? <p className="text-[12.5px] text-muted">Suggestions cost {priceWords(costUsd, tokens)} so far.</p> : null}
           </div>
         ) : null}
       </div>

@@ -2,13 +2,14 @@
 
 import React from 'react';
 import { BookOpen } from 'lucide-react';
-import { Button, Stat, formatNumber, formatUsd } from '../ui';
+import { Button, Stat, formatNumber } from '../ui';
 import { JobPage, type JobProps } from './JobPage';
 import { digestRows, fromBefore } from './digestRows';
 import { UnreadNote } from './UnreadNote';
 import { ContinueDigest, useContinuation } from './ContinueDigest';
 import { WRITING_PHASES } from '../../shared/runPhases';
 import type { RunPhase, RunStats } from '../../shared/types';
+import { priceWords } from '../../shared/subscription';
 
 const STEPS: Partial<Record<RunPhase, string>> = {
   queued: 'Starting.',
@@ -20,7 +21,7 @@ const STEPS: Partial<Record<RunPhase, string>> = {
 };
 
 const costHint = (before: RunStats['continues']): string =>
-  before ? `For going on with this digest only. What it went on from cost ${formatUsd(before.costUsd)}.` : 'For writing this digest only.';
+  before ? `For going on with this digest only. What it went on from cost ${priceWords(before.costUsd, before.subscriptionTokens)}.` : 'For writing this digest only.';
 
 export function DigestRun(props: JobProps) {
   const { run } = props;
@@ -54,7 +55,7 @@ export function DigestRun(props: JobProps) {
           {rows.map((row) => (
             <Stat key={row.label} label={row.label} value={run.status === 'done' || !row.writer ? formatNumber(row.value) : '—'} />
           ))}
-          <Stat label="Cost" value={formatUsd(run.stats.cost.totalUsd)} hint={costHint(run.stats.continues)} />
+          <Stat label="Cost" value={priceWords(run.stats.cost.totalUsd, run.stats.cost.subscriptionTokens)} hint={costHint(run.stats.continues)} />
         </>
       }
     />

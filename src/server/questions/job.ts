@@ -50,6 +50,7 @@ import { askedPostsLanguage, modelsAsked, reconcilerNow, snapshotFor } from './s
 import { asking, partsInSteps, questionTask, reconcilerSettings } from './task.js';
 import { endedEarly, partsRead, readInto, wholeParts, type Work } from './reading.js';
 import { heldAtStop } from '../stop.js';
+import { addSpent, modelName, type Spent } from '../../shared/subscription.js';
 
 export type StartQuestionResult = { ok: true; runId: Id; analysisId: Id } | { ok: false; error: string };
 
@@ -241,11 +242,11 @@ export async function write(ledger: RunLedger, analysisId: Id, origins?: OriginM
   if (gone) return ledger.fail(`${ANSWER_FAILED} ${gone}`);
   const findings = evidenceOf(analysisId);
   let answer: Answer = { sections: [], groups: [], names: [] };
-  let costUsd = 0;
+  let spent: Spent = { costUsd: 0 };
   if (findings.length > 0) {
     const settings = reconcilerSettings(snapshot);
     ledger.phase('reconcile');
-    ledger.event('llm', 'info', `Writing the answer from ${countWords(findings.length, 'finding', 'findings')} with ${settings.model}`);
+    ledger.event('llm', 'info', `Writing the answer from ${countWords(findings.length, 'finding', 'findings')} with ${modelName(settings.model)}`);
     const written = await reconcile(
       asking(snapshot),
       findings,
@@ -265,7 +266,7 @@ export async function write(ledger: RunLedger, analysisId: Id, origins?: OriginM
           );
         },
         charge(usage) {
-          costUsd += usage.costUsd;
+          spent = addSpent(spent, usage);
           ledger.chargeChat(1, usage);
           ledger.checkpoint();
         },
@@ -283,7 +284,7 @@ export async function write(ledger: RunLedger, analysisId: Id, origins?: OriginM
       daysChecked: true,
       model: findings.length > 0 ? view.reconciler : null,
       writtenAt: new Date().toISOString(),
-      costUsd,
+      ...spent,
     });
     if (view.postsRead === view.posts) finishQuestion(analysisId);
   });

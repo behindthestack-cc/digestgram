@@ -4,7 +4,7 @@
 
 import React from 'react';
 import { PenLine } from 'lucide-react';
-import { Button, Callout, Card, CardHeader, formatDateTime, formatNumber, formatUsd, Select } from '../ui';
+import { Button, Callout, Card, CardHeader, formatDateTime, formatNumber, Select } from '../ui';
 import { expectedUsd } from '../questions/EstimateStart';
 import { References } from '../questions/References';
 import { Findings } from '../questions/Findings';
@@ -40,6 +40,7 @@ import {
   type NewsAnalysis,
   type NewsView,
 } from '../../shared/findingNews';
+import { priceWords, spentAnything } from '../../shared/subscription';
 
 const named = (a: NewsAnalysis) => `${formatDateTime(a.createdAt)} · ${a.collection}`;
 
@@ -85,7 +86,7 @@ export function NewsSection({
             {error ? <Callout tone="warn">{error}</Callout> : null}
             {runs ? (
               <p className="text-[12.5px] text-muted">
-                {runs.costUsd > 0 ? `Writing what changed has cost ${formatUsd(runs.costUsd)} so far, apart from the cost of the analysis. ` : ''}
+                {spentAnything(runs) ? `Writing what changed has cost ${priceWords(runs.costUsd, runs.subscriptionTokens)} so far, apart from the cost of the analysis. ` : ''}
                 <a className="text-accent underline" href={`#/run/${runs.id}`}>
                   {writing ? 'Follow or cancel it' : 'Its run log'}
                 </a>
@@ -210,7 +211,7 @@ export function Written({ analysisId, language, answer: a }: { analysisId: strin
       <CardHeader title="What changed" subtitle="Written from the findings of two analyses. The numbers under each statement are the app’s." />
       <div className="space-y-4 p-5 text-[14px] leading-relaxed break-words text-ink [overflow-wrap:anywhere]">
         <p className="text-[12.5px] text-muted">
-          Compares the analysis of <bdi>{named(a.since)}</bdi> with that of <bdi>{named(a.now)}</bdi>, written {formatDateTime(a.writtenAt)} for {formatUsd(a.costUsd)}. {readDaysWords(a)}
+          Compares the analysis of <bdi>{named(a.since)}</bdi> with that of <bdi>{named(a.now)}</bdi>, written {formatDateTime(a.writtenAt)} for {priceWords(a.costUsd, a.subscriptionTokens)}. {readDaysWords(a)}
           {a.sinceDeleted ? ' The earlier one was deleted since, so its findings can’t be opened.' : ''}
         </p>
         {a.excludedSince > 0 ? (

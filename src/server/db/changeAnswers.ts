@@ -3,6 +3,7 @@
 import type { ChangeAnswer, ChangeRuns } from '../../shared/findingNews.js';
 import type { Id } from '../../shared/types.js';
 import { getDb, type Row } from '../sqlite.js';
+import { tokensOf } from '../../shared/subscription.js';
 
 export function saveChangeAnswer(analysisId: Id, answer: ChangeAnswer): void {
   getDb()
@@ -22,7 +23,8 @@ export function changeAnswers(analysisId: Id): ChangeAnswer[] {
 export function changeRuns(analysisId: Id): ChangeRuns | null {
   const rows = getDb()
     .prepare(
-      `SELECT id, status, error, json_extract(stats_json, '$.cost.totalUsd') AS cost FROM runs
+      `SELECT id, status, error, json_extract(stats_json, '$.cost.totalUsd') AS cost,
+         json_extract(stats_json, '$.cost.subscriptionTokens') AS tokens FROM runs
        WHERE analysis_id = ? AND json_extract(stats_json, '$.changeAnswer') IS NOT NULL ORDER BY created_at DESC, rowid DESC`,
     )
     .all(analysisId) as Row[];
@@ -33,6 +35,7 @@ export function changeRuns(analysisId: Id): ChangeRuns | null {
     status: latest.status as ChangeRuns['status'],
     error: (latest.error as string | null) ?? null,
     costUsd: rows.reduce((sum, r) => sum + Number(r.cost ?? 0), 0),
+    ...tokensOf({ subscriptionTokens: rows.reduce((sum, r) => sum + Number(r.tokens ?? 0), 0) }),
   };
 }
 

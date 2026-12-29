@@ -5,8 +5,9 @@ import { api } from '../api';
 import type { InterviewSummary, LookupResult } from '../../shared/planner';
 import type { WalkTopic } from '../../shared/walkTopic';
 import { NO_WALK_TOPIC } from './WalkTopicFields';
+import type { Spent } from '../../shared/subscription';
 
-export function useWalkTopicOffer(onCost: (usd: number) => void) {
+export function useWalkTopicOffer(onCost: (spent: Spent) => void) {
   const [walkTopic, setWalkTopic] = useState<WalkTopic>(NO_WALK_TOPIC);
   const [offer, setOffer] = useState<WalkTopic | null>(null);
   /** The user has decided about an offer: none is made again in this interview. */
@@ -30,7 +31,7 @@ export function useWalkTopicOffer(onCost: (usd: number) => void) {
       if (decided.current || lookup.model === null) return;
       try {
         const res = await api.walkTopicSuggestion({ description, lookup, summary });
-        onCost(res.costUsd);
+        onCost(res);
         if (of === interview.current && !decided.current) setOffer(res.walkTopic);
       } catch {
         // The offer is an extra: the interview ends without it.

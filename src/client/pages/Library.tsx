@@ -2,12 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { BookOpen, Trash2, ArrowRight } from 'lucide-react';
 import { api } from '../api';
 import { navigate } from '../navigation/route';
-import { Button, Card, EmptyState, Pill, Spinner, formatDateTime, formatUsd } from '../ui';
+import { Button, Card, EmptyState, Pill, Spinner, formatDateTime } from '../ui';
 import type { DigestSummary } from '../../shared/types';
 import { countWords } from '../../shared/words';
 import { digestDeletionWords } from '../digests/deletionWords';
 import { lengthLabel } from '../../shared/digestLength';
 import { modelTextDirection } from '../../shared/textDirection';
+import { priceWords } from '../../shared/subscription';
 
 export function LibraryPage() {
   const [digests, setDigests] = useState<DigestSummary[] | null>(null);
@@ -66,7 +67,7 @@ export function LibraryPage() {
                     <Pill>{countWords(d.meta.channelsCount, 'channel')}</Pill>
                     <Pill>{countWords(d.meta.postsInDigest, 'post')}</Pill>
                     <Pill>depth {d.meta.depth}</Pill>
-                    <Pill>{formatUsd(d.meta.costUsd)}</Pill>
+                    <Pill>{priceWords(d.meta.costUsd, d.meta.subscriptionTokens)}</Pill>
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">

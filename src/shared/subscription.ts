@@ -1,3 +1,5 @@
+import { formatNumber, formatUsd } from './format.js';
+
 /** A model's id that names the Claude subscription as its source (ADR 0013). A user never sees it. */
 const PREFIX = 'claude-subscription/';
 
@@ -32,6 +34,44 @@ export interface SubscriptionModel {
   model: string;
   /** What the model is called, such as "Claude Haiku 5.5". */
   name: string;
+}
+
+/** A model as a page, an export or a message names it: with its source where that is the subscription. */
+export function modelName(id: string): string {
+  const claude = onSubscription(id);
+  return claude ? `${claude.name} on your Claude subscription` : id;
+}
+
+/**
+ * What a piece of work cost: OpenRouter's dollars, and the tokens used on the subscription, which
+ * cost none. The tokens are absent, not 0, where none were used: stored results and answers of
+ * OpenRouter stay as they were.
+ */
+export interface Spent {
+  costUsd: number;
+  subscriptionTokens?: number;
+}
+
+/** The tokens of anything that may carry some, to put into an object beside its dollars. */
+export const tokensOf = ({ subscriptionTokens }: { subscriptionTokens?: number | null }): { subscriptionTokens?: number } =>
+  subscriptionTokens ? { subscriptionTokens } : {};
+
+export const spentOf = (usage: Spent): Spent => ({ costUsd: usage.costUsd, ...tokensOf(usage) });
+
+export const addSpent = (a: Spent, b: Spent): Spent => ({
+  costUsd: a.costUsd + b.costUsd,
+  ...tokensOf({ subscriptionTokens: (a.subscriptionTokens ?? 0) + (b.subscriptionTokens ?? 0) }),
+});
+
+/** Whether anything was used at all, in dollars or in tokens. */
+export const spentAnything = ({ costUsd, subscriptionTokens }: Spent): boolean => costUsd > 0 || Boolean(subscriptionTokens);
+
+/** A price as it is shown: the dollars, the tokens, or both. Dollars of nothing aren't said beside tokens. */
+export function priceWords(usd: number | null, subscriptionTokens?: number, dollars: (usd: number) => string = formatUsd): string {
+  const paid = usd === null ? formatUsd(usd) : dollars(usd);
+  if (!subscriptionTokens) return paid;
+  const tokens = `${formatNumber(subscriptionTokens)} tokens on your Claude subscription`;
+  return usd ? `${paid} · ${tokens}` : tokens;
 }
 
 /** The model of an id that is on the Claude subscription; null for every other id. */

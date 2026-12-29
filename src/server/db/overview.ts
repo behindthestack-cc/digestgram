@@ -28,6 +28,7 @@ import { incompletePartsOf, madeFromCollection, mergedNames } from './merged.js'
 import { mergedInfo } from './mergedInfo.js';
 import { stageCounts } from './selectionPosts.js';
 import { selectionSnapshot } from './selections.js';
+import { tokensOf } from '../../shared/subscription.js';
 
 const count = (sql: string, ...params: string[]): number => Number((getDb().prepare(sql).get(...params) as Row).n);
 const state = (status: unknown): PartState => (status as PartState | null) ?? 'incomplete';
@@ -73,6 +74,8 @@ function digestsOf(where: string, id: Id): StoredDigest[] {
         posts: known(meta.postsInDigest),
         costUsd: known(costOf(r.stats_json).chatCostUsd),
         runCostUsd: known(meta.costUsd),
+        // Only chat models are asked on the subscription, so the run's tokens are the writing's.
+        ...tokensOf({ subscriptionTokens: costOf(r.stats_json).subscriptionTokens ?? meta.subscriptionTokens }),
         ...(r.length ? { length: r.length as DigestLength } : {}),
         ...listed(madeFromResult('digest', r.id as string)),
       },

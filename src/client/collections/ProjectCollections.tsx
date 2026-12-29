@@ -4,7 +4,7 @@ import React from 'react';
 import { SeedLine } from '../seeds/SeedLine';
 import { nameSeeds } from '../seeds/nameSeeds';
 import { ArrowRight, RefreshCw } from 'lucide-react';
-import { Button, Card, CardHeader, Pill, formatDateTime, formatDuration, formatNumber, formatUsd } from '../ui';
+import { Button, Card, CardHeader, Pill, formatDateTime, formatDuration, formatNumber } from '../ui';
 import { RunStatus } from '../runs/RunStatus';
 import { deletedLabel } from '../runs/RunResults';
 import { PART_STATE_WORDS, collectionName } from '../names';
@@ -14,6 +14,7 @@ import type { ProjectCollections } from '../../shared/collections';
 import { byLine } from '../refresh/lines';
 import type { RunSummary } from '../../shared/types';
 import { countWords } from '../../shared/words';
+import { priceWords } from '../../shared/subscription';
 
 /** How many collections are shown before the rest is asked for. */
 const FIRST = 10;
@@ -209,7 +210,7 @@ function RunRow({ run: r }: { run: RunSummary }) {
               {r.stats.thenRun ? `${formatNumber(r.stats.funnel.postsAfterJev)} kept` : `${formatNumber(r.stats.funnel.postsInDigest)} in digest`}
             </>
           )}{' '}
-          · {formatUsd(r.stats.cost.totalUsd)}
+          · {priceWords(r.stats.cost.totalUsd, r.stats.cost.subscriptionTokens)}
           {r.stats.durationMs ? ` · ${formatDuration(r.stats.durationMs)}` : ''}
         </p>
         {r.error ? <p className="mt-1 text-[12.5px] break-words text-bad">{r.error}</p> : null}

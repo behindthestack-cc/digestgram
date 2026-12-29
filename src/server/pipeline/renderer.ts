@@ -2,6 +2,7 @@ import { countWords } from '../../shared/words.js';
 import { isRightToLeft, rtlLanguageOf } from './direction.js';
 import { modelTextDirection, type Direction } from '../../shared/textDirection.js';
 import type { DigestBlock, DigestDoc, DigestMeta } from '../../shared/types.js';
+import { modelName } from '../../shared/subscription.js';
 
 /**
  * Stage 5: render the typed digest into a standalone, printable HTML document.
@@ -225,7 +226,7 @@ export function renderDigestHtml(input: RenderInput): string {
     ? `<ul class="themes">${doc.themes.map((t) => `<li${dirOf(t)}>${inline(t)}</li>`).join('')}</ul>`
     : '';
 
-  const models = [meta.models.writer, meta.models.filter, meta.models.reader, meta.models.jev].filter(Boolean).join(' · ');
+  const models = [meta.models.writer, meta.models.filter, meta.models.reader, meta.models.jev].filter((id) => !!id).map((id) => modelName(id!)).join(' · ');
 
   return `<!doctype html>
 <html lang="${language ?? 'en'}"${language ? ' dir="rtl"' : ''}>

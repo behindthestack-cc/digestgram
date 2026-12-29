@@ -3,13 +3,14 @@ import { plannerEffort } from './appSettings.js';
 import { modelOf, onClaude } from './models/roles.js';
 import { getConfig } from './config.js';
 import { chatJson, repairFor, UnusableAnswer } from './structuredChat.js';
-import { paidUsage } from './usage.js';
+import { paidUsage, zeroUsage } from './usage.js';
 import { truncate } from './util.js';
 import * as tg from './telegram.js';
 import { isSilent, lastPostOf, type LastPost } from '../shared/silentChannel.js';
 import type { ChannelCandidate } from '../shared/types.js';
 import { usableKeywords } from '../shared/seeds.js';
 import type { LookupChannel, LookupResult } from '../shared/planner.js';
+import { addSpent, type Spent } from '../shared/subscription.js';
 
 /**
  * The planner's lookup (keywords, a fact sheet and the largest channels) and the seed
@@ -71,7 +72,7 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
   let factSheet = '';
   let sources: LookupResult['sources'] = [];
   let searchCount = 0;
-  let costUsd = 0;
+  let spent: Spent = { costUsd: 0 };
   let model: string | null = null;
 
   const userPrompt = `Bubble description: ${description}`;
@@ -92,10 +93,10 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
       LookupSchema,
       { repair: repairFor(userPrompt) },
     ).catch((err: unknown) => {
-      costUsd += paidUsage(err)?.costUsd ?? 0;
+      spent = addSpent(spent, paidUsage(err) ?? zeroUsage);
       throw err;
     });
-    costUsd += res.usage.costUsd;
+    spent = addSpent(spent, res.usage);
     searchCount += res.searchCount ?? 0;
     model = res.model;
     if (!res.ok) throw new UnusableAnswer(res.kind === 'schema' ? 'invalid lookup JSON' : res.message, res.usage);
@@ -131,7 +132,7 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
   }
 
   const channels = await readChannels(keywords, warnings);
-  return { keywords, factSheet, sources, channels, searchCount, costUsd, warnings, model };
+  return { keywords, factSheet, sources, channels, searchCount, ...spent, warnings, model };
 }
 
 /** True when Telegram is authorised; an unreachable client counts as not connected. */

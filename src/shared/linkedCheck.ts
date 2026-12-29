@@ -4,7 +4,7 @@ import type { ScopeCheckView } from './scopeCheck.js';
 
 export type CheckNote = Pick<
   ScopeCheckView,
-  'id' | 'runId' | 'status' | 'about' | 'error' | 'postQuestion' | 'ownQuestion' | 'model' | 'limits' | 'costUsd' | 'createdAt' | 'measurement' | 'reading' | 'smaller'
+  'id' | 'runId' | 'status' | 'about' | 'error' | 'postQuestion' | 'ownQuestion' | 'model' | 'limits' | 'costUsd' | 'subscriptionTokens' | 'createdAt' | 'measurement' | 'reading' | 'smaller'
 > & {
   /** Of a check that can’t tell: how many left-out posts its page shows to be read (#151). */
   toRead?: number;

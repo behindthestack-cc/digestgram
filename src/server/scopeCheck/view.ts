@@ -12,6 +12,7 @@ import { stageGroup, type StoredReading } from './reading.js';
 import { bandOf, type StageGroup } from './secondStage.js';
 import { judgedCount, toJudge } from './toJudge.js';
 import { estimateOfRows, sampleOf } from './ofRows.js';
+import { tokensOf } from '../../shared/subscription.js';
 
 /** The groups of a check as they are answered and read so far, and whether it is another look after an earlier check. */
 export function countsOf(check: CheckRecord, rows: PostRow[] = checkPosts(check.id)): { selected: StageGroup; leftOut: StageGroup; known: KnownPosts; again: boolean } {
@@ -117,6 +118,7 @@ function buildView(id: Id, check: CheckRecord | null): Omit<ScopeCheckView, 'lar
     wording: check.wording,
     limits: check.limits,
     costUsd: run.stats.cost.totalUsd,
+    ...tokensOf(run.stats.cost),
     createdAt: check.createdAt,
     notSampled: check.groups.notSampled,
     ...originSamples(check.selectionId, rows),

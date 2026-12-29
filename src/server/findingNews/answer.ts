@@ -30,6 +30,7 @@ import { isGone, isNew, type ChangeAnswer, type ChangeAnswerView, type Counted, 
 import type { Id, RunStats } from '../../shared/types.js';
 import { amountsOf, newsOf, readOn, type Loaded, type News } from './compare.js';
 import { candidates, checksOf, writeRequest, type Input, type Sent, type Written } from './request.js';
+import { addSpent, modelName, type Spent } from '../../shared/subscription.js';
 
 /** The verified, not excluded findings of both analyses, with what code found of each. */
 export function inputOf(news: News): Input {
@@ -208,14 +209,14 @@ function named(input: Input, numbers: number[]) {
 
 async function write(ledger: RunLedger, analysisId: Id, { news, input, at }: { news: News; input: Input; at: string }): Promise<void> {
   const settings = reconcilerSettings(toWriteWith(analysisId).snapshot);
-  let costUsd = 0;
+  let spent: Spent = { costUsd: 0 };
   const charge = (usage: Usage) => {
-    costUsd += usage.costUsd;
+    spent = addSpent(spent, usage);
     ledger.chargeChat(1, usage);
     ledger.checkpoint();
   };
   ledger.phase('reconcile');
-  ledger.event('llm', 'info', `Writing what changed from ${countWords(input.findings.length, 'finding')} of two analyses with ${settings.model}`);
+  ledger.event('llm', 'info', `Writing what changed from ${countWords(input.findings.length, 'finding')} of two analyses with ${modelName(settings.model)}`);
   const { sameAs, unchecked } = await repeats(ledger, input, writeRequest(input), settings, charge);
   if (ledger.cancelRequested()) return ledger.cancelled();
   const asked = writeRequest(input, sameAs);
@@ -248,7 +249,7 @@ async function write(ledger: RunLedger, analysisId: Id, { news, input, at }: { n
     writtenAt: nowIso(),
     findingsAt: at,
     model: settings.model,
-    costUsd,
+    ...spent,
     sections,
     counts: view.counts,
     ...(asked.left ? { left: asked.left } : {}),

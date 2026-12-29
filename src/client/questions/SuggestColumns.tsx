@@ -4,12 +4,13 @@
 import React, { useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { api, paidCost } from '../api';
-import { Button, formatUsd } from '../ui';
+import { Button } from '../ui';
 import type { ColumnDraft } from './ColumnEditor';
 import { draftsOf } from './draft';
 import { fold } from '../../shared/columnCheck';
 import { countWords } from '../../shared/words';
 import { MAX_COLUMNS, type Column } from '../../shared/questions';
+import { priceWords, spentAnything, type Spent } from '../../shared/subscription';
 
 /** The user's columns and after them those suggested that have a new name, as far as there is room. */
 export function withSuggested(columns: ColumnDraft[], suggested: Column[]): ColumnDraft[] {
@@ -48,7 +49,7 @@ export function SuggestColumns({
   const now = useRef(columns);
   now.current = columns;
 
-  const spent = (usd: number) => (usd > 0 ? ` It cost ${formatUsd(usd)}.` : '');
+  const spent = (what: Spent) => (spentAnything(what) ? ` It cost ${priceWords(what.costUsd, what.subscriptionTokens)}.` : '');
   const take = (next: ColumnDraft[]) => {
     setBefore(columns);
     setOffer(null);
@@ -69,7 +70,7 @@ export function SuggestColumns({
         setBefore(mine);
         onChange(draftsOf(suggestion.columns));
       }
-      setNote(`${countWords(suggestion.columns.length, 'column', 'columns')} suggested.${spent(suggestion.costUsd)}`);
+      setNote(`${countWords(suggestion.columns.length, 'column', 'columns')} suggested.${spent(suggestion)}`);
     } catch (err) {
       setNote(`${(err as Error).message}${spent(paidCost(err))}`);
     } finally {

@@ -23,6 +23,7 @@ export interface DigestRef {
   costUsd: number | null;
   /** The whole run's cost as the digest stored it; shown when `costUsd` is unknown. */
   runCostUsd: number | null;
+  subscriptionTokens?: number;
   /** How long it was asked to be; absent in one from before the lengths (#112). */
   length?: DigestLength;
   /** The questions asked about only the posts it cites (#113); absent when there are none. */

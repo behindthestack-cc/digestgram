@@ -2,10 +2,17 @@
 
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
-import { Button, Callout, Card, CardHeader, formatUsd } from '../ui';
+import { Button, Callout, Card, CardHeader } from '../ui';
 import { costWords } from '../questions/EstimateStart';
 import type { Continuation } from '../../shared/continuation';
 import type { RunSummary } from '../../shared/types';
+import { addSpent, priceWords, tokensOf } from '../../shared/subscription';
+
+/** What this run and those before it took. */
+function spentSoFar({ cost, continues }: RunSummary['stats']): string {
+  const all = addSpent(continues ?? { costUsd: 0 }, { costUsd: cost.totalUsd, ...tokensOf(cost) });
+  return priceWords(all.costUsd, all.subscriptionTokens);
+}
 
 /** What can be done with the run's digest, or why that can't be said; null while it isn't known and where there is nothing. */
 export function useContinuation(run: RunSummary | null): Continuation | Error | null {
@@ -53,7 +60,7 @@ export function ContinueDigest({ run, continuation }: { run: RunSummary; continu
       <div className="space-y-3 p-5">
         <p className="text-[13px] text-ink">
           Only what wasn’t read is asked, then the digest is written: {costWords(costUsd, costHighUsd)}. Spent so far:{' '}
-          {formatUsd(run.stats.cost.totalUsd + (run.stats.continues?.costUsd ?? 0))}.
+          {spentSoFar(run.stats)}.
         </p>
         {error ? <Callout tone="bad">{error}</Callout> : null}
         <Button variant="primary" onClick={() => void go()} loading={starting}>

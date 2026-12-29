@@ -55,6 +55,7 @@ export function NewSelectionPage({
   const [note, setNote] = useState<string | null>(null);
   /** What all suggestions cost together; null before one was asked for. */
   const [suggestedUsd, setSuggestedUsd] = useState<number | null>(null);
+  const [suggestedTokens, setSuggestedTokens] = useState(0);
   /** The criteria that the check or its last suggestion filled in. */
   const filledCriteria = useRef<Criteria | null>(null);
   const [suggesting, setSuggesting] = useState(false);
@@ -173,6 +174,7 @@ export function NewSelectionPage({
     setAdded(suggestion.added);
     setNote(suggestion.note);
     setSuggestedUsd((usd) => (usd ?? 0) + suggestion.costUsd);
+    setSuggestedTokens((tokens) => tokens + Number(suggestion.subscriptionTokens || 0));
     if (!settings) return;
     const criteria = criteriaWith(settings.criteria, filledCriteria.current ?? settings.criteria, suggestion);
     filledCriteria.current = suggestion.criteria;
@@ -212,7 +214,7 @@ export function NewSelectionPage({
           A copy of “<span dir="auto">{selectionName(from)}</span>” in {from.projectName || 'this project'} that you can change.
         </p>
       </header>
-      {prefill ? <FromCheckView prefill={prefill} added={added} note={note} costUsd={suggestedUsd} busy={suggesting} onSuggest={suggest} /> : null}
+      {prefill ? <FromCheckView prefill={prefill} added={added} note={note} costUsd={suggestedUsd} tokens={suggestedTokens} busy={suggesting} onSuggest={suggest} /> : null}
       <NewSelectionForm
         preview={preview}
         settings={settings}
