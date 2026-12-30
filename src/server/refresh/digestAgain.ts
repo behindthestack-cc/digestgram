@@ -4,6 +4,7 @@ import * as db from '../db.js';
 import { mustStillExist } from '../db/parts.js';
 import { refusedStart } from '../models/usageStop.js';
 import { survivorsOf, type DigestShape } from '../pipeline/digest.js';
+import type { DigestModels } from '../pipeline/digestLimits.js';
 import { saidBefore, shapeAgain, startDigestRun } from '../pipeline/digestAgain.js';
 import { checkForDigest, digestCheckUsd } from '../scopeCheck/ofCriteria.js';
 import type { AnalysisSnapshot } from '../snapshot.js';
@@ -40,8 +41,8 @@ function assumedFor({ snapshot }: DigestShape, old: AnalysisSnapshot | null): As
   );
 }
 
-/** What a digest of this selection is written with, by what the old one recorded, and what it costs. */
-export async function digestFor(selectionId: Id, old: AnalysisSnapshot | null, projectId: Id) {
+/** What a digest of this selection is written with, by what the old one recorded but for `models`, and what it costs. */
+export async function digestFor(selectionId: Id, old: AnalysisSnapshot | null, projectId: Id, models?: DigestModels) {
   const snapshot = db.selectionSnapshot(selectionId);
   const again = await shapeAgain(selectionId, old, projectOf(projectId), {
     criteria: {
@@ -50,6 +51,7 @@ export async function digestFor(selectionId: Id, old: AnalysisSnapshot | null, p
       filterRules: valueOf(snapshot?.criteria.filterRules),
     },
     jev: snapshot?.jev.model ?? { origin: 'unknown' },
+    models,
   });
   return { ...again, assumed: assumedFor(again.shape, old) };
 }
@@ -61,7 +63,7 @@ export async function beginDigest(chain: Chain, step: StoredStep, spec: SpecOf<'
     step.notes = ['The selection kept no post, so there is nothing to write a digest from.'];
     return { done: true };
   }
-  const { cfg, shape, range } = await digestFor(selectionId, spec.snapshot, chain.projectId);
+  const { cfg, shape, range } = await digestFor(selectionId, spec.snapshot, chain.projectId, spec.models);
   const held = refusedStart(shape.models.writer);
   if (held) return { error: held };
   const earlier = step.runId ? db.getRun(step.runId) : null;

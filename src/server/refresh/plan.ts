@@ -12,15 +12,17 @@ import { seedsOfCollection } from '../db/seedsOfCollection.js';
 import { costOfFetch } from '../comments/cost.js';
 import { digestCheckTokens, digestCheckUsd } from '../scopeCheck/ofCriteria.js';
 import { defaultsFor } from '../selections/source.js';
+import { onClaude } from '../models/roles.js';
 import { requestSettings } from '../selections/question.js';
 import { parseAnalysisSnapshot, parseQuestionSnapshot, type SelectionSnapshot } from '../snapshot.js';
 import { changesOf, combinationOf, fromFindingsOf } from '../../shared/madeFrom.js';
 import { RULE_KEYS } from '../../shared/prefilterSettings.js';
-import type { Assumed, Cost, PlanAnalysis, PlanLine, PlanSelection, RefreshChoice, RefreshOf, RefreshPreview } from '../../shared/refresh.js';
+import type { Assumed, Cost, PlanAnalysis, PlanLine, PlanSelection, RefreshChoice, RefreshOf, RefreshPreview, RefreshSources } from '../../shared/refresh.js';
 import { settingsOfSnapshot, type SelectionSettings } from '../../shared/selectionSettings.js';
 import type { Seed } from '../../shared/seeds.js';
 import { SELECTION_FIELDS, selectionValue } from '../../shared/snapshotWords.js';
 import { valueOf } from '../../shared/snapshotValue.js';
+import { modelName } from '../../shared/subscription.js';
 import type { Id } from '../../shared/types.js';
 import { readRefresh, stateOf } from './chain.js';
 import { setRecordOf } from './commentChoice.js';
@@ -29,10 +31,23 @@ import { analysisSteps, numbered, ticksOf } from './labels.js';
 import { costFor, jevCosts, plus, tokenCost } from './prices.js';
 import { questionCost } from './questionAgain.js';
 import { about, assumedOf, FROM } from './recordedOr.js';
+import { digestAsked, ofOtherSource, questionAsked, recordedIds, unusable } from './sources.js';
 import { newStep, type StepSpec, type StoredStep } from './types.js';
 import { collectionSteps } from './walks.js';
 
-export type Planned = { ok: true; projectId: Id; preview: RefreshPreview; steps: StoredStep[]; of: RefreshOf } | { ok: false; error: string; status: number };
+interface Plan {
+  ok: true;
+  projectId: Id;
+  preview: RefreshPreview;
+  steps: StoredStep[];
+  of: RefreshOf;
+}
+interface NoPlan {
+  ok: false;
+  error: string;
+  status: number;
+}
+export type Planned = Plan | NoPlan;
 
 const nameOf = ({ name, createdAt }: RefreshOf) => name ?? `Selection of ${createdAt.slice(0, 10)}`;
 
@@ -89,7 +104,23 @@ function otherSeeds(began: Seed[] | undefined, today: Seed[]): RefreshPreview['o
   return notToday || began.length !== ids.size ? { began: began.length, today: ids.size, notToday } : undefined;
 }
 
+/** The plan with its numbers, and where the recorded models are of another source than today's, those of both choices. */
 export async function planRefresh(collectionId: Id, choice: RefreshChoice): Promise<Planned> {
+  const planned = await planWith(collectionId, choice);
+  if (!planned.ok || !ofOtherSource(planned.recorded)) return planned;
+  const original = choice.models === 'original';
+  const other = await planWith(collectionId, { ...choice, models: original ? 'current' : 'original' });
+  if (!other.ok) return other;
+  const [asCurrent, asOriginal] = original ? [other, planned] : [planned, other];
+  const sources: RefreshSources = {
+    current: { total: asCurrent.preview.total, otherReader: asCurrent.otherReader },
+    original: { models: [...new Set(planned.recorded.map(modelName))], total: asOriginal.preview.total, why: await unusable(planned.recorded) },
+  };
+  return { ...planned, preview: { ...planned.preview, sources } };
+}
+
+/** `recorded` are the models that the results of the plan recorded; `otherReader` says that a question gets another one. */
+async function planWith(collectionId: Id, choice: RefreshChoice): Promise<(Plan & { recorded: string[]; otherReader: boolean }) | NoPlan> {
   const row = collectionRow(collectionId);
   if (!row) return { ok: false, error: 'Collection not found.', status: 404 };
   if (row.status === 'being_made') return { ok: false, error: 'This collection is still being made. Refresh it when it is done.', status: 400 };
@@ -121,6 +152,8 @@ export async function planRefresh(collectionId: Id, choice: RefreshChoice): Prom
   });
   const stepOf = analysisSteps(old.map(({ label, analyses }) => ({ label, analyses: analyses.map((a) => a.planned) })));
   let judged = false;
+  const recorded: string[] = [];
+  let otherReader = false;
   for (const { id, label, analyses } of old) {
     const snapshot = db.selectionSnapshot(id);
     const source = selectionAsOf(id)!;
@@ -160,8 +193,12 @@ export async function planRefresh(collectionId: Id, choice: RefreshChoice): Prom
       const step = stepOf.get(a.id)!;
       const ofAnalysis = { id: a.id, name: planned.label, createdAt: a.createdAt, ...lineBefore('analysis', a.id) };
       if (planned.kind === 'question') {
-        const s = parseQuestionSnapshot(a.snapshot!);
-        const { check, ...cost } = await questionCost(a.id, s, id, row.projectId, built.expected, choice.window === 'same');
+        const old = parseQuestionSnapshot(a.snapshot!);
+        const s = questionAsked(old, choice.models);
+        const sameReader = valueOf(s.models.reader) === valueOf(old.models.reader);
+        recorded.push(...recordedIds(old));
+        otherReader ||= !sameReader;
+        const { check, ...cost } = await questionCost(a.id, s, id, row.projectId, built.expected, choice.window === 'same' && sameReader);
         add({ kind: 'question', of: ofAnalysis, oldSelectionId: id, snapshot: s }, step, cost, {
           seconds: oldRun('analysis_id', a.id, 'question')?.seconds ?? null,
           telegram: '',
@@ -170,13 +207,15 @@ export async function planRefresh(collectionId: Id, choice: RefreshChoice): Prom
         continue;
       }
       const s = a.snapshot ? parseAnalysisSnapshot(a.snapshot) : null;
-      const again = await digestFor(id, s, row.projectId);
+      recorded.push(...recordedIds(s));
+      const models = digestAsked(s, choice.models);
+      const again = await digestFor(id, s, row.projectId, models);
       const { costUsd, costHighUsd, tokens = 0, tokensHigh = 0 } = again.range(db.listPosts(id, { stage: 'jev' }));
       const check = await digestCheckUsd(id, true);
       const checkTokens = await digestCheckTokens(id, true);
       const times = Math.max(1, built.expected.times);
       const cost = { most: plus(forAll(costHighUsd), check), expected: plus(forAll(costUsd), check), ...tokenCost(tokensHigh * times + checkTokens, tokens * times + checkTokens) };
-      add({ kind: 'digest', of: ofAnalysis, oldSelectionId: id, snapshot: s }, step, cost, {
+      add({ kind: 'digest', of: ofAnalysis, oldSelectionId: id, snapshot: s, models }, step, cost, {
         seconds: (oldRun('analysis_id', a.id, 'walk') ?? oldRun('analysis_id', a.id, 'digest'))?.seconds ?? null,
         telegram: '',
         ...(check ? { checkUsd: check } : {}),
@@ -194,11 +233,14 @@ export async function planRefresh(collectionId: Id, choice: RefreshChoice): Prom
   });
   return {
     ok: true,
+    recorded,
+    otherReader,
     projectId: row.projectId,
     of,
     steps,
     preview: {
       choice,
+      source: onClaude() ? 'claude' : 'openrouter',
       selections,
       lines,
       total: { most: sum((c) => c.most), expected: sum((c) => c.expected), ...tokenCost(tokens((c) => c.mostTokens), tokens((c) => c.expectedTokens)), seconds: lines.reduce((n, l) => n + (l.seconds ?? 0), 0), untimed: lines.filter((l) => l.seconds === null).length },

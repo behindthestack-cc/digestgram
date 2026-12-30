@@ -6,10 +6,11 @@ import { usageStop } from '../appSettings.js';
 import { getConfig } from '../config.js';
 import { getSetting, openedReadOnly, setSetting } from '../db.js';
 import { reachedWords, stopWords } from '../failureWords.js';
+import { CLAUDE_PROBLEMS } from '../../shared/claudeWords.js';
 import { onSubscription } from '../../shared/subscription.js';
 import type { UsageStop } from '../../shared/types.js';
 import { readersAtOnce } from '../util.js';
-import type { ClaudeReply, UsageLimit } from './claudeCode.js';
+import { claudeCodeInstall, type ClaudeInstall, type ClaudeReply, type UsageLimit } from './claudeCode.js';
 
 const WEEK = 'usage:week';
 const REACHED = 'usage:reached';
@@ -105,6 +106,26 @@ export function heldBack(model: string): { words: string; limit: UsageLimit } | 
 export function refusedStart(id: string | undefined): string | null {
   const claude = id === undefined ? null : onSubscription(id);
   return claude ? (heldBack(claude.name)?.words ?? null) : null;
+}
+
+const INSTALL_PROBLEMS: Record<Exclude<ClaudeInstall['found'], 'logged-in'>, string> = {
+  'not-installed': CLAUDE_PROBLEMS['not-installed'],
+  'logged-out': CLAUDE_PROBLEMS['not-logged-in'],
+  outdated: CLAUDE_PROBLEMS.outdated,
+  broken: CLAUDE_PROBLEMS['no-reply'],
+};
+
+/**
+ * Why the models of `ids` that are on the Claude subscription can't be asked now, and what to do; null
+ * when they can, or none is. It asks no model, so a login that is refused only shows when a job runs.
+ */
+export async function subscriptionUnusable(ids: string[]): Promise<string | null> {
+  const claude = ids.map(onSubscription).find((model) => model !== null);
+  if (!claude) return null;
+  const held = heldBack(claude.name);
+  if (held) return held.words;
+  const { found } = await claudeCodeInstall();
+  return found === 'logged-in' ? null : `${claude.name} can’t be asked now. ${INSTALL_PROBLEMS[found]} The Setup page says what to run.`;
 }
 
 export function usageStopView(): UsageStop {

@@ -7,6 +7,8 @@ import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeli
 import { staged, writes } from '../fixtures/staged.js';
 import type { AnalysisView, FindingView } from '../../src/shared/questions.js';
 import { wholeWords } from '../helpers/wholeWords.js';
+import { claudeStandIn } from '../helpers/claudeStandIn.js';
+import { CLAUDE_PROBLEMS } from '../../src/shared/claudeWords.js';
 import { appOf, noCheck } from '../helpers/appOf.js';
 
 /**
@@ -195,6 +197,9 @@ describe('reading the missing parts', () => {
     ['the Claude subscription', true, ['claude-subscription/claude-haiku-5-5', 'claude-subscription/claude-sonnet-5-5']],
   ] as const)('asks the models the analysis began with on %s, however the switch stands now', async (_name, onClaude, began) => {
     const { switchChatModels } = await import('../../src/server/appSettings.js');
+    // The start looks whether Claude Code can be asked.
+    const claude = claudeStandIn();
+    claude.play({});
     switchChatModels(onClaude);
     reader = failBeta;
     const { analysisId } = await ask();
@@ -202,9 +207,26 @@ describe('reading the missing parts', () => {
     reader = goodReader;
     models = [];
     const run = await completed(analysisId);
+    claude.remove();
     switchChatModels(false);
     expect(run.status, run.error ?? '').toBe('done');
     expect([...new Set(models)]).toEqual(began);
+  });
+
+  it('of the subscription is not started while nobody is logged in there, whatever the switch says', async () => {
+    const { switchChatModels } = await import('../../src/server/appSettings.js');
+    const claude = claudeStandIn();
+    claude.play({ auth: 'logged out' });
+    switchChatModels(true);
+    reader = failBeta;
+    const { analysisId } = await ask();
+    switchChatModels(false);
+    models = [];
+    const res = await complete(analysisId);
+    claude.remove();
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain(CLAUDE_PROBLEMS['not-logged-in']);
+    expect(models).toEqual([]);
   });
 
   it('is refused for a finished analysis, which stays as it is', async () => {

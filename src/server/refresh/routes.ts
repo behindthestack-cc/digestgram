@@ -11,13 +11,17 @@ import type { CollectionLine, RefreshView } from '../../shared/refresh.js';
 import type { Id } from '../../shared/types.js';
 import { fail } from '../http/fail.js';
 
+const SWITCHED = 'The switch for the chat models was changed after these amounts were worked out, so nothing was started. Load the page again to see what it costs now.';
+
 const ids = z.array(z.string()).max(1000);
 const choiceBody = z.object({
   channels: z.enum(['again', 'same']).default('again'),
   window: z.enum(['same', 'since']).default('same'),
+  models: z.enum(['current', 'original']).optional(),
   ticked: ids.optional(),
   comments: ids.optional(),
 });
+const startBody = choiceBody.extend({ source: z.enum(['openrouter', 'claude']).optional() });
 
 function view(refresh: Refresh): RefreshView {
   return {
@@ -53,16 +57,20 @@ export function registerRefresh(app: FastifyInstance): void {
 
   app.post('/api/collections/:id/refresh', async (req, reply) => {
     const { id } = req.params as { id: Id };
-    const body = choiceBody.safeParse(req.body ?? {});
+    const body = startBody.safeParse(req.body ?? {});
     if (!body.success) return fail(reply, body.error.issues[0]!.message);
-    const planned = await planRefresh(id, body.data);
+    const { source, ...choice } = body.data;
+    const planned = await planRefresh(id, choice);
     if (!planned.ok) return fail(reply, planned.error, planned.status);
+    if (source && source !== planned.preview.source) return fail(reply, SWITCHED, 409);
+    const unusable = choice.models === 'original' ? planned.preview.sources?.original.why : null;
+    if (unusable) return fail(reply, unusable);
     // Asked here again, with nothing awaited before the refresh is stored and going.
     const going = refreshIdsOf(id)
       .map(readRefresh)
       .some((r) => r && ['running', 'asking'].includes(stateOf(r)));
     if (going) return fail(reply, 'This collection is being refreshed already.', 409);
-    const refreshId = insertRefresh(planned.projectId, id, { of: planned.of, choice: body.data }, planned.steps);
+    const refreshId = insertRefresh(planned.projectId, id, { of: planned.of, choice }, planned.steps);
     drive(refreshId);
     return reply.code(202).send({ refreshId });
   });

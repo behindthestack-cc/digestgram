@@ -1,7 +1,7 @@
 // Writing a digest again with the models and settings that an earlier one recorded, and with what its
 // readers already said: a refresh does this, and so does continuing a digest that was stopped.
 
-import { effortSent, spentWithBefore } from '../../shared/subscription.js';
+import { effortSent, onSubscription, spentWithBefore } from '../../shared/subscription.js';
 import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { readerVerdicts } from '../db/analyses.js';
@@ -11,7 +11,7 @@ import { standInVerdict } from './digestCorpus.js';
 import { digestCost, digestPrices } from './digestEstimate.js';
 import { mostOutputOf } from '../models/mostOutput.js';
 import { digestModels, writerRoom, type DigestModels } from './digestLimits.js';
-import { modelOf } from '../models/roles.js';
+import { modelOf, namedModel } from '../models/roles.js';
 import { runJob } from '../runs.js';
 import { recorded, type AnalysisSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
@@ -50,12 +50,14 @@ function recordedSetup(old: AnalysisSnapshot | null, now: Project, length: Diges
 }
 
 /** The models the old digest recorded, at their source, whatever the switch says; else those of today. */
-function recordedModels(old: AnalysisSnapshot | null, cfg: ReturnType<typeof getConfig>): DigestModels {
+export function recordedModels(old: AnalysisSnapshot | null, cfg: ReturnType<typeof getConfig>): DigestModels {
   const now = digestModels(cfg);
   if (!old) return now;
+  const writer = valueOf(old.models.writer) ?? now.writer;
   return {
-    writer: valueOf(old.models.writer) ?? now.writer,
-    reader: (old.version === 3 ? valueOf(old.models.reader) : undefined) ?? now.reader,
+    writer,
+    // A digest from before 0.6.0 recorded none. It gets today's at its writer's source, so that it doesn't mix two.
+    reader: (old.version === 3 ? valueOf(old.models.reader) : undefined) ?? (onSubscription(writer) ? now.reader : namedModel('reader', cfg)),
     proofread: valueOf(old.models.proofread) || now.proofread,
   };
 }
@@ -76,17 +78,18 @@ function withEfforts(shape: DigestShape, old: AnalysisSnapshot | null): DigestSh
 }
 
 /** What a digest of this selection is written with, by what the old one recorded, and what it costs. `asked` is what the selection asked of its posts. */
-export async function shapeAgain(selectionId: Id, old: AnalysisSnapshot | null, project: Project, asked: Pick<ShapeInput, 'criteria' | 'jev'>) {
+export async function shapeAgain(selectionId: Id, old: AnalysisSnapshot | null, project: Project, asked: Pick<ShapeInput, 'criteria' | 'jev'> & { models?: DigestModels }) {
   const selection = db.selectionRecord(selectionId)!;
   const length = lengthOf(old);
   const { cfg, owner } = recordedSetup(old, project, length);
-  const models = recordedModels(old, cfg);
+  const models = asked.models ?? recordedModels(old, cfg);
   const modelMaxOutput = await mostOutputOf(models.writer);
   const shaped = shapeDigest({
     models,
     project: owner,
     cfg,
-    ...asked,
+    criteria: asked.criteria,
+    jev: asked.jev,
     since: db.collectionSnapshot(selection.collectionId)?.window.sinceUnix ?? { origin: 'unknown' },
     windowEnd: windowEndOf(selection.collectionId),
     length,

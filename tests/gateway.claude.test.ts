@@ -248,8 +248,6 @@ describe('a request on the Claude subscription', () => {
 });
 
 describe('what holds back a request to the subscription', () => {
-  /** The first answer with this, then ordinary ones. */
-  const first = (answer: object) => claude.play({ answers: [{ fixture: 'haiku', ...answer }, { fixture: 'haiku' }] });
   const RESETS = 1900000000;
 
   it.each<[string, string, number, { on?: boolean; percent?: number }, boolean]>([
@@ -348,7 +346,8 @@ describe('what holds back a request to the subscription', () => {
   it('is looked at again when a request that waited has its place, and the ones on their way finish', async () => {
     // Four places: a fifth request waits for one.
     loadConfig().llm.maxConcurrency = 2;
-    first({ weekUsed: 0.9 });
+    // Each of the four says it: which of them ends first, and frees the place, is chance.
+    claude.play({ answers: [{ fixture: 'haiku', weekUsed: 0.9 }] });
     const results = await asJob(() => Promise.allSettled(Array.from({ length: 5 }, () => ask())));
     expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled', 'fulfilled', 'rejected']);
     expect(claude.asked()).toHaveLength(4);

@@ -1,9 +1,10 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { unzip } from './helpers/unzip.js';
-import { app, asked, asks, broken, call, db, llm, post as aPost, refresh, settled, walked, world } from './helpers/refreshApp.js';
+import { app, asked, asks, broken, call, db, llm, post as aPost, refresh, settled, standingFor, walked, world } from './helpers/refreshApp.js';
 import { NEW } from './helpers/refreshInvestigation.js';
 import { setWorld, waitForRun } from './fixtures/bubble.js';
 import { appOf, noCheck } from './helpers/appOf.js';
+import { claudeStandIn } from './helpers/claudeStandIn.js';
 import { chooseClaudeModel, claudeSwitchedOn, switchChatModels, writeGlobalSettings } from '../src/server/appSettings.js';
 import { getConfig } from '../src/server/config.js';
 import { madeFromOfDigest } from '../src/server/db/analyses.js';
@@ -37,14 +38,6 @@ let models: string[] = [];
 let searched: string[] = [];
 /** Runs once, at the next list of models, which the start of a job asks for. */
 let atListing: (() => void) | null = null;
-
-/** A model on the subscription is answered as the fake answers the OpenRouter model in its place. */
-function standingFor(opts: { model: string; system?: string; user: string }): string {
-  if (!opts.model.startsWith('claude-subscription/')) return opts.model;
-  if (opts.system?.startsWith('You are the filtering editor') || opts.system?.startsWith('You are a proofreader')) return 'test/filter';
-  if (opts.model.includes('haiku')) return 'test/reader';
-  return opts.user.includes('"findings"') ? 'test/reconciler' : 'test/writer';
-}
 
 beforeAll(() => {
   const chat = vi.mocked(llm.chat).getMockImplementation()!;
@@ -200,6 +193,9 @@ describe('a job that repeats what an earlier one recorded', () => {
     ['OpenRouter', false],
     ['the Claude subscription', true],
   ] as const)('asks the models recorded on %s with the switch the other way, and assumes no temperature', async (_name, onClaude) => {
+    // A refresh looks whether Claude Code can be asked before it repeats a result of the subscription.
+    const claude = claudeStandIn();
+    claude.play({});
     switchChatModels(onClaude);
     const stopped = await stoppedDigest();
     const { collectionId, selectionId } = await walked();
@@ -212,10 +208,11 @@ describe('a job that repeats what an earlier one recorded', () => {
     expect(models.length).toBeGreaterThan(0);
     expect(onClaudeIds()).toEqual(onClaude ? models : []);
 
-    const preview = await call<RefreshPreview>('POST', `/api/collections/${collectionId}/refresh/preview`, {});
+    const preview = await call<RefreshPreview>('POST', `/api/collections/${collectionId}/refresh/preview`, { models: 'original' });
     expect(preview.body.assumed.map((a) => a.what).filter((what) => what.includes('temperature'))).toEqual([]);
     models = [];
-    const view = await refresh(collectionId);
+    const view = await refresh(collectionId, { models: 'original' });
+    claude.remove();
     expect(view.state, JSON.stringify(view.steps)).toBe('done');
     expect(models.length).toBeGreaterThan(0);
     expect(onClaudeIds()).toEqual(onClaude ? models : []);

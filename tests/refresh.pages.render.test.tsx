@@ -16,6 +16,7 @@ const nothing = () => {};
 
 const preview: RefreshPreview = {
   choice: { channels: 'again', window: 'same' },
+  source: 'openrouter',
   selections: [
     {
       id: 'sel_1',
@@ -101,6 +102,35 @@ describe('the page before a refresh', () => {
     expect(boxes).toEqual([true, true, false, false, false]);
     expect(text(html)).toContain('It read comments: tick “Fetch the comments again” too.');
     expect(text(html)).toContain('there are no criteria to apply again');
+  });
+});
+
+describe('the choice of models before a refresh (#182)', () => {
+  const sources: NonNullable<RefreshPreview['sources']> = {
+    current: { total: { most: 0.33, expected: 0.08 }, otherReader: true },
+    original: { models: ['Claude Haiku 5.5 on your Claude subscription'], total: { most: 0.2, expected: 0.05, mostTokens: 200_000, expectedTokens: 50_000 }, why: null },
+  };
+  const radios = (html: string) => [...html.matchAll(/<input type="radio"([^>]*name="models"[^>]*)>/g)].map((m) => [m[1]!.includes('checked'), m[1]!.includes('disabled')]);
+
+  it('offers both with their amounts, today’s preselected, and says that another reader makes differences', () => {
+    const html = plan({ sources });
+    expect(radios(html)).toEqual([[true, false], [false, false]]);
+    expect(text(html)).toContain('Today’s models, from OpenRouter In all at most $0.33, expected $0.08. Another reader model reads every post of a question again, so some differences come from the model.');
+    expect(text(html)).toContain('The original models In all at most $0.20, expected $0.05 · about 50,000 to 200,000 tokens on your Claude subscription. Claude Haiku 5.5 on your Claude subscription.');
+    expect(radios(plan({ sources }, { ...preview.choice, models: 'original' }))).toEqual([[false, false], [true, false]]);
+  });
+
+  it('shows the original that can’t be had, with why, and doesn’t let it be chosen', () => {
+    const why = 'Claude Haiku 5.5 can’t be asked now. Nobody is logged in.';
+    const html = plan({ source: 'claude', sources: { current: { ...sources.current, otherReader: false }, original: { ...sources.original, why } } });
+    expect(radios(html)).toEqual([[true, false], [false, true]]);
+    expect(text(html)).toContain(`Today’s models, on your Claude subscription In all`);
+    expect(text(html)).toContain(`Can’t be chosen now: ${why}`);
+    expect(text(html)).not.toContain('Another reader model');
+  });
+
+  it('is not there where today’s source is that of the results', () => {
+    expect(plan()).not.toContain('name="models"');
   });
 });
 
