@@ -29,6 +29,13 @@ describe('above a result', () => {
     expect(html({}, 'digests')).toContain('Still checking whether the filter kept what its criteria ask for');
   });
 
+  it('offers a digest’s check on the Claude subscription with its tokens and its limit in posts, and no dollars', () => {
+    const out = html({ offer: { limitUsd: 0, tokens: 21_340, readsUpTo: 60 } }, 'digests');
+    expect(out).toContain('Check what the filter left out · about 21,000 tokens on your Claude subscription');
+    expect(out).toContain('A second model reads at most 60 posts.');
+    expect(out).not.toContain('$');
+  });
+
   it('says a good result quietly, with its number and a link to the check', () => {
     const out = html({ check: check(['fits']) });
     expect(out).toContain('The question fits this selection.');

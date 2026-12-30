@@ -31,11 +31,12 @@ import {
   withoutMissingPrompt,
   type FormState,
 } from './draft';
-import { costLabel, EstimateStart, type EstimateShown } from './EstimateStart';
+import { costLabel, trialShown, EstimateStart, type EstimateShown } from './EstimateStart';
 import { TrialSection } from './Trial';
 import { ScopeCheckSection } from '../scopeCheck/ScopeCheckSection';
 import { OriginChoice } from './OriginChoice';
 import { WhichPosts } from './WhichPosts';
+import { useOnClaude } from '../claudeModels';
 import { MoreSettings, missingModels, type ModelList } from './MoreSettings';
 import { PromptChoice } from './PromptChoice';
 import { CommentsChoice } from './CommentsChoice';
@@ -128,6 +129,7 @@ export function QuestionForm({
   initial?: FormState;
   onAsk: (question: QuestionBody) => Promise<void>;
 }) {
+  const onClaude = useOnClaude();
   const [prompts, setPrompts] = useState(loaded.prompts ?? []);
   // With the prompts saved in this form, which say as well what is read.
   const data = useMemo(() => ({ ...loaded, prompts }), [loaded, prompts]);
@@ -189,7 +191,7 @@ export function QuestionForm({
   };
   const posts = shown.estimate?.trial?.posts ?? TRIAL_POSTS;
   const selected = shown.estimate?.posts;
-  const trialCost = costLabel({ ...shown, estimate: shown.estimate?.trial ? { ...shown.estimate, costUsd: shown.estimate.trial.costUsd, costHighUsd: shown.estimate.trial.costHighUsd } : null });
+  const trialCost = costLabel(trialShown(shown));
 
   const ask = async () => {
     if (started.current) return; // A second click before the button is disabled.
@@ -241,7 +243,7 @@ export function QuestionForm({
   const source = chosen ?? (basedOn && 'analysis' in basedOn ? prompts.find((p) => p.id === data.from?.prompt?.id) : undefined);
   const originals = source ? stateOf(source.values, data).instructions : data.defaults.instructions;
   const supplied = prompts.some((p) => p.kind === 'supplied' && p.values.question === state.question.trim());
-  const missing = missingModels(models, state);
+  const missing = missingModels(models, state, onClaude);
   return (
     <form
       onSubmit={(e) => {

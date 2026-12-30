@@ -4,8 +4,8 @@
 
 import { z } from 'zod';
 import { plannerEffort } from '../appSettings.js';
+import { modelOf } from '../models/roles.js';
 import { criteriaOfSelection, criteriaWithoutSides } from '../combined/criteria.js';
-import { getConfig } from '../config.js';
 import * as db from '../db.js';
 import { chatJson, repairFor } from '../structuredChat.js';
 import { withPaidUsage } from '../usage.js';
@@ -22,6 +22,7 @@ import {
 } from '../../shared/questions.js';
 import type { ColumnSuggestion } from '../../shared/questionForm.js';
 import type { Id } from '../../shared/types.js';
+import { spentOf } from '../../shared/subscription.js';
 
 /** What the table always has, in the languages of the app and in Persian and Arabic. */
 const FIXED_COLUMNS = new Set(
@@ -108,7 +109,7 @@ export async function suggestColumns(selectionId: Id, question: string, hideOrig
   let res;
   try {
     res = await chatJson(
-      { model: getConfig().llm.plannerModel, reasoningEffort: plannerEffort(), system: SYSTEM, user, temperature: 0.2 },
+      { model: modelOf('planner'), reasoningEffort: plannerEffort(), system: SYSTEM, user, temperature: 0.2 },
       answerSchema,
       { repair: repairFor(user) },
     );
@@ -119,5 +120,5 @@ export async function suggestColumns(selectionId: Id, question: string, hideOrig
   if (!res.ok) throw withPaidUsage(failed('the planner’s answer couldn’t be read'), res.usage);
   const columns = checked(res.data.columns);
   if (columns.length === 0) throw withPaidUsage(failed('the planner suggested none that the table doesn’t have already'), res.usage);
-  return { columns, costUsd: res.usage.costUsd };
+  return { columns, ...spentOf(res.usage) };
 }

@@ -19,8 +19,12 @@ const reference = z.union([
 ]);
 const references = z.array(reference).nullish().transform((r) => r ?? []);
 
+/** What a model now and then ends a section with: no text and no findings, so nothing is lost when it is read as empty. */
+const leftover = z.object({ text: z.null().optional(), findings: z.array(z.never()).nullish() });
+const statement = z.preprocess((s) => (leftover.safeParse(s).success ? { text: '', findings: [] } : s), z.object({ text, findings: references }));
+
 const sections = z
-  .array(z.object({ title: text.default(''), statements: z.array(z.object({ text, findings: references })) }))
+  .array(z.object({ title: text.default(''), statements: z.array(statement) }))
   .refine((s) => s.some((section) => section.statements.some((st) => st.text !== '')), 'there is no statement');
 /** A group is the numbers of what it puts together, the one that says it best first: code takes its words. */
 const grouped = z.array(references);

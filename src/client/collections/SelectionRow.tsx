@@ -14,10 +14,11 @@ import { formula, COMBINED_OF_INCOMPLETE, hasIncompleteSide } from '../../shared
 import { countWords } from '../../shared/words';
 import { lengthLabel } from '../../shared/digestLength';
 import { modelTextDirection } from '../../shared/textDirection';
+import { priceWords } from '../../shared/subscription';
 
 export function digestCost(d: DigestRef): string {
-  if (d.costUsd !== null) return `writing cost ${formatUsd(d.costUsd)}`;
-  return d.runCostUsd !== null ? `whole run cost ${formatUsd(d.runCostUsd)}` : 'cost unknown';
+  if (d.costUsd !== null) return `writing cost ${priceWords(d.costUsd, d.subscriptionTokens)}`;
+  return d.runCostUsd !== null ? `whole run cost ${priceWords(d.runCostUsd, d.subscriptionTokens)}` : 'cost unknown';
 }
 
 export function DigestRow({ digest }: { digest: DigestRef }) {

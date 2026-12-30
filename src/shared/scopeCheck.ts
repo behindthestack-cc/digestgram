@@ -68,11 +68,15 @@ export interface ScopeReading {
   /** The posts it read, and those it was to read; fewer of the first when requests failed. */
   read: number;
   planned: number;
-  /** Why it read nothing: it is switched off, or it couldn't be asked. */
-  note: 'off' | 'failed' | null;
+  /** It is switched off, it couldn't be asked, or it answered some requests and then couldn't be asked. */
+  note: 'off' | 'failed' | 'stopped' | null;
+  /** What the check's limit leaves for reading the rest, in USD. */
+  leftUsd?: number;
+  /** The same in posts, where the second model is on the Claude subscription. */
+  leftPosts?: number;
   /** Why a request of it failed, where one did. */
   why?: string;
-  /** Fewer than it would have read, because of the cost. */
+  /** Fewer than it would have read, because of the cost, or of the limit in posts on the Claude subscription. */
   limited: boolean;
   /** False when its price isn't known, so that only a few were read. */
   costKnown: boolean;
@@ -80,6 +84,10 @@ export interface ScopeReading {
   underPosts: number;
   underRead: number;
 }
+
+/** Whether the same start makes the check again: the second model couldn't be asked, or stopped with something left to spend. */
+export const madeAgain = (reading: Pick<ScopeReading, 'note' | 'leftUsd' | 'leftPosts'> | null): boolean =>
+  reading?.note === 'failed' || (reading?.note === 'stopped' && (reading.leftPosts ?? reading.leftUsd ?? 0) > 0);
 
 export interface ScopeMeasurement {
   state: 'measured' | 'not_measured';
@@ -100,6 +108,9 @@ export interface LargerSample {
   /** Only asking every left-out post would decide. */
   all: boolean;
   costUsd: number | null;
+  tokens?: number;
+  /** How many posts the second model reads at most, where posts are what limits it: on the Claude subscription. */
+  readsUpTo?: number;
 }
 
 /** A selected post of both origins counts under each; the left-out posts are of none. */
@@ -129,6 +140,7 @@ export interface ScopeCheckView {
   wording: number;
   limits: ScopeLimits;
   costUsd: number;
+  subscriptionTokens?: number;
   createdAt: string;
   notSampled: NotSampled;
   /** Of a combined selection (#162): how the drawn samples divide among its origins. */
@@ -166,6 +178,8 @@ export interface ScopeEstimate {
   blocked: string | null;
   /** How many posts the second model reads at most afterwards; 0 when none does. `costUsd` includes it. */
   readsUpTo: number;
+  /** Expected on the Claude subscription, which `costUsd` doesn't cover; absent where nothing is asked there. */
+  tokens?: number;
 }
 
 export interface ScopeAskedPost {

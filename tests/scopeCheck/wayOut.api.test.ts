@@ -179,6 +179,14 @@ describe('a selection made for something else', () => {
     expect(filled).toMatchObject({ way: 'wider', selectionId, apply: false, question: QUESTION.question, added: [QUESTION.question] });
     expect(filled.settings.criteria).toEqual({ topicStatement: 'harbour life', coverage: ['walls', QUESTION.question], filterRules: [] });
     expect(filled.suggest!.costUsd).toBeGreaterThan(0);
+    expect(filled.suggest!.tokens).toBeUndefined();
+    const { switchChatModels } = await import('../../src/server/appSettings.js');
+    switchChatModels(true);
+    const onClaude = (await prefill(checkId)).suggest!;
+    switchChatModels(false);
+    // At least Claude Code’s own tokens of the one request.
+    expect(onClaude.costUsd).toBe(0);
+    expect(onClaude.tokens).toBeGreaterThan(600);
     // The form of a new selection, with its own preview and cost.
     const { preview } = await got<{ preview: { ask: { posts: number; costUsd: number } } }>('POST', `/api/selections/${selectionId}/preview`, filled.settings);
     expect(preview.ask.posts).toBeGreaterThan(0);

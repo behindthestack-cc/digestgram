@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import { claudeStandIn } from './helpers/claudeStandIn.js';
 import { appOf } from './helpers/appOf.js';
 
 // The planner lookup through the HTTP API, with the gateway and Telegram mocked (spec #38, #50).
@@ -222,6 +223,59 @@ describe('POST /api/planner/lookup', () => {
     const down = (await post({ description })).json();
     expect(down.costUsd).toBeCloseTo(0.3, 6);
     expect(down.warnings.join(' ')).toMatch(/could not be reached/);
+  });
+
+  describe('with the switch on the Claude subscription', () => {
+    let claude: ReturnType<typeof claudeStandIn>;
+    /** The tools that each request got, and those it may use without being asked. */
+    const tools = () =>
+      claude.asked().map(({ args }) => ({
+        tools: args[args.indexOf('--tools') + 1],
+        allowed: args.includes('--allowedTools') ? args.slice(args.indexOf('--allowedTools') + 1) : null,
+      }));
+
+    beforeAll(async () => {
+      claude = claudeStandIn();
+      const { switchChatModels } = await import('../src/server/appSettings.js');
+      switchChatModels(true);
+    });
+    afterAll(async () => {
+      const { switchChatModels } = await import('../src/server/appSettings.js');
+      switchChatModels(false);
+      claude.remove();
+    });
+    beforeEach(async () => {
+      const actual = await vi.importActual<typeof import('../src/server/llm.js')>('../src/server/llm.js');
+      chatMock.mockImplementation(actual.chat);
+    });
+
+    it('searches the web with that tool only, asks for at most 3 searches, and gives the sources and the number of searches', async () => {
+      claude.play({ answers: [{ fixture: 'search', text: good }] });
+      const body = (await post({ description })).json();
+      expect(body).toMatchObject({ keywords: ['ai news', 'llm'], factSheet: 'AI is big.', searchCount: 1, costUsd: 0, warnings: [] });
+      // Sonnet's tokens and those of the Haiku that did the searching.
+      expect(body.subscriptionTokens).toBe(4 + 1584 + 2833 + 488 + 14102 + 855);
+      expect(body.sources).toHaveLength(20);
+      expect(body.sources[0]).toEqual({ url: 'https://nodejs.org/id/download/releases', title: 'Node.js Releases', content: '' });
+      expect(tools()).toEqual([{ tools: 'WebSearch', allowed: ['WebSearch'] }]);
+      expect(claude.asked()[0]!.system).toContain('at most 3 times');
+    });
+
+    it('asks again without the search when it fails, and says so', async () => {
+      claude.play({ answers: [{ fixture: 'refused' }, { fixture: 'haiku', text: good }] });
+      const body = (await post({ description })).json();
+      expect(body).toMatchObject({ keywords: ['ai news', 'llm'], sources: [], searchCount: 0 });
+      expect(body.warnings.join(' ')).toMatch(/Web search failed.*went on without it/);
+      expect(tools()).toEqual([{ tools: 'WebSearch', allowed: ['WebSearch'] }, { tools: '', allowed: null }]);
+    });
+
+    it('does not ask again after a reached limit', async () => {
+      claude.play({ answers: [{ fixture: 'weekly' }] });
+      const body = (await post({ description })).json();
+      expect(body.warnings.join(' ')).toMatch(/weekly usage limit/);
+      expect(body.warnings.join(' ')).not.toMatch(/Web search failed/);
+      expect(claude.asked()).toHaveLength(1);
+    });
   });
 });
 

@@ -5,6 +5,9 @@
 // The messages are also shown inside a sentence or in parentheses: they have no full stop at the end,
 // no parentheses, and those about a request without an answer (llm.ts) begin with a name.
 
+import type { ClaudeFailure, UsageLimit } from './models/claudeCode.js';
+import { utcTime } from '../shared/snapshotWords.js';
+
 /** What happened, and what to do about it, for a request the endpoint refused. `status` is HTTP's. */
 function refusal(status: number, model?: string): { what: string; todo: string } {
   if (status === 401) return { what: 'OpenRouter refused the key', todo: 'check it on the Setup page' };
@@ -25,8 +28,48 @@ function refusal(status: number, model?: string): { what: string; todo: string }
   return { what: 'OpenRouter refused the request', todo: 'check the model’s name and llm.baseUrl in config.yaml' };
 }
 
-/** A key that is refused or an account without credit fails every further request too. */
-export const stopsAll = (status: unknown): boolean => status === 401 || status === 402;
+/** A key that is refused or an account without credit fails every further request too, as does an error that says so itself. */
+export function stopsAll(err: unknown): boolean {
+  const { status, stopsAll: said } = (err ?? {}) as { status?: unknown; stopsAll?: unknown };
+  return said === true || status === 401 || status === 402;
+}
+
+const WINDOWS: Record<string, string> = { seven_day: 'weekly', five_hour: '5-hour' };
+
+/**
+ * Why Claude Code gave no answer, for a failure that no time limit and no connection explains. `model` is what
+ * the model is called.
+ */
+export function claudeRefusal(failure: ClaudeFailure, model: string, { status, limit }: { status?: number; limit?: UsageLimit }): string {
+  const until = limit?.resetsAt === undefined ? '' : ` until ${utcTime(limit.resetsAt)}`;
+  const words: Partial<Record<ClaudeFailure, string>> = {
+    'not-installed': `Claude Code isn’t installed, so ${model} can’t be asked: see the Setup page`,
+    'unknown-option': `Claude Code is too old to ask ${model}: update it, as the Setup page says`,
+    'paid-login': `Claude Code is logged in with a login that costs dollars, so ${model} wasn’t asked: log in with your Claude subscription, as the Setup page says`,
+    'not-logged-in': `Claude Code isn’t logged in, so ${model} can’t be asked: log in, as the Setup page says`,
+    refused: `Claude Code’s login was refused when it asked ${model}: log in again, as the Setup page says`,
+    'usage-limit': `Claude Code says your Claude subscription reached its ${WINDOWS[limit?.window ?? ''] ?? ''} usage limit, so ${model} can’t be asked${until}`.replace('  ', ' '),
+    'unknown-model': `Claude Code found no model “${model}”: choose another one in Settings`,
+    'too-many': `Claude Code says there are too many requests for ${model}: wait a few minutes and try again`,
+    service: `Claude Code or ${model} had a problem, status ${status}: try again later`,
+  };
+  return words[failure] ?? `Claude Code got no answer from ${model}${status ? `, status ${status}` : ''}`;
+}
+
+/** A request that wasn't made because the usage stop is passed: `used` is the share of the week. */
+export const stopWords = (model: string, used: number, percent: number, resetsAt: number): string =>
+  `Digestgram stopped asking your Claude subscription, because ${Math.round(used * 100)}% of its weekly usage limit is used and the usage stop in Settings is at ${percent}%, so ${model} can’t be asked until ${utcTime(resetsAt)}`;
+
+/**
+ * A request that wasn't made because a limit was reached: of the plan, or one past which it charges dollars.
+ * `atOnce` is how many requests of jobs can have been on their way.
+ */
+export function reachedWords(model: string, { window, resetsAt, paidExtra }: { window?: string; resetsAt: number; paidExtra?: boolean }, atOnce: number): string {
+  if (paidExtra) {
+    return `Your Claude subscription reached its usage limit and now charges extra usage in dollars, so Digestgram asks it nothing more and ${model} can’t be asked until ${utcTime(resetsAt)}; requests that were already on their way, at most ${atOnce}, may still be paid`;
+  }
+  return `${claudeRefusal('usage-limit', model, { limit: { window, resetsAt } })}; if you changed your plan, test the connection on the Setup page`;
+}
 
 /** The message of a refused chat request. */
 export function refusedRequest(status: number, model?: string): string {

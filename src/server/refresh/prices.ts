@@ -37,3 +37,7 @@ export interface NewPosts {
 /** From what as many posts as then would cost, were all of them new. */
 export const costFor = (usd: number | null, { times, share }: NewPosts): Cost =>
   usd === null ? { most: null, expected: null } : { most: usd * Math.max(1, times), expected: usd * share };
+
+/** The tokens of a cost, where there are any. */
+export const tokenCost = (most: number, expected: number): Pick<Cost, 'mostTokens' | 'expectedTokens'> =>
+  most > 0 ? { mostTokens: Math.round(most), expectedTokens: Math.round(expected) } : {};

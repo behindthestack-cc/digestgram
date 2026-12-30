@@ -7,13 +7,14 @@ import { defaultReader } from '../questions/snapshotFor.js';
 import { parseSettings } from '../selections/requestedSettings.js';
 import { roughTokens, type Price } from '../selections/estimate.js';
 import { chatJson } from '../structuredChat.js';
-import { paidUsage } from '../usage.js';
+import { paidUsage, zeroUsage } from '../usage.js';
 import { errorMessage } from '../util.js';
 import { cleaned } from '../../shared/brief.js';
 import type { Criteria, SelectionSettings } from '../../shared/selectionSettings.js';
 import type { Column } from '../../shared/questions.js';
 import type { CriteriaSuggestion } from '../../shared/wayOut.js';
 import { plainWord } from './words.js';
+import { spentOf, type Spent } from '../../shared/subscription.js';
 
 export type CriteriaWay = 'wider' | 'narrower';
 
@@ -53,7 +54,7 @@ export function criteriaRequest(way: CriteriaWay, question: string, columns: Col
 
 /** The most the request can cost; null without a price. */
 export const criteriaUsd = (request: { system: string; user: string }, price: Price | null): number | null =>
-  price ? (roughTokens(request.system + request.user) * price.prompt + MAX_TOKENS * price.completion) / 1_000_000 : null;
+  price ? (roughTokens(request.system + request.user) * price.prompt + MAX_TOKENS * price.completion) / 1_000_000 + (price.perRequest ?? 0) : null;
 
 const SCRIPTS = [/\p{Script=Latin}/gu, /\p{Script=Cyrillic}/gu, /\p{Script=Arabic}/gu];
 /** The script most letters are written in; -1 where none of the three is. */
@@ -92,16 +93,16 @@ export async function suggestCriteria(
 ): Promise<CriteriaSuggestion> {
   const request = criteriaRequest(way, question, columns, base.criteria, words);
   const fallback = codeCriteria(way, base.criteria, question);
-  const instead = (why: string, costUsd: number): CriteriaSuggestion => ({
+  const instead = (why: string, spent: Spent): CriteriaSuggestion => ({
     ...fallback,
-    costUsd,
+    ...spent,
     note: `${why}, so ${way === 'wider' ? 'your question was added to the old criteria as one more line' : 'the criteria are your question'}. Change them as you like.`,
   });
   try {
     const res = await chatJson({ model: defaultReader(), reasoningEffort: 'low', maxTokens: MAX_TOKENS, attempts: 1, ...request }, answer, { oneTry: true });
     const made = res.ok ? checked(way, base, res.data) : null;
-    return made ? { ...made, costUsd: res.usage.costUsd, note: null } : instead('The model’s answer couldn’t be used', res.usage.costUsd);
+    return made ? { ...made, ...spentOf(res.usage), note: null } : instead('The model’s answer couldn’t be used', spentOf(res.usage));
   } catch (err) {
-    return instead(`The model couldn’t be asked (${errorMessage(err).replace(/\.$/, '')})`, paidUsage(err)?.costUsd ?? 0);
+    return instead(`The model couldn’t be asked (${errorMessage(err).replace(/\.$/, '')})`, spentOf(paidUsage(err) ?? zeroUsage));
   }
 }

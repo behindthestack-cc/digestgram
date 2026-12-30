@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import { api, loadFailure } from '../api';
 import type { Project, ProjectBrief } from '../../shared/types';
 import { useApp } from '../appState';
+import { useClaudeName } from '../claudeModels';
 import { navigate } from '../navigation/route';
 import { DeleteButton } from '../deletion/DeleteButton';
 import { RunNow } from '../RunNow';
@@ -22,7 +23,7 @@ import {
   Spinner,
 } from '../ui';
 import { DigestLanguageField } from '../SettingsStepFields';
-import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor, WRITER_EFFORT_HINT } from '../settingsCopy';
+import { EFFORT_OPTIONS, SETTINGS_INFO, windowOptionsFor, writerEffortHint } from '../settingsCopy';
 import type { ReasoningEffort, RunSummary } from '../../shared/types';
 import type { ProjectCollections } from '../../shared/collections';
 import type { ListedPrompt } from '../../shared/prompts';
@@ -36,6 +37,7 @@ import type { DigestLength, DigestPromptView } from '../../shared/digestLength';
 
 export function ProjectPage({ id }: { id: string }) {
   const { status } = useApp();
+  const claudeWriter = useClaudeName()('writer');
   const [project, setProject] = useState<Project | null>(null);
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [collections, setCollections] = useState<ProjectCollections | null>(null);
@@ -320,7 +322,7 @@ export function ProjectPage({ id }: { id: string }) {
                   {project.settings.reasoningEffort
                     ? null
                     : `Not set for this project — the global default (${status?.config.llm.reasoningEffort ?? 'low'}) applies. `}
-                  {WRITER_EFFORT_HINT}
+                  {writerEffortHint(claudeWriter)}
                 </>
               }
             >

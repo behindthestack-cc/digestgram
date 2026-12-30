@@ -1,3 +1,4 @@
+import type { CostRange } from '../src/shared/questionForm.js';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { app, asks, call, llm, madeOf, refresh } from './helpers/refreshApp.js';
 import { unzip } from './helpers/unzip.js';
@@ -9,6 +10,7 @@ import type { NewsView } from '../src/shared/findingNews.js';
 import type { AnalysisView } from '../src/shared/questions.js';
 import type { ChangeAnswerView, ChangeRuns } from '../src/shared/findingNews.js';
 import { appOf, noCheck } from './helpers/appOf.js';
+import { switchChatModels } from '../src/server/appSettings.js';
 
 asks(async () => {
   const { registerProjects } = await import('../src/server/api/projects.js');
@@ -33,6 +35,10 @@ type Request = { groups: Record<'new' | 'gone', { why: string; count: number; fi
 const sent: { system: string; user: string }[] = [];
 /** What happens while the answer is on its way. */
 let during: (() => Promise<void> | void) | null = null;
+/** The translation of every finding. */
+let translation = 'T';
+/** What the check of new findings against known ones is refused with. */
+let refusal: Error | null = null;
 
 beforeAll(() => {
   const chat = vi.mocked(llm.chat).getMockImplementation()!;
@@ -41,17 +47,19 @@ beforeAll(() => {
     if (o.model === 'test/reader' && !o.system?.startsWith('You are the filtering editor')) {
       const { posts } = JSON.parse(o.user) as { posts: { post: number; text: string }[] };
       readers.texts.push(...posts.map((p) => p.text));
-      return { model: o.model, usage, text: JSON.stringify({ findings: posts.map((p) => ({ post: p.post, quote: p.text, translation: 'T', values: {} })) }) };
+      return { model: o.model, usage, text: JSON.stringify({ findings: posts.map((p) => ({ post: p.post, quote: p.text, translation, values: {} })) }) };
     }
     if (o.system?.includes('Two readings of the same question')) {
       sent.push({ system: o.system, user: o.user });
       await during?.();
       const { groups } = JSON.parse(o.user) as Request;
       const findings = [...groups.new, ...groups.gone].flatMap((g) => g.findings.map((f) => f.finding));
-      return { model: o.model, usage, text: JSON.stringify({ sections: [{ title: 'News', statements: [{ text: 'Something changed.', findings: [...findings, 999] }] }] }) };
+      const used = o.model.startsWith('claude-subscription/') ? { ...usage, costUsd: 0, subscriptionTokens: 130 } : usage;
+      return { model: o.model, usage: used, text: JSON.stringify({ sections: [{ title: 'News', statements: [{ text: 'Something changed.', findings: [...findings, 999] }] }] }) };
     }
     if (o.system?.startsWith('You check sets') && o.model === 'test/reconciler') {
       sent.push({ system: o.system, user: o.user });
+      if (refusal) throw refusal;
       const { sets } = JSON.parse(o.user) as { sets: { set: number; findings: { finding: number }[] }[] };
       return { model: o.model, usage, text: JSON.stringify({ sets: sets.map((s) => ({ set: s.set, same: s.findings.slice(1).map((f) => f.finding) })) }) };
     }
@@ -119,6 +127,25 @@ describe('the written answer to what changed', () => {
     expect(analysis.answer).toBeTruthy();
   });
 
+  it('expects on the Claude subscription the tokens that the dollars count on OpenRouter', async () => {
+    const { second } = await chain(changes);
+    // A dollar a million tokens, both ways, so that a price is a count of tokens.
+    const listed = await llm.listModels();
+    const list = vi.mocked(llm.listModels);
+    list.mockResolvedValue({ ...listed, chat: listed.chat.map((m) => ({ ...m, promptPrice: 1, completionPrice: 1 })) });
+    const priced = async () => (await call<CostRange>('GET', `/api/analyses/${second}/news/answer`)).body;
+    const open = await priced();
+    // The answer is written by the reconciler that is set now.
+    switchChatModels(true);
+    const claude = await priced();
+    switchChatModels(false);
+    list.mockResolvedValue(listed);
+    expect(open.tokens).toBeUndefined();
+    expect(claude.costUsd).toBe(0);
+    // Claude Code's own 600 tokens a request.
+    expect(claude.tokens).toBe(Math.round(open.costUsd! * 1e6) + 600 * 1);
+  });
+
   it('is not priced or written where the stored parts of one of the two no longer fit, and no model is asked (#210)', async () => {
     const { first, second } = await chain(changes);
     getDb().prepare("UPDATE analyses SET status = 'unfinished' WHERE id = ?").run(first);
@@ -177,6 +204,22 @@ describe('the written answer to what changed', () => {
     expect(after.runs.error).toContain('broken on purpose');
     expect(after.runs.costUsd).toBeGreaterThan(0);
     expect(await answers(second)).toHaveLength(1);
+  });
+
+  it.each([
+    ['a refused key', () => new llm.LlmError('No more.', 401)],
+    ['a failure that says that it stops all', () => Object.assign(new llm.LlmError('No more.'), { stopsAll: true })],
+  ])('fails with %s at the check of its new findings', async (_name, refused) => {
+    // A new finding that shares words with a known one is checked against it.
+    translation = 'The cranes were moved';
+    const { second } = await chain(changes);
+    refusal = refused();
+    const { body } = await call<{ runId: string }>('POST', `/api/analyses/${second}/news/answer`, {});
+    const run = await ended(body.runId);
+    refusal = null;
+    translation = 'T';
+    expect(sent.at(-1)!.system).toMatch(/^You check sets/);
+    expect(run).toMatchObject({ status: 'failed', error: 'No more.' });
   });
 
   it('is cancelled before its request, and then asks nothing', async () => {
@@ -328,5 +371,50 @@ describe('the export of a repeated analysis', () => {
     expect(files['method.md']).toContain('gone, because its post is no longer returned by Telegram: 0 now, 1 before');
     expect(files['method.md']).toContain('1 new finding, 1 finding gone.');
     expect(files['answer.md']).toContain('What changed since the earlier analysis');
+  });
+});
+
+describe('the written answer to what changed', () => {
+  it('is refused with the reason while a limit of the Claude subscription is reached', async () => {
+    const { second } = await chain(changes);
+    const { setSetting } = await import('../src/server/db.js');
+    vi.mocked(llm.chat).mockClear();
+    switchChatModels(true);
+    setSetting('usage:reached', JSON.stringify({ resetsAt: 1900000000, window: 'seven_day' }));
+    try {
+      const res = await call<{ error: string }>('POST', `/api/analyses/${second}/news/answer`, {});
+      expect([res.status, res.body.error]).toEqual([400, expect.stringContaining('weekly usage limit')]);
+      expect(llm.chat).not.toHaveBeenCalled();
+    } finally {
+      switchChatModels(false);
+      setSetting('usage:reached', null);
+    }
+  });
+
+  it('asks the Claude subscription, where it began, also when the switch is flipped back at once', async () => {
+    const { second } = await chain(changes);
+    vi.mocked(llm.chat).mockClear();
+    switchChatModels(true);
+    const started = await call<{ runId: string }>('POST', `/api/analyses/${second}/news/answer`, {});
+    switchChatModels(false);
+    const run = await ended(started.body.runId);
+    expect(run.status, run.error ?? '').toBe('done');
+    expect(vi.mocked(llm.chat).mock.calls.map(([o]) => o.model)).toEqual(['claude-subscription/claude-sonnet-5-5']);
+  });
+
+  it('says the tokens of all its jobs beside the dollars, and names the model with its source in the export', async () => {
+    const { second } = await chain(changes);
+    await writeIt(second);
+    switchChatModels(true);
+    await writeIt(second);
+    await writeIt(second);
+    switchChatModels(false);
+    const { runs, answers: written } = (await call<{ runs: ChangeRuns; answers: ChangeAnswerView[] }>('GET', `/api/analyses/${second}/news`)).body;
+    expect(runs).toMatchObject({ costUsd: 0.002, subscriptionTokens: 260 });
+    expect(written.map((a) => [a.costUsd, a.subscriptionTokens])).toContainEqual([0, 130]);
+    const zip = await app.inject({ method: 'GET', url: `/api/analyses/${second}/export` });
+    const answer = unzip(zip.rawPayload)['answer.md']!;
+    expect(answer).toContain('by Claude Sonnet 5.5 on your Claude subscription, comparing the analysis of');
+    expect(answer).not.toContain('claude-subscription/');
   });
 });

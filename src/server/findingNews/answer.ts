@@ -13,12 +13,15 @@ import { mostOutputOf } from '../models/mostOutput.js';
 import { openRouterKey } from '../secrets.js';
 import { chatJson, repairFor } from '../structuredChat.js';
 import { chatJsonWithWriterLimit } from '../writerLimit.js';
+import { stopsAll } from '../failureWords.js';
+import { refusedStart } from '../models/usageStop.js';
 import { paidUsage, type Usage } from '../usage.js';
 import { errorMessage } from '../util.js';
 import { checkSchema, checkSections, writeSchema } from '../reconciler/check.js';
 import { CHECK_TEMPERATURE } from '../reconciler/prompt.js';
 import { CHECK_MAX_TOKENS, voiceOf } from '../reconciler/requests.js';
 import { pricesOf, requestsCost } from '../questions/estimate.js';
+import type { CostRange } from '../../shared/questionForm.js';
 import { toWriteWith } from '../questions/job.js';
 import { reconcilerSettings } from '../questions/task.js';
 import { namesTold } from '../snapshotOrigins.js';
@@ -29,6 +32,7 @@ import { isGone, isNew, type ChangeAnswer, type ChangeAnswerView, type Counted, 
 import type { Id, RunStats } from '../../shared/types.js';
 import { amountsOf, newsOf, readOn, type Loaded, type News } from './compare.js';
 import { candidates, checksOf, writeRequest, type Input, type Sent, type Written } from './request.js';
+import { addSpent, modelName, type Spent } from '../../shared/subscription.js';
 
 /** The verified, not excluded findings of both analyses, with what code found of each. */
 export function inputOf(news: News): Input {
@@ -87,7 +91,7 @@ function plan(input: Input) {
 }
 
 type Refused = { ok: false; error: string; status: number; /** There is something to compare, but nothing to write about it. */ nothing?: true };
-export type CostResult = { ok: true; costUsd: number | null; costHighUsd: number | null; used: NewsUsed; left?: LeftOut } | Refused;
+export type CostResult = ({ ok: true; used: NewsUsed; left?: LeftOut } & CostRange) | Refused;
 
 async function loaded(analysisId: Id, since: Id | undefined): Promise<{ ok: true; news: News; input: Input; at: string } | Refused> {
   const at = nowIso();
@@ -107,8 +111,8 @@ export async function changeCost(analysisId: Id, since?: Id): Promise<CostResult
   const { snapshot } = toWriteWith(analysisId);
   const { reconciler } = await pricesOf({ reconciler: valueOf(snapshot.models.reconciler) });
   const { checks, longest } = plan(from.input);
-  const { low, high } = requestsCost(snapshot, [...checks.map((c) => c.request), longest.request], longest.named.size, reconciler);
-  return { ok: true, costUsd: low, costHighUsd: high, used: usedOf(from.input), ...(longest.left ? { left: longest.left } : {}) };
+  const cost = requestsCost(snapshot, [...checks.map((c) => c.request), longest.request], longest.named.size, reconciler);
+  return { ok: true, ...cost, used: usedOf(from.input), ...(longest.left ? { left: longest.left } : {}) };
 }
 
 export type StartResult = { ok: true; runId: Id } | { ok: false; error: string; status: number };
@@ -136,7 +140,9 @@ export async function startChangeAnswer(analysisId: Id, since?: Id): Promise<Sta
   const from = await loaded(analysisId, since);
   if (!from.ok) return from;
   if (!openRouterKey()) return { ok: false, error: 'No OpenRouter key is set, so no model can be asked. Add one on the Setup page.', status: 400 };
-  const { stats } = toWriteWith(analysisId);
+  const { stats, snapshot } = toWriteWith(analysisId);
+  const held = refusedStart(valueOf(snapshot.models.reconciler));
+  if (held) return { ok: false, error: held, status: 400 };
   stats.changeAnswer = true;
   const runId = createRun(analysisId, stats);
   if (!runId) return { ok: false, error: 'This question is being worked on right now.', status: 409 };
@@ -174,8 +180,7 @@ async function repeats(ledger: RunLedger, input: Input, asked: Written, settings
     } catch (err) {
       const paid = paidUsage(err);
       if (paid) charge(paid);
-      const { status } = err as { status?: number };
-      if (status === 401 || status === 402) throw err;
+      if (stopsAll(err)) throw err;
       unchecked = true;
       ledger.event('llm', 'warn', `A check of new findings against known ones got no usable answer: ${errorMessage(err)}`);
     }
@@ -208,14 +213,14 @@ function named(input: Input, numbers: number[]) {
 
 async function write(ledger: RunLedger, analysisId: Id, { news, input, at }: { news: News; input: Input; at: string }): Promise<void> {
   const settings = reconcilerSettings(toWriteWith(analysisId).snapshot);
-  let costUsd = 0;
+  let spent: Spent = { costUsd: 0 };
   const charge = (usage: Usage) => {
-    costUsd += usage.costUsd;
+    spent = addSpent(spent, usage);
     ledger.chargeChat(1, usage);
     ledger.checkpoint();
   };
   ledger.phase('reconcile');
-  ledger.event('llm', 'info', `Writing what changed from ${countWords(input.findings.length, 'finding')} of two analyses with ${settings.model}`);
+  ledger.event('llm', 'info', `Writing what changed from ${countWords(input.findings.length, 'finding')} of two analyses with ${modelName(settings.model)}`);
   const { sameAs, unchecked } = await repeats(ledger, input, writeRequest(input), settings, charge);
   if (ledger.cancelRequested()) return ledger.cancelled();
   const asked = writeRequest(input, sameAs);
@@ -248,7 +253,7 @@ async function write(ledger: RunLedger, analysisId: Id, { news, input, at }: { n
     writtenAt: nowIso(),
     findingsAt: at,
     model: settings.model,
-    costUsd,
+    ...spent,
     sections,
     counts: view.counts,
     ...(asked.left ? { left: asked.left } : {}),

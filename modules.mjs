@@ -11,7 +11,7 @@ export const levels = [
     { name: 'database', files: ['db/', 'db.ts', 'sqlite.ts', 'config.ts', 'snapshot*.ts'] },
   ],
   [{ name: 'settings', files: ['secrets.ts', 'appSettings.ts'] }],
-  [{ name: 'models', files: ['llm.ts', 'structuredChat.ts', 'usage.ts', 'outputLimit.ts', 'writerLimit.ts', 'failureWords.ts', 'models/'], entries: ['llm.ts', 'structuredChat.ts', 'usage.ts', 'outputLimit.ts', 'writerLimit.ts', 'failureWords.ts', 'models/mostOutput.ts'] }],
+  [{ name: 'models', files: ['llm.ts', 'structuredChat.ts', 'usage.ts', 'outputLimit.ts', 'writerLimit.ts', 'failureWords.ts', 'models/'], entries: ['llm.ts', 'structuredChat.ts', 'usage.ts', 'outputLimit.ts', 'writerLimit.ts', 'failureWords.ts', 'models/claudeCode.ts', 'models/mostOutput.ts', 'models/roles.ts', 'models/usageStop.ts'] }],
   [
     { name: 'http', files: ['http/'] },
     { name: 'runs', files: ['runs.ts', 'runs/'], entries: ['runs.ts'] }, // imports no feature (ADR 0010)
@@ -36,7 +36,7 @@ export const levels = [
     { name: 'questions', files: ['questions/'], entries: ['commentsAsked.ts', 'estimate.ts', 'formDefaults.ts', 'job.ts', 'madeFor.ts', 'missing.ts', 'mix.ts', 'origins.ts', 'posts.ts', 'postsLanguage.ts', 'prompt.ts', 'prompts.ts', 'reading.ts', 'request.ts', 'snapshotFor.ts', 'supplied.ts', 'task.ts', 'view.ts'] },
   ],
   [
-    { name: 'pipeline', files: ['pipeline/'], entries: ['criteriaSelection.ts', 'digest.ts', 'digestCorpus.ts', 'digestEstimate.ts', 'digestLimits.ts', 'digestPrompt.ts', 'expansionGate.ts', 'lookback.ts', 'mtprotoTelegram.ts', 'proofread.ts', 'renderer.ts', 'run.ts', 'runPlan.ts', 'runWalk.ts', 'sources.ts', 'walk.ts', 'walkLedger.ts', 'writer.ts'] },
+    { name: 'pipeline', files: ['pipeline/'], entries: ['criteriaSelection.ts', 'digest.ts', 'digestAgain.ts', 'digestCorpus.ts', 'digestEstimate.ts', 'digestLimits.ts', 'digestPrompt.ts', 'expansionGate.ts', 'lookback.ts', 'mtprotoTelegram.ts', 'proofread.ts', 'renderer.ts', 'run.ts', 'runPlan.ts', 'runWalk.ts', 'sources.ts', 'walk.ts', 'walkLedger.ts', 'writer.ts'] },
     { name: 'scopeCheck', files: ['scopeCheck/'], entries: ['attach.ts', 'facts.ts', 'job.ts', 'linked.ts', 'ofCriteria.ts', 'prices.ts', 'projectSettings.ts', 'switches.ts', 'values.ts'] },
   ],
   [

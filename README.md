@@ -2,8 +2,9 @@
 
 Digestgram reads what Telegram channels post about a subject and helps you find out what they say, with
 every claim tied to the post it comes from. It runs on your own computer, reads with your own Telegram
-account and asks models that you pay for through OpenRouter. It also writes digests: a readable summary
-with its sources.
+account and asks models that you pay for through OpenRouter. All but its classifier can instead be asked
+through [your own Claude subscription](#using-a-claude-subscription). It also writes digests: a readable
+summary with its sources.
 
 ## A piece of research, from start to finish
 
@@ -139,7 +140,8 @@ A commenter is stored as a number that holds within one collection (“Commenter
 
 No page, filter or search lists what one commenter wrote under several posts, and analyses and exports count commenters within one post only. The page of a comment set keeps one number from post to post, so a reader can notice the same number twice, and it says when few accounts wrote much of the set. The numbers describe the commenters under those posts, not what the public thinks.
 
-**Where texts go.** No text goes to Telegram. The models are asked through OpenRouter:
+**Where texts go.** No text goes to Telegram. The models are asked through OpenRouter; with the chat models on
+[your Claude subscription](#using-a-claude-subscription), all of those below but Jev are asked at Anthropic:
 
 - **Jev**, for its judgement and for your own questions about comments, gets each comment with its post and the comment it answers. The app adds no commenter’s number, date or link, and says of an answered comment only whether the channel itself wrote it.
 - **The reader’s model**, for a question with comments, its trial and a follow-up that reads them, gets the comments with their post and their dates. Commenters are numbered anew under each post. It also makes the translations.
@@ -150,7 +152,9 @@ No page, filter or search lists what one commenter wrote under several posts, an
 
 ### What costs money
 
-Jev's answers are stored, so asking the same question about the same post costs nothing the second time.
+Jev's answers are stored, so asking the same question about the same post costs nothing the second time. On
+[your Claude subscription](#using-a-claude-subscription), the calls below that don't go to Jev cost no dollars;
+they count against your plan.
 
 | Free | Costs model calls |
 |---|---|
@@ -170,7 +174,7 @@ the same again, and a trial reads 20 posts only. The range the form shows for a 
 it can still be passed: the endpoint that answers can charge more than the listed price ([#156](https://github.com/behindthestack-cc/digestgram/issues/156)). The form says what a new selection or question will cost before you start it, and the run shows
 the real cost afterwards. On a collection of 5,496 posts, other criteria cost $0.08 (193 requests to
 `typesafe/jev-1.16`, $0.08 estimated), and a digest of the 361 posts that were kept cost $0.19 and took
-about nine minutes. Prices are OpenRouter's and change.
+about nine minutes. The amounts in this README are OpenRouter's, and prices change.
 
 Because a repeated post can take the place of one that was dropped, changing a prefilter rule can let
 posts through even when you tighten it. For selections made before 0.5.0 that didn't store what Jev was
@@ -276,7 +280,9 @@ it, the method note of the digest says that no check was made; afterwards it say
 **What it costs.** Usually about a cent, and at most 0.03 USD for one check (a project can set another
 limit). A larger sample, which only you can start, may cost more: its button says how much. A check runs once
 per question and selection, and what it cost is shown with its result. A question's check spends this by
-itself, so you may want to switch it off.
+itself, so you may want to switch it off. On the Claude subscription the second model costs no dollars: it
+reads at most 60 posts in a check, and at most 300 in a larger sample. Jev keeps its share of the check's
+dollar limit, two thirds of it.
 
 **How to switch it off.** For one question: untick **Check whether the question fits** on the form. For a
 project: in the project's settings, under **Scope check**. For everything: under **Settings**, or
@@ -390,6 +396,14 @@ channels, which may reach other channels, or a reading of the same channels only
 selections, questions and digests you tick, with their recorded settings. You see each step's time and
 price first. The old collection stays as it was.
 
+Where a result was made with the other model source (the Claude subscription or OpenRouter) than the
+switch in Settings names now, you choose once for the whole refresh: **today's models**, which is
+preselected, or **the original models**. Both show what they cost. The other results keep their models
+either way. Another reader model reads every post of a question again, so some differences come from the
+model. The original can't be chosen while its source can't be asked, such as past the usage stop. Where
+today's models are held back by the stop or a reached limit, the page says so before you start. The missing
+parts of a question are always read by the models it began with, at their source.
+
 What is already known isn't paid for again: Jev is asked about new and edited posts, and a question reads
 only those, taking over the findings of unchanged posts. Its written answer is made anew, and a digest is
 written anew in full. Comments are fetched again only if you tick it. A selection that was combined, chosen
@@ -422,7 +436,8 @@ from another.
 
 - Node.js 22+ (developed on 26)
 - A Telegram **user** account (not a bot) and an application from <https://my.telegram.org>
-- An OpenRouter key from <https://openrouter.ai/settings/keys>
+- An OpenRouter key from <https://openrouter.ai/settings/keys>, also with a Claude subscription, because Jev is always asked there
+- Optional: a Claude subscription and [Claude Code](#using-a-claude-subscription) 2.1.345 or newer
 
 > Telegram only exposes "similar channels" (`channels.getChannelRecommendations`) to user
 > accounts. That is why the app logs in as you. Telegram may ask for a membership before it
@@ -444,6 +459,124 @@ empty and enter both keys in the wizard; they are stored in the local SQLite dat
 
 For development: `npm run dev` (API, with reload) and `npm run dev:client` (Vite on :5173,
 proxying `/api`).
+
+To run it in Docker, see [In Docker](#in-docker).
+
+## Using a Claude subscription
+
+If you pay for a Claude plan, Digestgram can ask every model but Jev (planner, readers, reconciler, writer,
+proofreader and the scope check's second model) through Claude Code, logged in with your plan. One switch
+in **Settings** moves them all; it is off at the start, and Digestgram never changes it by itself. You still
+need the OpenRouter key, because Jev is always asked there. Digestgram has no Claude login of its own and
+never asks you for a token.
+
+### On your computer
+
+1. Install Claude Code, version 2.1.345 or newer. On macOS and Linux:
+
+   ```bash
+   curl -fsSL https://claude.ai/install.sh | bash
+   ```
+
+   In Windows PowerShell:
+
+   ```powershell
+   irm https://claude.ai/install.ps1 | iex
+   ```
+
+2. Log in with your Claude plan. A login that costs dollars, such as an Anthropic Console account, is refused.
+
+   ```bash
+   claude auth login
+   ```
+
+3. Open the **Setup** page and choose **Test connection** in the card **Claude subscription (optional)**. It sends one tiny request on your plan and says **Working**, or what is wrong and what to do. If it says **Not installed** although `claude --version` works in a new terminal, start Digestgram again from that terminal.
+4. In **Settings**, under **Chat models**, choose **Claude subscription**. This sends a tiny request too; if it fails, the switch stays on OpenRouter and the page says why.
+
+An `ANTHROPIC_API_KEY` in your environment or in `.env` is not passed on to Claude Code, so nothing is billed to it.
+
+### In Docker
+
+The image includes Claude Code, which makes it about 300 to 350 MB larger. A login made inside a container is
+lost with the container, so you give it a token instead. If you use OpenRouter alone, skip steps 2 and 3 and
+leave `-e CLAUDE_CODE_OAUTH_TOKEN` out of step 4.
+
+1. In Digestgram's folder, build the image:
+
+   ```bash
+   docker build -t digestgram .
+   ```
+
+2. Install Claude Code on your computer (step 1 above), make a token and copy it:
+
+   ```bash
+   claude setup-token
+   ```
+
+3. Put the token into your shell's environment. Run this line by itself, in bash or zsh. It waits and shows nothing: paste the token and press Enter.
+
+   ```bash
+   read -rs CLAUDE_CODE_OAUTH_TOKEN && export CLAUDE_CODE_OAUTH_TOKEN
+   ```
+
+4. Start the container from the same terminal:
+
+   ```bash
+   docker run --rm -p 127.0.0.1:4477:4477 -v digestgram:/app/data -e CLAUDE_CODE_OAUTH_TOKEN digestgram
+   ```
+
+5. Open <http://127.0.0.1:4477>, follow the **Setup** wizard and enter your keys there. Then test the connection and switch it on, as in steps 3 and 4 above. If the token is wrong, the test says that **the login or token was refused**.
+
+The page can be opened from your own computer only. The token isn't part of any command, and Digestgram hands it
+to Claude Code without storing or showing it. Your keys, your Telegram login and everything you collect are in the
+volume `digestgram` and stay when the container is gone; if you already run Digestgram in Docker, name your own
+volume or folder there. To start again, repeat step 4, in a new terminal steps 3 and 4.
+
+### Which models are asked
+
+The planner, the reconciler, the writer and the scope check's second model ask Claude Sonnet 5.5; the readers
+and the proofreader Claude Haiku 5.5. The second model isn't Haiku, because in a measurement Haiku called about
+3 to 4 times as many Persian posts relevant as a stronger model did ([measurement](docs/research/unclear-posts.md)).
+
+With the switch on, Settings lets you give each role another model. Only an exact version is taken, such as
+`claude-haiku-5-5`: an alias such as `sonnet` or `latest` would change your results without notice. Saving one
+sends one tiny request to see that your plan can use it. A job that is running keeps the models it began with.
+
+Forms, saved prompts and projects hold only OpenRouter's names. While the switch is on Claude, such a field
+shows its saved name, says which Claude model is asked instead and can't be changed. The name counts again
+when the switch is back on OpenRouter. Your effort settings go on working, but `minimal` is sent as `low`.
+
+### What counts against your plan
+
+Every request to a chat model counts, also those that a page makes, such as the interview, suggested columns and
+the sample paragraph, the scope check that starts by itself beside a question, and the tiny connection tests.
+Digestgram counts them as 0 USD and shows their tokens; a form shows the expected tokens before you start,
+beside what Jev costs. Claude Code adds a few hundred tokens of its own to each request.
+
+### The usage stop
+
+Digestgram asks nothing further once 80% of your weekly usage limit is used, so that your own work with Claude
+has room. Settings shows the used share and when it resets, and lets you change the percentage or turn the stop
+off. Until the first answer of Claude Code has told the share, the stop can't work, and Settings says so.
+
+- Up to 8 requests of running jobs may be on their way when the stop comes, and they finish. (8 is twice `llm.maxConcurrency` in `config.yaml`.)
+- A stopped job says when the limit resets and is never moved to OpenRouter. What was read is kept: after the reset you can continue a digest on the page of its run, read a question's missing parts and check a scope check again.
+- A reached limit, also the 5-hour one, stops a job too, even with the usage stop turned off.
+- **Paid extra usage:** if your plan goes on over its limit for money, Digestgram keeps the answer that came and then asks nothing more, even with the usage stop turned off. The requests that were on their way may cost you dollars.
+- If you changed your plan, run the connection test on the Setup page, so that the new limits count at once. The tests themselves are never held back.
+
+Work that needs only Jev goes on: walks, selections and the judging of comments.
+
+### Where your texts go
+
+With the switch on, your texts go to Anthropic instead of OpenRouter, except those for Jev, which still go to
+OpenRouter. Claude Code gets no tools, so a post can't make it do anything on your computer. The one exception
+is the planner's lookup, which gets the web search; its request holds your description and no post.
+
+### Terms
+
+Anthropic doesn't let third-party products offer a claude.ai login; a person may use the unmodified Claude Code
+with their own subscription; no explicit ruling was found for an app that calls it.
 
 ## The four stages
 
@@ -475,7 +608,8 @@ from turning into hundreds of channels.
 
 Everything is in [`config/config.yaml`](config/config.yaml) — crawl limits, the gate,
 prefilter rules and regexes, Jev thresholds, model ids, digest sections. Secrets come from
-`.env` or the wizard. Invalid regexes in `adPatterns` are skipped with a warning; `(?i)` and
+`.env` or the wizard. The model ids of the chat roles name OpenRouter's models; Claude models are chosen in
+[Settings](#which-models-are-asked). Invalid regexes in `adPatterns` are skipped with a warning; `(?i)` and
 `\b` are supported (the latter is made Unicode-aware).
 
 Notable knobs:
@@ -486,7 +620,7 @@ Notable knobs:
 - `selection.relevanceThreshold` / `selection.minSignal` — the keep rule for the posts of a selection, and so of the digest. For each one that is not set: the `jev` value if you changed it from the shipped one, else 0.30 and 0.15 for `typesafe/jev-1.16` (and the `jev` value for another Jev model). The Settings page shows the value and where it comes from. Lower ones keep more posts without walking into more channels. A filter can miss relevant posts, up to half of them when the topic is narrow ([measurement](docs/research/jev-languages.md))
 - `jev.model` — the classifier; a config file that names one keeps it
 - `llm.readerModel` — the model of the readers; empty uses `llm.filterModel`
-- `llm.maxConcurrency` — how many model requests go out at once, 4 by default; the readers have twice as many, unless it is 1. A lower number helps if the endpoint refuses requests for being too many. A refused reader waits and tries again, for up to about five minutes. Reading for a question about 1,015 posts takes about 10 minutes (about 14 with 4 readers at once): worked out from measured requests, not timed.
+- `llm.maxConcurrency` — how many model requests go out at once, 4 by default; the readers have twice as many, unless it is 1. On the Claude subscription, the jobs together run at most as many requests at once as the readers have, 8 by default. A lower number helps if the endpoint refuses requests for being too many. A refused reader waits and tries again, for up to about five minutes. Reading for a question about 1,015 posts takes about 10 minutes (about 14 with 4 readers at once): worked out from measured requests, not timed.
 - `llm.reconcilerModel` — the model that makes a question's answer (groups, names, check, text); empty uses `llm.writerModel`. The check of the groups has an output limit of its own, 8,000 tokens, or less where `llm.writerMaxTokens` or the model allows less
 - `analysis.partChars` — the characters of posts one reader reads in one request, 12,000 by default
 - `llm.writerMaxInputChars` — how much of the posts the writer gets for a medium digest: most of it for posts in full, the rest for further posts as gists. A short digest gets half of it, a long one twice it
@@ -511,6 +645,7 @@ SQLite and it wins over `config/config.yaml`, so the file (comments included) is
 
 ### Reasoning models
 
+This section is about OpenRouter's models; for Claude models see [Which models are asked](#which-models-are-asked).
 `minimax/minimax-m4` reasons before it answers. Left uncapped it puts **every** completion
 token into `reasoning`, stops with `finish_reason: length` and returns an empty `content` —
 measured on a 55-post writer prompt: 8 000 reasoning tokens and no digest, and 16 000 tokens
@@ -530,6 +665,9 @@ topped up by size (channels it explicitly rejected are never promoted). A silent
 preselected, and neither is one beyond the 14 whose last post is looked up, so there can be fewer than four.
 
 ## Cost
+
+The dollar figures below are OpenRouter's. On [your Claude subscription](#using-a-claude-subscription) only Jev
+costs dollars.
 
 Jev is billed per input token only (output is free) and is the cheapest stage by far. A
 depth-2 run over a few dozen channels is typically well under a dollar; every run reports
@@ -740,7 +878,7 @@ Delete the backup when you no longer need the way back; the app never does. The 
 
 The new-project wizard runs a multi-round interview, modelled on a grilling session, before any channel is read. It ends in a brief you edit and confirm.
 
-**The lookup.** Before the first round the planner looks the bubble up on its own: one planner call with web search through OpenRouter (the Exa engine, at most 5 results per search) returns Telegram search keywords and a short fact sheet, then Telegram is searched with those keywords and the largest channels found are read, their last ten posts each, without joining the channels and truncated. Silent channels are passed over: the lookup reads on until it has three that aren't silent, and reads at most six in all. A channel is silent if it has no post in the last 7 days, or within `crawl.lookbackHours` if that is longer. Only the description goes to the web search. The wizard shows what the lookup found (sources, channels, number of searches) with its cost. If Telegram is not connected, that part is skipped with a note; if the web search fails the lookup goes on without it, and if the model is unreachable a static first round asks the digest language, the coverage and the filter rules. Switch the web search off with `llm.plannerWebSearch: false`.
+**The lookup.** Before the first round the planner looks the bubble up on its own: one planner call with web search (through OpenRouter the Exa engine, at most 5 results per search; on the Claude subscription Claude Code's own web search, which the planner is asked to use at most 3 times) returns Telegram search keywords and a short fact sheet, then Telegram is searched with those keywords and the largest channels found are read, their last ten posts each, without joining the channels and truncated. Silent channels are passed over: the lookup reads on until it has three that aren't silent, and reads at most six in all. A channel is silent if it has no post in the last 7 days, or within `crawl.lookbackHours` if that is longer. Only the description goes to the web search. The wizard shows what the lookup found (sources, channels, number of searches) with its cost or tokens. If Telegram is not connected, that part is skipped with a note; if the web search fails the lookup goes on without it, and if the model is unreachable a static first round asks the digest language, the coverage and the filter rules. Switch the web search off with `llm.plannerWebSearch: false`.
 
 **Rounds.** Each round asks up to five questions whose prerequisites are settled, in the language of your description. The first question is always the digest language. Every question has a prefilled **recommended answer**, an **own answer** option (on choice, multi-choice and text questions) and **Doesn't matter**, which takes the recommendation and tells the planner not to follow the question up. Every round ends with an "Anything else?" box, the **round note**, which the next round reads. "Good enough, build the brief" is visible from the first round and takes the open round's recommendations as its answers; the interview stops after four rounds at most. Answered rounds collapse. If a round call fails, the wizard offers Retry and keeps "Good enough". "Skip, I'll write the brief myself" skips the planner and starts from a summary with your description as the topic statement and the digest language detected from it.
 
@@ -766,7 +904,7 @@ The window is never part of the interview or the brief. Its default is a project
 
 ## The writer A/B script
 
-`scripts/writer-ab.ts` compares the old writer prompt (frozen in `scripts/writerAb/oldWriterPrompt.ts`) with the new one across two writer models on one stored run's writer selection, proofreads each digest and writes a Markdown report: attributions per paragraph, words per sentence (average and p90), sentences with more than two numbers, spelling errors before and after the proofreading pass (es, en and ru) and the total cost. The report notes when the old prompt asked for another language than the one measured (it detects only ru and en, so on an `auto` language it may have asked for English or Russian). It makes live OpenRouter calls and opens the database read-only, so point `--db` at a copy.
+`scripts/writer-ab.ts` compares the old writer prompt (frozen in `scripts/writerAb/oldWriterPrompt.ts`) with the new one across two writer models on one stored run's writer selection, proofreads each digest and writes a Markdown report: attributions per paragraph, words per sentence (average and p90), sentences with more than two numbers, spelling errors before and after the proofreading pass (es, en and ru) and the total cost. The report notes when the old prompt asked for another language than the one measured (it detects only ru and en, so on an `auto` language it may have asked for English or Russian). It makes live OpenRouter calls and opens the database read-only, so point `--db` at a copy. Where the chat models of that database are on the Claude subscription, the proofreading pass asks Claude instead ([#299](https://github.com/behindthestack-cc/digestgram/issues/299)).
 
 ```bash
 npx tsx scripts/writer-ab.ts --db <copy.sqlite> [--run <id>] [--models a,b] [--out report.md]
@@ -779,7 +917,7 @@ config/config.yaml        all tunables
 modules.mjs               the modules of src/server/ in their order and the files others may import (ADR 0012)
 src/server/
   api.ts                  the server's app (Fastify): buildApp(), the list of all routes
-  api/                    the routes of no module below, or of modules that may not import each other: setup, projects, planner, walk topic, collections, names, deletion, runs, the start of a run, new selection, prompts
+  api/                    the routes of no module below, or of modules that may not import each other: setup, the chat models’ settings, projects, planner, walk topic, collections, names, deletion, runs, the start of a run, new selection, prompts
   http/                   app.ts: appWith(...routes), an app of any routes, with what every answer needs: no copy kept by the browser, a body that may be empty, errors as JSON; beside it what routes of several modules share
   <module>/routes.ts, <module>/*Routes.ts   the routes of a module lie beside the data they show: selections, analyses, questions, scopeCheck, export, combined, combine, changes, findingNews, comments, refresh
   db.ts                   the database module's front; the queries are in db/, one file per part; the module imports nothing above it (ADR 0011)
@@ -809,7 +947,7 @@ src/server/
   version.ts              appVersion(): package.json's version; startupLine(host, port)
   snapshot.ts             the snapshot of a collection, a selection and a question: what shaped it, each value recorded, reconstructed or unknown
   telegram.ts             MTProto: auth, search, join, similar channels, posts
-  llm.ts                  OpenRouter chat + decisions clients
+  llm.ts                  the chat gateway (OpenRouter, or Claude Code for a model on the subscription) and OpenRouter's decisions client
   structuredChat.ts       parseJsonReply and chatJson: JSON chat calls with repair rounds
   usage.ts                what a model call cost, and the cost an error carries when its attempts were paid for
   outputLimit.ts, writerLimit.ts   the room a model's answer gets, and the time for it
@@ -822,7 +960,8 @@ src/server/
     jev.ts                stage 2
     secondReader.ts       the scope check's second model: several posts in one request, a yes or no for each
     brief.ts              the brief fields each stage sees (ADR 0002)
-  models/                 what the list of models says of one: mostOutput.ts, the most tokens it writes
+  models/                 mostOutput.ts, the most tokens a model writes; claudeCode.ts, the one way the app calls Claude Code;
+                          roles.ts, which model each chat role is asked; usageStop.ts, what Claude Code said of the plan and what that holds back
   pipeline/
     digestTask.ts         stage 3: what a digest’s reader is asked, and what code makes of its answer
     expansionGate.ts      the expansion gate: judgeLevel decides which channels get expanded
@@ -842,7 +981,7 @@ src/server/
     runWalk.ts            the job of a walk, of “Run now” and of a refresh alike
     run.ts                the walk of “Run now”: the window, the walk, the second question, then what follows or the digest
     lookback.ts           the bounds of a lookback, of a project and of one run
-src/shared/               types and rules that the server and the pages use alike, such as search spelling, comparing texts for being the same, warnings and reasons
+src/shared/               types and rules that the server and the pages use alike, such as search spelling, comparing texts for being the same, warnings and reasons; subscription.ts, what a model on the Claude subscription is called and what it takes
 src/client/               React UI (setup wizard, project wizard, live run, digest reader); AppVersion.tsx is the navigation sidebar's version footer, DigestVersion.tsx the digest sidebar's version row. Only main.tsx imports App.tsx, and nothing outside pages/ but App.tsx imports from pages/
   navigation/route.ts     the addresses: Route, parseHash, navigate
   appState.ts             the app's state that pages and parts read: useApp
@@ -853,7 +992,7 @@ tests/                    unit tests + a full pipeline integration test with moc
   comments/, questions/, scopeCheck/   the tests of these modules, one file per topic
   recorded/               frozen: what 0.3.1 and 0.5.0 answered on their frozen databases, compared by recorded.test.ts and recorded.0.5.0.test.ts, and what 0.3.1 printed at its start
   fixtures/               frozen/ (databases of version 6, with invented data, as SQL: what 0.9.0 makes of those that 0.3.1, 0.4.0 and 0.5.0 left), stored-snapshots.json (the snapshots that 0.6.0 to 0.8.0 stored, one of each shape), days-0.6.0-requests.json and writerAb050/ (what earlier releases sent and wrote), bubble.ts (the shared bubble with its Telegram and model fakes), memoryBubble.ts (the in-memory bubble for the walk's unit tests), staged.ts and scopeApp.ts (set up whole cases for tests), real-projects.json (the two real local project rows, exactly as stored)
-  helpers/                shared test helpers (appOf.ts: the app of a test, with only the routes it names; wholeApp.ts: the app with all routes, for rules about every route; frozenDb.ts: builds a frozen database; databaseShape.ts: the shape of a database, to compare two; v0Database.ts: the smallest database of version 0, for the refusals; hangingConversion.ts: a conversion that a test kills in the middle; storedRows.ts: the SQL with which tests read stored channels, posts and verdicts; serverProcess.ts and the preload*.ts files: the real server as a process, with fakes loaded first; runLedgerOracle.ts: the run ledger oracle's scenarios and normalisation; runRecord.ts: the recorder of the run record oracle; walkOracle.ts: the walk oracle's scenarios and recorder; structuredChatOracle.ts: the structured chat oracle's fetch recorder, reply builders, console capture and normalisation; realProjectsOracle.ts: the real-projects oracles' throwaway config, project loader, fixed posts and golden comparison)
+  helpers/                shared test helpers (appOf.ts: the app of a test, with only the routes it names; wholeApp.ts: the app with all routes, for rules about every route; frozenDb.ts: builds a frozen database; databaseShape.ts: the shape of a database, to compare two; v0Database.ts: the smallest database of version 0, for the refusals; hangingConversion.ts: a conversion that a test kills in the middle; storedRows.ts: the SQL with which tests read stored channels, posts and verdicts; serverProcess.ts and the preload*.ts files: the real server as a process, with fakes loaded first; runLedgerOracle.ts: the run ledger oracle's scenarios and normalisation; runRecord.ts: the recorder of the run record oracle; walkOracle.ts: the walk oracle's scenarios and recorder; claudeStandIn.ts and claude-stand-in.cjs: a program that stands in for `claude`, so that no test asks a real model; structuredChatOracle.ts: the structured chat oracle's fetch recorder, reply builders, console capture and normalisation; realProjectsOracle.ts: the real-projects oracles' throwaway config, project loader, fixed posts and golden comparison)
   golden/                 the frozen golden oracles: the expansion gate's scenario files at its root, golden/digest-readers/ for the requests to a digest's readers and writer, golden/digest-readers-run/ for the run stats and events of the same runs, golden/run-ledger/ for the run row, golden/run-record/ for the row and events of every kind of run, golden/walk/ for the walk's Telegram calls, golden/structured-chat/ for the structured chat call sites, golden/real-projects/ for the two real projects' Jev request, filter prompts, writer input and prompts and the gateway request bodies
 scripts/                  typecheck.mjs, check-modules.mjs and check-lists.mjs (what `npm run typecheck` runs), test-changed.mjs (`npm run test:changed`), mistakes.ts and mistakes/ (`npm run mistakes`, see “Deliberate mistakes”), probe and replay diagnostics, record-answers.ts (writes down what the app answers on a database, to compare two versions), capture-golden.ts (captures all golden sets), writer-ab.ts (the writer A/B script: old vs new prompt, two models, proofread, Markdown report; needs live OpenRouter calls and reads `--db` read-only, so point it at a copy), writerAb/ (the frozen old writer prompt and the script's metrics), jev-languages.ts (measures how well the decision model judges posts in one language; live OpenRouter calls, `--db` read-only, results in docs/research/jev-languages.md), jevLanguages/ (its sample, questions, metrics and report), comment-judgement.ts (how often Jev and a strong model agree about stored comments; live OpenRouter calls, results in docs/research/comment-judgement.md), commentJudgement/ (its sample, requests and report), digest-ab.ts (the digest of release 0.5.0 beside today's), cheap-judge.ts and cheapJudge/ (a cheaper model beside Jev on the same posts), scope-check.ts and scopeMeasure/ (how the scope check does on real posts; results in docs/research/scope-check.md)
 ```
@@ -990,5 +1129,7 @@ npx tsx scripts/comment-judgement.ts --in <sample.jsonl> --out <folder> [--estim
 - The app joins no channel unless `telegram.joinPublicChannels` is on, and never posts. With it on,
   it joins a public channel only where Telegram asks for a membership to name its similar channels;
   `telegram.maxJoinsPerRun` caps those joins per run.
+- Using a Claude subscription was not tried on Windows. Digestgram starts a program named `claude` without a
+  shell, so a Claude Code installed with npm, which is a script there, may be shown as **Not installed**.
 - `FLOOD_WAIT` errors are retried up to `telegram.floodWaitMaxSeconds`; beyond that the run
   stops with a clear message instead of hammering the API.

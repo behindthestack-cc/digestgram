@@ -281,6 +281,7 @@ export interface ChangeAnswer {
   findingsAt: string;
   model: string;
   costUsd: number;
+  subscriptionTokens?: number;
   sections: { title: string; statements: ChangeStatement[] }[];
   /** The numbers of the groups, as they were when it was written. */
   counts: NewsCounts[];
@@ -304,6 +305,7 @@ export interface ChangeRuns {
   error: string | null;
   /** Of all of them together. */
   costUsd: number;
+  subscriptionTokens?: number;
 }
 
 /** Where the answer rests on fewer findings than the table counts: the verified ones that aren't excluded. */

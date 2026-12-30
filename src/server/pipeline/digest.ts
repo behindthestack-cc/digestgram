@@ -1,18 +1,20 @@
 import { effectiveEffort, readerEffort, globalEffort } from '../appSettings.js';
 import { getConfig, type AppConfig } from '../config.js';
 import * as db from '../db.js';
-import { recorded, reconstructed, type DigestSnapshot, type Value } from '../snapshot.js';
+import { recorded, reconstructed, temperatureSent, type DigestSnapshot, type Value } from '../snapshot.js';
 import { paidUsage } from '../usage.js';
 import { appVersion } from '../version.js';
-import { errorMessage, formatUtc } from '../util.js';
+import { errorMessage, formatUtc, readersAtOnce } from '../util.js';
+import { stopsAll } from '../failureWords.js';
 import { citedKeys } from '../db/cited.js';
 import { inTransaction } from '../db/parts.js';
 import { jevGaveNoAnswer, survivingPostIds } from '../db/selectionPosts.js';
 import { inTurns, slices, type Turns } from '../readers/turns.js';
 import { valueOf } from '../../shared/snapshotValue.js';
-import type { Id, LlmVerdict, PostRecord, Project, ReasoningEffort } from '../../shared/types.js';
+import { effortSent, modelName, onSubscription, spentOf, tokensOf } from '../../shared/subscription.js';
+import type { Id, LlmVerdict, PostRecord, Project, ReasoningEffort, RunStats } from '../../shared/types.js';
 import { topicForProject, type BriefFields } from '../filter/brief.js';
-import { hasOwnRoom, inputBudget, writerRoom } from './digestLimits.js';
+import { digestModels, hasOwnRoom, inputBudget, writerRoom, type DigestModels } from './digestLimits.js';
 import { mostOutputOf } from '../models/mostOutput.js';
 import { DIGEST_WRITER_INSTRUCTIONS, ownInstructions } from './digestPrompt.js';
 import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
@@ -26,7 +28,6 @@ import {
 } from './digestCorpus.js';
 import { digestOriginRecord } from './digestOrigins.js';
 import { DIGEST_INSTRUCTIONS, DIGEST_PART_POSTS, digestParts, digestReaderTask, verdictOf } from './digestTask.js';
-import { readersAtOnce } from '../readers/limits.js';
 import { readParts, TOO_MANY_REQUESTS } from '../readers/read.js';
 import { readerPosts } from '../readers/split.js';
 import { countWords } from '../../shared/words.js';
@@ -84,6 +85,7 @@ export interface DigestShape {
   modelMaxOutput?: number;
   /** The model that judged the posts; null when Jev was off or unknown. */
   jevModel: string | null;
+  models: DigestModels;
   snapshot: DigestSnapshot;
 }
 
@@ -99,9 +101,11 @@ export interface ShapeInput {
   length: DigestLength;
   /** The most tokens the writer's model writes, where the list of models says it. */
   modelMaxOutput?: number;
+  /** Those that an earlier digest recorded; else those the config and the switch say. */
+  models?: DigestModels;
 }
 
-export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev, length, modelMaxOutput }: ShapeInput): DigestShape {
+export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev, length, modelMaxOutput, models = digestModels(cfg) }: ShapeInput): DigestShape {
   const own = topicForProject(project);
   const fromProject = (['topicStatement', 'coverage', 'filterRules'] as const).filter((k) => criteria[k] === undefined);
   const brief: BriefFields = {
@@ -131,17 +135,17 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev, len
     sections: recorded(brief.sections),
     sourceNote: recorded(brief.sourceNote),
     language: recorded(language),
-    reasoningEffort: recorded(reasoningEffort),
-    readerReasoningEffort: recorded(readerEffort()),
+    reasoningEffort: recorded(effortSent(models.writer, reasoningEffort)),
+    readerReasoningEffort: recorded(effortSent(models.reader, readerEffort())),
     window: { sinceUnix: start, untilUnix: windowEnd.value },
     instructions: recorded(DIGEST_INSTRUCTIONS),
     length: recorded(length),
     writerInstructions: recorded(writerInstructions ?? DIGEST_WRITER_INSTRUCTIONS),
     ownInstructions: recorded(writerInstructions !== null),
     models: {
-      writer: recorded(cfg.llm.writerModel),
-      reader: recorded(cfg.llm.readerModel || cfg.llm.filterModel),
-      proofread: recorded(cfg.llm.proofread ? cfg.llm.proofreadModel || cfg.llm.filterModel : null),
+      writer: recorded(models.writer),
+      reader: recorded(models.reader),
+      proofread: recorded(cfg.llm.proofread ? models.proofread : null),
       jev,
     },
     proofreading: recorded(cfg.llm.proofread),
@@ -150,14 +154,14 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev, len
     limits: {
       partChars: recorded(cfg.analysis.partChars),
       partPosts: recorded(DIGEST_PART_POSTS),
-      readerTemperature: recorded(READER_TEMPERATURE),
+      readerTemperature: temperatureSent(models.reader, READER_TEMPERATURE),
       writerMaxInputChars: recorded(writerMaxInputChars),
       fullShare: recorded(FULL_SHARE),
       gistChars: recorded(GIST_CHARS),
       mechanicalGistChars: recorded(MECHANICAL_GIST_CHARS),
       writerMaxChannels: recorded(WRITER_MAX_CHANNELS),
       writerMaxTokens: recorded(writerMaxTokens),
-      temperature: recorded(cfg.llm.temperature),
+      temperature: temperatureSent(models.writer, cfg.llm.temperature),
       sectionIds: recorded(sectionIdsOrDefault(cfg.digest.sections)),
     },
   };
@@ -175,6 +179,7 @@ export function shapeDigest({ project, cfg, criteria, since, windowEnd, jev, len
     writerMaxTokens,
     modelMaxOutput,
     jevModel: valueOf(jev) ?? null,
+    models,
     snapshot,
   };
 }
@@ -220,6 +225,8 @@ export interface DigestJob {
   /** What readers said of posts in an attempt that didn't get to its end (#161): they aren't read again. */
   known?: Map<number, LlmVerdict>;
 }
+
+const markStopped = (stats: RunStats): void => void (stats.stopped = true);
 
 function* survivingPosts(selectionId: Id): Turns<PostRecord[]> {
   const ids = survivingPostIds(selectionId);
@@ -277,8 +284,10 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
     sectionIds: cfg.digest.sections,
   });
   // The models of `shape`, which its snapshot names: a refresh has those of the digest it repeats.
-  const written = await writeDigest(writerInput, { model: cfg.llm.writerModel, temperature: cfg.llm.temperature }).catch((err: unknown) => {
+  const written = await writeDigest(writerInput, { model: shape.models.writer, temperature: cfg.llm.temperature }).catch((err: unknown) => {
     chargeFailedCall(err);
+    // What the readers said is kept, and the digest can be continued.
+    if (stopsAll(err)) ledger.count(markStopped);
     throw err;
   });
   ledger.chargeChat(1, written.usage);
@@ -288,11 +297,11 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
     stats.funnel.postsInFull = writerPosts.length;
     stats.funnel.postsAsGist = gists.length;
   });
-  ledger.event('llm', 'success', `Digest written by ${written.model}${written.repaired ? ' (after one repair round)' : ''}`, {
+  ledger.event('llm', 'success', `Digest written by ${modelName(written.model)}${written.repaired ? ' (after one repair round)' : ''}`, {
     model: written.model,
     posts: writerPosts.length,
     gists: gists.length,
-    costUsd: written.usage.costUsd,
+    ...spentOf(written.usage),
   });
   const quotes = written.quotes && quotesLine(written.quotes);
   if (quotes) ledger.event('llm', 'info', quotes);
@@ -303,7 +312,7 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
   let doc = written.doc;
   if (cfg.llm.proofread) {
     ledger.phase('proofread');
-    const model = cfg.llm.proofreadModel || cfg.llm.filterModel;
+    const model = shape.models.proofread;
     try {
       const proofread = await proofreadDigest(doc, {
         model,
@@ -315,9 +324,9 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
       });
       doc = proofread.doc;
       ledger.chargeChat(1, proofread.usage);
-      ledger.event('llm', 'success', `Digest proofread by ${proofread.model}`, {
+      ledger.event('llm', 'success', `Digest proofread by ${modelName(proofread.model)}`, {
         model: proofread.model,
-        costUsd: proofread.usage.costUsd,
+        ...spentOf(proofread.usage),
       });
     } catch (err) {
       chargeFailedCall(err);
@@ -351,6 +360,7 @@ export async function writeDigestFrom({ runId, collectionId, selectionId, shape,
     ...digestOriginRecord(selectionId, survivors, { read: read.map(postKey), full: writerPosts.map((p) => p.key), gists: gists.map((g) => g.key) }, doc),
     ...(shape.length !== DEFAULT_LENGTH ? { length: shape.length } : {}),
     costUsd: stats.cost.totalUsd,
+    ...tokensOf(stats.cost),
     generatedAt: formatUtc(new Date()),
     depth: stats.depthReached,
     appVersion: appVersion(),
@@ -379,6 +389,12 @@ interface ReadSelection {
   ledger: RunLedger;
   cancelled?: () => boolean;
   known?: Map<number, LlmVerdict>;
+}
+
+/** A reader's model, and where another one is chosen. */
+function whereChosen(model: string): string {
+  const claude = onSubscription(model);
+  return claude ? `${claude.name}, in Settings` : `${model}, llm.readerModel in config.yaml`;
 }
 
 /** Why posts weren't read by a reader: the parts that failed and the posts the answers left out. */
@@ -431,7 +447,7 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled, known
     });
   if (verdicts.size > 0) countPart(verdicts.size, 0);
   ledger.phase('read');
-  ledger.event('llm', 'info', `Reading ${countWords(survivors.length, 'post', 'posts')} in ${countWords(parts.length, 'part', 'parts')} with ${task.model}`);
+  ledger.event('llm', 'info', `Reading ${countWords(survivors.length, 'post', 'posts')} in ${countWords(parts.length, 'part', 'parts')} with ${modelName(task.model)}`);
   ledger.checkpoint();
 
   const { stopped, gaveUp } = await readParts(parts, task, readersAtOnce(shape.cfg.llm.maxConcurrency), {
@@ -474,7 +490,10 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled, known
   });
   if (cancelled?.()) return null;
   // A refused key or no credit would fail the writer too: the job ends here, with that reason.
-  if (stopped !== null) throw new Error(`Reading stopped: ${stopped}`);
+  if (stopped !== null) {
+    ledger.count(markStopped);
+    throw new Error(`Reading stopped: ${stopped}`);
+  }
   if (gaveUp) ledger.event('llm', 'warn', gaveUp);
 
   const read = survivors.map((p) => ({ ...p, llm: verdicts.get(p.id!) ?? null }));
@@ -486,7 +505,7 @@ async function readSelection({ runId, shape, survivors, ledger, cancelled, known
     if (unread === survivors.length && inFull() < survivors.length) {
       throw new Error(
         `No post was read by a reader: ${why}. No digest was written, but the posts and the selection are kept: ` +
-          `check the readers’ model (${task.model}, llm.readerModel in config.yaml), open the selection and choose “Write digest”; nothing is walked again.`,
+          `check the readers’ model (${whereChosen(task.model)}), open the selection and choose “Write digest”; nothing is walked again.`,
       );
     }
     const note = unreadNote(unread, why);

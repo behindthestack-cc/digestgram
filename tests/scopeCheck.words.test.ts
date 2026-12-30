@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { groupEstimate } from '../src/server/scopeCheck/estimate.js';
 import { measurementOf } from '../src/server/scopeCheck/view.js';
+import { costWords, newWordsCost } from '../src/client/scopeCheck/words.js';
 import { exampleHeading, numbersSentence, rangeMeans, postsToRead, rareSentence, readingSentence, resultSentence, shownExamples, wideSentence } from '../src/shared/scopeCheckWords.js';
 import { type GroupView, type ScopeMeasurement, type ScopeReading, type ScopeResult } from '../src/shared/scopeCheck.js';
 
@@ -13,6 +14,22 @@ function measurement(selected: [number, number, number], leftOut: [number, numbe
   const share = a.high + b.high === 0 ? null : { low: a.low / (a.low + b.high || 1), high: a.high / (a.high + b.low || 1), point: null };
   return { state: 'measured', selected: a, leftOut: b, share, results };
 }
+
+describe('what the button of a check says it costs', () => {
+  it.each([
+    ['Jev’s dollars and the tokens', { costUsd: 0.02, readsUpTo: 60, tokens: 30_000 }, 'at most $0.02 · about 30,000 tokens on your Claude subscription'],
+    ['only the tokens where Jev is asked nothing', { costUsd: 0, readsUpTo: 60, tokens: 30_000 }, 'about 30,000 tokens on your Claude subscription'],
+    ['that Jev’s price isn’t known, and the tokens', { costUsd: null, readsUpTo: 60, tokens: 30_000 }, 'cost unknown · about 30,000 tokens on your Claude subscription'],
+    ['the dollars alone on OpenRouter', { costUsd: 0.02, readsUpTo: 60 }, 'at most $0.02'],
+  ])('%s', (_name, estimate, words) => {
+    expect(costWords(estimate)).toBe(words);
+  });
+
+  it('with other search words says that nothing is new to pay for only where the second model reads nothing either', () => {
+    expect(newWordsCost({ costUsd: 0, readsUpTo: 0 })).toBe('nothing new to pay for');
+    expect(newWordsCost({ costUsd: 0, readsUpTo: 60, tokens: 30_000 })).toBe('about 30,000 tokens on your Claude subscription');
+  });
+});
 
 describe('the words of a check', () => {
   it('leads with the range when the check is not sure, and names what is left', () => {
@@ -191,6 +208,14 @@ describe('what a check says of its second model', () => {
     expect(readingSentence(reading({ read: 100 }))).toContain('10 posts it was to read got no answer.');
   });
 
+  it('names the limit in posts, and no cost, where the second model is on the Claude subscription', () => {
+    const limited = (over: Partial<ScopeReading> = {}) => reading({ model: 'claude-subscription/claude-sonnet-5-5', read: 60, planned: 60, limited: true, ...over });
+    expect(readingSentence(limited())).toContain('It read fewer than it would have, because of the limit in posts of a check on your Claude subscription.');
+    expect(readingSentence(limited({ read: 0 }))).toContain('reached its limit in posts on your Claude subscription before a second model could read');
+    // Its limit in posts is not why there is no result.
+    expect(readingSentence(limited(), 'not_measured')).toBeNull();
+  });
+
   it('says that requests failed also where the cost kept the reading short, not that the cost was all', () => {
     const words = readingSentence(reading({ read: 30, planned: 229, limited: true, why: 'the OpenRouter account has no credit' }))!;
     expect(words).toContain('It read fewer than it would have, because of the cost. Some of its requests failed (the OpenRouter account has no credit).');
@@ -199,6 +224,8 @@ describe('what a check says of its second model', () => {
 
   it('says that the numbers rest on Jev alone where it read nothing', () => {
     expect(readingSentence(reading({ read: 0, note: 'failed' }))).toBe('The second model couldn’t be asked, so the numbers rest on Jev’s answers alone and the ranges are wide.');
+    // Another model than the one that stopped was to read the rest, and gave no answer either.
+    expect(readingSentence(reading({ read: 0, note: 'stopped', why: 'no credit' }))).toContain('The second model couldn’t be asked (no credit)');
     expect(readingSentence(reading({ read: 0, planned: 0, note: 'off' }))).toBe('No second model reads after Jev here (it is switched off), so the ranges are wide.');
     expect(readingSentence(reading({ read: 0, planned: 0, limited: true }))).toContain('reached the limit of what it may cost before a second model could read');
     expect(readingSentence(null)).toBeNull();

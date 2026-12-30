@@ -101,6 +101,9 @@ export interface ReaderRequest {
   why: string | null;
   /** The key is refused or the account has no credit: every further request fails too. */
   stopsAll: boolean;
+  /** HTTP's status of a refused request. */
+  status?: number;
+  noAnswer?: LlmError['noAnswer'];
   /** It was refused, or no connection opened: nothing was charged for it beside its `usage`. */
   unpaid: boolean;
 }
@@ -147,7 +150,7 @@ export async function readPosts(
     }
     for (const [key, verdict] of found) verdicts.set(key, verdict);
     usage = addUsage(usage, spent);
-    const request = { posts: batch.length, answered: found.size, ms: Date.now() - started, usage: spent, error, why, stopsAll: stopsAll(failure.status), unpaid: failure.status !== undefined || failure.noAnswer === 'not_connected' };
+    const request = { posts: batch.length, answered: found.size, ms: Date.now() - started, usage: spent, error, why, stopsAll: stopsAll(failure), status: failure.status, noAnswer: failure.noAnswer, unpaid: failure.status !== undefined || failure.noAnswer === 'not_connected' || stopsAll(failure) };
     requests.push(request);
     onRequest?.(request, found);
   });

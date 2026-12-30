@@ -6,10 +6,14 @@ import type { SelectionSettings } from '../shared/selectionSettings';
 import type {
   ChannelCandidate,
   ChannelRecord,
+  ClaudeCodeStatus,
   Digest,
   DigestSummary,
   EffortChoice,
   GlobalSettings,
+  ChatModels,
+  ClaudeModels,
+  UsageStop,
   Id,
   PostRecord,
   Project,
@@ -19,7 +23,9 @@ import type {
   RunSummary,
   SetupStatus,
 } from '../shared/types';
+import type { ChosenRole } from '../shared/subscription';
 import type { Comparison } from '../shared/compare';
+import type { Continuation } from '../shared/continuation';
 import type { CollectionDetail, ProjectCollections, SelectionDetail } from '../shared/collections';
 import type { MadeFrom } from '../shared/analyses';
 import type { ChoiceRequest } from '../shared/findingChoice';
@@ -31,6 +37,7 @@ import type { ColumnSuggestion, CostRange, QuestionBody, QuestionEstimate, Quest
 import type { PostFilter, PostPage, PostScope } from '../shared/postPages';
 import type { LookupChannel, LookupResult, RoundRequest, RoundResponse, SampleRequest, SampleResponse } from '../shared/planner';
 import type { LastPost } from '../shared/silentChannel';
+import { tokensOf, type Spent } from '../shared/subscription';
 
 export interface SeedCandidate extends ChannelCandidate {
   recommended: boolean;
@@ -53,7 +60,8 @@ export class ApiError extends Error {
 }
 
 /** What a failed call still cost, for the wizard's running planner spend. */
-export const paidCost = (err: unknown): number => (err instanceof ApiError ? (err.costUsd ?? 0) : 0);
+export const paidCost = (err: unknown): Spent =>
+  err instanceof ApiError ? { costUsd: err.costUsd ?? 0, ...tokensOf((err.body ?? {}) as Spent) } : { costUsd: 0 };
 
 /** Why a page can't show what its address names; an old link may lead to something deleted. */
 export const loadFailure = (err: unknown): string =>
@@ -94,6 +102,8 @@ export const api = {
   version: () => request<{ version: string }>('/api/version'),
 
   // setup
+  claudeCode: () => request<ClaudeCodeStatus>('/api/setup/claude-code'),
+  testClaudeCode: () => post<ClaudeCodeStatus>('/api/setup/claude-code/test'),
   saveTelegramCredentials: (apiId: string, apiHash: string) =>
     post<SetupStatus>('/api/setup/telegram/credentials', { apiId, apiHash }),
   sendCode: (phone: string) => post<{ ok: boolean; isCodeViaApp: boolean }>('/api/setup/telegram/send-code', { phone }),
@@ -119,6 +129,12 @@ export const api = {
   models: () => request<{ chat: ModelInfo[]; decisions: ModelInfo[] }>('/api/models'),
 
   // global settings
+  chatModels: () => request<ChatModels>('/api/settings/chat-models'),
+  saveChatModels: (source: ChatModels['source']) => post<ChatModels>('/api/settings/chat-models', { source }),
+  claudeModels: () => request<ClaudeModels>('/api/settings/claude-models'),
+  saveClaudeModel: (role: ChosenRole, model: string | null) => post<ClaudeModels>('/api/settings/claude-models', { role, model }),
+  usageStop: () => request<UsageStop>('/api/settings/usage-stop'),
+  saveUsageStop: (patch: Partial<Pick<UsageStop, 'on' | 'percent'>>) => post<UsageStop>('/api/settings/usage-stop', patch),
   settings: () => request<GlobalSettings>('/api/settings'),
   saveSettings: (patch: Partial<Record<'reasoningEffort' | 'plannerReasoningEffort' | 'readerReasoningEffort' | 'reconcilerReasoningEffort', EffortChoice | null>>) =>
     post<GlobalSettings>('/api/settings', patch),
@@ -239,6 +255,8 @@ export const api = {
     request<{ posts: PostRecord[] }>(
       `/api/runs/${id}/posts?stage=${stage}${channel ? `&channel=${encodeURIComponent(channel)}` : ''}`,
     ),
+  continuation: (id: Id) => request<Continuation>(`/api/runs/${id}/continue`),
+  continueRun: (id: Id) => post<{ runId: Id }>(`/api/runs/${id}/continue`),
   cancelRun: (id: Id) => post<{ ok: boolean }>(`/api/runs/${id}/cancel`),
 
   // digests

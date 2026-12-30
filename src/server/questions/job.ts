@@ -22,6 +22,8 @@ import { analysisSnapshotJson, anythingRead, cannotCount, createAnswerRun, creat
 import { evidenceOf } from './view.js';
 import { inTransaction } from '../db/parts.js';
 import { mostOutputOf } from '../models/mostOutput.js';
+import { onClaude } from '../models/roles.js';
+import { refusedStart } from '../models/usageStop.js';
 import { runJob, type RunLedger } from '../runs.js';
 import { askedComments, type ReaderPost } from '../readers/split.js';
 import { resolveOnly } from './only.js';
@@ -33,7 +35,7 @@ import { originMaterial } from './origins.js';
 import type { OriginMaterial } from '../reconciler/origins.js';
 import { reconcile } from '../reconciler/reconcile.js';
 import { openRouterKey } from '../secrets.js';
-import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
+import { parseQuestionSnapshot, recorded, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { valueOf } from '../../shared/snapshotValue.js';
 import { countWords } from '../../shared/words.js';
@@ -49,6 +51,7 @@ import { askedPostsLanguage, modelsAsked, reconcilerNow, snapshotFor } from './s
 import { asking, partsInSteps, questionTask, reconcilerSettings } from './task.js';
 import { endedEarly, partsRead, readInto, wholeParts, type Work } from './reading.js';
 import { heldAtStop } from '../stop.js';
+import { addSpent, modelName, type Spent } from '../../shared/subscription.js';
 
 export type StartQuestionResult = { ok: true; runId: Id; analysisId: Id } | { ok: false; error: string };
 
@@ -195,6 +198,8 @@ export type StartCheck = (runId: Id, selectionId: Id, asked: CheckAsked) => void
 export function startQuestion({ selectionId, request, snapshot, parts, stats, aboutComments }: Prepared, startCheck: StartCheck): StartQuestionResult {
   const from = startable(selectionId, request.comments);
   if (!from.ok) return from;
+  const held = refusedStart(valueOf(snapshot.models.reader));
+  if (held) return fail(held);
   const { selection, project } = from;
   const { runId, analysisId } = createQuestionRun({
     projectId: project.id,
@@ -240,11 +245,11 @@ export async function write(ledger: RunLedger, analysisId: Id, origins?: OriginM
   if (gone) return ledger.fail(`${ANSWER_FAILED} ${gone}`);
   const findings = evidenceOf(analysisId);
   let answer: Answer = { sections: [], groups: [], names: [] };
-  let costUsd = 0;
+  let spent: Spent = { costUsd: 0 };
   if (findings.length > 0) {
     const settings = reconcilerSettings(snapshot);
     ledger.phase('reconcile');
-    ledger.event('llm', 'info', `Writing the answer from ${countWords(findings.length, 'finding', 'findings')} with ${settings.model}`);
+    ledger.event('llm', 'info', `Writing the answer from ${countWords(findings.length, 'finding', 'findings')} with ${modelName(settings.model)}`);
     const written = await reconcile(
       asking(snapshot),
       findings,
@@ -264,7 +269,7 @@ export async function write(ledger: RunLedger, analysisId: Id, origins?: OriginM
           );
         },
         charge(usage) {
-          costUsd += usage.costUsd;
+          spent = addSpent(spent, usage);
           ledger.chargeChat(1, usage);
           ledger.checkpoint();
         },
@@ -282,7 +287,7 @@ export async function write(ledger: RunLedger, analysisId: Id, origins?: OriginM
       daysChecked: true,
       model: findings.length > 0 ? view.reconciler : null,
       writtenAt: new Date().toISOString(),
-      costUsd,
+      ...spent,
     });
     if (view.postsRead === view.posts) finishQuestion(analysisId);
   });
@@ -290,29 +295,38 @@ export async function write(ledger: RunLedger, analysisId: Id, origins?: OriginM
   ledger.done(ledger.stats.reading ? partsRead(ledger.stats) : 'The answer is written');
 }
 
-/** The snapshot and the run's numbers for asking the reconciler about an analysis, with its settings of now. */
-export function toWriteWith(analysisId: Id): { snapshot: QuestionSnapshot; stats: RunStats } {
-  const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
-  // The user's own instructions stay, and their own model; otherwise the model is the one set now.
-  const now = reconcilerNow(valueOf(snapshot.reconciler.ownModel) ? valueOf(snapshot.models.reconciler) : undefined);
+/** The run's numbers for asking the reconciler alone. */
+function writingStats(snapshot: QuestionSnapshot): RunStats {
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
-  stats.models = { planner: '', filter: '', writer: '', jev: '', reconciler: valueOf(now.model) };
+  stats.models = { planner: '', filter: '', writer: '', jev: '', reconciler: valueOf(snapshot.models.reconciler) };
   stats.writingOnly = true;
-  return {
-    snapshot: {
-      ...snapshot,
-      models: { ...snapshot.models, reconciler: now.model },
-      reconciler: { instructions: snapshot.reconciler.instructions, ownModel: snapshot.reconciler.ownModel, ...now.settings },
-    },
-    stats,
+  return stats;
+}
+
+/** The snapshot and the run's numbers for asking the reconciler about an analysis, with its settings of now. */
+export function toWriteWith(analysisId: Id): { snapshot: QuestionSnapshot; stats: RunStats } {
+  const old = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
+  // The user's own instructions stay, and their own model; otherwise the model is the one set now.
+  const now = reconcilerNow(valueOf(old.reconciler.ownModel) ? valueOf(old.models.reconciler) : undefined);
+  const snapshot = {
+    ...old,
+    models: { ...old.models, reconciler: now.model },
+    reconciler: { instructions: old.reconciler.instructions, ownModel: onClaude() ? recorded(false) : old.reconciler.ownModel, ...now.settings },
   };
+  return { snapshot, stats: writingStats(snapshot) };
+}
+
+/** The same with the settings it was begun with, whatever is set now: for a refresh, whose models were chosen when it was planned. */
+export function toWriteAsBegun(analysisId: Id): ReturnType<typeof toWriteWith> {
+  const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
+  return { snapshot, stats: writingStats(snapshot) };
 }
 
 export type StartAnswerResult = { ok: true; runId: Id } | { ok: false; error: string; status: number };
 
 /** Asks the reconciler alone for an analysis whose answer is missing. The readers aren't asked again. */
-export function startAnswerJob(analysisId: Id): StartAnswerResult {
+export function startAnswerJob(analysisId: Id, toWrite = toWriteWith): StartAnswerResult {
   const refuse = (error: string, status = 400): StartAnswerResult => ({ ok: false, error, status });
   const view = storedAnalysis(analysisId);
   if (!view) return refuse('Analysis not found.', 404);
@@ -325,7 +339,9 @@ export function startAnswerJob(analysisId: Id): StartAnswerResult {
   if (!project) return refuse('Project not found.', 404);
   if (evidenceOf(analysisId).length > 0 && !openRouterKey()) return refuse(NO_KEY);
 
-  const { snapshot: changed, stats } = toWriteWith(analysisId);
+  const { snapshot: changed, stats } = toWrite(analysisId);
+  const held = evidenceOf(analysisId).length > 0 ? refusedStart(valueOf(changed.models.reconciler)) : null;
+  if (held) return refuse(held);
   const runId = createAnswerRun(analysisId, stats, changed);
   if (!runId) return refuse(BUSY, 409);
   runJob(runId, (ledger) => write(ledger, analysisId));

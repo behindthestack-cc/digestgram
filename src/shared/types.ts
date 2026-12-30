@@ -1,4 +1,5 @@
 import type { DigestOriginCounts } from './origin.js';
+import type { ChosenRole } from './subscription.js';
 // Shared domain types (server + client). No runtime imports here.
 
 import type { ProjectScopeSettings } from './scopeSettings.js';
@@ -25,6 +26,35 @@ export interface OpenRouterStatus {
   hasKey: boolean;
   keySource: 'env' | 'app' | null;
   models: { planner: string; filter: string; writer: string; jev: string };
+}
+
+/** Whether the Claude subscription can be used. `untested`: logged in, and no request has been made. */
+export type ClaudeCodeStatus = { plan: string | null } & (
+  | { state: 'not-installed' | 'not-logged-in' | 'untested' | 'working' }
+  | { state: 'not-answering'; why: 'outdated' | 'refused' | 'paid-login' | 'no-reply' }
+  /** `until` in seconds since 1970, where Claude Code says when the limit resets. */
+  | { state: 'not-answering'; why: 'usage-limit'; until?: number }
+);
+
+export type ModelSource = 'openrouter' | 'claude';
+
+/** The switch “Chat models” of Settings. */
+export interface ChatModels {
+  source: ModelSource;
+}
+
+/** The usage stop as Settings shows it. */
+export interface UsageStop {
+  on: boolean;
+  percent: number;
+  /** The used share of the weekly limit, from 0 to 1; null while it isn't known. */
+  used: number | null;
+  /** Seconds since 1970. */
+  resetsAt: number | null;
+  /** Until when a reached limit, or paid extra usage, holds back every request, in seconds since 1970; null while none does. */
+  reachedUntil: number | null;
+  /** How many requests of jobs can be on their way when the stop comes. */
+  atOnce: number;
 }
 
 export interface SetupStatus {
@@ -340,6 +370,8 @@ export interface RunCost {
   chatOutputTokens: number;
   chatCostUsd: number;
   totalUsd: number;
+  /** Used on the Claude subscription, which costs no dollars; absent where nothing was asked there. */
+  subscriptionTokens?: number;
 }
 
 /**
@@ -368,6 +400,10 @@ export interface RunStats {
   models: { planner: string; filter: string; writer: string; jev: string; reader?: string; reconciler?: string };
   /** The app version that ran this run. Absent on runs stored before the stamp. */
   appVersion?: string;
+  /** Of a digest that wasn't written because no further request would be answered. */
+  stopped?: true;
+  /** Of a digest that goes on from a stopped one: that run, and what it and those before it cost. */
+  continues?: { runId: Id; costUsd: number; subscriptionTokens?: number };
   /** The window this run read, in hours. Absent on runs stored before it was recorded. */
   lookbackHours?: number;
   /** What a job that asks Jev expected before it started; absent on other runs. */
@@ -498,6 +534,7 @@ export interface DigestMeta {
   /** Only of a short or a long digest, whose document says so; a medium one's is as before (#112). */
   length?: DigestLength;
   costUsd: number;
+  subscriptionTokens?: number;
   generatedAt: string;
   depth: number;
   /** Of a combined selection only (#162): what the writer had of each side, and cited. */
@@ -523,4 +560,10 @@ export interface DigestSummary {
 export interface Digest extends DigestSummary {
   html: string;
   doc: DigestDoc;
+}
+
+/** The Claude model of each role, without the source; `on` while the switch of the chat models is on Claude. */
+export interface ClaudeModels {
+  on: boolean;
+  roles: Record<ChosenRole, { model: string; usual: string }>;
 }

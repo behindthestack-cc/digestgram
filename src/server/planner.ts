@@ -1,14 +1,17 @@
 import { z } from 'zod';
 import { plannerEffort } from './appSettings.js';
+import { modelOf, onClaude } from './models/roles.js';
+import type { LlmError } from './llm.js';
 import { getConfig } from './config.js';
 import { chatJson, repairFor, UnusableAnswer } from './structuredChat.js';
-import { paidUsage } from './usage.js';
+import { paidUsage, zeroUsage } from './usage.js';
 import { truncate } from './util.js';
 import * as tg from './telegram.js';
 import { isSilent, lastPostOf, type LastPost } from '../shared/silentChannel.js';
 import type { ChannelCandidate } from '../shared/types.js';
 import { usableKeywords } from '../shared/seeds.js';
 import type { LookupChannel, LookupResult } from '../shared/planner.js';
+import { addSpent, type Spent } from '../shared/subscription.js';
 
 /**
  * The planner's lookup (keywords, a fact sheet and the largest channels) and the seed
@@ -64,18 +67,20 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
   let factSheet = '';
   let sources: LookupResult['sources'] = [];
   let searchCount = 0;
-  let costUsd = 0;
+  let spent: Spent = { costUsd: 0 };
   let model: string | null = null;
 
   const userPrompt = `Bubble description: ${description}`;
   const ask = async (webSearch: boolean) => {
     const res = await chatJson(
       {
-        model: cfg.llm.plannerModel,
+        model: modelOf('planner', cfg),
         reasoningEffort: plannerEffort(),
         system: [
           'You look up a Telegram "bubble" (a cluster of channels with overlapping audiences) before the user is interviewed about it.',
           webSearch ? 'Search the web for what the bubble is about: who and what it covers, and the facts a newcomer would need.' : 'Use what you know about what the bubble is about.',
+          // OpenRouter's search is limited in the request itself.
+          ...(webSearch && onClaude() ? ['Search at most 3 times.'] : []),
           'Answer with JSON only: {"keywords":["4-8 Telegram search terms, 1-3 words each, in the language the channels post in"],"factSheet":"a short fact sheet, at most 150 words, written in the language of the description"}',
         ].join('\n'),
         user: userPrompt,
@@ -85,10 +90,10 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
       LookupSchema,
       { repair: repairFor(userPrompt) },
     ).catch((err: unknown) => {
-      costUsd += paidUsage(err)?.costUsd ?? 0;
+      spent = addSpent(spent, paidUsage(err) ?? zeroUsage);
       throw err;
     });
-    costUsd += res.usage.costUsd;
+    spent = addSpent(spent, res.usage);
     searchCount += res.searchCount ?? 0;
     model = res.model;
     if (!res.ok) throw new UnusableAnswer(res.kind === 'schema' ? 'invalid lookup JSON' : res.message, res.usage);
@@ -102,8 +107,9 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
         res = await ask(true);
         sources = res.citations ?? [];
       } catch (err) {
-        // The model answered, just not usably: that is not a web search failure.
-        if (err instanceof UnusableAnswer) throw err;
+        // The model answered, just not usably: that is not a web search failure. And where every further
+        // request would fail alike, none is made.
+        if (err instanceof UnusableAnswer || (err as LlmError).stopsAll) throw err;
         console.warn('[planner] web search failed:', (err as Error).message);
         warnings.push(`Web search failed (${(err as Error).message}); the lookup went on without it.`);
         res = await ask(false);
@@ -124,7 +130,7 @@ export async function lookupBubble(description: string): Promise<LookupResult> {
   }
 
   const channels = await readChannels(keywords, warnings);
-  return { keywords, factSheet, sources, channels, searchCount, costUsd, warnings, model };
+  return { keywords, factSheet, sources, channels, searchCount, ...spent, warnings, model };
 }
 
 /** True when Telegram is authorised; an unreachable client counts as not connected. */
@@ -314,7 +320,7 @@ export async function suggestSeeds(input: {
   if (candidates.length > 0) {
     try {
       const res = await chatJson({
-        model: cfg.llm.plannerModel,
+        model: modelOf('planner', cfg),
         system: [
           'You choose entry-point channels for walking a Telegram bubble.',
           'Given a brief and a list of channels found by keyword search, mark the ones that look like genuine hubs of that bubble (large, on-topic, active) and explain each pick in one short sentence.',

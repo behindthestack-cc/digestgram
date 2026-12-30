@@ -4,15 +4,17 @@
 import React, { useEffect, useState } from 'react';
 import { Ban } from 'lucide-react';
 import { api } from '../api';
-import { Button, Callout, Card, CardHeader, formatNumber, formatUsd } from '../ui';
+import { Button, Callout, Card, CardHeader, formatNumber } from '../ui';
 import { RunStatus } from './RunStatus';
 import { WriteDigest } from '../digests/WriteDigest';
 import { NOTHING, type RunThen } from '../../shared/thenRun';
 import { countWords } from '../../shared/words';
 import type { SelectionDetail } from '../../shared/collections';
 import type { RunSummary } from '../../shared/types';
+import { priceWords } from '../../shared/subscription';
 
-export function AfterSelection({ run, selection }: { run: RunSummary; selection: SelectionDetail }) {
+/** `goesOn`: the page leads to continuing the stopped digest, so writing it anew must not look like the main way. */
+export function AfterSelection({ run, selection, goesOn = false }: { run: RunSummary; selection: SelectionDetail; goesOn?: boolean }) {
   const then = run.stats.thenRun;
   // Before the selection is finished, the page's warnings say what went wrong.
   if (run.status === 'running' || selection.status !== 'finished' || selection.collection.status !== 'finished') return null;
@@ -20,13 +22,14 @@ export function AfterSelection({ run, selection }: { run: RunSummary; selection:
   if (run.status !== 'done') {
     const what = then ? (then.choice === NOTHING ? null : 'Asking') : 'Writing the digest';
     if (!what) return null;
+    const again = goesOn ? 'Writing it anew from the selection reads every post again and costs the whole price.' : 'Write it again from the selection.';
     return (
       <Card>
         <CardHeader
           title={`${what} ${run.status === 'cancelled' ? 'was cancelled' : 'failed'}`}
-          subtitle={then ? undefined : 'The walk and the selection are finished and kept. Write it again from the selection.'}
+          subtitle={then ? undefined : `The walk and the selection are finished and kept. ${again}`}
         />
-        <Next selection={selection} digest={!then} ask={Boolean(then)} />
+        <Next selection={selection} digest={!then} ask={Boolean(then)} primary={!goesOn} />
       </Card>
     );
   }
@@ -40,10 +43,10 @@ export function AfterSelection({ run, selection }: { run: RunSummary; selection:
   );
 }
 
-function Next({ selection: s, digest, ask }: { selection: SelectionDetail; digest: boolean; ask: boolean }) {
+function Next({ selection: s, digest, ask, primary = true }: { selection: SelectionDetail; digest: boolean; ask: boolean; primary?: boolean }) {
   return (
     <div className="flex flex-col items-start gap-4 p-5 sm:flex-row">
-      {digest ? <WriteDigest selection={s} primary /> : null}
+      {digest ? <WriteDigest selection={s} primary={primary} /> : null}
       {ask ? (
         <a href={`#/selection/${s.id}/ask`} className="inline-flex rounded-md border border-rule bg-card px-3.5 py-2 text-sm font-medium text-ink hover:bg-[#f3f0e9]">
           Ask a question
@@ -116,7 +119,7 @@ export function AskedQuestion({ then, run, cancelling, onCancel }: { then: RunTh
           <RunStatus status={run.status} />
           <span>
             {reading ? `${formatNumber(reading.postsRead)} of ${countWords(reading.posts, 'post')} read · ` : ''}
-            {formatUsd(run.stats.cost.totalUsd)}
+            {priceWords(run.stats.cost.totalUsd, run.stats.cost.subscriptionTokens)}
             {running ? ' so far' : ''}, on top of the cost below
           </span>
           {running ? (

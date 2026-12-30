@@ -5,6 +5,7 @@ import YAML from 'yaml';
 import { z } from 'zod';
 import type { PublicConfig } from '../shared/types.js';
 import { selectionThreshold } from '../shared/selectionThresholds.js';
+import { namesOpenRouter, TYPED_REFUSED } from '../shared/subscription.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const projectRoot = path.resolve(here, '..', '..');
@@ -18,6 +19,7 @@ export function interpolate(input: string, env: NodeJS.ProcessEnv = process.env)
   });
 }
 
+const modelName = z.string().refine(namesOpenRouter, TYPED_REFUSED);
 const num = (def: number) => z.coerce.number().default(def);
 
 /** A number that may be left out; an empty value counts as left out, not as 0. */
@@ -129,7 +131,7 @@ export const configSchema = z.object({
       automaticDigest: z.boolean().optional(),
       secondReader: z.coerce.boolean().default(true),
       /** Measured choice: docs/research/unclear-posts.md. */
-      readerModel: z.string().default('deepseek/deepseek-v4.1-flash-1214'),
+      readerModel: modelName.default('deepseek/deepseek-v4.1-flash-1214'),
       readerEffort: z.enum(['none', 'minimal', 'low', 'medium', 'high']).nullable().default('low'),
       postsPerRequest: z.coerce.number().int('scopeCheck.postsPerRequest is a whole number').min(1, 'scopeCheck.postsPerRequest is at least 1').default(10),
     })
@@ -143,13 +145,13 @@ export const configSchema = z.object({
     .object({
       baseUrl: z.string().default('https://openrouter.ai/api/v1'),
       apiKey: optString,
-      plannerModel: z.string().default('minimax/minimax-m4'),
-      filterModel: z.string().default('minimax/minimax-m3.1-flash'),
+      plannerModel: modelName.default('minimax/minimax-m4'),
+      filterModel: modelName.default('minimax/minimax-m3.1-flash'),
       /** The model that reads the posts for a question or a digest; empty means the filter model. */
-      readerModel: z.string().default(''),
+      readerModel: modelName.default(''),
       /** The model that writes a question's answer from its findings; empty means the writer model. */
-      reconcilerModel: z.string().default(''),
-      writerModel: z.string().default('minimax/minimax-m4'),
+      reconcilerModel: modelName.default(''),
+      writerModel: modelName.default('minimax/minimax-m4'),
       temperature: num(0.2),
       maxConcurrency: num(4),
       requestTimeoutMs: num(180000),
@@ -178,7 +180,7 @@ export const configSchema = z.object({
       /** Run the cheap proofreading pass over the digest after the writer. */
       proofread: z.coerce.boolean().default(true),
       /** Model of the proofreading pass; empty means the filter model. */
-      proofreadModel: z.string().default(''),
+      proofreadModel: modelName.default(''),
       /** Let the planner's lookup use web search. */
       plannerWebSearch: z.coerce.boolean().default(true),
     })

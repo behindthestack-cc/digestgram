@@ -9,11 +9,12 @@ import { questionsOf } from '../db/questions.js';
 import { formDefaults } from './formDefaults.js';
 import { fromAnalysis } from './from.js';
 import { MAX_MODEL_ID, type QuestionFrom } from '../../shared/questionForm.js';
+import { namesOpenRouter, TYPED_REFUSED } from '../../shared/subscription.js';
 import type { Column } from '../../shared/questions.js';
 import type { MadeFor } from '../../shared/wayOut.js';
 import type { Id } from '../../shared/types.js';
 
-const model = z.string().trim().min(1).max(MAX_MODEL_ID);
+const model = z.string().trim().min(1).max(MAX_MODEL_ID).refine(namesOpenRouter, TYPED_REFUSED);
 export const madeForSchema = z.object({
   checkId: z.string().max(100),
   language: z.string().max(20).optional(),

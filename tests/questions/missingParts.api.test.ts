@@ -2,10 +2,13 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import type { CostRange } from '../../src/shared/questionForm.js';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from '../fixtures/bubble.js';
 import { staged, writes } from '../fixtures/staged.js';
 import type { AnalysisView, FindingView } from '../../src/shared/questions.js';
 import { wholeWords } from '../helpers/wholeWords.js';
+import { claudeStandIn } from '../helpers/claudeStandIn.js';
+import { CLAUDE_PROBLEMS } from '../../src/shared/claudeWords.js';
 import { appOf, noCheck } from '../helpers/appOf.js';
 
 /**
@@ -36,6 +39,8 @@ let reader: (req: Asked, maxTokens: number) => unknown;
 let reconciler: (req: Asked) => unknown;
 let readerCalls: Asked[] = [];
 let reconcilerCalls: Asked[] = [];
+/** The requests to a model, as the id each was made with. */
+let models: string[] = [];
 /** Every post of a reader's request that was answered well, by text. */
 let read: string[] = [];
 
@@ -72,13 +77,16 @@ beforeAll(async () => {
   setWorld(world);
   const fallback = vi.mocked(llm.chat).getMockImplementation()!;
   vi.mocked(llm.chat).mockImplementation(async (opts) => {
-    if (opts.model !== 'test/reader' && opts.model !== 'test/reconciler') return fallback(opts);
+    models.push(opts.model);
+    // A model of the subscription answers as the one of OpenRouter in its place.
+    const as = opts.model.startsWith('claude-subscription/') ? (opts.model.includes('haiku') ? 'test/reader' : 'test/reconciler') : opts.model;
+    if (as !== 'test/reader' && as !== 'test/reconciler') return fallback(opts);
     const req = bodyOf(opts.user);
-    if (opts.model === 'test/reader') readerCalls.push(req);
+    if (as === 'test/reader') readerCalls.push(req);
     else reconcilerCalls.push(req);
-    const given = (await (opts.model === 'test/reader' ? reader(req, opts.maxTokens!) : staged(req, reconciler))) as { cutOff?: unknown; text?: string };
+    const given = (await (as === 'test/reader' ? reader(req, opts.maxTokens!) : staged(req, reconciler))) as { cutOff?: unknown; text?: string };
     if (typeof given === 'object' && given.cutOff) return { model: opts.model, usage, text: given.text!, cutOff: given.cutOff as { maxTokens: number } };
-    if (opts.model === 'test/reader' && typeof given !== 'string') read.push(...req.posts.map((p: Asked) => p.text));
+    if (as === 'test/reader' && typeof given !== 'string') read.push(...req.posts.map((p: Asked) => p.text));
     return { model: opts.model, usage, text: typeof given === 'string' ? given : JSON.stringify(given) };
   });
 });
@@ -182,6 +190,43 @@ describe('reading the missing parts', () => {
     expect(after.answer!.sections[0]!.statements[0]!.findings).toEqual(whole.map((f) => f.number));
     // All jobs' cost is the analysis'.
     expect(after.costUsd).toBeGreaterThan(before.costUsd);
+  });
+
+  it.each([
+    ['OpenRouter', false, ['test/reader', 'test/reconciler']],
+    ['the Claude subscription', true, ['claude-subscription/claude-haiku-5-5', 'claude-subscription/claude-sonnet-5-5']],
+  ] as const)('asks the models the analysis began with on %s, however the switch stands now', async (_name, onClaude, began) => {
+    const { switchChatModels } = await import('../../src/server/appSettings.js');
+    // The start looks whether Claude Code can be asked.
+    const claude = claudeStandIn();
+    claude.play({});
+    switchChatModels(onClaude);
+    reader = failBeta;
+    const { analysisId } = await ask();
+    switchChatModels(!onClaude);
+    reader = goodReader;
+    models = [];
+    const run = await completed(analysisId);
+    claude.remove();
+    switchChatModels(false);
+    expect(run.status, run.error ?? '').toBe('done');
+    expect([...new Set(models)]).toEqual(began);
+  });
+
+  it('of the subscription is not started while nobody is logged in there, whatever the switch says', async () => {
+    const { switchChatModels } = await import('../../src/server/appSettings.js');
+    const claude = claudeStandIn();
+    claude.play({ auth: 'logged out' });
+    switchChatModels(true);
+    reader = failBeta;
+    const { analysisId } = await ask();
+    switchChatModels(false);
+    models = [];
+    const res = await complete(analysisId);
+    claude.remove();
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain(CLAUDE_PROBLEMS['not-logged-in']);
+    expect(models).toEqual([]);
   });
 
   it('is refused for a finished analysis, which stays as it is', async () => {
@@ -538,6 +583,27 @@ describe('reading the missing parts', () => {
     } finally {
       getConfig().analysis.partChars = partChars;
     }
+  });
+
+  it('expects on the Claude subscription the tokens that the dollars count on OpenRouter', async () => {
+    const { switchChatModels } = await import('../../src/server/appSettings.js');
+    // A dollar a million tokens, both ways, so that a price is a count of tokens.
+    const list = vi.spyOn(llm, 'listModels').mockResolvedValue({ chat: ['test/reader', 'test/reconciler'].map((id) => ({ id, name: id, promptPrice: 1, completionPrice: 1 })), decisions: [] } as never);
+    const priced = async (onClaude: boolean) => {
+      switchChatModels(onClaude);
+      reader = failBeta;
+      const { analysisId } = await ask();
+      const res = await call<CostRange>('GET', `/api/analyses/${analysisId}/missing-parts`);
+      switchChatModels(false);
+      return res.body;
+    };
+    const open = await priced(false);
+    const claude = await priced(true);
+    list.mockRestore();
+    expect(open.tokens).toBeUndefined();
+    expect(claude.costUsd).toBe(0);
+    // Claude Code's own 600 tokens a request: the 3 that read the missing parts, and those that group, check and write.
+    expect(claude.tokens).toBe(Math.round(open.costUsd! * 1e6) + 600 * 6);
   });
 
   it('says what reading them costs at most, or that it isn’t known', async () => {

@@ -16,6 +16,7 @@ const nothing = () => {};
 
 const preview: RefreshPreview = {
   choice: { channels: 'again', window: 'same' },
+  source: 'openrouter',
   selections: [
     {
       id: 'sel_1',
@@ -45,6 +46,18 @@ const plan = (change: Partial<RefreshPreview> = {}, choice: RefreshChoice = prev
   renderToStaticMarkup(<RefreshPlan id="col_1" preview={{ ...preview, ...change }} choice={choice} onChoice={nothing} busy={false} error={null} onStart={nothing} />);
 
 describe('the page before a refresh', () => {
+  it('says on the Claude subscription the tokens of each step and of all, and no price of nothing', () => {
+    const tokens = { most: 0, expected: 0, mostTokens: 200_000, expectedTokens: 50_000 };
+    const [walk, question] = preview.lines;
+    const page = text(plan({ lines: [walk!, { ...question!, cost: tokens, checkUsd: undefined }], total: { ...preview.total, mostTokens: 200_000, expectedTokens: 50_000 } }));
+    expect(page).toContain('about 50,000 to 200,000 tokens on your Claude subscription · time unknown');
+    expect(page).toContain('In all at most $0.33, expected $0.08 · about 50,000 to 200,000 tokens on your Claude subscription');
+    expect(page).not.toContain('free');
+    // A step is held back for dollars only.
+    expect(page).toContain('Every step after it asks you first if it would cost more dollars than shown, or if its price isn’t known, but not if it takes more tokens.');
+    expect(text(plan())).toContain('Every step after it asks you first if it would cost more than shown, or if its price isn’t known.');
+  });
+
   it('says what each step takes, with the price of the check in it, and the sum', () => {
     const page = text(plan());
     expect(page).toContain('at most $0.20, expected $0.03 · about 1m 30s · Telegram: walks again; the old walk read 12 channels');
@@ -54,6 +67,15 @@ describe('the page before a refresh', () => {
     expect(page).toContain('The walk pays as it reads. Every step after it asks you first');
     // Not that every day is there: a channel can have more posts than are read.
     expect(page).toContain('of each channel at most the newest 1,200');
+  });
+
+  it('says that the questions and digests will wait where the usage stop holds their models, and still starts', () => {
+    const held = 'Digestgram stopped asking your Claude subscription, so Claude Haiku 5.5 can’t be asked until 2030-03-17 17:46 UTC';
+    const html = plan({ held });
+    expect(text(html)).toContain(`${held}. The refresh walks and asks Jev all the same, and stops before the first question or digest until you choose “Go on”.`);
+    expect(buttons(html)).toContain('Start the refresh');
+    expect(html).not.toMatch(/<button[^>]*disabled=""/);
+    expect(text(plan())).not.toContain('Go on');
   });
 
   it('starts with one click, with everything that can be changed folded', () => {
@@ -89,6 +111,35 @@ describe('the page before a refresh', () => {
     expect(boxes).toEqual([true, true, false, false, false]);
     expect(text(html)).toContain('It read comments: tick “Fetch the comments again” too.');
     expect(text(html)).toContain('there are no criteria to apply again');
+  });
+});
+
+describe('the choice of models before a refresh (#182)', () => {
+  const sources: NonNullable<RefreshPreview['sources']> = {
+    current: { total: { most: 0.33, expected: 0.08 }, otherReader: true },
+    original: { models: ['Claude Haiku 5.5 on your Claude subscription'], total: { most: 0.2, expected: 0.05, mostTokens: 200_000, expectedTokens: 50_000 }, why: null },
+  };
+  const radios = (html: string) => [...html.matchAll(/<input type="radio"([^>]*name="models"[^>]*)>/g)].map((m) => [m[1]!.includes('checked'), m[1]!.includes('disabled')]);
+
+  it('offers both with their amounts, today’s preselected, and says that another reader makes differences', () => {
+    const html = plan({ sources });
+    expect(radios(html)).toEqual([[true, false], [false, false]]);
+    expect(text(html)).toContain('Today’s models, from OpenRouter In all at most $0.33, expected $0.08. Another reader model reads every post of a question again, so some differences come from the model.');
+    expect(text(html)).toContain('The original models In all at most $0.20, expected $0.05 · about 50,000 to 200,000 tokens on your Claude subscription. Claude Haiku 5.5 on your Claude subscription.');
+    expect(radios(plan({ sources }, { ...preview.choice, models: 'original' }))).toEqual([[false, false], [true, false]]);
+  });
+
+  it('shows the original that can’t be had, with why, and doesn’t let it be chosen', () => {
+    const why = 'Claude Haiku 5.5 can’t be asked now. Nobody is logged in.';
+    const html = plan({ source: 'claude', sources: { current: { ...sources.current, otherReader: false }, original: { ...sources.original, why } } });
+    expect(radios(html)).toEqual([[true, false], [false, true]]);
+    expect(text(html)).toContain(`Today’s models, on your Claude subscription In all`);
+    expect(text(html)).toContain(`Can’t be chosen now: ${why}`);
+    expect(text(html)).not.toContain('Another reader model');
+  });
+
+  it('is not there where today’s source is that of the results', () => {
+    expect(plan()).not.toContain('name="models"');
   });
 });
 

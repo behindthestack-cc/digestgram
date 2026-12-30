@@ -8,7 +8,7 @@ import { selectionDetail } from '../db/overview.js';
 import { sourcesOf } from '../pipeline/sources.js';
 import { shortenUrl, type SourceInfo } from '../pipeline/renderer.js';
 import { countWords } from '../../shared/words.js';
-import { formatNumber, formatUsd } from '../../shared/format.js';
+import { formatNumber } from '../../shared/format.js';
 import { isLanguageCode, LANGUAGES } from '../../shared/languages.js';
 import { withDirections } from '../../shared/storedDigest.js';
 import { CRITERIA_FIELD_WORDS, DIGEST_LANGUAGE_AUTO, digestSettings, utcTime, valueText } from '../../shared/snapshotWords.js';
@@ -20,6 +20,7 @@ import { EXPORT_STYLE, toHtml, toMarkdown, type Block, type Inline } from './doc
 import { checkOfDigest } from '../scopeCheck/linked.js';
 import { checkBlocks } from './checkNote.js';
 import { isolated, at, originBlocks } from './note.js';
+import { modelName, priceWords } from '../../shared/subscription.js';
 
 /** The writer's small inline syntax as the digest's page renders it. Only a link to a post stays one; of any other, the address is text. */
 function writerText(raw: string, posts: Set<string>): Inline[] {
@@ -140,8 +141,8 @@ function digestNote(digest: Digest, madeFrom: MadeFrom | null): Block[] {
         ['posts read', formatNumber(meta.postsConsidered)],
         ['posts in digest', formatNumber(meta.postsInDigest)],
         ['depth', String(meta.depth)],
-        ...(snapshot ? [] : Object.entries(meta.models).flatMap(([role, id]): [string, string][] => (id && !(chosen && role === 'jev') ? [[`${role} model`, id]] : []))),
-        ['Cost', formatUsd(meta.costUsd)],
+        ...(snapshot ? [] : Object.entries(meta.models).flatMap(([role, id]): [string, string][] => (id && !(chosen && role === 'jev') ? [[`${role} model`, modelName(id)]] : []))),
+        ['Cost', priceWords(meta.costUsd, meta.subscriptionTokens)],
         ...(meta.appVersion ? [['Digestgram version', meta.appVersion] as [string, string]] : []),
       ],
     },

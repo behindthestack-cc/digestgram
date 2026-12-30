@@ -412,14 +412,17 @@ describe('a reader that answers badly', () => {
     }
   });
 
-  it('stops asking when the key is refused, and says why', async () => {
+  it.each([
+    ['the key is refused', () => new llm.LlmError('OpenRouter refused the key, status 401: check it on the Setup page', 401), /refused the key/],
+    ['a failure says that it stops all', () => Object.assign(new llm.LlmError('Claude Code isn’t logged in'), { stopsAll: true }), /isn’t logged in/],
+  ])('stops asking when %s, and says why', async (_name, refusal, words) => {
     const selectionId = await walked();
     answer = () => {
-      throw new llm.LlmError('OpenRouter refused the key, status 401: check it on the Setup page', 401);
+      throw refusal();
     };
     const { run, analysisId } = await ask(selectionId);
     expect(run.status).toBe('failed');
-    expect(run.error).toMatch(/refused the key/);
+    expect(run.error).toMatch(words);
     const analysis = await analysisOf(analysisId);
     expect(analysis.parts.filter((p) => p.state === 'not_reached').length).toBeGreaterThan(0);
     expect(analysis.parts.every((p) => p.error)).toBe(true);

@@ -4,12 +4,14 @@
 import React, { useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { api, paidCost } from '../api';
-import { Button, formatUsd } from '../ui';
+import { Button } from '../ui';
 import type { ColumnDraft } from './ColumnEditor';
 import { draftsOf } from './draft';
 import { fold } from '../../shared/columnCheck';
 import { countWords } from '../../shared/words';
 import { MAX_COLUMNS, type Column } from '../../shared/questions';
+import { useOnClaude } from '../claudeModels';
+import { priceWords, spentAnything, type Spent } from '../../shared/subscription';
 
 /** The user's columns and after them those suggested that have a new name, as far as there is room. */
 export function withSuggested(columns: ColumnDraft[], suggested: Column[]): ColumnDraft[] {
@@ -35,6 +37,7 @@ export function SuggestColumns({
   /** Told while columns are being suggested. */
   onBusy?: (busy: boolean) => void;
 }) {
+  const onClaude = useOnClaude();
   const [busy, setBusyState] = useState(false);
   const setBusy = (now: boolean) => {
     setBusyState(now);
@@ -48,7 +51,7 @@ export function SuggestColumns({
   const now = useRef(columns);
   now.current = columns;
 
-  const spent = (usd: number) => (usd > 0 ? ` It cost ${formatUsd(usd)}.` : '');
+  const spent = (what: Spent) => (spentAnything(what) ? ` It cost ${priceWords(what.costUsd, what.subscriptionTokens)}.` : '');
   const take = (next: ColumnDraft[]) => {
     setBefore(columns);
     setOffer(null);
@@ -69,7 +72,7 @@ export function SuggestColumns({
         setBefore(mine);
         onChange(draftsOf(suggestion.columns));
       }
-      setNote(`${countWords(suggestion.columns.length, 'column', 'columns')} suggested.${spent(suggestion.costUsd)}`);
+      setNote(`${countWords(suggestion.columns.length, 'column', 'columns')} suggested.${spent(suggestion)}`);
     } catch (err) {
       setNote(`${(err as Error).message}${spent(paidCost(err))}`);
     } finally {
@@ -83,7 +86,7 @@ export function SuggestColumns({
         <Button type="button" size="sm" loading={busy} onClick={() => void suggest()} icon={<Sparkles className="h-3.5 w-3.5" />}>
           Suggest columns
         </Button>
-        <span className="min-w-0 text-[12.5px] text-muted">Usually for less than a cent. It sends your question and the selection’s criteria, no posts.</span>
+        <span className="min-w-0 text-[12.5px] text-muted">{onClaude ? 'It uses your Claude subscription.' : 'Usually for less than a cent.'} It sends your question and the selection’s criteria, no posts.</span>
       </div>
       {note ? (
         <p role="status" className="text-[12.5px] break-words text-ink [overflow-wrap:anywhere]">

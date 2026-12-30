@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight, Loader2, RotateCcw, Sparkles } from 'lucide-react';
-import { Button, Callout, Card, CardHeader, Field, Input, Pill, SectionTitle, Textarea, formatNumber, formatUsd } from './ui';
+import { Button, Callout, Card, CardHeader, Field, Input, Pill, SectionTitle, Textarea, formatNumber } from './ui';
 import { LastPostWords } from './LastPostWords';
 import { LANGUAGES, isLanguageCode } from '../shared/languages';
 import { SETTINGS_INFO } from './settingsCopy';
@@ -9,6 +9,8 @@ import type { InterviewSummary, LookupResult, RoundAction, RoundQuestion, RoundR
 import type { QuestionTarget } from '../shared/types';
 import { checkBrief } from '../shared/briefCheck';
 import { BriefWarnings, Chips, TextList } from './BriefFields';
+import { priceWords } from '../shared/subscription';
+import { PlannerSpend } from './PlannerSpend';
 
 /** The language question's options are table codes: show each with its name. */
 function optionLabel(target: QuestionTarget | undefined, option: string): string {
@@ -20,7 +22,7 @@ const GOOD_ENOUGH = 'Good enough, build the brief';
 // ---------------------------------------------------------------- lookup panel
 
 /** "What I looked up", with the running "Planner spend". */
-export function LookupPanel({ lookup, spendUsd }: { lookup: LookupResult; spendUsd: number }) {
+export function LookupPanel({ lookup, spendUsd, spendTokens }: { lookup: LookupResult; spendUsd: number; spendTokens?: number }) {
   return (
     <Card>
       <CardHeader
@@ -29,10 +31,10 @@ export function LookupPanel({ lookup, spendUsd }: { lookup: LookupResult; spendU
           <>
             {lookup.sources.length} source{lookup.sources.length === 1 ? '' : 's'} · {lookup.channels.length} channel
             {lookup.channels.length === 1 ? '' : 's'} read · {lookup.searchCount} search{lookup.searchCount === 1 ? '' : 'es'} ·
-            lookup cost {formatUsd(lookup.costUsd)}
+            lookup cost {priceWords(lookup.costUsd, lookup.subscriptionTokens)}
           </>
         }
-        action={<Pill tone="accent">Planner spend {formatUsd(spendUsd)}</Pill>}
+        action={<PlannerSpend usd={spendUsd} tokens={spendTokens} />}
       />
       <div className="space-y-4 p-5">
         {lookup.warnings.map((w) => (

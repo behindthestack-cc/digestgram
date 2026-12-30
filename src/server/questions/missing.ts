@@ -4,6 +4,7 @@
 import * as db from '../db.js';
 import { analysisSnapshotJson, commentsDeleted, createReadRun, storedAnalysis, type StoredAnalysis, type Piece } from '../db/questions.js';
 import { runJob } from '../runs.js';
+import { refusedStart, subscriptionUnusable } from '../models/usageStop.js';
 import { halfway, type ReaderPost } from '../readers/split.js';
 import { PARTS_NO_LONGER_FIT, partsWithPosts, postsAsked } from './posts.js';
 import { openRouterKey } from '../secrets.js';
@@ -11,12 +12,16 @@ import { parseQuestionSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import { appVersion } from '../version.js';
 import { MISSING_PARTS_GONE } from '../../shared/analysisWords.js';
 import { valueOf } from '../../shared/snapshotValue.js';
+import type { CostRange } from '../../shared/questionForm.js';
 import type { Id } from '../../shared/types.js';
 import { estimateOf, pricesOf } from './estimate.js';
 import { BUSY, NO_KEY, read } from './job.js';
 import type { Work } from './reading.js';
 
-export type StartReadResult = { ok: true; runId: Id } | { ok: false; error: string; status: number };
+export type StartReadResult =
+  | { ok: true; runId: Id }
+  /** `held`: the reader can be asked later. */
+  | { ok: false; error: string; status: number; held?: true };
 
 const FINISHED = 'This analysis is finished and never changes. For another answer, ask the question again.';
 const OTHER_PARTS = `${PARTS_NO_LONGER_FIT}, so the missing ones can’t be read. Ask the question again.`;
@@ -66,11 +71,21 @@ function missing(analysisId: Id): { ok: true; missing: Missing; view: StoredAnal
   return { ok: true, missing: found, view };
 }
 
+/** Why the models that the analysis began with can't be asked now, where one is on the Claude subscription. */
+export async function missingUnusable(analysisId: Id): Promise<string | null> {
+  const got = missing(analysisId);
+  if (!got.ok) return null;
+  const { models } = got.missing.snapshot;
+  return subscriptionUnusable([valueOf(models.reader)!, valueOf(models.reconciler)!]);
+}
+
 export function startReadJob(analysisId: Id): StartReadResult {
   const got = missing(analysisId);
   if (!got.ok) return got;
   if (!openRouterKey()) return { ok: false, error: NO_KEY, status: 400 };
   const { view } = got;
+  const held = refusedStart(view.reader);
+  if (held) return { ok: false, error: held, status: 400, held: true };
   const { snapshot, parts } = got.missing;
   const work = workOf(got.missing);
   // With comments a post stands in the work once for each of its entries.
@@ -88,14 +103,12 @@ export function startReadJob(analysisId: Id): StartReadResult {
 }
 
 /** What reading the missing parts and writing the answer anew costs, by the estimate of a question; null when unknown. */
-export async function readingCost(
-  analysisId: Id,
-): Promise<{ ok: true; costUsd: number | null; costHighUsd: number | null } | { ok: false; error: string; status: number }> {
+export async function readingCost(analysisId: Id): Promise<({ ok: true } & CostRange) | { ok: false; error: string; status: number }> {
   const got = missing(analysisId);
   if (!got.ok) return got;
   const { snapshot } = got.missing;
   const prices = await pricesOf({ reader: valueOf(snapshot.models.reader), reconciler: valueOf(snapshot.models.reconciler) });
   const asked = workOf(got.missing).map((w) => w.all.slice(w.from, w.to));
-  const { costUsd, costHighUsd } = estimateOf(snapshot, postsAsked(snapshot, got.view.selectionId), prices, { parts: asked });
-  return { ok: true, costUsd, costHighUsd };
+  const { costUsd, costHighUsd, tokens, tokensHigh } = estimateOf(snapshot, postsAsked(snapshot, got.view.selectionId), prices, { parts: asked });
+  return { ok: true, costUsd, costHighUsd, ...(tokensHigh ? { tokens, tokensHigh } : {}) };
 }

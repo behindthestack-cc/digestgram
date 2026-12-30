@@ -1,6 +1,6 @@
 // Refreshing a collection (#161): the plan the user sees before the start, and the chain of steps.
 
-import type { Id } from './types.js';
+import type { Id, ModelSource } from './types.js';
 
 /** What something is the refresh of. Kept as it was at that moment; the original may be deleted. */
 export interface RefreshOf {
@@ -26,10 +26,14 @@ export type RefreshChannels = 'again' | 'same';
  * start of the old reading: each channel was read a little later, and nothing in between may be lost.
  */
 export type RefreshWindow = 'same' | 'since';
+/** Where the recorded models are of another source than today's: today's model of each role, or the recorded ones (#182). */
+export type RefreshModels = 'current' | 'original';
 
 export interface RefreshChoice {
   channels: RefreshChannels;
   window: RefreshWindow;
+  /** Absent means “current”. */
+  models?: RefreshModels;
   /** The ids of the selections and analyses that are applied again; absent means all that can be. */
   ticked?: Id[];
   /** The ids of the selections whose comments are fetched again. */
@@ -46,6 +50,9 @@ export interface Cost {
   most: number | null;
   /** What is expected, where that follows from the window; null when it doesn't. */
   expected: number | null;
+  /** The same in tokens of the Claude subscription; absent where nothing is asked there. */
+  mostTokens?: number;
+  expectedTokens?: number;
 }
 
 export interface PlanLine {
@@ -87,8 +94,19 @@ export interface Assumed {
   from: string;
 }
 
+/** The two ways to repeat results whose models are of another source than today's, with what each costs. */
+export interface RefreshSources {
+  current: { total: Cost; /** A question is read again in full by another reader model. */ otherReader: boolean };
+  /** `models` as they are called; `why` they can't be asked now, null when they can. */
+  original: { models: string[]; total: Cost; why: string | null };
+}
+
 export interface RefreshPreview {
   choice: RefreshChoice;
+  /** Where the switch in Settings sends the chat models now. The start sends it back, so that nothing starts at other amounts than were shown. */
+  source: ModelSource;
+  /** Absent where every recorded model is of today's source, so there is nothing to choose. */
+  sources?: RefreshSources;
   selections: PlanSelection[];
   lines: PlanLine[];
   /** `seconds` are those that are known, and `untimed` is how many lines say none. */
@@ -102,6 +120,8 @@ export interface RefreshPreview {
   /** Values the old collection didn't record, with what is used instead. */
   assumed: Assumed[];
   blocked: string | null;
+  /** Why the questions and digests can't be asked now, where the usage stop or a reached limit holds their models; the refresh can start all the same. */
+  held?: string;
   /**
    * Where the collection began with other seed channels than the project has today, and it is known which (#172):
    * how many it began with, how many the project has, and how many of the former aren't among the latter.

@@ -1,6 +1,7 @@
 // What a question or a digest says of its scope check (#148): in the method note and above the result.
 
-import { formatNumber, formatUsd } from './format.js';
+import { formatNumber } from './format.js';
+import { priceWords, spentAnything, type Spent } from './subscription.js';
 import { utcTime } from './snapshotWords.js';
 import { numbersSentence, rareSentence, readingSentence, resultSentence, wideSentence, ABOUT_ALL_POSTS } from './scopeCheckWords.js';
 import type { CheckNote, LinkedCheck } from './linkedCheck.js';
@@ -31,9 +32,9 @@ const percent = (share: number): string => `${Math.round(share * 1000) / 10}%`;
 const bordersSentence = ({ fitsShare, mayMissShare, tooLittle }: ScopeLimits): string =>
   `A selection with ${percent(fitsShare)} or more of the posts that matter counts as good, and one with ${percent(mayMissShare)} or more may miss some; a collection with fewer than ${formatNumber(tooLittle)} of them has too little.`;
 
-export const costSentence = (costUsd: number): string => `The check cost ${formatUsd(costUsd)}.`;
+export const costSentence = ({ costUsd, subscriptionTokens }: Spent): string => `The check cost ${priceWords(costUsd, subscriptionTokens)}.`;
 /** What a check without a result was paid; nothing when nothing was. */
-const paid = ({ costUsd }: CheckNote): string[] => (costUsd > 0 ? [costSentence(costUsd)] : []);
+const paid = (check: CheckNote): string[] => (spentAnything(check) ? [costSentence(check)] : []);
 
 /** Why a question that needs comments gets no check by itself: held against the posts it would seem not to fit. */
 export const NONE_FOR_COMMENTS = 'This question is about the comments, and a check looks only at the posts, so none starts by itself.';
@@ -66,6 +67,6 @@ export function noteParagraph({ known, check, why, ownWriter }: LinkedCheck, onl
     check.about === 'criteria' ? `Each post was judged by these criteria: ${check.postQuestion}` : `Each post was asked: ${check.postQuestion}`,
     ...(ownWriter ? [OWN_WRITER] : []),
     `Checked ${utcTime(Date.parse(check.createdAt) / 1000)}.`,
-    costSentence(check.costUsd),
+    costSentence(check),
   ];
 }

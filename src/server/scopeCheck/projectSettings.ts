@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { DEFAULT_LIMITS, MAX_SAMPLE } from '../../shared/scopeCheck.js';
 import { MAX_MODEL_ID } from '../../shared/questionForm.js';
+import { namesOpenRouter, TYPED_REFUSED } from '../../shared/subscription.js';
 import { whole, words } from './request.js';
 
 /** The dearest a project can let one check be. */
@@ -22,7 +23,7 @@ export const scopeSettingsSchema = z
     tooLittle: whole('“Too little under”', 0, MAX_SAMPLE).optional(),
     selected: whole('The sample of selected posts', 1, MAX_SAMPLE).optional(),
     leftOut: whole('The sample of left-out posts', 1, MAX_SAMPLE).optional(),
-    readerModel: z.string().trim().max(MAX_MODEL_ID).optional(),
+    readerModel: z.string().trim().max(MAX_MODEL_ID).refine(namesOpenRouter, TYPED_REFUSED).optional(),
     limitUsd: between(LIMIT, 0, MAX_LIMIT_USD).positive(LIMIT).optional(),
     words: words.optional(),
   })

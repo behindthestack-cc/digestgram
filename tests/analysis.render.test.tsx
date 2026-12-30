@@ -70,6 +70,22 @@ const html = (a: AnalysisView, findings: FindingView[]) => renderToStaticMarkup(
 const count = (text: string, part: string) => text.split(part).length - 1;
 
 describe('the page of a question', () => {
+  it.each([
+    ['OpenRouter', { costUsd: 0.012 }, '· cost $0.01'],
+    ['the Claude subscription', { costUsd: 0, subscriptionTokens: 152000 }, '· cost 152,000 tokens on your Claude subscription'],
+    ['both sources', { costUsd: 0.012, subscriptionTokens: 152000 }, '· cost $0.01 · 152,000 tokens on your Claude subscription'],
+  ])('says what an analysis on %s cost, and names its models with their source', (_source, cost: { costUsd: number; subscriptionTokens?: number }, words) => {
+    const onClaude = cost.subscriptionTokens ? { reader: 'claude-subscription/claude-haiku-5-5' } : {};
+    const run = { status: 'done', stats: {} } as unknown as RunSummary;
+    // The estimate counts dollars alone, which are none where every request was on the subscription.
+    const estimate = { costUsd: cost.costUsd };
+    const page = renderToStaticMarkup(<AnalysisBody analysis={analysis({ ...cost, ...onClaude, estimate })} findings={[]} run={run} />);
+    expect(page).toContain(words);
+    expect(page).not.toContain('$0.00');
+    expect(page).toContain(cost.subscriptionTokens ? 'Claude Haiku 5.5 on your Claude subscription' : 'test/reader');
+    expect(page).not.toContain('claude-subscription/');
+  });
+
   it('says once how much of its findings the answer rests on, and nothing where it rests on all', () => {
     const written = (from?: number) => ({
       sections: [{ title: '', statements: [{ text: 'a', findings: [1, 2], takenOut: 0 }, { text: 'b', findings: [2], takenOut: 0 }] }],
@@ -373,10 +389,20 @@ describe('a question with parts that weren’t read', () => {
     expect(page.indexOf('weren’t read')).toBeLessThan(page.indexOf('Read by the model'));
   });
 
+  it('says on the Claude subscription the tokens of reading them', () => {
+    const page = renderToStaticMarkup(<AnalysisBody analysis={missing()} findings={[]} readingCost={{ costUsd: 0, costHighUsd: 0, tokens: 9_000, tokensHigh: 9_000 }} />);
+    expect(page).toContain('Read the missing parts · about 9,000 tokens on your Claude subscription');
+  });
+
   it('offers to ask anew when the reader model is gone', () => {
     const page = html(missing({ readerRefused: true }), []);
     expect(page).toContain('href="#/selection/sel_1/ask?from=ana_1"');
     expect(page).toContain('choose “Ask again with changes” above');
+    expect(page).toContain('the model is under “More”');
+    // On the subscription the form only names the model: it is chosen in Settings.
+    const onClaude = html(missing({ readerRefused: true, reader: 'claude-subscription/claude-haiku-5-5' }), []);
+    expect(onClaude).toContain('choose one in Settings, then “Ask again with changes” above');
+    expect(onClaude).not.toContain('“More”');
   });
 
   it('counts each half with its own reason, and while the other half is being read only the one that failed', () => {

@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { plannerEffort } from './appSettings.js';
-import { getConfig } from './config.js';
+import { modelOf } from './models/roles.js';
 import { chatJson, repairFor, UnusableAnswer } from './structuredChat.js';
-import { paidUsage } from './usage.js';
+import { paidUsage, zeroUsage } from './usage.js';
 import { channelsForQuestions } from '../shared/silentChannel.js';
 import { detectLanguage, isLanguageCode, LANGUAGE_CODES, LANGUAGES, matchLanguageName, type LanguageCode } from '../shared/languages.js';
 import {
@@ -16,6 +16,7 @@ import {
 } from '../shared/planner.js';
 import { cleaned } from '../shared/brief.js';
 import { QUESTION_TARGETS, type InterviewAnswer } from '../shared/types.js';
+import { addSpent, spentOf, type Spent } from '../shared/subscription.js';
 
 /**
  * The interview: one stateless call per round. The client sends everything so far; the planner
@@ -258,7 +259,7 @@ function recommendation(q: z.output<typeof QuestionSchema>): string {
   return named.join('; ');
 }
 
-async function askRound(req: RoundRequest, rounds: RoundRecord[], lead: RoundQuestion[]): Promise<{ questions: RoundQuestion[]; costUsd: number; model: string }> {
+async function askRound(req: RoundRequest, rounds: RoundRecord[], lead: RoundQuestion[]): Promise<Spent & { questions: RoundQuestion[]; model: string }> {
   const number = rounds.length + 1;
   const user = JSON.stringify(
     {
@@ -273,7 +274,7 @@ async function askRound(req: RoundRequest, rounds: RoundRecord[], lead: RoundQue
   );
   const res = await chatJson(
     {
-      model: getConfig().llm.plannerModel,
+      model: modelOf('planner'),
       reasoningEffort: plannerEffort(),
       system: ROUND_SYSTEM,
       user,
@@ -308,7 +309,7 @@ async function askRound(req: RoundRequest, rounds: RoundRecord[], lead: RoundQue
     const modelLang = res.data.questions.find((q) => q.target === 'settings.language');
     questions = [languageQuestion(detectedLanguage(req), modelLang), ...questions.filter((q) => q.target !== 'settings.language')];
   }
-  return { questions: questions.slice(0, ROUND_MAX_QUESTIONS), costUsd: res.usage.costUsd, model: res.model };
+  return { questions: questions.slice(0, ROUND_MAX_QUESTIONS), ...spentOf(res.usage), model: res.model };
 }
 
 // ------------------------------------------------------------------ the summary
@@ -331,13 +332,13 @@ function deterministicSummary(req: RoundRequest, rounds: RoundRecord[]): Intervi
 /** What a summary call adds to the interview: the correction text, the cost already spent, and the edited summary a correction starts from. */
 interface SummaryOptions {
   correction?: string;
-  spent?: number;
+  spent?: Spent;
   current?: InterviewSummary;
 }
 
-async function summarize(req: RoundRequest, rounds: RoundRecord[], { correction, spent = 0, current }: SummaryOptions = {}): Promise<RoundResponse> {
-  let costUsd = spent;
-  const fallback = (): RoundResponse => ({ done: true, summary: current ?? deterministicSummary(req, rounds), costUsd, model: null, builtWithoutPlanner: true });
+async function summarize(req: RoundRequest, rounds: RoundRecord[], { correction, spent = { costUsd: 0 }, current }: SummaryOptions = {}): Promise<RoundResponse> {
+  let total = spent;
+  const fallback = (): RoundResponse => ({ done: true, summary: current ?? deterministicSummary(req, rounds), ...total, model: null, builtWithoutPlanner: true });
   if (req.lookup.model === null) return fallback();
   const language = current?.language ?? languageHint(req, rounds);
   try {
@@ -354,23 +355,23 @@ async function summarize(req: RoundRequest, rounds: RoundRecord[], { correction,
       1,
     );
     const res = await chatJson(
-      { model: getConfig().llm.plannerModel, reasoningEffort: plannerEffort(), system: summarySystem(language), user, temperature: 0.2 },
+      { model: modelOf('planner'), reasoningEffort: plannerEffort(), system: summarySystem(language), user, temperature: 0.2 },
       SummarySchema,
       { repair: repairFor(user) },
     );
-    costUsd += res.usage.costUsd;
+    total = addSpent(total, res.usage);
     if (!res.ok) throw new Error(res.kind === 'schema' ? 'invalid summary JSON' : res.message);
     const { keywords, ...rest } = res.data;
     const settled = languageAnswers(rounds).some((a) => answeredLanguage(a));
     return {
       done: true,
       summary: { ...rest, ...(settled && !current ? { language } : {}), keywords: keywords.length ? keywords : req.lookup.keywords },
-      costUsd,
+      ...total,
       model: res.model,
       builtWithoutPlanner: false,
     };
   } catch (err) {
-    costUsd += paidUsage(err)?.costUsd ?? 0;
+    total = addSpent(total, paidUsage(err) ?? zeroUsage);
     console.warn('[planner] summary fell back:', (err as Error).message);
     return fallback();
   }
@@ -400,6 +401,6 @@ export async function runInterviewRound(req: RoundRequest): Promise<RoundRespons
   }
 
   const next = await askRound(req, rounds, lead);
-  if (next.questions.length === 0 && rounds.length >= 1) return summarize(req, rounds, { spent: next.costUsd });
-  return { done: false, round: rounds.length + 1, questions: next.questions, costUsd: next.costUsd, model: next.model };
+  if (next.questions.length === 0 && rounds.length >= 1) return summarize(req, rounds, { spent: spentOf(next) });
+  return { done: false, round: rounds.length + 1, questions: next.questions, ...spentOf(next), model: next.model };
 }

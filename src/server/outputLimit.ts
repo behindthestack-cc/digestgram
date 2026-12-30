@@ -1,6 +1,7 @@
 // The room a model's answer gets: how far it grows when an answer didn't fit, and what to say when
 // that wasn't enough. Its own module, because the tests replace the gateway module (llm.ts).
 import { formatUsd } from './util.js';
+import { priceWords, type Spent } from '../shared/subscription.js';
 
 /** The most output tokens an answer is ever given by asking again. */
 export const MOST_OUTPUT_TOKENS = 32_000;
@@ -53,7 +54,7 @@ export function tooLongForSetting({
   setting,
   asked = setting,
   modelMax = Infinity,
-  costUsd,
+  spent: { costUsd, subscriptionTokens },
 }: {
   who: string;
   cutOff: CutOff;
@@ -62,12 +63,13 @@ export function tooLongForSetting({
   asked?: number;
   /** The most tokens the model writes, where that is known. */
   modelMax?: number;
-  costUsd: number;
+  spent: Spent;
 }): string {
+  const paid = priceWords(costUsd, subscriptionTokens, formatUsd);
   const limit = cutOff.maxTokens ?? setting;
   if (limit >= modelMax) {
     return (
-      `${who} ${longerThan(cutOff)}, and this model writes at most ${tokens(modelMax)}. Its calls cost ${formatUsd(costUsd)}. ` +
+      `${who} ${longerThan(cutOff)}, and this model writes at most ${tokens(modelMax)}. Its calls cost ${paid}. ` +
       'Choose another model in config.yaml and restart Digestgram, or choose a lower model effort, so that less of the room goes into thinking, or a shorter digest.'
     );
   }
@@ -79,7 +81,7 @@ export function tooLongForSetting({
       : `and Digestgram asks for no more than ${tokens(MOST_OUTPUT_TOKENS)} on its own`;
   return (
     `${who} ${longerThan(cutOff)}, ${room}. ` +
-    `Its calls cost ${formatUsd(costUsd)}. Raise llm.writerMaxTokens in config.yaml above ${tokens(limit)} (it is ${tokens(setting)} now; ` +
+    `Its calls cost ${paid}. Raise llm.writerMaxTokens in config.yaml above ${tokens(limit)} (it is ${tokens(setting)} now; ` +
     'the app shows it under Settings → Tuning) and restart Digestgram, or choose a lower model effort, ' +
     `so that less of the room goes into thinking${long ? ', or choose a shorter digest' : ''}.`
   );

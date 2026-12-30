@@ -14,6 +14,7 @@ import { lookbackHoursSchema } from './lookback.js';
 import { rememberDigestLength, rememberThenRun } from '../db/projects.js';
 import { UNKNOWN_LENGTH, isRequestedLength } from './digestLimits.js';
 import { mostOutputOf } from '../models/mostOutput.js';
+import { modelOf } from '../models/roles.js';
 import { DEFAULT_LENGTH, type DigestLength } from '../../shared/digestLength.js';
 import { sleep } from '../util.js';
 import { recorded } from '../snapshot.js';
@@ -65,9 +66,9 @@ export async function startWalk(projectId: Id, options: StartRunOptions, follows
   const cfg = getConfig();
   const plan = planRun(project, lookbackHours, cfg, Date.now());
   const runId = createRun(projectId, {
-    planner: cfg.llm.plannerModel,
-    filter: cfg.llm.filterModel,
-    writer: cfg.llm.writerModel,
+    planner: modelOf('planner', cfg),
+    filter: modelOf('filter', cfg),
+    writer: modelOf('writer', cfg),
     jev: plan.jev.model,
   }, lookbackHours, snapshotsOf(plan), plan.walkQuestion.own, chosen.then);
   if (options.thenRun !== undefined) rememberThenRun(projectId, chosen.choice);
@@ -132,7 +133,7 @@ async function execute(
     windowEnd: windowEndOf(collectionId),
     jev: recorded(plan.jev.enabled ? plan.jev.model : null),
     length,
-    modelMaxOutput: await mostOutputOf(cfg.llm.writerModel),
+    modelMaxOutput: await mostOutputOf(modelOf('writer', cfg)),
   });
   const digestId = await writeDigestFrom({ startCheck: follows.startCheck, runId, collectionId, selectionId, shape, ledger, cancelled: () => ledger.cancelRequested() });
   if (digestId === null) ledger.cancelled();

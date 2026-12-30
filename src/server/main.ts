@@ -8,6 +8,7 @@ import * as tg from './telegram.js';
 import { failInterruptedRuns } from './atStart.js';
 import { startupLine } from './version.js';
 import { stopServer } from './stop.js';
+import { endClaudeCode, killClaudeCode } from './models/claudeCode.js';
 
 /** What the stop waits for, all of it together, before it closes the database all the same. */
 const STOP_LIMIT_MS = 5000;
@@ -47,7 +48,9 @@ async function main(): Promise<void> {
   const cfg = loadConfig();
   const app = buildApp();
   // Before the database is opened. `app.close()` takes no more requests and ends the event connections.
-  stopAtSignal(() => [app.close(), tg.disconnect()]);
+  stopAtSignal(() => [endClaudeCode(), app.close(), tg.disconnect()]);
+  // A later signal doesn't wait for them; a program in a group of its own would outlive the app.
+  process.on('exit', killClaudeCode);
   getDb(); // converts a database that is behind this code, or refuses to start
   failInterruptedRuns(); // only here: once this server takes requests, a running run can be its own
 

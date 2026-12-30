@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PostRow } from '../../src/server/db/scopeChecks.js';
 import { askReader, choosePosts, readingPosts, readingUsd, type Readable } from '../../src/server/scopeCheck/reading.js';
+import { tokenPrice } from '../../src/server/selections/estimate.js';
 import { bandOf } from '../../src/server/scopeCheck/secondStage.js';
 
 vi.mock('../../src/server/llm.js', async (original) => ({ ...(await original<typeof import('../../src/server/llm.js')>()), chat: vi.fn() }));
@@ -17,6 +18,13 @@ describe('the estimate of a reading', () => {
     const usd = readingUsd(posts, 'Would this post help to answer the question “Who speaks about the wall?”?', LISTED, 10, 'low');
     expect(usd).toBeGreaterThan(0.0076);
     expect(usd).toBeLessThan(0.0095);
+  });
+
+  it('counts on the Claude subscription the tokens behind the price, with nothing billed over them', () => {
+    const posts = Array.from({ length: 25 }, () => ({ channel: 'Alpha', text: 'harbour wall '.repeat(20) }));
+    const listed = readingUsd(posts, 'q?', { prompt: 1, completion: 1 }, 10, 'low');
+    // 3.4 is what OpenRouter bills over the list; 600 tokens are Claude Code’s own in each of 3 requests.
+    expect(readingUsd(posts, 'q?', tokenPrice('claude-subscription/claude-sonnet-5-5'), 10, 'low')).toBeCloseTo((listed * 1e6) / 3.4 + 3 * 600, 6);
   });
 
   it('stays on the dear side for an effort nobody measured', () => {

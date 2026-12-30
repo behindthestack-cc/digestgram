@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { expect, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import type { claudeStandIn } from '../helpers/claudeStandIn.js';
 import { channel, loadPipeline, patchedConfig, setWorld, waitForRun, type Pipeline, type World } from './bubble.js';
 
 fs.writeFileSync(
@@ -34,12 +35,16 @@ export interface Gate {
   hold(): () => void;
   /** Requests whose question holds this text fail. */
   fails: string | null;
-  /** The second model's requests are refused with this status. */
-  readerStatus: number | null;
+  /** The second model's requests are refused with this status, or find no connection. */
+  readerStatus: number | 'not_connected' | null;
+  /** What the second model's n-th request (from 1) costs, is refused with and waits for longer. */
+  readerPlan: ((n: number) => { usd?: number; status?: number; waitMs?: number }) | null;
   /** Whether the second model says that a text matches; null: where it holds “[match]”, as Jev. */
   readerSays: ((text: string) => boolean) | null;
   /** Jev's requests of a check are refused with this status. */
   jevStatus: number | null;
+  /** Jev says this of every post of a check; null: 0.9 where it holds “[match]”, else 0.1. */
+  jevSays: number | null;
   /** The most Jev requests that were on their way at once. */
   atOnce: number;
   /** The same of the second model's requests. */
@@ -64,6 +69,8 @@ interface Mix {
   matching: number;
   dropped: number;
   missed: number;
+  /** How relevant Jev calls a post that is dropped. */
+  droppedAs: number;
 }
 
 const WORDS = 'harbour wall winter fisherman pier storm repair council boat tide ferry market bridge quay dredger lamp rope net crane'.split(' ');
@@ -75,10 +82,20 @@ function world(mix: Mix): World {
   const posts = Array.from({ length: mix.kept + mix.dropped }, (_, i) => {
     const kept = i < mix.kept;
     const match = kept ? i < mix.matching : i - mix.kept < mix.missed;
-    return { text: `${kept ? '' : '[rel=0.05] '}${match ? '[match] ' : ''}Statement ${seed}-${i}: ${words(seed * 1000 + i)}.`, views: 1000 };
+    return { text: `${kept ? '' : `[rel=${mix.droppedAs}] `}${match ? '[match] ' : ''}Statement ${seed}-${i}: ${words(seed * 1000 + i)}.`, views: 1000 };
   });
   return { channels: { alpha: channel(`${seed}`, 'alpha', 'Alpha') }, similar: { alpha: [] }, posts: { alpha: posts } };
 }
+
+/** The stand-in's answer to the request for search words, which a check of a new question sends first. */
+export const SEARCH_WORDS = { fixture: 'haiku', text: '{"words":["harbour"]}' };
+
+/** The stand-in's answer to a request of the second model: about every post of it, that it doesn't match. */
+export const NONE_MATCHES = { fixture: 'haiku', text: JSON.stringify(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`p${i}`, false]))) };
+
+/** How many posts the stand-in was asked about as the second model, in all its requests. */
+export const postsSent = (claude: ReturnType<typeof claudeStandIn>): number =>
+  claude.asked().filter((call) => call.args.includes('claude-sonnet-5-5')).reduce((n, call) => n + (JSON.parse(call.stdin) as unknown[]).length, 0);
 
 export async function scopeApp(build: () => Promise<FastifyInstance>): Promise<ScopeApp> {
   const { db, llm, startRun } = await loadPipeline();
@@ -98,8 +115,10 @@ export async function scopeApp(build: () => Promise<FastifyInstance>): Promise<S
     asks: [],
     fails: null,
     readerStatus: null,
+    readerPlan: null,
     readerSays: null,
     jevStatus: null,
+    jevSays: null,
     atOnce: 0,
     readerAtOnce: 0,
     hold() {
@@ -114,8 +133,10 @@ export async function scopeApp(build: () => Promise<FastifyInstance>): Promise<S
       this.asks = [];
       this.fails = null;
       this.readerStatus = null;
+      this.readerPlan = null;
       this.readerSays = null;
       this.jevStatus = null;
+      this.jevSays = null;
       this.atOnce = 0;
       this.readerAtOnce = 0;
       held = null;
@@ -131,23 +152,28 @@ export async function scopeApp(build: () => Promise<FastifyInstance>): Promise<S
     underWay--;
     if (gate.jevStatus) throw new llm.LlmError('refused on purpose', gate.jevStatus);
     if (gate.fails && opts.state.post_question.includes(gate.fails)) throw new Error('refused on purpose');
-    const answers = Object.fromEntries(opts.state.posts.map((p: any) => [`help_${p.id}`, { type: 'noul', noul: p.text.includes('[match]') ? 0.9 : 0.1 }]));
+    const answers = Object.fromEntries(opts.state.posts.map((p: any) => [`help_${p.id}`, { type: 'noul', noul: gate.jevSays ?? (p.text.includes('[match]') ? 0.9 : 0.1) }]));
     return { answers, model: 'typesafe/jev-1.14', usage: { inputTokens: 400, outputTokens: 10, costUsd: 0.0001 } };
   });
   const writing = vi.mocked(llm.chat).getMockImplementation()!;
+  const gateway = await vi.importActual<typeof import('../../src/server/llm.js')>('../../src/server/llm.js');
   vi.spyOn(llm, 'chat').mockImplementation(async (opts: any) => {
+    if (opts.model.startsWith('claude-subscription/')) return gateway.chat(opts);
     // A digest is written and read as in every test.
     if (opts.model === 'test/writer' || opts.model === 'test/filter' || String(opts.system).startsWith('You are the filtering editor')) return writing(opts);
     if (String(opts.system).includes('a first filter was not sure about')) {
       gate.asks.push({ kind: 'reader', question: '', posts: [] });
       gate.readerAtOnce = Math.max(gate.readerAtOnce, ++reading);
+      const planned = gate.readerPlan?.(gate.asks.filter((a) => a.kind === 'reader').length) ?? {};
       await held;
-      await new Promise((r) => setTimeout(r, 5));
+      await new Promise((r) => setTimeout(r, 5 + (planned.waitMs ?? 0)));
       reading--;
-      if (gate.readerStatus) throw new llm.LlmError('The account has no credit', gate.readerStatus);
+      const status = planned.status ?? gate.readerStatus;
+      if (status === 'not_connected') throw new llm.LlmError('OpenRouter wasn’t reached', undefined, undefined, 'not_connected');
+      if (status) throw new llm.LlmError('The account has no credit', status);
       const says = gate.readerSays ?? ((text: string) => text.includes('[match]'));
       const verdicts = Object.fromEntries((JSON.parse(opts.user) as { id: string; text: string }[]).map((p) => [p.id, says(p.text)]));
-      return { text: JSON.stringify(verdicts), usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.0001 }, model: opts.model } as never;
+      return { text: JSON.stringify(verdicts), usage: { inputTokens: 100, outputTokens: 20, costUsd: planned.usd ?? 0.0001 }, model: opts.model } as never;
     }
     // The readers of a question find nothing here.
     const forWords = String(opts.system).includes('search words');
@@ -172,7 +198,7 @@ export async function scopeApp(build: () => Promise<FastifyInstance>): Promise<S
     secrets,
     call,
     async walked(mix = {}, settings = {}) {
-      setWorld(world({ kept: 70, matching: 66, dropped: 40, missed: 2, ...mix }));
+      setWorld(world({ kept: 70, matching: 66, dropped: 40, missed: 2, droppedAs: 0.05, ...mix }));
       const project = db.createProject({
         name: `Harbour ${++projects}`,
         brief: { description: 'd', answers: [], keywords: [], topicStatement: 'harbour life', coverage: ['walls'], sections: ['What happened'], sourceNote: '', filterRules: [] },

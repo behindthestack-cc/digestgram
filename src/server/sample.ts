@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { modelOf } from './models/roles.js';
 import { getConfig } from './config.js';
 import { telegramConnected } from './planner.js';
 import { repairFor, UnusableAnswer } from './structuredChat.js';
-import { paidUsage } from './usage.js';
+import { paidUsage, zeroUsage } from './usage.js';
 import { truncate } from './util.js';
 import { chatJsonWithWriterLimit } from './writerLimit.js';
 import * as tg from './telegram.js';
@@ -13,6 +14,7 @@ import { proofreadDigest } from './pipeline/proofread.js';
 import { resolveLanguage, sampleSystemPrompt } from './pipeline/writer.js';
 import type { DigestDoc } from '../shared/types.js';
 import type { SampleRequest, SampleResponse } from '../shared/planner.js';
+import { addSpent, spentOf } from '../shared/subscription.js';
 
 /**
  * The sample paragraph: before a project is saved, the writer drafts one paragraph from a few
@@ -92,7 +94,7 @@ export async function writeSample(input: SampleRequest): Promise<SampleResponse>
 
   const res = await chatJsonWithWriterLimit(
     {
-      model: cfg.llm.writerModel,
+      model: modelOf('writer', cfg),
       system: sampleSystemPrompt(language),
       user,
       temperature: cfg.llm.temperature,
@@ -103,7 +105,7 @@ export async function writeSample(input: SampleRequest): Promise<SampleResponse>
   );
   if (!res.ok) throw new UnusableAnswer('The writer model did not return a sample paragraph.', res.usage);
   let paragraph = res.data.paragraph;
-  let costUsd = res.usage.costUsd;
+  let spent = spentOf(res.usage);
 
   if (cfg.llm.proofread) {
     const doc: DigestDoc = {
@@ -116,14 +118,14 @@ export async function writeSample(input: SampleRequest): Promise<SampleResponse>
     };
     try {
       const proofread = await proofreadDigest(doc, { language, reasoningEffort: input.reasoningEffort });
-      costUsd += proofread.usage.costUsd;
+      spent = addSpent(spent, proofread.usage);
       const block = proofread.doc.sections[0]?.blocks[0];
       if (block?.type === 'paragraph') paragraph = block.text;
     } catch (err) {
       // Proofreading never fails the sample: the original paragraph stays, and a paid call still counts.
-      costUsd += paidUsage(err)?.costUsd ?? 0;
+      spent = addSpent(spent, paidUsage(err) ?? zeroUsage);
       console.warn('[planner] sample proofreading failed:', (err as Error).message);
     }
   }
-  return { paragraph, costUsd, postsUsed: chosen.length };
+  return { paragraph, ...spent, postsUsed: chosen.length };
 }

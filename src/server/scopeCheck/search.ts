@@ -139,33 +139,35 @@ export function newMatches(lists: number[][], seed: number, groups: Groups, take
 /**
  * How many matches fit beside the sample into Jev's part of the limit, and what the suggestion and
  * the matches will cost at most. The matches give way first: the sample is sized without them.
+ * `atMost`: how many matches the search can add to a sample, whichever posts are drawn for it.
  */
 export function searchCosts(plan: {
   collectionId: Id;
   groups: Groups;
   search: SearchPlan;
   seed: number;
-  taken: Set<number>;
+  /** The posts that are asked about already, and those of the sample. */
+  settled: Set<number>;
+  sampled: Set<number>;
   /** The left-out posts the sample doesn't take. */
   unsampled: number;
   perPost: (posts: number) => number | null;
   sampleUsd: number | null;
   jevUsd: number;
   limited: boolean;
-}): { places: number; usd: number | null } {
-  const { groups, search, unsampled, sampleUsd } = plan;
+}): { places: number; atMost: number; usd: number | null } {
+  const { groups, search, settled, unsampled, sampleUsd } = plan;
   const some = Math.min(MAX_MATCHES, groups.leftOut.length);
   const cost = some === 0 ? 0 : plan.perPost(some);
-  if (cost === null || sampleUsd === null) return { places: MAX_MATCHES, usd: null };
+  const lists = search.words && searched(plan.collectionId, groups, search.words, search.suggestions, search.commonToo).lists;
+  const open = lists ? new Set(lists.flat().filter((id) => !settled.has(id))).size : search.ask ? unsampled : 0;
+  const atMost = Math.min(MAX_MATCHES, open);
+  if (cost === null || sampleUsd === null) return { places: MAX_MATCHES, atMost, usd: null };
   const each = some === 0 ? 0 : cost / some;
   const left = plan.jevUsd - search.suggestionUsd - sampleUsd;
   const places = !plan.limited || each === 0 ? MAX_MATCHES : Math.max(0, Math.min(MAX_MATCHES, Math.floor(left / each)));
-  const expected = search.words
-    ? newMatches(searched(plan.collectionId, groups, search.words, search.suggestions, search.commonToo).lists, plan.seed, groups, plan.taken, places).length
-    : search.ask
-      ? Math.min(places, unsampled)
-      : 0;
-  return { places, usd: search.suggestionUsd + expected * each };
+  const expected = lists ? newMatches(lists, plan.seed, groups, new Set([...plan.sampled, ...settled]), places).length : Math.min(places, open);
+  return { places, atMost, usd: search.suggestionUsd + expected * each };
 }
 
 const GOES_WITHOUT = 'so the check went without the search';

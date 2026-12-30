@@ -2,7 +2,8 @@
 // nothing is spent on it unasked. One check for a selection, shown by each of its digests.
 
 import fs from 'node:fs';
-import { scopeApp, type ScopeApp } from '../fixtures/scopeApp.js';
+import { NONE_MATCHES, postsSent, scopeApp, type ScopeApp } from '../fixtures/scopeApp.js';
+import { claudeStandIn } from '../helpers/claudeStandIn.js';
 import { unzip } from '../helpers/unzip.js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appOf } from '../helpers/appOf.js';
@@ -76,6 +77,56 @@ describe('a digest’s check', () => {
       expect(await note(id)).not.toContain('No check was made');
     }
     expect(t.db.listRuns().filter((r) => r.kind === 'scope_check' && r.selectionId === selectionId)).toHaveLength(1);
+  });
+
+  it('whose second model stopped halfway has its button again, and reads only the rest with what is left', async () => {
+    const { selectionId } = await t.walked();
+    const id = await digest(selectionId);
+    t.gate.reset();
+    t.gate.readerPlan = (n) => (n > 1 ? { status: 402 } : { usd: 0.01 });
+    await press(id);
+    await t.settled();
+    const first = await linked(id);
+    expect(first.check.reading.note).toBe('stopped');
+    expect(first.offer.limitUsd).toBeCloseTo(0.02);
+    t.gate.reset();
+    await press(id);
+    await t.settled();
+    const after = await linked(id);
+    expect(after.check.id).not.toBe(first.check.id);
+    expect(after.check.reading).toMatchObject({ note: null, read: first.check.reading.planned });
+    expect(after.offer).toBeUndefined();
+    expect(t.gate.asks.filter((a) => a.kind === 'jev')).toEqual([]);
+    expect(t.gate.asks.filter((a) => a.kind === 'reader')).toHaveLength(Math.ceil((first.check.reading.planned - first.check.reading.read) / 10));
+  });
+
+  it('on the Claude subscription reads at most 60 posts, over the button’s further attempts too', async () => {
+    const claude = claudeStandIn();
+    const { switchChatModels } = await import('../../src/server/appSettings.js');
+    // Dropped with a doubt, so that the second model would read each of them.
+    const { selectionId } = await t.walked({ kept: 300, dropped: 200, droppedAs: 0.4 }, { postsPerChannel: 600 });
+    const id = await digest(selectionId);
+    try {
+      switchChatModels(true);
+      // The button names no dollars, since Jev isn’t asked: the tokens of the 60 posts it reads at most.
+      const { offer } = await linked(id);
+      expect(offer).toMatchObject({ limitUsd: 0, readsUpTo: 60 });
+      expect(offer.tokens).toBeGreaterThan(60 * 150);
+      claude.play({ answers: [NONE_MATCHES, { fixture: 'weekly' }] });
+      await press(id);
+      await t.settled();
+      expect((await linked(id)).check.reading).toMatchObject({ note: 'stopped', read: 10, leftPosts: 50 });
+      claude.play({ answers: [NONE_MATCHES] });
+      // The limit's time has passed.
+      (await import('../../src/server/models/usageStop.js')).clearUsage();
+      await press(id);
+      await t.settled();
+      expect(postsSent(claude)).toBe(50);
+      expect((await linked(id)).check.reading).toMatchObject({ note: null, read: 60 });
+    } finally {
+      switchChatModels(false);
+      claude.remove();
+    }
   });
 
   it('is offered for a digest of a version without the check', async () => {

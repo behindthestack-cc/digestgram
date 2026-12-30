@@ -176,6 +176,7 @@ export interface AnalysisView extends QuestionSummary {
   takenBackSince?: number;
   /** What all its jobs cost. */
   costUsd: number;
+  subscriptionTokens?: number;
   /** Posts that no reader read for it: their findings are those of an earlier reading (#161). Absent where there are none. */
   takenOver?: TakenOver[];
   /** How the job that read the posts ended, for why parts weren't read. */

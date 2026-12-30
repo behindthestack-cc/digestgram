@@ -4,16 +4,17 @@
 
 import React, { useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
-import { Button, Callout, formatUsd } from '../ui';
+import { Button, Callout, formatNumber, formatUsd } from '../ui';
 import { ABOUT_ALL_POSTS, numbersSentence, readingSentence, resultSentence } from '../../shared/scopeCheckWords';
 import { scopeWarning } from '../../shared/warnings';
 import { costSentence, DIGEST_CHECK_CAN_TELL, DIGEST_CHECK_UNREAD, OWN_WRITER, toReadWords } from '../../shared/checkWords';
-import type { LinkedCheck } from '../../shared/linkedCheck';
+import type { DigestOffer, LinkedCheck } from '../../shared/linkedCheck';
 import { useFollow } from '../runs/useFollow';
 import { asksAgain } from '../runs/follow';
 import { TRYING } from '../runs/NotLoaded';
 import { scopeApi } from './api';
 import { youWords } from '../../shared/scopeJudgeWords';
+import { expectedTokens, spentAnything } from '../../shared/subscription';
 
 const POLL_MS = 1500;
 
@@ -26,13 +27,19 @@ const linkTo = (id: string) => (
 type Of = 'analyses' | 'digests';
 
 /** The button of a digest’s check, which waits for it (#151). */
-function Offer({ limitUsd, busy, error, onStart }: { limitUsd: number; busy?: boolean; error?: string | null; onStart?: () => void }) {
+function Offer({ limitUsd, tokens, readsUpTo, busy, error, onStart }: DigestOffer & { busy?: boolean; error?: string | null; onStart?: () => void }) {
+  // A digest's check asks Jev nothing, so on the subscription there are no dollars to name.
+  const cost = tokens ? expectedTokens({ tokens }) : limitUsd > 0 ? `at most ${formatUsd(limitUsd)}` : 'free';
+  const reads = limitUsd > 0 || tokens;
   return (
     <div className="space-y-1">
       <Button type="button" className="max-w-full text-left whitespace-normal!" loading={busy} onClick={onStart}>
-        Check what the filter left out · {limitUsd > 0 ? `at most ${formatUsd(limitUsd)}` : 'free'}
+        Check what the filter left out · {cost}
       </Button>
-      <p className="text-[12.5px] text-muted">{limitUsd > 0 ? DIGEST_CHECK_CAN_TELL : DIGEST_CHECK_UNREAD}</p>
+      <p className="text-[12.5px] text-muted">
+        {reads ? DIGEST_CHECK_CAN_TELL : DIGEST_CHECK_UNREAD}
+        {readsUpTo ? ` A second model reads at most ${formatNumber(readsUpTo)} posts.` : ''}
+      </p>
       {error ? <p className="text-[12.5px] break-words text-muted">{error}</p> : null}
     </div>
   );
@@ -49,7 +56,7 @@ interface ViewProps {
 
 export function ResultCheckView({ of, linked, onlyCommented, busy, error, onStart }: ViewProps) {
   const { known, check, why, ownWriter, offer } = linked;
-  const button = offer ? <Offer limitUsd={offer.limitUsd} busy={busy} error={error} onStart={onStart} /> : null;
+  const button = offer ? <Offer {...offer} busy={busy} error={error} onStart={onStart} /> : null;
   // Where the button is, the reason that none was made goes without saying.
   if (offer && !check) return button;
   if (why) return <p className="text-[13px] text-muted">No scope check was made. {why}</p>;
@@ -66,7 +73,7 @@ export function ResultCheckView({ of, linked, onlyCommented, busy, error, onStar
       <div className="space-y-2">
         <p className="text-[13px] break-words text-muted">
           {check.status === 'cancelled' ? 'The scope check was cancelled.' : `The check failed: ${check.error ?? 'no reason was recorded.'}`}
-          {check.costUsd > 0 ? ` ${costSentence(check.costUsd)}` : ''} {linkTo(check.id)}
+          {spentAnything(check) ? ` ${costSentence(check)}` : ''} {linkTo(check.id)}
         </p>
         {button}
       </div>
@@ -85,7 +92,7 @@ export function ResultCheckView({ of, linked, onlyCommented, busy, error, onStar
           {warning.unusual} {numbers} {byHand}
         </p>
         <p className="mt-1">
-          {warning.tryThis} {costSentence(check.costUsd)} {linkTo(check.id)}
+          {warning.tryThis} {costSentence(check)} {linkTo(check.id)}
         </p>
       </Callout>
     );
@@ -106,7 +113,7 @@ export function ResultCheckView({ of, linked, onlyCommented, busy, error, onStar
       {numbers} {byHand ? `${byHand} ` : ''}
       {ownWriter ? `${OWN_WRITER} ` : ''}
       {onlyCommented ? `${ABOUT_ALL_POSTS} ` : ''}
-      {costSentence(check.costUsd)} {linkTo(check.id)}
+      {costSentence(check)} {linkTo(check.id)}
     </p>
   );
   // One whose second model couldn’t be asked can be made again: that is said right above the button.

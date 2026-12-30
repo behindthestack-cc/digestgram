@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, ExternalLink, KeyRound, LogOut, Phone, ShieldCheck, Sparkles, ArrowRight, RefreshCw } from 'lucide-react';
 import { api } from '../api';
+import { ClaudeCodeCard } from '../ClaudeCodeCard';
 import { useApp } from '../appState';
+import { useClaudeName } from '../claudeModels';
 import { navigate } from '../navigation/route';
 import { Button, Callout, Card, CardHeader, Field, Input, Pill, Spinner, Stepper, formatUsd } from '../ui';
 
@@ -15,6 +17,7 @@ interface Verification {
 
 export function SetupPage() {
   const { status, refresh, setStatus } = useApp();
+  const claudeAsked = useClaudeName();
   const [step, setStep] = useState<number | null>(null);
 
   // step 1 — credentials
@@ -486,7 +489,7 @@ export function SetupPage() {
               subtitle="A run passes the first two stages; writing a digest adds the other two. Cheap stages come first, so the expensive model only sees what survived."
               action={
                 <Button size="sm" onClick={runTests} loading={testing} icon={<RefreshCw className="h-3.5 w-3.5" />}>
-                  Test models
+                  {claudeAsked('writer') ? 'Test OpenRouter' : 'Test models'}
                 </Button>
               }
             />
@@ -506,13 +509,13 @@ export function SetupPage() {
               <Stage
                 n={3}
                 title="Readers"
-                model={status.config.llm.readerModel || status.config.llm.filterModel}
+                model={claudeAsked('reader') ?? (status.config.llm.readerModel || status.config.llm.filterModel)}
                 body="Small models go through every surviving post in parts and write for each a one-line gist, a topic and how important it is."
               />
               <Stage
                 n={4}
                 title="Writer model"
-                model={status.openrouter.models.writer}
+                model={claudeAsked('writer') ?? status.openrouter.models.writer}
                 body="Gets the most important posts in full and further ones as gists, and turns them into a structured document, which is validated and rendered to a printable HTML page."
               />
             </div>
@@ -537,6 +540,8 @@ export function SetupPage() {
           </div>
         </div>
       ) : null}
+
+      <ClaudeCodeCard />
 
       {/* step navigation for already-completed steps */}
       <div className="flex flex-wrap gap-2 pt-1">

@@ -18,12 +18,14 @@ import type { TrialPost, TrialStatus, TrialView } from '../../shared/trials.js';
 import type { Id, RunStats } from '../../shared/types.js';
 import { drawing, otherDraw } from './draw.js';
 import { trialEstimateOf } from './estimate.js';
+import { refusedStart } from '../models/usageStop.js';
 import { askableInTurns, orGone, startable } from './job.js';
 import { endedEarly, partsRead, readInto, wholeParts } from './reading.js';
 import type { QuestionRequest } from './request.js';
 import { inTurns } from '../readers/turns.js';
 import { snapshotFor } from './snapshotFor.js';
 import { questionParts, questionTask } from './task.js';
+import { tokensOf } from '../../shared/subscription.js';
 
 export type StartTrialResult = { ok: true; runId: Id; trialId: Id } | { ok: false; error: string };
 
@@ -65,6 +67,8 @@ export async function prepareTrial(selectionId: Id, request: QuestionRequest & {
 export function startTrial({ selectionId, comments, draw, selectionPosts, snapshot, parts, stats }: PreparedTrial): StartTrialResult {
   const from = startable(selectionId, comments);
   if (!from.ok) return from;
+  const held = refusedStart(valueOf(snapshot.models.reader));
+  if (held) return { ok: false, error: held };
   const { selection, project } = from;
   const { runId, trialId } = createTrialRun({
     projectId: project.id,
@@ -186,6 +190,7 @@ export function trialView(id: Id): TrialView | null {
     silent: silentOrigins ? silent.map((p) => ({ ...p, origins: silentOrigins.get(p.postId)?.names ?? [] })) : silent,
     unread: [...unread].map(([why, of]) => ({ why, posts: of.size })),
     costUsd: run.stats.cost.totalUsd,
+    ...tokensOf(run.stats.cost),
     ...(snapshot.comments ? { comments: { read: trial.parts.reduce((n, p) => n + (p.comments?.read ?? 0), 0) } } : {}),
   };
 }

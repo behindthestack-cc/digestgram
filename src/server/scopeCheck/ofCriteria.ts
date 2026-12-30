@@ -15,7 +15,10 @@ import type { RunLedger } from '../runs.js';
 import { questionFromBrief, type ReaderQuestion } from '../filter/secondReader.js';
 import type { FilterBrief } from '../filter/brief.js';
 import { openRouterKey } from '../secrets.js';
-import { priceOf, type Price } from '../selections/estimate.js';
+import { priceOf, tokenPrice, type Price } from '../selections/estimate.js';
+import { onSubscription } from '../../shared/subscription.js';
+import type { DigestOffer } from '../../shared/linkedCheck.js';
+import type { ReaderSettings } from '../filter/secondReader.js';
 import { heldAtStop } from '../stop.js';
 import { appVersion } from '../version.js';
 import type { valueOf } from '../../shared/snapshotValue.js';
@@ -27,7 +30,7 @@ import { drawOrder } from './draw.js';
 import { factsOf, warm } from './facts.js';
 import { unfit, type Refusal } from './job.js';
 import { SCOPE_WORDING } from './question.js';
-import { readUnclear, type StoredReading } from './reading.js';
+import { leftOf, leftPostsOf, mostPosts, readingUsd, readUnclear, unread } from './reading.js';
 import { digestStartsByItself, switchedOff } from './switches.js';
 import { scopeValues, type ScopeValues } from './values.js';
 import { unjudgedMeasurement } from './view.js';
@@ -75,8 +78,11 @@ const inWords = ({ topicStatement, coverage, filterRules }: FilterBrief): string
 /** Takes the check of the selection's criteria or starts one beside the digest. Nothing here is waited for. */
 export const checkForDigest = (runId: Id, selectionId: Id): void => beside(runId, () => link(runId, selectionId));
 
-/** A check whose second model couldn't be asked. */
-const unread = (c: CheckRecord): boolean => !!c.reading && (JSON.parse(c.reading) as StoredReading).note === 'failed';
+/** What earlier attempts left of the limit of a check of these criteria; undefined where none stopped. */
+const leftFor = (selectionId: Id, criteria: Criteria, of = leftOf): number | undefined =>
+  checksOf(selectionId, pairKey(criteria))
+    .map(of)
+    .find((left) => left !== undefined);
 
 /** The check there is of these criteria that a digest of the selection shows; `again`: one the page would make anew doesn't count. */
 function standing(selectionId: Id, criteria: Criteria, again: boolean): CheckRecord | undefined {
@@ -102,15 +108,42 @@ function situation(selectionId: Id) {
 }
 
 /**
- * The most that a check costs which starts beside a digest of this selection. `anew` is for a digest of
- * its refresh (#161), which has no check yet and always says by which criteria it was made. Nothing where
- * a digest's check waits for its button (#151). Null when the price of its model is unknown.
+ * The check that starts beside a digest of this selection, or null. `anew` is for a digest of its
+ * refresh (#161), which has no check yet and always says by which criteria it was made. None starts
+ * where a digest's check waits for its button (#151).
  */
-export async function digestCheckUsd(selectionId: Id, anew = false): Promise<number | null> {
+function startingBeside(selectionId: Id, anew: boolean) {
   const { byItself, values, criteria, existing } = situation(selectionId);
-  if (!byItself || !values.reader || !openRouterKey() || criteria === WITHOUT_JEV) return 0;
-  if (!anew && (typeof criteria === 'string' || existing())) return 0;
-  return (await priceOf(values.reader.model, 'chat')) && values.limitUsd;
+  if (!byItself || !values.reader || !openRouterKey() || criteria === WITHOUT_JEV) return null;
+  if (!anew && (typeof criteria === 'string' || existing())) return null;
+  return { values, reader: values.reader, criteria };
+}
+
+/** The most that this check costs in dollars; nothing on the subscription. Null when the price of its model is unknown. */
+export async function digestCheckUsd(selectionId: Id, anew = false): Promise<number | null> {
+  const check = startingBeside(selectionId, anew);
+  if (!check || onSubscription(check.reader.model)) return 0;
+  // The selection of a refresh is a new one, so nothing of its limit is spent.
+  const left = anew || typeof check.criteria === 'string' ? undefined : leftFor(selectionId, check.criteria);
+  return (await priceOf(check.reader.model, 'chat')) && (left ?? check.values.limitUsd);
+}
+
+/** The most that this check takes of the subscription. */
+export async function digestCheckTokens(selectionId: Id, anew = false): Promise<number> {
+  const check = startingBeside(selectionId, anew);
+  if (!check || !onSubscription(check.reader.model)) return 0;
+  const { criteria, reader } = check;
+  const left = anew || typeof criteria === 'string' ? undefined : leftFor(selectionId, criteria, leftPostsOf);
+  return (await readingTokens(selectionId, typeof criteria === 'string' ? '' : inWords(criteria.brief), reader, left)).tokens;
+}
+
+/** What the second model takes where it reads as many posts of the selection as a check ever does. */
+async function readingTokens(selectionId: Id, postQuestion: string, reader: ReaderSettings, left?: number): Promise<{ tokens: number; posts: number }> {
+  await warm(selectionId);
+  const { selected, leftOut } = factsOf(selectionId).groups;
+  const all = [...selected, ...leftOut];
+  const posts = all.slice(0, mostPosts(reader.model, true, left));
+  return { tokens: Math.round(readingUsd(posts, postQuestion, tokenPrice(reader.model), reader.postsPerRequest, reader.effort)), posts: posts.length };
 }
 
 async function link(runId: Id, selectionId: Id): Promise<void> {
@@ -154,7 +187,7 @@ const hasCheck = (shown: CheckRecord | null, reads: boolean): boolean => shown?.
  * The button of a digest’s check: with what limit it is there, or why no check can be made. Neither
  * where one is running or done; one whose second model couldn’t be asked can be made again.
  */
-export function buttonOfDigest(digestId: Id): { offer?: { limitUsd: number }; why?: string } {
+export async function buttonOfDigest(digestId: Id): Promise<{ offer?: DigestOffer; why?: string }> {
   const linked = runCheckOfDigest(digestId);
   // One is about to start by itself.
   if (linked && !linked.checkId && !linked.why) return {};
@@ -163,7 +196,10 @@ export function buttonOfDigest(digestId: Id): { offer?: { limitUsd: number }; wh
   if (!of.ok) return linked?.checkId ? {} : { why: of.error };
   const { reader, limitUsd } = scopeValues(of.projectId);
   if (hasCheck(shown, !!reader)) return {};
-  return { offer: { limitUsd: reader ? limitUsd : 0 } };
+  if (!reader) return { offer: { limitUsd: 0 } };
+  if (!onSubscription(reader.model)) return { offer: { limitUsd: leftFor(of.selectionId, of.criteria) ?? limitUsd } };
+  const { tokens, posts } = await readingTokens(of.selectionId, inWords(of.criteria.brief), reader, leftFor(of.selectionId, of.criteria, leftPostsOf));
+  return { offer: { limitUsd: 0, tokens, readsUpTo: posts } };
 }
 
 /** The button of a digest: the check of its selection, which every digest of the selection then shows. */
@@ -209,7 +245,9 @@ function start(selectionId: Id, criteria: Criteria, values: ScopeValues, price: 
   stats.models = { planner: '', filter: '', writer: '', jev: criteria.model, ...(readerModel ? { reader: readerModel } : {}) };
   stats.funnel.postsFetched = groups.selected.length + groups.leftOut.length + groups.notSampled.total;
   stats.scopeCheckAbout = 'criteria';
-  stats.estimate = { posts: posts.length, requests: 0, reused: posts.length, costUsd: values.limitUsd };
+  const leftUsd = leftFor(selectionId, criteria);
+  const leftPosts = leftFor(selectionId, criteria, leftPostsOf);
+  stats.estimate = { posts: posts.length, requests: 0, reused: posts.length, costUsd: leftUsd ?? values.limitUsd };
   const words = inWords(criteria.brief);
   const { runId, checkId } = createCheckRun({
     projectId: selection.projectId,
@@ -237,17 +275,17 @@ function start(selectionId: Id, criteria: Criteria, values: ScopeValues, price: 
     posts,
   });
   const question = questionFromBrief(criteria.brief);
-  runCheckJob(runId, (ledger) => read(ledger, checkId, [...groups.selected, ...groups.leftOut], question, values, price));
+  runCheckJob(runId, (ledger) => read(ledger, checkId, [...groups.selected, ...groups.leftOut], question, values, price, { leftUsd, leftPosts }));
   return checkId;
 }
 
-async function read(ledger: RunLedger, checkId: Id, posts: GroupablePost[], question: ReaderQuestion, values: ScopeValues, price: Price | null): Promise<void> {
+async function read(ledger: RunLedger, checkId: Id, posts: GroupablePost[], question: ReaderQuestion, values: ScopeValues, price: Price | null, left: { leftUsd?: number; leftPosts?: number }): Promise<void> {
   ledger.phase('jev');
   ledger.event('log', 'info', `Jev’s stored answers on ${countWords(checkPosts(checkId).length, 'post')} are used; it isn’t asked again.`);
   await turn();
   // Beside a digest it takes half of the app's requests at once, so that the next one isn't slowed.
   const reader = values.reader && { ...values.reader, concurrency: Math.max(1, Math.floor(values.reader.concurrency / 2)) };
-  await readUnclear(ledger, { checkId, posts, question, price, spentUsd: 0, limited: true, limitUsd: values.limitUsd, settings: reader, searched: new Map() });
+  await readUnclear(ledger, { checkId, posts, question, price, spentUsd: 0, limited: true, limitUsd: values.limitUsd, ...left, settings: reader, searched: new Map() });
   if (ledger.cancelRequested()) return ledger.cancelled();
   const check = checkRecord(checkId);
   if (!check) return ledger.fail('The selection was deleted while it was checked.');

@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { asked, asks, broken, call, db, llm, madeOf, restart, seen, settled, walked } from './helpers/refreshApp.js';
 import { investigation, jevTexts, NEW } from './helpers/refreshInvestigation.js';
 import type { RefreshView } from '../src/shared/refresh.js';
-import { appOf, noCheck } from './helpers/appOf.js';
+import { noCheck } from './helpers/appOf.js';
 
 asks(async () => {
+  // After the imports of a restart, so that the app's own hooks are of the restarted server too.
+  const { appOf } = await import('./helpers/appOf.js');
   const { registerProjects } = await import('../src/server/api/projects.js');
   const { registerStartRun } = await import('../src/server/api/startRun.js');
   const { registerNewSelection } = await import('../src/server/api/newSelection.js');

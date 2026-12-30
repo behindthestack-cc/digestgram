@@ -99,6 +99,20 @@ export function createSelectionRun(job: {
   });
 }
 
+/**
+ * The run that goes on from this one; null where there is none. One that failed before it began to
+ * read took nothing over, so it doesn't count.
+ */
+export function continuationOf(runId: Id): Id | null {
+  const row = getDb()
+    .prepare(
+      `SELECT id FROM runs WHERE json_extract(stats_json, '$.continues.runId') = ? AND NOT (status = 'failed' AND analysis_id IS NULL)
+       ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+    )
+    .get(runId) as Row | undefined;
+  return (row?.id as string | undefined) ?? null;
+}
+
 /** A new run that writes a digest from a selection which is there already. */
 export function createDigestRun(job: { projectId: Id; collectionId: Id; selectionId: Id; stats: RunStats }): Id {
   return inTransaction(() => {

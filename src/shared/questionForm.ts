@@ -5,6 +5,7 @@ import type { PromptEntry, PromptRef } from './prompts.js';
 import type { Column } from './questions.js';
 import type { CommentWay } from './comments.js';
 import type { OnlyRequest, ResultKind } from './madeFrom.js';
+import type { Expected } from './subscription.js';
 
 export const MAX_INSTRUCTIONS = 8000;
 export const MAX_MODEL_ID = 200;
@@ -115,13 +116,13 @@ export interface QuestionFrom {
 }
 
 /** The low and the high end of an expected cost; null when a price isn't known. */
-export interface CostRange {
+export interface CostRange extends Expected {
   costUsd: number | null;
   costHighUsd: number | null;
 }
 
 /** What asking would cost and how long it would take, worked out from the requests it would send. */
-export interface QuestionEstimate {
+export interface QuestionEstimate extends Expected {
   posts: number;
   /** The parts, and so the readers' requests. */
   parts: number;
@@ -143,13 +144,14 @@ export interface QuestionEstimate {
   comments?: { read: number; posts: number };
   /** With a chosen set: of the posts that would be read, those with comments of it, which the form can read alone. */
   commented?: { posts: number; of: number };
-  without?: { costUsd: number | null; costHighUsd: number | null };
+  without?: CostRange;
   /** A trial of the drawn posts: the readers alone, without a written answer (#110). */
-  trial?: { posts: number; costUsd: number | null; costHighUsd: number | null };
+  trial?: CostRange & { posts: number };
 }
 
 /** A suggestion of columns, and what asking for it cost. */
 export interface ColumnSuggestion {
   columns: Column[];
   costUsd: number;
+  subscriptionTokens?: number;
 }

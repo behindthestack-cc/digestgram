@@ -39,8 +39,12 @@ export const GLOBAL_EFFORT_OPTIONS: { value: EffortChoice; label: string; note: 
 ];
 
 /** Beside the effort that the writer gets. Said of the default model by its name, so that it stays true with another. */
-export const WRITER_EFFORT_HINT =
+const WRITER_EFFORT_HINT =
   'With the writer minimax/minimax-m4, medium and higher often pay for one attempt that ends without a text.';
+
+/** The same, of the Claude model that is asked in the writer's place. */
+export const writerEffortHint = (claudeWriter: string | null): string =>
+  claudeWriter ? `With the writer ${claudeWriter}, minimal is sent as low.` : WRITER_EFFORT_HINT;
 
 export const GLOBAL_INFO = {
   reasoningEffort:

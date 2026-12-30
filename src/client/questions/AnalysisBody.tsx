@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Ban, BookOpen } from 'lucide-react';
-import { Button, Callout, Card, formatDateTime, formatNumber, formatUsd } from '../ui';
+import { Button, Callout, Card, formatDateTime, formatNumber } from '../ui';
 import { SaveAsPrompt } from './SaveAsPrompt';
 import { ExportButton } from '../export/ExportButton';
 import { Findings, isDated } from './Findings';
@@ -25,7 +25,8 @@ import { NewsLine } from '../findingNews/NewsLine';
 import { NewsFilter, newsColumn } from '../findingNews/NewsFilter';
 import { useNews } from '../findingNews/useNews';
 import { RunLog } from '../runs/RunLog';
-import { costWords, expectedUsd } from './EstimateStart';
+import { costWords } from './EstimateStart';
+import { costSentence } from '../digests/LengthPicker';
 import { countWords } from '../../shared/words';
 import {
   commentsSentence,
@@ -52,6 +53,7 @@ import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import type { NewsView } from '../../shared/findingNews';
 import type { RunEvent, RunSummary } from '../../shared/types';
+import { modelName, onSubscription, priceWords } from '../../shared/subscription';
 
 export function AnalysisBody({
   analysis: a,
@@ -232,15 +234,15 @@ export function AnalysisBody({
           </p>
         ) : null}
         <p className="text-[12.5px] break-words text-muted">
-          Read by the model <span className="font-mono [overflow-wrap:anywhere]">{a.reader}</span>
+          Read by the model <span className="font-mono [overflow-wrap:anywhere]">{modelName(a.reader)}</span>
           {a.answer?.model ? (
             <>
               {' '}
-              · answer by <span className="font-mono [overflow-wrap:anywhere]">{a.answer.model}</span>
+              · answer by <span className="font-mono [overflow-wrap:anywhere]">{modelName(a.answer.model)}</span>
             </>
           ) : null}{' '}
           · in {a.language}
-          {run ? ` · cost ${formatUsd(a.costUsd)}${estimatedWords(a)}` : ''}
+          {run ? ` · cost ${priceWords(a.costUsd, a.subscriptionTokens)}${estimatedWords(a)}` : ''}
           {a.runId ? (
             <>
               {' · '}
@@ -472,7 +474,7 @@ function Table({
 /** What writing the answer again costs, as a part of a sentence. */
 function answerCostWords(cost: CostRange | null): string {
   if (!cost || cost.costUsd === null || cost.costHighUsd === null) return 'the price isn’t known';
-  return `the answer costs ${expectedUsd(cost.costUsd, cost.costHighUsd)}`;
+  return costSentence(cost, 'the answer');
 }
 
 /** Which posts weren't read, why, and how to have them read. While it runs, only the parts that failed: the others are still to come. */
@@ -507,8 +509,10 @@ function Unread({
           {a.comments?.deleted ? <p>{MISSING_PARTS_GONE}</p> : null}
           {a.readerRefused && !a.comments?.deleted ? (
             <p className="break-words [overflow-wrap:anywhere]">
-              To use another reader model than <span className="font-mono">{a.reader}</span>, choose “Ask again with changes” above: the form is
-              filled in, and the model is under “More”.
+              To use another reader model than <span className="font-mono">{modelName(a.reader)}</span>,{' '}
+              {onSubscription(a.reader)
+                ? 'choose one in Settings, then “Ask again with changes” above.'
+                : 'choose “Ask again with changes” above: the form is filled in, and the model is under “More”.'}
             </p>
           ) : null}
           {missing.some((p) => p.halves) ? <p>Posts whose answer was too long are read in halves.</p> : null}
@@ -520,8 +524,8 @@ function Unread({
           ) : null}
           {a.comments?.deleted ? null : (
             <>
-              <Button variant={a.readerRefused ? 'secondary' : 'primary'} size="sm" onClick={onRead} loading={busy} icon={<BookOpen className="h-3.5 w-3.5" />}>
-                Read the missing parts{cost === undefined ? '' : ` · ${costWords(cost?.costUsd ?? null, cost?.costHighUsd ?? null)}`}
+              <Button variant={a.readerRefused ? 'secondary' : 'primary'} size="sm" className="max-w-full text-left whitespace-normal!" onClick={onRead} loading={busy} icon={<BookOpen className="h-3.5 w-3.5" />}>
+                Read the missing parts{cost === undefined ? '' : ` · ${costWords(cost?.costUsd ?? null, cost?.costHighUsd ?? null, cost ?? {})}`}
               </Button>
               <p className="text-[12.5px]">
                 Only these posts are asked about, then the answer is written{a.answer ? ' again' : ''} from all findings, whose numbers can change.

@@ -5,6 +5,7 @@ import type { AnalysisSnapshot, AnalysisSnapshotV2, CollectionSnapshot, DigestSn
 import { lengthLabel, lengthWords, type DigestLength } from './digestLength.js';
 import { formatNumber } from './format.js';
 import { KIND_WORDS, thresholdWords } from './selectionSettings.js';
+import { modelName, onSubscription } from './subscription.js';
 import { valueOf } from './snapshotValue.js';
 
 export interface FieldWords {
@@ -132,7 +133,7 @@ export function windowLength(window: CollectionSnapshot['window'] | null): strin
 }
 
 const FILTER_STAGES = { auto: 'only when there is a lot to read', always: 'always', never: 'never' };
-const modelOr = (none: string) => (v: string | null) => v || none;
+const modelOr = (none: string) => (v: string | null) => (v ? modelName(v) : none);
 
 /** The settings of the filter model, which a digest written before 0.6.0 had between Jev and the writer. */
 function filterRows({ models, limits }: AnalysisSnapshotV2): SnapshotField[] {
@@ -155,11 +156,11 @@ function filterRows({ models, limits }: AnalysisSnapshotV2): SnapshotField[] {
 /** The settings of the readers, who read every post, and of what the writer got of it. */
 function readerRows({ models, limits, readerReasoningEffort }: DigestSnapshot): SnapshotField[] {
   return [
-    { label: 'Reader model', help: 'Reads every kept post before the writer does.', value: models.reader, model: true },
+    { label: 'Reader model', help: 'Reads every kept post before the writer does.', value: models.reader, format: modelName, model: true },
     { label: 'Reader effort', help: 'How hard the readers were asked to think.', value: readerReasoningEffort, format: (v: string | null) => v ?? 'not set' },
     { label: 'Characters per request to a reader', value: limits.partChars, format: formatNumber },
     { label: 'Most posts per request to a reader', value: limits.partPosts },
-    { label: 'Reader temperature', value: limits.readerTemperature },
+    { label: 'Reader temperature', value: temperatureShown(limits.readerTemperature, models.reader)! },
     { label: 'Most characters for the writer', value: limits.writerMaxInputChars, format: formatNumber },
     { label: 'Share of them for posts in full', help: 'The rest is for further posts, each as one sentence.', value: limits.fullShare, format: (v: number) => `${Math.round(v * 100)}%` },
     { label: 'Longest sentence of a reader', value: limits.gistChars },
@@ -177,6 +178,13 @@ function lengthRows(snapshot: AnalysisSnapshot): SnapshotField[] {
   ];
 }
 
+/** A temperature as it is shown: the subscription takes none, which is not the same as one not recorded. */
+export function temperatureShown(temperature: Value<number> | undefined, model: Value<string> | undefined): Value<number | string> | undefined {
+  const id = valueOf(model);
+  if (temperature?.origin !== 'unknown' || !id || !onSubscription(id)) return temperature;
+  return { origin: 'recorded', recorded: 'not set: Claude Code has no option for it' };
+}
+
 /** What shaped a digest, apart from what its page shows first. */
 export function digestSettings(snapshot: AnalysisSnapshot): SnapshotField[] {
   const { window, models, limits, proofreading, reasoningEffort, wording } = snapshot;
@@ -184,7 +192,7 @@ export function digestSettings(snapshot: AnalysisSnapshot): SnapshotField[] {
     ...lengthRows(snapshot),
     { label: 'Window from', value: window.sinceUnix, format: utcTime },
     { label: 'Window to', help: 'When the walk had read its last post. In a digest from before 0.5.0: when the writing began.', value: window.untilUnix, format: utcTime },
-    { label: 'Writer model', value: models.writer, model: true },
+    { label: 'Writer model', value: models.writer, format: modelName, model: true },
     { label: 'Proofreading', value: proofreading, format: yesNo },
     { label: 'Proofreading model', value: models.proofread, format: modelOr('none'), model: true },
     { label: 'Jev model', help: 'Judged the posts of the selection.', value: models.jev, format: modelOr('Jev was off'), model: true },
@@ -192,7 +200,7 @@ export function digestSettings(snapshot: AnalysisSnapshot): SnapshotField[] {
     ...(snapshot.version === 2 ? filterRows(snapshot) : readerRows(snapshot)),
     { label: 'Most channels named to the writer', value: limits.writerMaxChannels },
     { label: 'Longest answer, in tokens', value: limits.writerMaxTokens, format: formatNumber },
-    { label: 'Writer temperature', help: 'Higher means more varied wording.', value: limits.temperature },
+    { label: 'Writer temperature', help: 'Higher means more varied wording.', value: temperatureShown(limits.temperature, models.writer)! },
     { label: 'Sections when the project names none', value: limits.sectionIds, format: (v: string[]) => v.join(', ') },
     { label: 'Wording of the requests', help: 'Changes when the models are asked in other words.', value: wording },
   ];

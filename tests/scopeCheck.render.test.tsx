@@ -56,6 +56,8 @@ describe('the card on the form', () => {
     expect(card(view(['fits']))).toContain('The check cost $0.01.');
     expect(card(view([], { status: 'failed', error: 'The server stopped during this run.' }))).toContain('The check cost $0.01.');
     expect(card(view([], { status: 'cancelled', costUsd: 0 }))).not.toContain('The check cost');
+    // On the Claude subscription alone it cost no dollar, and is said all the same.
+    expect(card(view([], { status: 'cancelled', costUsd: 0, subscriptionTokens: 1500 }))).toContain('The check cost 1,500 tokens on your Claude subscription.');
   });
 
   it('says so when each post was asked a sentence of the user’s own', () => {
@@ -85,6 +87,14 @@ describe('the page of a check', () => {
     expect(html).not.toContain('of them match');
     const search = { words: [], commonToo: [], found: 32, answered: 0, note: null } as never;
     expect(details(view([], { status: 'failed', search }, { state: 'not_measured' }))).not.toContain('hold a word');
+  });
+});
+
+describe('a larger sample on the Claude subscription', () => {
+  it('says before the start its tokens and how many posts the second model reads at most', () => {
+    const html = details(view(['fits', 'may_miss'], { larger: { selected: 360, leftOut: 3000, all: false, costUsd: 0.06, tokens: 912_000, readsUpTo: 300 } }));
+    expect(html).toContain('at most $0.06 · about 910,000 tokens on your Claude subscription');
+    expect(html).toContain('The second model reads at most 300 posts.');
   });
 });
 
@@ -143,6 +153,10 @@ describe('the details page', () => {
     expect(details(view(['fits', 'may_miss'], { reading }))).toContain('Check again');
     expect(details(view(['fits', 'may_miss'], { reading, larger }))).toContain('Check again');
     expect(wantsAgain(view(['fits', 'may_miss'], { reading }))).toBe(true);
+    // Stopped halfway: again while the check's limit leaves something to spend.
+    const stopped = { ...reading, read: 30, note: 'stopped' as const };
+    expect(details(view(['fits', 'may_miss'], { reading: { ...stopped, leftUsd: 0.02 } }))).toContain('Check again');
+    expect(details(view(['fits', 'may_miss'], { reading: { ...stopped, leftUsd: 0 } }))).not.toContain('Check again');
     expect(details(view(['fits', 'may_miss'], { reading: { ...reading, read: 90, note: null } }))).not.toContain('Check again');
     expect(details(view(['fits', 'may_miss'], { about: 'criteria', reading }))).not.toContain('Check again');
   });

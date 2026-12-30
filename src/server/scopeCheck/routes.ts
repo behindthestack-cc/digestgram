@@ -64,7 +64,7 @@ async function withLarger(view: Omit<ScopeCheckView, 'larger'>): Promise<ScopeCh
     const offer = await offerFor(check, all[2]);
     // Nothing larger is there when every post was asked already.
     if (offer && (offer.selected > check.selectedSize || offer.leftOut > check.leftOutSize)) {
-      return { ...view, larger: { ...offer, costUsd: costOfLarger(check, offer, ...all) } };
+      return { ...view, larger: { ...offer, ...costOfLarger(check, offer, ...all) } };
     }
   }
   return { ...view, larger: null, moreWontSettle: read > 0 && openFor(check) };
@@ -131,7 +131,7 @@ export function registerScopeChecks(app: FastifyInstance): void {
   app.get('/api/analyses/:id/scope-check', async (req, reply) => reply.send(checkOfAnalysis((req.params as { id: Id }).id)));
   app.get('/api/digests/:id/scope-check', async (req, reply) => {
     const { id } = req.params as { id: Id };
-    return reply.send({ ...checkOfDigest(id), ...buttonOfDigest(id) });
+    return reply.send({ ...checkOfDigest(id), ...(await buttonOfDigest(id)) });
   });
   app.post('/api/digests/:id/scope-check', async (req, reply) => {
     const started = await startForDigest((req.params as { id: Id }).id);

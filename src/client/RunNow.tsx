@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Play } from 'lucide-react';
+import { useOnClaude } from './claudeModels';
 import { Button, Select, formatUsd } from './ui';
 import { windowOptionsFor } from './settingsCopy';
 import { countWords } from '../shared/words';
 import { followCost } from '../shared/followCost';
 import { DIGEST, NOTHING, UNSET_CHOICE } from '../shared/thenRun';
 import { usdRange } from '../shared/format';
+import { expectedTokens, withExpected } from '../shared/subscription';
+import type { CostRange } from '../shared/questionForm';
 import { LengthSelect, LengthWarning } from './digests/LengthPicker';
 import { DEFAULT_LENGTH, type DigestLength, type DigestPromptView } from '../shared/digestLength';
 import type { ListedPrompt } from '../shared/prompts';
@@ -111,31 +114,37 @@ export function RunNow({
   );
 }
 
+/** What writing alone may take at most; null where nobody can say. */
+function writingWords({ costHighUsd, tokensHigh }: CostRange): string | null {
+  const tokens = expectedTokens({ tokensHigh });
+  if (costHighUsd) return `Writing the digest costs up to about ${withExpected(formatUsd(costHighUsd), { tokensHigh })}`;
+  return tokens ? `Writing the digest takes up to ${tokens}` : null;
+}
+
 /** What comes after the selection may cost, as far as it can be known before the walk. */
 function FollowNote({ runs, choice, length, digest }: { runs: RunSummary[]; choice: string; length: DigestLength; digest: DigestPromptView | null }) {
+  const onClaude = useOnClaude();
   if (choice === NOTHING) return null;
-  const cost = followCost(runs, choice, length);
+  const cost = followCost(runs, choice, length, onClaude);
   const what = choice === DIGEST ? 'The digest' : 'This prompt';
-  if (!cost) {
-    // The writer's share is known from the length alone, at a full budget of posts.
-    const writing = choice === DIGEST ? digest?.choices.find((c) => c.length === length)?.costHighUsd : null;
-    if (writing) {
-      return (
-        <p className="max-w-md text-[12.5px] text-muted xl:text-right">
-          Writing the digest costs up to about {formatUsd(writing)}; reading the posts comes on top and depends on how many are kept.
-        </p>
-      );
-    }
-    return (
-      <p className="max-w-md text-[12.5px] text-muted xl:text-right">
-        {what}’s cost can’t be known before the walk: it depends on the posts kept.
-      </p>
-    );
-  }
-  const range = usdRange(cost.min, cost.max);
+  if (!cost) return <NothingBefore what={what} choice={choice} length={length} digest={digest} />;
+  const tokens = cost.tokens && { tokens: cost.tokens.min, tokensHigh: cost.tokens.max };
+  const range = withExpected(cost.max === 0 && tokens ? null : usdRange(cost.min, cost.max), tokens ?? {});
   return (
     <p className="max-w-md text-[12.5px] text-muted xl:text-right">
-      {what} cost {range} in {cost.runs === 1 ? 'the last run' : `the last ${countWords(cost.runs, 'run')}`} of this project. More posts kept cost more.
+      {what} {cost.max === 0 && tokens ? 'took' : 'cost'} {range} in {cost.runs === 1 ? 'the last run' : `the last ${countWords(cost.runs, 'run')}`} of this project. More posts kept cost more.
+    </p>
+  );
+}
+
+/** What can be said where no earlier run tells. */
+function NothingBefore({ what, choice, length, digest }: { what: string; choice: string; length: DigestLength; digest: DigestPromptView | null }) {
+  // The writer's share is known from the length alone, at a full budget of posts.
+  const chosen = choice === DIGEST ? digest?.choices.find((c) => c.length === length) : undefined;
+  const writing = chosen && writingWords(chosen);
+  return (
+    <p className="max-w-md text-[12.5px] text-muted xl:text-right">
+      {writing ? `${writing}; reading the posts comes on top and depends on how many are kept.` : `${what}’s cost can’t be known before the walk: it depends on the posts kept.`}
     </p>
   );
 }

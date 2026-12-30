@@ -3,6 +3,7 @@
 
 import React from 'react';
 import { RotateCcw } from 'lucide-react';
+import { askedInstead, useClaudeName } from '../claudeModels';
 import { Button, Field, Input, Select, Textarea, formatNumber } from '../ui';
 import { MAX_INSTRUCTIONS, type AnswerStage, type ByRole, type QuestionFormData, type Role } from '../../shared/questionForm';
 import { changedUnderMore, drawProblem, partCharsProblem, type FormState } from './draft';
@@ -41,14 +42,19 @@ function FixedText({ children }: { children: string }) {
 }
 
 /** The roles whose chosen model the endpoint no longer lists. */
-export const missingModels = (models: ModelList, state: FormState): string[] =>
-  Array.isArray(models) && models.length > 0 ? ROLES.map((r) => state.models[r.key]).filter((m) => !models.some((x) => x.id === m)) : [];
+export const missingModels = (models: ModelList, state: FormState, replaced: boolean): string[] =>
+  !replaced && Array.isArray(models) && models.length > 0 ? ROLES.map((r) => state.models[r.key]).filter((m) => !models.some((x) => x.id === m)) : [];
 
 /** The endpoint's models, and before them the chosen and the usual one where it doesn't list them. */
 const offered = (listed: { id: string; name: string }[], chosen: string, usual: string): { id: string; name: string }[] => [
   ...[...new Set([chosen, usual])].filter((id) => !listed.some((m) => m.id === id)).map((id) => ({ id, name: id })),
   ...listed,
 ];
+
+function modelHint(claudeAsked: string | null, models: ModelList): string | undefined {
+  if (claudeAsked) return askedInstead(claudeAsked);
+  return models === null ? 'The list of models couldn’t be loaded, so no other can be chosen.' : undefined;
+}
 
 export function MoreSettings({
   state,
@@ -67,6 +73,7 @@ export function MoreSettings({
   /** Whether the form has a trial; a prompt's own form has none. */
   trial?: boolean;
 }) {
+  const claudeAsked = useClaudeName();
   const changed = changedUnderMore(state, data, originals);
   const listed = Array.isArray(models) ? models : [];
   return (
@@ -110,11 +117,12 @@ export function MoreSettings({
                 ))
               )}
             </div>
-            <Field
-              label={`${owner} model`}
-              hint={models === null ? 'The list of models couldn’t be loaded, so no other can be chosen.' : undefined}
-            >
-              <Select value={state.models[key]} onChange={(e) => onChange({ models: { ...state.models, [key]: e.target.value } })}>
+            <Field label={`${owner} model`} hint={modelHint(claudeAsked(key), models)}>
+              <Select
+                value={state.models[key]}
+                disabled={claudeAsked(key) !== null}
+                onChange={(e) => onChange({ models: { ...state.models, [key]: e.target.value } })}
+              >
                 {offered(listed, state.models[key], data.defaults.models[key]).map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}

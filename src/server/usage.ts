@@ -1,8 +1,12 @@
+import { tokensOf } from '../shared/subscription.js';
+
 /** What a model call cost. Its own module, because the tests replace the gateway module (llm.ts). */
 export interface Usage {
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
+  /** Input with what was cached, plus output, of requests on the Claude subscription; absent when there were none. */
+  subscriptionTokens?: number;
   /** How many of the output tokens were thinking, as far as the provider said so; absent when it never did. */
   thinkingTokens?: number;
 }
@@ -15,6 +19,7 @@ export function addUsage(a: Usage, b: Usage): Usage {
     inputTokens: a.inputTokens + b.inputTokens,
     outputTokens: a.outputTokens + b.outputTokens,
     costUsd: a.costUsd + b.costUsd,
+    ...tokensOf({ subscriptionTokens: (a.subscriptionTokens ?? 0) + (b.subscriptionTokens ?? 0) }),
     ...(thinking.length ? { thinkingTokens: thinking.reduce((sum, n) => sum + n, 0) } : {}),
   };
 }

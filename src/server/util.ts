@@ -4,6 +4,9 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+/** An address a page may link: only http and https, as other schemes can run a script. */
+export const isWebUrl = (url: string): boolean => /^https?:\/\//i.test(url);
+
 /**
  * Cut a text to `max` UTF-16 code units, ellipsis included. A cut that would fall inside a
  * surrogate pair (an emoji) drops the whole character: a lone surrogate is invalid Unicode, and
@@ -61,3 +64,10 @@ export function errorMessage(err: unknown): string {
 export function formatUtc(d: Date): string {
   return d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 }
+
+/**
+ * How many readers' requests are on their way at once: twice llm.maxConcurrency, for the reading is
+ * what takes the time and the reader's endpoint takes it. 1 stays 1: whoever sets it wants one request
+ * at a time.
+ */
+export const readersAtOnce = (maxConcurrency: number): number => (maxConcurrency > 1 ? 2 * maxConcurrency : 1);

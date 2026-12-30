@@ -12,6 +12,7 @@ import { stageGroup, type StoredReading } from './reading.js';
 import { bandOf, type StageGroup } from './secondStage.js';
 import { judgedCount, toJudge } from './toJudge.js';
 import { estimateOfRows, sampleOf } from './ofRows.js';
+import { tokensOf } from '../../shared/subscription.js';
 
 /** The groups of a check as they are answered and read so far, and whether it is another look after an earlier check. */
 export function countsOf(check: CheckRecord, rows: PostRow[] = checkPosts(check.id)): { selected: StageGroup; leftOut: StageGroup; known: KnownPosts; again: boolean } {
@@ -59,7 +60,7 @@ function measure(check: CheckRecord, rows: PostRow[], judged: number, draws?: nu
 /** What the second model did, from what was stored and the answers on the posts. */
 function readingOf(check: CheckRecord, rows: PostRow[]): ScopeReading | null {
   if (!check.reading) return null;
-  const { planned, limited, costKnown, note, why } = JSON.parse(check.reading) as StoredReading;
+  const { planned, limited, costKnown, note, why, leftUsd, leftPosts } = JSON.parse(check.reading) as StoredReading;
   const under = rows.filter((r) => r.place !== null && r.probability !== null && bandOf(r.probability) === 0);
   return {
     model: check.readerModel,
@@ -67,6 +68,8 @@ function readingOf(check: CheckRecord, rows: PostRow[]): ScopeReading | null {
     planned,
     note,
     ...(why ? { why } : {}),
+    ...(leftUsd === undefined ? {} : { leftUsd }),
+    ...(leftPosts === undefined ? {} : { leftPosts }),
     limited,
     costKnown,
     underPosts: under.length,
@@ -115,6 +118,7 @@ function buildView(id: Id, check: CheckRecord | null): Omit<ScopeCheckView, 'lar
     wording: check.wording,
     limits: check.limits,
     costUsd: run.stats.cost.totalUsd,
+    ...tokensOf(run.stats.cost),
     createdAt: check.createdAt,
     notSampled: check.groups.notSampled,
     ...originSamples(check.selectionId, rows),

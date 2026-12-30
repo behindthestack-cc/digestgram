@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, ExternalLink, Printer, Trash2, ArrowLeft } from 'lucide-react';
 import { api, loadFailure } from '../api';
 import { navigate } from '../navigation/route';
-import { Button, Callout, Card, CardHeader, InlineList, SectionTitle, Spinner, formatDateTime, formatNumber, formatUsd } from '../ui';
+import { Button, Callout, Card, CardHeader, InlineList, SectionTitle, Spinner, formatDateTime, formatNumber } from '../ui';
 import { DigestOrigins } from '../digests/DigestOrigins';
 import { DigestVersion } from '../DigestVersion';
 import { ExportButton } from '../export/ExportButton';
@@ -20,6 +20,7 @@ import { useIncompleteInput } from '../warnings/useIncompleteInput';
 import { DigestChanges } from '../findingNews/DigestChanges';
 import { modelTextDirection } from '../../shared/textDirection';
 import { withDirections } from '../../shared/storedDigest';
+import { modelName, priceWords } from '../../shared/subscription';
 
 export function DigestPage({ id }: { id: string }) {
   const [digest, setDigest] = useState<Digest | null>(null);
@@ -204,7 +205,7 @@ export function DigestPage({ id }: { id: string }) {
               </div>
               <div>
                 <SectionTitle>Cost</SectionTitle>
-                <p className="font-medium text-ink tabular-nums">{formatUsd(m.costUsd)}</p>
+                <p className="font-medium text-ink tabular-nums">{priceWords(m.costUsd, m.subscriptionTokens)}</p>
               </div>
               <DigestVersion version={m.appVersion} />
               {digest.doc.themes.length > 0 ? (
@@ -241,11 +242,13 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
 }
 
 function ModelRow({ label, id }: { label: string; id: string }) {
+  const name = modelName(id);
   return (
     <div className="flex items-baseline justify-between gap-2">
       <span className="shrink-0 text-muted">{label}</span>
-      <span className="min-w-0 truncate font-mono text-[11.5px] text-ink" title={id}>
-        {id}
+      {/* A name with its source is long and breaks; an id of OpenRouter is cut off. */}
+      <span className={`min-w-0 font-mono text-[11.5px] text-ink ${name === id ? 'truncate' : 'text-right'}`} title={name}>
+        {name}
       </span>
     </div>
   );

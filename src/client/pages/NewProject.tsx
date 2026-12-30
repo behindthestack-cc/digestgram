@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { api, paidCost } from '../api';
 import { useApp } from '../appState';
+import { useClaudeName } from '../claudeModels';
 import { navigate } from '../navigation/route';
 import {
   Button,
@@ -30,16 +31,18 @@ import { NUMBER_SETTINGS } from '../../shared/projectLimits';
 import { scopeApi } from '../scopeCheck/api';
 import { SeedsFromCheck } from '../scopeCheck/SeedsFromCheck';
 import type { SeedWithMatches } from '../../shared/wayOut';
-import { EFFORT_OPTIONS, SETTINGS_INFO, WRITER_EFFORT_HINT } from '../settingsCopy';
+import { EFFORT_OPTIONS, SETTINGS_INFO, writerEffortHint } from '../settingsCopy';
 import type {
   ProjectSettings,
   ReasoningEffort,
 } from '../../shared/types';
+import { addSpent, spentOf, type Spent } from '../../shared/subscription';
 
 const STEPS = ['Describe', 'Interview', 'Seeds', 'Settings & sample'];
 
 export function NewProjectPage({ check }: { /** A scope check found too little: its question fills the start in (#149). */ check?: string }) {
   const { status } = useApp();
+  const claudeWriter = useClaudeName()('writer');
   const [step, setStep] = useState(0);
 
   // step 0
@@ -57,7 +60,8 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
   /** The interview summary as the user edits it. */
   const [summary, setSummary] = useState<InterviewSummary | null>(null);
   const [builtWithoutPlanner, setBuiltWithoutPlanner] = useState(false);
-  const [spendUsd, setSpendUsd] = useState(0);
+  const [spend, setSpend] = useState<Spent>({ costUsd: 0 });
+  const spent = (more: Spent) => setSpend((so) => addSpent(so, more));
   const [roundError, setRoundError] = useState<string | null>(null);
   const [retry, setRetry] = useState<{ rounds: RoundRecord[]; action: RoundAction } | null>(null);
 
@@ -82,7 +86,7 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
   /** What the shown sample was written from; Regenerate is enabled again once this no longer matches. */
   const [sampleKey, setSampleKey] = useState<string | null>(null);
 
-  const walk = useWalkTopicOffer((usd) => setSpendUsd((spent) => spent + usd));
+  const walk = useWalkTopicOffer(spent);
 
   const [fromCheck, setFromCheck] = useState<SeedWithMatches[] | null>(null);
   useEffect(() => {
@@ -117,7 +121,7 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
     try {
       const found = await api.lookup(description);
       setLookup(found);
-      setSpendUsd(found.costUsd);
+      setSpend(spentOf(found));
       setAnswered([]);
       setOpen(null);
       setDrafts({});
@@ -140,7 +144,7 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
     const blank = skippedSummary(description);
     setPlannerError(null);
     setLookup(null);
-    setSpendUsd(0);
+    setSpend({ costUsd: 0 });
     setAnswered([]);
     setOpen(null);
     setDrafts({});
@@ -161,7 +165,7 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
     setBusy('correct');
     try {
       const res = await api.round({ description, lookup, rounds: answered, action: 'correct', correction, summary });
-      setSpendUsd((spent) => spent + res.costUsd);
+      spent(res);
       if (res.done) {
         setSummary(res.summary);
         setBuiltWithoutPlanner(res.builtWithoutPlanner);
@@ -170,7 +174,7 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
       }
       setAnswered([...answered, recordCorrection(correction)]);
     } catch (err) {
-      setSpendUsd((spent) => spent + paidCost(err));
+      spent(paidCost(err));
       setRoundError((err as Error).message);
     } finally {
       setBusy(null);
@@ -184,7 +188,7 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
     setBusy('round');
     try {
       const res = await api.round({ description, lookup: found, rounds, action });
-      setSpendUsd((spent) => spent + res.costUsd);
+      spent(res);
       setAnswered(rounds);
       setDrafts({});
       setNote('');
@@ -199,7 +203,7 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
         setOpen({ round: res.round, questions: res.questions });
       }
     } catch (err) {
-      setSpendUsd((spent) => spent + paidCost(err));
+      spent(paidCost(err));
       setRoundError((err as Error).message);
     } finally {
       setBusy(null);
@@ -252,12 +256,12 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
       });
       setSample(res);
       setSampleKey(key);
-      setSpendUsd((v) => v + res.costUsd);
+      spent(res);
     } catch (err) {
       // Nothing shown matches the brief now; Regenerate stays enabled, and a paid answer still counts.
       setSample(null);
       setSampleError((err as Error).message);
-      setSpendUsd((v) => v + paidCost(err));
+      spent(paidCost(err));
     } finally {
       setSampleLoading(false);
     }
@@ -341,7 +345,7 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
       {/* ---------------------------------------------------------- step 1 */}
       {step === 1 ? (
         <div className="space-y-4">
-          {lookup ? <LookupPanel lookup={lookup} spendUsd={spendUsd} /> : null}
+          {lookup ? <LookupPanel lookup={lookup} spendUsd={spend.costUsd} spendTokens={spend.subscriptionTokens} /> : null}
           <AnsweredRounds rounds={answered} />
 
           {open ? (
@@ -524,7 +528,7 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
                 />
               ) : null}
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Model effort" info={SETTINGS_INFO.reasoningEffort} hint={WRITER_EFFORT_HINT}>
+                <Field label="Model effort" info={SETTINGS_INFO.reasoningEffort} hint={writerEffortHint(claudeWriter)}>
                   <Select
                     value={settings.reasoningEffort ?? 'low'}
                     onChange={(e) => setSettings((s) => ({ ...s, reasoningEffort: e.target.value as ReasoningEffort }))}
@@ -547,7 +551,8 @@ export function NewProjectPage({ check }: { /** A scope check found too little: 
             loading={sampleLoading}
             error={sampleError}
             canRegenerate={sampleKey !== currentSampleKey}
-            spendUsd={spendUsd}
+            spendUsd={spend.costUsd}
+            spendTokens={spend.subscriptionTokens}
             onRegenerate={writeSample}
           />
 

@@ -4,6 +4,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Scale } from 'lucide-react';
 import { api } from '../api';
+import { useOnClaude } from '../claudeModels';
 import { Button, Callout, formatNumber, formatUsd } from '../ui';
 import { follow } from '../runs/follow';
 import { latestOnly } from '../selection/latestOnly';
@@ -11,6 +12,7 @@ import { AUTO_CHECK_PAUSE_MS } from '../../shared/scopeSettings';
 import type { CheckSwitch } from '../../shared/linkedCheck';
 import type { Column } from '../../shared/questions';
 import type { ScopeCheckView, ScopeEstimate } from '../../shared/scopeCheck';
+import { withExpected } from '../../shared/subscription';
 import { NONE_FOR_COMMENTS } from '../../shared/checkWords';
 import { ScopeCheckCard } from './ScopeCheckCard';
 import { scopeApi, type CheckBody } from './api';
@@ -47,7 +49,7 @@ export function StartButton({
   return (
     <div className="space-y-1">
       <Button type="button" className="max-w-full text-left whitespace-normal!" loading={busy} icon={<Scale className="h-4 w-4" />} onClick={onStart}>
-        {again ? 'Check this question' : 'Check whether this question fits the selection'} · {atMost === undefined ? costWords(estimate) : `at most ${formatUsd(atMost)}`}
+        {again ? 'Check this question' : 'Check whether this question fits the selection'} · {atMost === undefined ? costWords(estimate) : withExpected(`at most ${formatUsd(atMost)}`, estimate ?? {})}
       </Button>
       {estimate?.readsUpTo ? (
         <p className="text-[12.5px] text-muted">A second model then reads up to {formatNumber(estimate.readsUpTo)} of them.</p>
@@ -112,6 +114,10 @@ export function ScopeCheckSection({
   const automatic = on && !aboutComments && switches?.automatic === true;
   const automaticRef = useRef(automatic);
   automaticRef.current = automatic;
+  // On the subscription the button's limit is only Jev's part, so the tokens are worked out too.
+  const onClaude = useOnClaude();
+  const onClaudeRef = useRef(onClaude);
+  onClaudeRef.current = onClaude;
   /** How many newer states of the check came without a lookup: from the clock, or from the user's answer about a post. */
   const newer = useRef(0);
   const showNewer = (c: ScopeCheckView) => {
@@ -127,7 +133,7 @@ export function ScopeCheckSection({
       const [a, b] = await Promise.all([
         scopeApi.find(selectionId, sent),
         // Where the check is off, nothing is worked out for a button nobody asked about.
-        automaticRef.current ? scopeApi.estimate(selectionId, sent).catch(() => null) : Promise.resolve(null),
+        automaticRef.current || onClaudeRef.current ? scopeApi.estimate(selectionId, sent).catch(() => null) : Promise.resolve(null),
       ]);
       return { asked: askedBy(sent), check: a.check, matches: a.matches, estimate: b?.estimate ?? null, before };
     },
@@ -154,7 +160,7 @@ export function ScopeCheckSection({
   const wanted = written && !cited && switches !== null && !switches.jevOff && switches.skipped === null;
   useEffect(() => {
     if (wanted) asker.current!.ask(key);
-  }, [key, wanted, again, automatic]);
+  }, [key, wanted, again, automatic, onClaude]);
   useEffect(() => {
     if (wanted && automatic && !suggesting) starter.current!.ask(key);
     else starter.current!.stop();

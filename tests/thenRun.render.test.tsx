@@ -6,6 +6,7 @@ import { ProjectCollectionsView } from '../src/client/collections/ProjectCollect
 import { AfterSelection, AskedQuestion } from '../src/client/runs/AfterSelection.js';
 import { PhaseStrip } from '../src/client/runs/PhaseStrip.js';
 import { followCost } from '../src/shared/followCost.js';
+import { withSwitch } from './helpers/claudeModels.js';
 import { emptyStats } from '../src/server/db/runs.js';
 import { recorded } from '../src/server/snapshot.js';
 import type { SelectionDetail } from '../src/shared/collections.js';
@@ -26,6 +27,27 @@ describe('what follows the selection may cost', () => {
   it('goes by the project’s earlier digests, walks and digest jobs alike', () => {
     const runs = [run('walk', 0.03, {}, { reading }), run('digest', 0.08, {}, { reading }), run('walk', 0.5, { status: 'failed' }, { reading }), run('walk', 0, {}, { thenRun: { choice: 'nothing' } })];
     expect(followCost(runs, 'digest')).toEqual({ min: 0.03, max: 0.09, runs: 2 });
+  });
+
+  it('doesn’t go by a digest that went on from a stopped one and paid only for the rest', () => {
+    const runs = [run('digest', 0.01, {}, { reading, continues: { runId: 'run_a', costUsd: 0.07 } }), run('digest', 0.08, {}, { reading })];
+    expect(followCost(runs, 'digest')).toEqual({ min: 0.09, max: 0.09, runs: 1 });
+  });
+
+  it('doesn’t go by a run on the Claude subscription, whose dollars are Jev’s alone', () => {
+    const onClaude = run('question', 0.02, {}, { promptId: 'positions' });
+    onClaude.stats.cost = { ...onClaude.stats.cost, chatCostUsd: 0, totalUsd: 0.001, subscriptionTokens: 4000 };
+    expect(followCost([onClaude], 'positions')).toBeNull();
+  });
+
+  it('on the Claude subscription goes by its runs, in their tokens, and not by OpenRouter’s', () => {
+    const onClaude = run('question', 0, {}, { promptId: 'positions' });
+    onClaude.stats.cost = { ...onClaude.stats.cost, totalUsd: 0, subscriptionTokens: 4000 };
+    const runs = [onClaude, run('question', 0.02, {}, { promptId: 'positions' })];
+    expect(followCost(runs, 'positions', 'medium', true)).toEqual({ min: 0, max: 0, runs: 1, tokens: { min: 4000, max: 4000 } });
+    const page = renderToStaticMarkup(withSwitch(true, <RunNow lookbackHours={168} onStart={() => {}} prompts={prompts} runs={runs} thenRun="positions" />));
+    expect(page).toContain('This prompt took about 4,000 tokens on your Claude subscription in the last run');
+    expect(page).not.toContain('$');
   });
 
   it('doesn’t go by digests from before the readers, which left most posts unread', () => {
