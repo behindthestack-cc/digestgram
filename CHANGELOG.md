@@ -8,11 +8,13 @@ manual steps.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-30
+
 Spec: [#174](https://github.com/behindthestack-cc/digestgram/issues/174), use a Claude subscription for the chat models.
 
 **What an existing install sees:**
 
-- **The chat models stay on OpenRouter until you switch them.** Until then you see two new cards, "Claude subscription (optional)" on Setup and "Chat models" in Settings, and the three changes under "Fixed". Everything else in the app is asked, priced and exported as before.
+- **The chat models stay on OpenRouter until you switch them.** Until then you see two new cards, "Claude subscription (optional)" on Setup and "Chat models" in Settings, and the four changes under "Fixed". Everything else in the app is asked, priced and exported as before.
 - **A Docker image has to be built again, as with every version, and it is about 300 to 350 MB larger**, because it now includes Claude Code.
 - There is nothing to do. There are no new settings in `config.yaml` or `.env`, the database stays at version 6 and nothing is converted.
 
@@ -35,6 +37,7 @@ Spec: [#174](https://github.com/behindthestack-cc/digestgram/issues/174), use a 
 - A scope check whose second model stopped halfway, because the key was refused, the credit was gone, there were too many requests or there was no connection, can be made again with "Check again". It reads only the rest, within what is left of the check's limit. Until now the rest stayed unread ([#169](https://github.com/behindthestack-cc/digestgram/issues/169)).
 - A digest that was stopped by a refused key or missing credit, or cut off by a restart of the app, can be continued under "Continue this digest" on the page of its run. Only what wasn't read is asked, and then the digest is written. Until now you could only write it anew and pay for every post again; the page now says so beside that button. Digests that a refused key or missing credit stopped before this version can't be continued ([#181](https://github.com/behindthestack-cc/digestgram/issues/181)).
 - "Go on" in a refresh, after the written answer to a question failed, asks the model and uses the settings that the refresh was planned with. Until now it took those of that moment, from `config.yaml` and Settings ([#182](https://github.com/behindthestack-cc/digestgram/issues/182)).
+- The written answer to a question is no longer refused as unreadable when the model ends a section with an empty statement, one without text and without findings ([#303](https://github.com/behindthestack-cc/digestgram/issues/303)).
 
 ## [0.11.0] - 2026-12-28
 
@@ -358,7 +361,8 @@ Spec: [#32](https://github.com/behindthestack-cc/digestgram/issues/32), semantic
 
 Initial prototype.
 
-[Unreleased]: https://github.com/behindthestack-cc/digestgram/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/behindthestack-cc/digestgram/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/behindthestack-cc/digestgram/compare/v0.8.0...v0.9.0
