@@ -12,7 +12,7 @@ Spec: [#174](https://github.com/behindthestack-cc/digestgram/issues/174), use a 
 
 **What an existing install sees:**
 
-- **With the switch off, which is how it starts, requests, answers, prices and exports are as before.** New are the card "Claude subscription (optional)" on Setup and the card "Chat models" in Settings.
+- **The chat models stay on OpenRouter until you switch them.** Until then you see two new cards, "Claude subscription (optional)" on Setup and "Chat models" in Settings, and the three changes under "Fixed". Everything else in the app is asked, priced and exported as before.
 - **A Docker image has to be built again, as with every version, and it is about 330 to 350 MB larger**, because it now includes Claude Code.
 - There is nothing to do. There are no new settings in `config.yaml` or `.env`, the database stays at version 6 and nothing is converted.
 
@@ -22,18 +22,19 @@ Spec: [#174](https://github.com/behindthestack-cc/digestgram/issues/174), use a 
 - Setup says whether Claude Code is installed, logged in and answers, and what to run if not ([#175](https://github.com/behindthestack-cc/digestgram/issues/175)).
 - The Claude model of each role can be chosen, as an exact version ([#178](https://github.com/behindthestack-cc/digestgram/issues/178)).
 - A usage stop, on at 80% of the weekly usage limit: from then on nothing further is asked of the subscription. A reached limit and paid extra usage stop too ([#180](https://github.com/behindthestack-cc/digestgram/issues/180)).
+- On the subscription the second model of a scope check is Claude Sonnet 5.5, because Haiku was clearly worse in a measurement. It reads at most 60 posts, or 300 in a larger sample ([#183](https://github.com/behindthestack-cc/digestgram/issues/183)).
 - A refresh that repeats results of the other model source asks which to use, today's models or the original ones, with both amounts ([#182](https://github.com/behindthestack-cc/digestgram/issues/182)).
 - The Docker image includes Claude Code, which takes a token of `claude setup-token` from `CLAUDE_CODE_OAUTH_TOKEN` ([#289](https://github.com/behindthestack-cc/digestgram/issues/289)).
 
 ### Changed
 
-- On the subscription the second model of a scope check reads at most 60 posts, or 300 in a larger sample. It is Claude Sonnet 5.5, because Haiku was clearly worse in a measurement ([#183](https://github.com/behindthestack-cc/digestgram/issues/183)).
-- The script `scripts/cheap-judge.ts` refuses an OpenRouter model that is listed without a usable price, which `--max-usd` couldn't limit ([#183](https://github.com/behindthestack-cc/digestgram/issues/183)).
+- The measurement script `scripts/cheap-judge.ts` refuses an OpenRouter model that is listed without a usable price, because `--max-usd` couldn't limit it ([#183](https://github.com/behindthestack-cc/digestgram/issues/183)).
 
 ### Fixed
 
-- A scope check whose second model stopped halfway, because the key was refused, the credit was gone, there were too many requests or there was no connection, can be checked again. It reads only the rest, within what is left of the check's limit ([#169](https://github.com/behindthestack-cc/digestgram/issues/169)).
-- A digest that was stopped by a refused key or missing credit, or cut off by a restart of the app, while it was read or written, can be continued with "Continue this digest" on the page of its run. It asks only what wasn't read and then writes, instead of paying for every post again ([#181](https://github.com/behindthestack-cc/digestgram/issues/181)).
+- A scope check whose second model stopped halfway, because the key was refused, the credit was gone, there were too many requests or there was no connection, can be made again with "Check again". It reads only the rest, within what is left of the check's limit. Until now the rest stayed unread ([#169](https://github.com/behindthestack-cc/digestgram/issues/169)).
+- A digest that was stopped by a refused key or missing credit, or cut off by a restart of the app, can be continued under "Continue this digest" on the page of its run. Only what wasn't read is asked, and then the digest is written. Until now you could only write it anew and pay for every post again; the page now says so beside that button. Digests that a refused key or missing credit stopped before this version can't be continued ([#181](https://github.com/behindthestack-cc/digestgram/issues/181)).
+- "Go on" in a refresh, after the written answer to a question failed, asks the model and uses the settings that the refresh was planned with. Until now it took those of that moment, from `config.yaml` and Settings ([#182](https://github.com/behindthestack-cc/digestgram/issues/182)).
 
 ## [0.11.0] - 2026-12-28
 

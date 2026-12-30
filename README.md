@@ -464,87 +464,105 @@ To run it in Docker, see [In Docker](#in-docker).
 ## Using a Claude subscription
 
 If you pay for a Claude plan, Digestgram can ask every model but Jev (planner, readers, reconciler, writer,
-proofreader and the scope check's second model) through the Claude Code that you installed and logged in to.
-It is one switch for all of them, off at the start: **Settings** → **Chat models** → **Claude subscription**.
-Choosing it sends one tiny request, and the switch stays on OpenRouter if that fails, with the reason. You
-still need the OpenRouter key: Jev is always asked there. Digestgram never shows a Claude login and never
-reads, stores or shows a token. There is never an automatic change back to OpenRouter.
+proofreader and the scope check's second model) through Claude Code, logged in with your plan. One switch
+in **Settings** moves them all; it is off at the start, and Digestgram never changes it by itself. You still
+need the OpenRouter key, because Jev is always asked there. Digestgram has no Claude login of its own and
+never asks you for a token.
 
 ### On your computer
 
-1. Install Claude Code, version 2.1.345 or newer. On macOS and Linux run the first line, in Windows PowerShell the second:
+1. Install Claude Code, version 2.1.345 or newer. On macOS and Linux:
 
    ```bash
    curl -fsSL https://claude.ai/install.sh | bash
+   ```
+
+   In Windows PowerShell:
+
+   ```powershell
    irm https://claude.ai/install.ps1 | iex
    ```
 
-2. Log in with your Claude plan: `claude auth login`. A login that costs dollars, such as an Anthropic Console account, is refused.
-3. On the **Setup** page, in the card **Claude subscription (optional)**, choose **Test connection**. It sends one tiny request on your plan and says **Working**, or what to run. If Claude Code is installed and the page says **Not installed**, restart Digestgram.
-4. Switch it on in **Settings** → **Chat models**.
+2. Log in with your Claude plan. A login that costs dollars, such as an Anthropic Console account, is refused.
 
-Digestgram passes only a few variables of its environment on to Claude Code, so a key such as
-`ANTHROPIC_API_KEY` set there doesn't reach it.
+   ```bash
+   claude auth login
+   ```
+
+3. Open the **Setup** page and choose **Test connection** in the card **Claude subscription (optional)**. It sends one tiny request on your plan and says **Working**, or what to run. If it says **Not installed** although `claude --version` works in a new terminal, start Digestgram again from that terminal.
+4. In **Settings**, under **Chat models**, choose **Claude subscription**. This sends a tiny request too; if it fails, the switch stays on OpenRouter and the page says why.
+
+An `ANTHROPIC_API_KEY` in your environment or in `.env` is not passed on to Claude Code, so nothing is billed to it.
 
 ### In Docker
 
-The image includes Claude Code, which makes it about 330 to 350 MB larger. It works with OpenRouter alone, too.
-A login made inside a container is lost with the container, so give it a token instead:
+The image includes Claude Code, which makes it about 330 to 350 MB larger. A login made inside a container is
+lost with the container, so you give it a token instead. If you use OpenRouter alone, skip steps 2 and 3 and
+leave `-e CLAUDE_CODE_OAUTH_TOKEN` out of step 4.
 
-1. On your computer, with Claude Code installed, run `claude setup-token` and copy the token it prints.
-2. Build the image, put the token into your shell's environment without typing it into a command (bash or zsh:
-   the second line waits, you paste the token and press Enter), and start the container:
+1. In Digestgram's folder, build the image:
 
    ```bash
    docker build -t digestgram .
+   ```
+
+2. Install Claude Code on your computer (step 1 above), make a token and copy it:
+
+   ```bash
+   claude setup-token
+   ```
+
+3. Put the token into your shell's environment. Run this line by itself, in bash or zsh. It waits and shows nothing: paste the token and press Enter.
+
+   ```bash
    read -rs CLAUDE_CODE_OAUTH_TOKEN && export CLAUDE_CODE_OAUTH_TOKEN
+   ```
+
+4. Start the container from the same terminal:
+
+   ```bash
    docker run --rm -p 127.0.0.1:4477:4477 -v digestgram:/app/data -e CLAUDE_CODE_OAUTH_TOKEN digestgram
    ```
 
-   `-e CLAUDE_CODE_OAUTH_TOKEN` takes the value from your shell, so the token isn't part of the command. The
-   port is open to your own computer only. Your database and your Telegram login are in the volume
-   `digestgram`. Without the token the container starts as well, for OpenRouter.
-3. Open <http://127.0.0.1:4477> and follow the **Setup** wizard. Then test the connection and switch it on, as
-   in steps 3 and 4 above. A wrong token shows up at the test: **Claude Code is logged in, but the login or
-   token was refused.**
+5. Open <http://127.0.0.1:4477>, follow the **Setup** wizard and enter your keys there. Then test the connection and switch it on, as in steps 3 and 4 above. If the token is wrong, the test says that **the login or token was refused**.
+
+The page can be opened from your own computer only. The token isn't part of any command, and Digestgram hands it
+to Claude Code without storing or showing it. Your keys, your Telegram login and everything you collect are in the
+volume `digestgram` and stay when the container is gone; if you already run Digestgram in Docker, name your own
+volume or folder there. To start again, repeat step 4, in a new terminal steps 3 and 4.
 
 ### Which models are asked
 
 The planner, the reconciler, the writer and the scope check's second model ask Claude Sonnet 5.5; the readers
-and the proofreader Claude Haiku 5.5. Settings shows the model of each role and lets you give another one.
-Only an exact version is taken, such as `claude-haiku-5-5`: an alias such as `sonnet` or `latest` would change
-your results without notice. Saving one sends one tiny request to see that your plan can use it, and a job
-that is running keeps the models it began with.
+and the proofreader Claude Haiku 5.5. The second model isn't Haiku, because in a measurement Haiku called about
+3 to 4 times as many Persian posts relevant as a stronger model did ([measurement](docs/research/unclear-posts.md)).
 
-The second model is Sonnet and not Haiku because Haiku was clearly worse at it: on Persian posts it called
-about 3 to 4 times as many relevant as a stronger model did ([measurement](docs/research/unclear-posts.md)).
+With the switch on, Settings lets you give each role another model. Only an exact version is taken, such as
+`claude-haiku-5-5`: an alias such as `sonnet` or `latest` would change your results without notice. Saving one
+sends one tiny request to see that your plan can use it. A job that is running keeps the models it began with.
 
 Forms, saved prompts and projects hold only OpenRouter's names. While the switch is on Claude, such a field
 shows its saved name, says which Claude model is asked instead and can't be changed. The name counts again
-when the switch is back on OpenRouter. Efforts `low`, `medium` and `high` work as before, `minimal` is sent as
-`low`, and with `none` no effort is sent. No temperature is sent.
+when the switch is back on OpenRouter. Your effort settings go on working, but `minimal` is sent as `low`.
 
 ### What counts against your plan
 
-Every chat request counts, also those that a page makes: the interview and lookup, suggested columns, search
-words and the sample paragraph, the scope check (which starts by itself beside a question), digests and
-questions, and the tiny connection tests. They cost 0 USD in Digestgram, which shows their tokens instead.
-Forms show the expected tokens before you start, beside what Jev costs. Claude Code adds a few hundred tokens
-of its own to each request. Jev still costs dollars at OpenRouter.
+Every request to a chat model counts, also those that a page makes, such as the interview, suggested columns and
+the sample paragraph, the scope check that starts by itself beside a question, and the tiny connection tests.
+Digestgram counts them as 0 USD and shows their tokens; a form shows the expected tokens before you start,
+beside what Jev costs. Claude Code adds a few hundred tokens of its own to each request.
 
 ### The usage stop
 
 Digestgram asks nothing further once 80% of your weekly usage limit is used, so that your own work with Claude
-has room. Settings shows the used share and when it resets; there you can change the percentage or turn the
-stop off. Where the share isn't known yet, Settings says so, and the stop can't work until the next answer of
-Claude Code tells it. The tiny connection tests are not held back.
+has room. Settings shows the used share and when it resets, and lets you change the percentage or turn the stop
+off. Until the first answer of Claude Code has told the share, the stop can't work, and Settings says so.
 
-- Up to 8 requests (twice `llm.maxConcurrency` in `config.yaml`) may be on their way when the stop comes, and they finish.
-- A job that is stopped keeps what was read and says when the limit resets. A stopped digest can be continued (**Continue this digest**, on its page), a question's missing parts read, and a scope check checked again. It is never moved to OpenRouter.
-- A reached limit, also the 5-hour one, stops a job too, with the stop turned off as well.
-- Where your plan goes on over its limit for money (paid extra usage), Digestgram keeps the answer that came and asks nothing more, again with the stop turned off as well. A few requests that were on their way may cost dollars before the app stops.
-- If you changed your plan, run the connection test on the Setup page.
-- With the switch back on OpenRouter, the setting stays while something of your plan is known, because a continued digest and the missing parts of a question ask the models they began with.
+- Up to 8 requests of running jobs may be on their way when the stop comes, and they finish. (8 is twice `llm.maxConcurrency` in `config.yaml`.)
+- A stopped job says when the limit resets and is never moved to OpenRouter. What was read is kept: after the reset you can continue a digest on the page of its run, read a question's missing parts and check a scope check again.
+- A reached limit, also the 5-hour one, stops a job too, even with the usage stop turned off.
+- **Paid extra usage:** if your plan goes on over its limit for money, Digestgram keeps the answer that came and then asks nothing more, even with the usage stop turned off. The requests that were on their way may cost you dollars.
+- If you changed your plan, run the connection test on the Setup page, so that the new limits count at once. The tests themselves are never held back.
 
 Work that needs only Jev goes on: walks, selections and the judging of comments.
 
@@ -552,7 +570,7 @@ Work that needs only Jev goes on: walks, selections and the judging of comments.
 
 With the switch on, your texts go to Anthropic instead of OpenRouter, except those for Jev, which still go to
 OpenRouter. Claude Code gets no tools, so a post can't make it do anything on your computer. The one exception
-is the planner's lookup, which gets its web search; its request holds your description and no post.
+is the planner's lookup, which gets the web search; its request holds your description and no post.
 
 ### Terms
 
@@ -1110,7 +1128,7 @@ npx tsx scripts/comment-judgement.ts --in <sample.jsonl> --out <folder> [--estim
 - The app joins no channel unless `telegram.joinPublicChannels` is on, and never posts. With it on,
   it joins a public channel only where Telegram asks for a membership to name its similar channels;
   `telegram.maxJoinsPerRun` caps those joins per run.
-- On Windows, a Claude Code installed with npm may be shown as **Not installed**. That was not tried; the
-  PowerShell installer in [On your computer](#on-your-computer) puts a program there that Digestgram finds.
+- Using a Claude subscription was not tried on Windows. Digestgram starts a program named `claude` without a
+  shell, so a Claude Code installed with npm, which is a script there, may be shown as **Not installed**.
 - `FLOOD_WAIT` errors are retried up to `telegram.floodWaitMaxSeconds`; beyond that the run
   stops with a clear message instead of hammering the API.
