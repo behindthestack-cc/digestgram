@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PlugZap } from 'lucide-react';
 import type { ClaudeCodeStatus } from '../shared/types';
-import { CLAUDE_PROBLEMS } from '../shared/claudeWords';
+import { CLAUDE_PROBLEMS, resetWords } from '../shared/claudeWords';
 import { api } from './api';
 import { Button, Callout, Card, CardHeader, Pill, Spinner } from './ui';
 
@@ -31,6 +31,7 @@ const NOT_ANSWERING: Record<Extract<ClaudeCodeStatus, { why: string }>['why'], S
     text: CLAUDE_PROBLEMS['paid-login'],
     commands: [LOG_IN],
   },
+  'usage-limit': { pill: 'Limit reached', tone: 'warn', text: CLAUDE_PROBLEMS['usage-limit'] },
   'no-reply': {
     pill: 'Not answering',
     tone: 'bad',
@@ -91,16 +92,19 @@ export function ClaudeCodeCard() {
       />
       <div className="space-y-3 p-5 text-[13.5px] text-ink/90">
         {error ? <Callout tone="bad">{error}</Callout> : null}
-        {said ? (
+        {found && said ? (
           <>
-            <p>{said.text}</p>
+            <p>
+              {said.text}
+              {resetWords(found)}
+            </p>
             {said.commands?.map((command) => (
               <pre key={command} className="whitespace-pre-wrap [overflow-wrap:anywhere] rounded-md bg-[#f3f0e9] px-3 py-2 font-mono text-[12.5px]">
                 {command}
               </pre>
             ))}
             {said.after ? <p>{said.after}</p> : null}
-            {found?.plan ? <p className="text-muted">Plan: {capitalised(found.plan)}</p> : null}
+            {found.plan ? <p className="text-muted">Plan: {capitalised(found.plan)}</p> : null}
           </>
         ) : error ? null : (
           <Spinner />

@@ -13,6 +13,7 @@ import { costOfFetch } from '../comments/cost.js';
 import { digestCheckTokens, digestCheckUsd } from '../scopeCheck/ofCriteria.js';
 import { defaultsFor } from '../selections/source.js';
 import { onClaude } from '../models/roles.js';
+import { refusedStart } from '../models/usageStop.js';
 import { requestSettings } from '../selections/question.js';
 import { parseAnalysisSnapshot, parseQuestionSnapshot, type SelectionSnapshot } from '../snapshot.js';
 import { changesOf, combinationOf, fromFindingsOf } from '../../shared/madeFrom.js';
@@ -154,6 +155,8 @@ async function planWith(collectionId: Id, choice: RefreshChoice): Promise<(Plan 
   let judged = false;
   const recorded: string[] = [];
   let otherReader = false;
+  /** The first model of each question and digest, whose start is refused where it is held back. */
+  const asked: (string | undefined)[] = [];
   for (const { id, label, analyses } of old) {
     const snapshot = db.selectionSnapshot(id);
     const source = selectionAsOf(id)!;
@@ -196,6 +199,7 @@ async function planWith(collectionId: Id, choice: RefreshChoice): Promise<(Plan 
         const old = parseQuestionSnapshot(a.snapshot!);
         const s = questionAsked(old, choice.models);
         const sameReader = valueOf(s.models.reader) === valueOf(old.models.reader);
+        asked.push(valueOf(s.models.reader));
         recorded.push(...recordedIds(old));
         otherReader ||= !sameReader;
         const { check, ...cost } = await questionCost(a.id, s, id, row.projectId, built.expected, choice.window === 'same' && sameReader);
@@ -209,6 +213,7 @@ async function planWith(collectionId: Id, choice: RefreshChoice): Promise<(Plan 
       const s = a.snapshot ? parseAnalysisSnapshot(a.snapshot) : null;
       recorded.push(...recordedIds(s));
       const models = digestAsked(s, choice.models);
+      asked.push(models.writer);
       const again = await digestFor(id, s, row.projectId, models);
       const { costUsd, costHighUsd, tokens = 0, tokensHigh = 0 } = again.range(db.listPosts(id, { stage: 'jev' }));
       const check = await digestCheckUsd(id, true);
@@ -231,6 +236,7 @@ async function planWith(collectionId: Id, choice: RefreshChoice): Promise<(Plan 
     const refresh = readRefresh(id);
     return refresh && ['running', 'asking'].includes(stateOf(refresh));
   });
+  const held = asked.map(refusedStart).find((words) => words !== null);
   return {
     ok: true,
     recorded,
@@ -249,6 +255,7 @@ async function planWith(collectionId: Id, choice: RefreshChoice): Promise<(Plan 
       missing: judged ? [...missing, NOT_JUDGED_AGAIN] : missing,
       assumed,
       blocked: going ? 'This collection is being refreshed already.' : null,
+      ...(held ? { held } : {}),
       ...(seeds ? { otherSeeds: seeds } : {}),
       ...(row.status === 'incomplete' ? { incompleteOf: row.projectId } : {}),
     },

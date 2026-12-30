@@ -54,11 +54,12 @@ export function recordedModels(old: AnalysisSnapshot | null, cfg: ReturnType<typ
   const now = digestModels(cfg);
   if (!old) return now;
   const writer = valueOf(old.models.writer) ?? now.writer;
+  // What an old digest didn't record, such as its reader before 0.6.0, is today's at its writer's source, so that it doesn't mix two.
+  const others = onSubscription(writer) ? now : { reader: namedModel('reader', cfg), proofread: namedModel('proofreader', cfg) };
   return {
     writer,
-    // A digest from before 0.6.0 recorded none. It gets today's at its writer's source, so that it doesn't mix two.
-    reader: (old.version === 3 ? valueOf(old.models.reader) : undefined) ?? (onSubscription(writer) ? now.reader : namedModel('reader', cfg)),
-    proofread: valueOf(old.models.proofread) || now.proofread,
+    reader: (old.version === 3 ? valueOf(old.models.reader) : undefined) ?? others.reader,
+    proofread: valueOf(old.models.proofread) || others.proofread,
   };
 }
 

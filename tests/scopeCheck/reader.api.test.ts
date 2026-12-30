@@ -318,20 +318,52 @@ describe('the second model of a question’s check on the Claude subscription', 
     expect(larger.tokens).toBeGreaterThan(larger.readsUpTo! * (150 + 60));
   });
 
-  it('counts the matches of the search words among the posts it says are read at most', async () => {
-    const { selectionId } = await many();
+  /** What the form says is read at most, and how many posts a check of the same with each of these seeds then reads. */
+  const saidAndRead = async (selectionId: string, body: object, seeds: number[]) => {
+    const { getDb } = await import('../../src/server/sqlite.js');
+    const said = ((await t.call('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...question, ...body })).body.estimate as ScopeEstimate).readsUpTo;
+    const read: number[] = [];
+    for (const seed of seeds) {
+      claude.play({ answers: [NONE_MATCHES] });
+      await start(selectionId, { ...body, seed });
+      await t.settled();
+      read.push(postsSent(claude));
+      // The next draw is again that of a first check, as the estimate's was.
+      getDb().prepare('DELETE FROM scope_checks').run();
+    }
+    return { said, read };
+  };
+
+  it('reads no more posts than it said before the start, whichever are drawn', async () => {
+    const { selectionId } = await t.walked({ kept: 60, matching: 10, dropped: 60, missed: 32 }, { postsPerChannel: 600 });
     t.gate.reset();
     t.gate.jevSays = 0.5;
-    // One draw for both: without a seed the start draws other posts than the estimate.
-    const few = { selected: 10, leftOut: 10, words: ['match'], commonToo: ['match'], seed: 7 };
-    const estimate = (await t.call('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...question, ...few })).body.estimate as ScopeEstimate;
-    claude.play({ answers: [NONE_MATCHES] });
-    await start(selectionId, few);
-    await t.settled();
-    expect(postsSent(claude)).toBeGreaterThan(20);
-    expect(estimate.readsUpTo).toBeGreaterThanOrEqual(postsSent(claude));
-    // About as many as stand for them, and none beyond the places of the search.
-    expect(estimate.readsUpTo).toBeLessThanOrEqual(120);
+    const { said, read } = await saidAndRead(selectionId, { selected: 10, leftOut: 10, words: ['match'], commonToo: ['match'] }, [1, 2, 3, 4, 5, 6, 7, 8]);
+    // The matches of the search are read beside the 20 of the sample, and the draws hold unlike many of them.
+    expect(new Set(read).size).toBeGreaterThan(1);
+    expect(Math.min(...read)).toBeGreaterThan(20);
+    expect(said).toBeGreaterThanOrEqual(Math.max(...read));
+    expect(said).toBe(10 + 10 + 32);
+  });
+
+  it('says so many too where Jev’s price cuts the sample, which holds unlike many posts of each draw then', async () => {
+    const { selectionId } = await many();
+    const { getDb } = await import('../../src/server/sqlite.js');
+    getDb().prepare('UPDATE collection_posts SET text = text || text || text WHERE id % 2 = 0').run();
+    const llm = await import('../../src/server/llm.js');
+    const list = vi.mocked(llm.listModels).getMockImplementation()!;
+    const { chat, decisions } = await list();
+    vi.mocked(llm.listModels).mockResolvedValue({ chat, decisions: decisions.map((m) => ({ ...m, promptPrice: 12 })) });
+    const estimate = async (seed?: number) =>
+      (await t.call('POST', `/api/selections/${selectionId}/scope-checks/estimate`, { ...question, words: ['match'], ...(seed ? { seed } : {}) })).body.estimate as ScopeEstimate;
+    const said = await estimate();
+    const samples: number[] = [];
+    for (let seed = 1; seed <= 30; seed++) samples.push((await estimate(seed)).posts);
+    vi.mocked(llm.listModels).mockImplementation(list);
+    expect(said.smaller).toBe(true);
+    expect(new Set(samples).size).toBeGreaterThan(1);
+    expect(Math.max(...samples)).toBeLessThan(60);
+    expect(said.readsUpTo).toBeGreaterThanOrEqual(Math.max(...samples));
   });
 
   it('asks no further request once the usage stop is passed, and only Jev where it holds from the start', async () => {

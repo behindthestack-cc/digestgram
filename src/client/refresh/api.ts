@@ -1,5 +1,6 @@
 import { request } from '../api';
-import type { CollectionLine, ModelSource, RefreshChoice, RefreshPreview, RefreshView } from '../../shared/refresh';
+import type { CollectionLine, RefreshChoice, RefreshPreview, RefreshView } from '../../shared/refresh';
+import type { ModelSource } from '../../shared/types';
 
 const post = (body: object): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
 

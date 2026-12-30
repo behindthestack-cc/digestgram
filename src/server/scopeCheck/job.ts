@@ -126,7 +126,7 @@ interface Planned {
   lost: Map<number, string>;
   /** What the suggestion and the matches will cost at most; null without Jev's price. */
   searchUsd: number | null;
-  /** How many matches Jev is asked about at most, beside the sample. */
+  /** How many matches the search can add to a sample at most, whichever posts are drawn for it. */
   matches: number;
   /** What the second model said of posts of this pair before (#147). */
   read: ReturnType<typeof readerAnswersOfPair>;
@@ -211,7 +211,8 @@ function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatP
     groups,
     search,
     seed,
-    taken: new Set([...sampled, ...settled]),
+    settled,
+    sampled,
     unsampled: groups.leftOut.length - sizes.leftOut,
     perPost: (n) => alike.cost(0, n),
     sampleUsd: requests.cost(sizes.selected, sizes.leftOut),
@@ -226,7 +227,7 @@ function plan(selectionId: Id, request: CheckRequest, price: Price | null, chatP
     search: { ...search, places: costs.places },
     lost,
     searchUsd: costs.usd,
-    matches: costs.expected,
+    matches: costs.atMost,
     readerModel: reader?.model ?? '',
     read: readerAnswersOfPair(selectionId, key, reader?.model ?? ''),
     readerPrice,
@@ -320,14 +321,17 @@ function readingAtMost(p: Planned, spentUsd: number): { posts: number; usd: numb
   const settings = p.reader;
   // Neither what it read before nor what Jev refused is read.
   const open = ({ postId }: GroupablePost) => !p.read.drawn.has(postId) && !p.read.searched.has(postId) && !p.lost.has(postId);
-  const sampled = [...p.ordered.selected.slice(0, p.sizes.selected), ...p.ordered.left_out.slice(0, p.sizes.leftOut)].filter(open);
+  const sampleOf = ({ selected, leftOut }: { selected: number; leftOut: number }) => [...p.ordered.selected.slice(0, selected), ...p.ordered.left_out.slice(0, leftOut)].filter(open);
+  const sampled = sampleOf(p.sizes);
   const most = settings ? mostPosts(settings.model, p.limited, p.leftPosts) : undefined;
   if (settings && most !== undefined) {
+    // How far the cost cuts a sample hangs on the posts it draws, and the check draws others: any post can be in one.
+    const drawn = p.sizes.smaller && p.known.size === 0 ? sampleOf({ selected: Infinity, leftOut: Infinity }) : sampled;
     const beside = p.ordered.left_out.slice(p.sizes.leftOut).filter(open);
     const answered = beside.filter(({ postId }) => p.known.has(postId));
     // The matches aren't known yet: as many posts of the draw stand for them.
     const matches = beside.filter(({ postId }) => !p.known.has(postId)).slice(0, p.matches);
-    const posts = [...sampled, ...answered, ...matches].slice(0, most);
+    const posts = [...new Set([...drawn, ...answered, ...matches])].slice(0, most);
     return { posts: posts.length, usd: 0, tokens: readingUsd(posts, p.postQuestion, tokenPrice(settings.model), settings.postsPerRequest, settings.effort) };
   }
   if (!settings || sampled.length === 0) return { posts: 0, usd: 0, tokens: 0 };

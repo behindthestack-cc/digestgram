@@ -489,7 +489,7 @@ export function SetupPage() {
               subtitle="A run passes the first two stages; writing a digest adds the other two. Cheap stages come first, so the expensive model only sees what survived."
               action={
                 <Button size="sm" onClick={runTests} loading={testing} icon={<RefreshCw className="h-3.5 w-3.5" />}>
-                  Test models
+                  {claudeAsked('writer') ? 'Test OpenRouter' : 'Test models'}
                 </Button>
               }
             />
