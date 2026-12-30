@@ -13,7 +13,7 @@ Spec: [#174](https://github.com/behindthestack-cc/digestgram/issues/174), use a 
 **What an existing install sees:**
 
 - **The chat models stay on OpenRouter until you switch them.** Until then you see two new cards, "Claude subscription (optional)" on Setup and "Chat models" in Settings, and the three changes under "Fixed". Everything else in the app is asked, priced and exported as before.
-- **A Docker image has to be built again, as with every version, and it is about 330 to 350 MB larger**, because it now includes Claude Code.
+- **A Docker image has to be built again, as with every version, and it is about 300 to 350 MB larger**, because it now includes Claude Code.
 - There is nothing to do. There are no new settings in `config.yaml` or `.env`, the database stays at version 6 and nothing is converted.
 
 ### Added

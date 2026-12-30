@@ -496,7 +496,7 @@ An `ANTHROPIC_API_KEY` in your environment or in `.env` is not passed on to Clau
 
 ### In Docker
 
-The image includes Claude Code, which makes it about 330 to 350 MB larger. A login made inside a container is
+The image includes Claude Code, which makes it about 300 to 350 MB larger. A login made inside a container is
 lost with the container, so you give it a token instead. If you use OpenRouter alone, skip steps 2 and 3 and
 leave `-e CLAUDE_CODE_OAUTH_TOKEN` out of step 4.
 
