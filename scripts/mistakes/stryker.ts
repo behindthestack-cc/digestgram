@@ -1,6 +1,6 @@
 /**
- * The Stryker set-up of this repo (#242), for a run on GitHub (`ci.ts`) and for `new-tests` on this machine (#251):
- * which mistakes there are, Stryker's settings and how its report is read.
+ * The Stryker set-up of this repo (#242), for a run on GitHub (`ci.ts`): which mistakes there are, Stryker's settings
+ * and how its report is read.
  */
 import type { ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
@@ -13,7 +13,7 @@ import type { Mistake, Result, Status } from './result.js';
 export type Planned = Omit<Mistake, 'status' | 'tests' | 'testFiles'> & { key: string };
 
 /** A line gets the first of these kinds that it has. Mistakes in texts and object literals are in no run. */
-export const ORDER = [
+const ORDER = [
   'EqualityOperator',
   'LogicalOperator',
   'ConditionalExpression',
@@ -34,8 +34,7 @@ const OTHERS = ['BitwiseOperator', 'EmptyExpression', 'ObjectLiteral', 'StringLi
 /** `comments` is small enough for every kind; the others get comparisons and and/or (ticket #242). */
 export const kindsOf = (module: string) => (module === 'comments' ? ORDER : ORDER.slice(0, 2));
 
-/** `usable`: which of Stryker's mistakes a line may get; a run on GitHub takes all. */
-export async function mistakesIn(sources: string[], kinds: string[], usable: (m: Place) => boolean = () => true): Promise<Planned[]> {
+export async function mistakesIn(sources: string[], kinds: string[]): Promise<Planned[]> {
   const quiet = () => {};
   const logger = { trace: quiet, debug: quiet, info: quiet, warn: quiet, error: quiet, fatal: quiet, isTraceEnabled: () => false, isDebugEnabled: () => false, isInfoEnabled: () => false, isWarnEnabled: () => false, isErrorEnabled: () => false, isFatalEnabled: () => false };
   const files = sources.map((name) => ({ name: path.resolve(name), mutate: true, content: fs.readFileSync(name, 'utf8') }));
@@ -43,7 +42,7 @@ export async function mistakesIn(sources: string[], kinds: string[], usable: (m:
   const best = new Map<string, Place>();
   const rank = (m: Place) => kinds.indexOf(m.mutatorName);
   for (const m of mutants as readonly Place[]) {
-    if (rank(m) < 0 || !usable(m)) continue;
+    if (rank(m) < 0) continue;
     const line = `${m.fileName}:${m.location.start.line}`;
     const held = best.get(line);
     if (!held || rank(m) < rank(held) || (rank(m) === rank(held) && m.location.start.column < held.location.start.column)) best.set(line, m);

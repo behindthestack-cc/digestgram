@@ -1,8 +1,7 @@
 /**
  * Deliberate mistakes (#242): `npm run mistakes -- run <module> [source files]` starts a run on GitHub and fetches
  * its result, `list <result>` says what no test notices, `compare <first> <second>` is red when a mistake noticed
- * before isn't noticed any more. `new-tests <commit>` runs here (`mistakes/newTests.ts`). Exit: 0 fine, 1 red, 2
- * broken or wrongly called.
+ * before isn't noticed any more. Exit: 0 fine, 1 red, 2 broken or wrongly called.
  */
 import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
@@ -16,8 +15,7 @@ import { counts, groups, isComplete, isNoticed, match, place, readResult, summar
 const USE = `Use:
   npm run mistakes -- run <module> [source files] [--out <folder>]
   npm run mistakes -- list <result>
-  npm run mistakes -- compare <first result> <second result>
-  npm run mistakes -- new-tests <commit> [--all] [--minutes <n>]   (5 minutes unless said)`;
+  npm run mistakes -- compare <first result> <second result>`;
 
 const sh = (command: string, args: string[]) => execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 /** As `sh`, but a signal is heard while it runs. `child` is the process. */
@@ -285,15 +283,6 @@ async function main(): Promise<number> {
   const at = args.indexOf('--out');
   const out = at >= 0 ? args.splice(at, 2)[1] : path.join(os.tmpdir(), 'digestgram-mistakes');
   const [command, ...rest] = args;
-  if (command === 'new-tests' && rest[0]) {
-    const flags = rest.slice(1);
-    const at = flags.indexOf('--minutes');
-    const minutes = at >= 0 ? Number(flags.splice(at, 2)[1]) : 5;
-    if (flags.every((f) => f === '--all') && minutes > 0) {
-      // Loaded here: it brings vitest and Stryker's parts with it, which the other commands don't need.
-      return (await import('./mistakes/newTests.js')).newTests(rest[0], flags.length > 0, minutes);
-    }
-  }
   if (command === 'run' && rest[0] && out) return run(rest[0], rest.slice(1), path.resolve(out));
   if (command === 'list' && rest.length === 1) return list(readResult(rest[0]!)), 0;
   if (command === 'compare' && rest.length === 2) return compare(readResult(rest[0]!), readResult(rest[1]!));
