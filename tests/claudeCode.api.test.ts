@@ -58,6 +58,7 @@ describe('the state of Claude Code', () => {
     ['an answer with a token, which has no plan', { auth: 'token' }, { state: 'working', plan: null }],
     ['a request without a credential', { answers: [{ fixture: 'nologin' }] }, { state: 'not-logged-in', plan: 'pro' }],
     ['a refused token', { auth: 'token', answers: [{ fixture: 'badtoken' }] }, { state: 'not-answering', why: 'refused', plan: null }],
+    ['a reached limit', { answers: [{ fixture: 'weekly', resetsAt: 1900000000 }] }, { state: 'not-answering', why: 'usage-limit', until: 1900000000, plan: 'pro' }],
     ['another failure', { answers: [{ fixture: 'e500-2' }] }, { state: 'not-answering', why: 'no-reply', plan: 'pro' }],
     ['an end without a result', { answers: [{ fixture: 'refused' }] }, { state: 'not-answering', why: 'no-reply', plan: 'pro' }],
     ['a login that costs dollars', { answers: [{ fixture: 'haiku', apiKeySource: 'ANTHROPIC_API_KEY' }] }, { state: 'not-answering', why: 'paid-login', plan: 'pro' }],

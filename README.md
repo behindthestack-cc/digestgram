@@ -400,8 +400,9 @@ Where a result was made with the other model source (the Claude subscription or 
 switch in Settings names now, you choose once for the whole refresh: **today's models**, which is
 preselected, or **the original models**. Both show what they cost. The other results keep their models
 either way. Another reader model reads every post of a question again, so some differences come from the
-model. The original can't be chosen while its source can't be asked, such as past the usage stop. The
-missing parts of a question are always read by the models it began with, at their source.
+model. The original can't be chosen while its source can't be asked, such as past the usage stop. Where
+today's models are held back by the stop or a reached limit, the page says so before you start. The missing
+parts of a question are always read by the models it began with, at their source.
 
 What is already known isn't paid for again: Jev is asked about new and edited posts, and a question reads
 only those, taking over the findings of unchanged posts. Its written answer is made anew, and a digest is
@@ -489,7 +490,7 @@ never asks you for a token.
    claude auth login
    ```
 
-3. Open the **Setup** page and choose **Test connection** in the card **Claude subscription (optional)**. It sends one tiny request on your plan and says **Working**, or what to run. If it says **Not installed** although `claude --version` works in a new terminal, start Digestgram again from that terminal.
+3. Open the **Setup** page and choose **Test connection** in the card **Claude subscription (optional)**. It sends one tiny request on your plan and says **Working**, or what is wrong and what to do. If it says **Not installed** although `claude --version` works in a new terminal, start Digestgram again from that terminal.
 4. In **Settings**, under **Chat models**, choose **Claude subscription**. This sends a tiny request too; if it fails, the switch stays on OpenRouter and the page says why.
 
 An `ANTHROPIC_API_KEY` in your environment or in `.env` is not passed on to Claude Code, so nothing is billed to it.

@@ -1,6 +1,6 @@
 // Refreshing a collection (#161): the plan the user sees before the start, and the chain of steps.
 
-import type { Id } from './types.js';
+import type { Id, ModelSource } from './types.js';
 
 /** What something is the refresh of. Kept as it was at that moment; the original may be deleted. */
 export interface RefreshOf {
@@ -28,8 +28,6 @@ export type RefreshChannels = 'again' | 'same';
 export type RefreshWindow = 'same' | 'since';
 /** Where the recorded models are of another source than today's: today's model of each role, or the recorded ones (#182). */
 export type RefreshModels = 'current' | 'original';
-
-export type ModelSource = 'openrouter' | 'claude';
 
 export interface RefreshChoice {
   channels: RefreshChannels;
@@ -122,6 +120,8 @@ export interface RefreshPreview {
   /** Values the old collection didn't record, with what is used instead. */
   assumed: Assumed[];
   blocked: string | null;
+  /** Why the questions and digests can't be asked now, where the usage stop or a reached limit holds their models; the refresh can start all the same. */
+  held?: string;
   /**
    * Where the collection began with other seed channels than the project has today, and it is known which (#172):
    * how many it began with, how many the project has, and how many of the former aren't among the latter.

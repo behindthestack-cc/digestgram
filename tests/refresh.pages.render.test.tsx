@@ -69,6 +69,15 @@ describe('the page before a refresh', () => {
     expect(page).toContain('of each channel at most the newest 1,200');
   });
 
+  it('says that the questions and digests will wait where the usage stop holds their models, and still starts', () => {
+    const held = 'Digestgram stopped asking your Claude subscription, so Claude Haiku 5.5 can’t be asked until 2030-03-17 17:46 UTC';
+    const html = plan({ held });
+    expect(text(html)).toContain(`${held}. The refresh walks and asks Jev all the same, and stops before the first question or digest until you choose “Go on”.`);
+    expect(buttons(html)).toContain('Start the refresh');
+    expect(html).not.toMatch(/<button[^>]*disabled=""/);
+    expect(text(plan())).not.toContain('Go on');
+  });
+
   it('starts with one click, with everything that can be changed folded', () => {
     const html = plan();
     expect(html.indexOf('Start the refresh')).toBeLessThan(html.indexOf('<details'));

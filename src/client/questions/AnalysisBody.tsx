@@ -53,7 +53,7 @@ import type { ChoiceRequest } from '../../shared/findingChoice';
 import type { AnalysisView, FindingView } from '../../shared/questions';
 import type { NewsView } from '../../shared/findingNews';
 import type { RunEvent, RunSummary } from '../../shared/types';
-import { modelName, priceWords } from '../../shared/subscription';
+import { modelName, onSubscription, priceWords } from '../../shared/subscription';
 
 export function AnalysisBody({
   analysis: a,
@@ -509,8 +509,10 @@ function Unread({
           {a.comments?.deleted ? <p>{MISSING_PARTS_GONE}</p> : null}
           {a.readerRefused && !a.comments?.deleted ? (
             <p className="break-words [overflow-wrap:anywhere]">
-              To use another reader model than <span className="font-mono">{modelName(a.reader)}</span>, choose “Ask again with changes” above: the form is
-              filled in, and the model is under “More”.
+              To use another reader model than <span className="font-mono">{modelName(a.reader)}</span>,{' '}
+              {onSubscription(a.reader)
+                ? 'choose one in Settings, then “Ask again with changes” above.'
+                : 'choose “Ask again with changes” above: the form is filled in, and the model is under “More”.'}
             </p>
           ) : null}
           {missing.some((p) => p.halves) ? <p>Posts whose answer was too long are read in halves.</p> : null}

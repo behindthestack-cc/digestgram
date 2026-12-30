@@ -398,6 +398,11 @@ describe('a question with parts that weren’t read', () => {
     const page = html(missing({ readerRefused: true }), []);
     expect(page).toContain('href="#/selection/sel_1/ask?from=ana_1"');
     expect(page).toContain('choose “Ask again with changes” above');
+    expect(page).toContain('the model is under “More”');
+    // On the subscription the form only names the model: it is chosen in Settings.
+    const onClaude = html(missing({ readerRefused: true, reader: 'claude-subscription/claude-haiku-5-5' }), []);
+    expect(onClaude).toContain('choose one in Settings, then “Ask again with changes” above');
+    expect(onClaude).not.toContain('“More”');
   });
 
   it('counts each half with its own reason, and while the other half is being read only the one that failed', () => {

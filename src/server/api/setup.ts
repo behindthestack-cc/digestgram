@@ -81,6 +81,7 @@ export async function testClaudeCode(): Promise<ClaudeCodeStatus> {
   if (reply.ok) return { state: 'working', plan };
   if (reply.failure === 'not-installed') return { state: 'not-installed', plan };
   if (reply.failure === 'not-logged-in') return { state: 'not-logged-in', plan };
+  if (reply.failure === 'usage-limit') return { state: 'not-answering', why: 'usage-limit', until: reply.limit?.resetsAt, plan };
   return { state: 'not-answering', why: NOT_ANSWERING[reply.failure] ?? 'no-reply', plan };
 }
 

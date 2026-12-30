@@ -12,7 +12,8 @@ import { formatNumber } from '../../shared/format';
 import { countWords } from '../../shared/words';
 import { NoticeBox } from '../warnings/NoticeBox';
 import { incompleteOld } from '../../shared/combineWarnings';
-import type { ModelSource, RefreshChoice, RefreshModels, RefreshPreview, RefreshSources } from '../../shared/refresh';
+import type { RefreshChoice, RefreshModels, RefreshPreview, RefreshSources } from '../../shared/refresh';
+import type { ModelSource } from '../../shared/types';
 
 /** So many settings are listed at once; more are folded. */
 const FEW = 6;
@@ -151,6 +152,12 @@ export function RefreshPlan({ id, preview, choice, onChoice, busy, error, onStar
         </Callout>
       ) : null}
       {preview.sources ? <ModelChoice source={preview.source} sources={preview.sources} value={choice.models ?? 'current'} onChange={(models) => onChoice({ ...choice, models })} /> : null}
+      {/* The original models that can't be asked aren't started at all, as their choice says. */}
+      {preview.held && choice.models !== 'original' ? (
+        <Callout tone="warn">
+          {preview.held}. The refresh walks and asks Jev all the same, and stops before the first question or digest until you choose “Go on”.
+        </Callout>
+      ) : null}
       {preview.blocked ? <Callout tone="warn">{preview.blocked}</Callout> : null}
       {error ? <Callout tone="bad">{error}</Callout> : null}
       <Button variant="primary" loading={busy || (stale && !error)} onClick={onStart}>

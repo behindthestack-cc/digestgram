@@ -32,11 +32,15 @@ export interface OpenRouterStatus {
 export type ClaudeCodeStatus = { plan: string | null } & (
   | { state: 'not-installed' | 'not-logged-in' | 'untested' | 'working' }
   | { state: 'not-answering'; why: 'outdated' | 'refused' | 'paid-login' | 'no-reply' }
+  /** `until` in seconds since 1970, where Claude Code says when the limit resets. */
+  | { state: 'not-answering'; why: 'usage-limit'; until?: number }
 );
+
+export type ModelSource = 'openrouter' | 'claude';
 
 /** The switch “Chat models” of Settings. */
 export interface ChatModels {
-  source: 'openrouter' | 'claude';
+  source: ModelSource;
 }
 
 /** The usage stop as Settings shows it. */

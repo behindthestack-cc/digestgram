@@ -60,6 +60,7 @@ describe('the switch of the chat models', () => {
     ['a refused token', { auth: 'token', answers: [{ fixture: 'badtoken' }] }, /login or token was refused/],
     ['no answer', { answers: [{ fixture: 'e500-2' }] }, /did not answer/],
     ['a login that costs dollars', { answers: [{ fixture: 'haiku', apiKeySource: 'ANTHROPIC_API_KEY' }] }, /costs dollars/],
+    ['a reached limit', { answers: [{ fixture: 'weekly', resetsAt: 1900000000 }] }, /A usage limit of your plan is reached\. It resets on 2030-03-17 17:46 UTC\.$/],
   ])('is refused with the reason with %s, and stays off', async (_name, scenario, reason) => {
     claude.play(scenario);
     const refused = await put('claude');

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { builtinEnvironments } from 'vitest/environments';
 import { commentsApp } from './helpers/commentsApp.js';
 import { seedSelection } from './helpers/commentedSelection.js';
-import { claudeStandIn } from './helpers/claudeStandIn.js';
+import { ANY_ANSWER as ANSWER, claudeStandIn } from './helpers/claudeStandIn.js';
 import { stubEventSource } from './helpers/fakeEventSource.js';
 import { unzip } from './helpers/unzip.js';
 import { wholeApp } from './helpers/wholeApp.js';
@@ -12,17 +12,6 @@ import { wholeApp } from './helpers/wholeApp.js';
  * A result of the Claude subscription (#290): no page and no export shows the prefix that names the
  * source in a model's id (ADR 0013), and each says what was used.
  */
-
-const ANSWER = JSON.stringify({
-  findings: [1, 2, 3].map((post) => ({ post, quote: 'about the harbour', translation: 'T', values: {} })),
-  items: [1, 2, 3].map((post) => ({ post, gist: 'The harbour.', topic: 'harbour', importance: 4 })),
-  words: ['harbour'],
-  groups: [],
-  ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`p${i}`, true])),
-  title: 'The harbour',
-  summary: 'What was said about the harbour.',
-  sections: [{ id: 'a', heading: 'A', blocks: [{ type: 'paragraph', text: 'The harbour.' }], title: 'A', statements: [{ text: 'The harbour.', findings: [1] }] }],
-});
 
 const ASKED = { question: 'What is said about the harbour?', columns: [] };
 

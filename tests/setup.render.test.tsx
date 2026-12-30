@@ -67,8 +67,9 @@ describe('the setup page: the Claude subscription', () => {
     [{ state: 'not-answering', why: 'refused', plan: null }, ['refused', 'claude auth login', 'claude setup-token']],
     [{ state: 'not-answering', why: 'outdated', plan: null }, ['Update Claude Code', 'too old', 'claude update']],
     [{ state: 'not-answering', why: 'paid-login', plan: null }, ['costs dollars', 'claude auth login']],
+    [{ state: 'not-answering', why: 'usage-limit', until: 1900000000, plan: 'max' }, ['Limit reached', 'A usage limit of your plan is reached. It resets on 2030-03-17 17:46 UTC.', 'Plan: Max']],
     [{ state: 'not-answering', why: 'no-reply', plan: 'max' }, ['did not answer', 'claude -p "ok?"', 'Plan: Max']],
-  ])('says what %j means and what to run', async (found, words) => {
+  ])('says what %j means and what to do', async (found, words) => {
     const shown = await page(false, found);
 
     for (const word of words) expect(shown.text()).toContain(word);
@@ -104,6 +105,8 @@ describe('the setup page: the pipeline', () => {
     );
     for (const name of named) expect(shown.text()).toContain(name);
     expect(shown.text()).not.toContain(other);
+    // The button asks OpenRouter's models in either case.
+    expect(shown.text()).toContain(on ? 'Test OpenRouter' : 'Test models');
     await shown.leave();
   });
 });

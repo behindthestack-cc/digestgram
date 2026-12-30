@@ -238,6 +238,17 @@ describe('the choice of a refresh', () => {
     expect(onClaudeIds()).toEqual([]);
   });
 
+  it('has the original of a digest that recorded no proofreader proofread at its writer’s source', async () => {
+    const { collectionId, digestId } = await madeOn(false);
+    const snapshot = db.analysisSnapshot(digestId) as DigestSnapshot;
+    snapshot.models.proofread = { origin: 'unknown' };
+    db.getDb().prepare('UPDATE analyses SET snapshot = ? WHERE id = ?').run(JSON.stringify(snapshot), digestId);
+    const view = await refresh(collectionId, { ticked: [digestId], models: 'original' });
+    expect(view.state, JSON.stringify(view.steps)).toBe('done');
+    expect(models).toContain('test/filter');
+    expect(onClaudeIds()).toEqual([]);
+  });
+
   it.each([
     ['nobody is logged in', true, () => claude.play({ auth: 'logged out' }), CLAUDE_PROBLEMS['not-logged-in']],
     ['the usage stop is reached', true, () => db.setSetting('usage:reached', JSON.stringify({ resetsAt: 1900000000 })), '2030-03-17 17:46 UTC'],
@@ -252,6 +263,29 @@ describe('the choice of a refresh', () => {
     expect(started.status).toBe(400);
     expect(started.body.error).toContain(why);
     expect(models).toEqual([]);
+  });
+
+  it('says before the start that the usage stop will hold back the questions and digests, and until when', async () => {
+    const { collectionId } = await madeOn(false);
+    expect((await preview(collectionId)).held).toBeUndefined();
+    db.setSetting('usage:reached', JSON.stringify({ resetsAt: 1900000000 }));
+    const shown = await preview(collectionId);
+    expect(shown.held).toContain('Claude Haiku 5.5 can’t be asked until 2030-03-17 17:46 UTC');
+    expect(shown.blocked).toBeNull();
+    // Neither the walk with its selection nor OpenRouter is held back.
+    expect((await preview(collectionId, { ticked: [] })).held).toBeUndefined();
+    expect((await preview(collectionId, { models: 'original' })).held).toBeUndefined();
+
+    const view = await refresh(collectionId);
+    expect(view.state).toBe('stopped');
+    const at = view.steps.findIndex((s) => s.state === 'failed');
+    expect(view.steps[at]!.kind).toMatch(/question|digest/);
+    expect(view.steps[at]!.error).toContain('2030-03-17 17:46 UTC');
+    expect(view.steps.slice(0, at).map((s) => [s.kind, s.state])).toEqual([['walk', 'done'], ['selection', 'done']]);
+    expect(models).toEqual([]);
+
+    switchChatModels(false);
+    expect((await preview(collectionId)).held).toBeUndefined();
   });
 
   it('is not started at the amounts of one source when the switch was flipped to the other', async () => {
