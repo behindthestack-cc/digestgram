@@ -83,7 +83,7 @@ const run = (findings: Evidence[], patch: Partial<ReconcilerSettings> = {}, canc
     { charge: (u) => (spent += u.costUsd), cancelled },
   );
 
-const written = (statements: { text: string; findings: unknown[] }[], extra: object = {}) => ({
+const written = (statements: object[], extra: object = {}) => ({
   sections: [{ title: 'Positions', statements }],
   groups: [],
   names: [],
@@ -263,6 +263,24 @@ describe('the reconciler', () => {
     answers = () => ({ raw: 'not json' });
     const result = await run([finding(1)]);
     expect(result).toMatchObject({ ok: false, error: expect.stringContaining('couldn’t be read') });
+    expect(asked).toHaveLength(2);
+  });
+
+  it('reads an answer with an empty leftover statement, and keeps only the others', async () => {
+    answers = () => written([{ text: 'A', findings: [1] }, { title: '', findings: [] }]);
+    const result = await run([finding(1)]);
+    expect(result).toMatchObject({ ok: true });
+    expect(result.ok && result.answer.sections[0]!.statements).toEqual([{ text: 'A', findings: [1], takenOut: 0 }]);
+    expect(asked).toHaveLength(1);
+  });
+
+  it.each<[string, object[], string]>([
+    ['findings without a text', [{ text: 'A', findings: [1] }, { findings: [1] }], 'sections.0.statements.1.text: Invalid input: expected string, received undefined'],
+    ['a text of another kind and no findings', [{ text: 'A', findings: [1] }, { text: 7, findings: [] }], 'sections.0.statements.1.text: Invalid input: expected string, received number'],
+    ['only leftovers', [{ findings: [] }, { text: null }, { text: null, findings: null }], 'sections: there is no statement'],
+  ])('refuses an answer with %s', async (_, statements, why) => {
+    answers = () => written(statements);
+    expect(await run([finding(1)])).toMatchObject({ ok: false, error: expect.stringContaining(why) });
     expect(asked).toHaveLength(2);
   });
 
