@@ -29,6 +29,8 @@ export type RefreshWindow = 'same' | 'since';
 /** Where the recorded models are of another source than today's: today's model of each role, or the recorded ones (#182). */
 export type RefreshModels = 'current' | 'original';
 
+export type ModelSource = 'openrouter' | 'claude';
+
 export interface RefreshChoice {
   channels: RefreshChannels;
   window: RefreshWindow;
@@ -96,13 +98,15 @@ export interface Assumed {
 
 /** The two ways to repeat results whose models are of another source than today's, with what each costs. */
 export interface RefreshSources {
-  current: { source: 'openrouter' | 'claude'; total: Cost; /** A question is read again in full by another reader model. */ otherReader: boolean };
+  current: { total: Cost; /** A question is read again in full by another reader model. */ otherReader: boolean };
   /** `models` as they are called; `why` they can't be asked now, null when they can. */
   original: { models: string[]; total: Cost; why: string | null };
 }
 
 export interface RefreshPreview {
   choice: RefreshChoice;
+  /** Where the switch in Settings sends the chat models now. The start sends it back, so that nothing starts at other amounts than were shown. */
+  source: ModelSource;
   /** Absent where every recorded model is of today's source, so there is nothing to choose. */
   sources?: RefreshSources;
   selections: PlanSelection[];

@@ -13,7 +13,6 @@ import { costOfFetch } from '../comments/cost.js';
 import { digestCheckTokens, digestCheckUsd } from '../scopeCheck/ofCriteria.js';
 import { defaultsFor } from '../selections/source.js';
 import { onClaude } from '../models/roles.js';
-import { subscriptionUnusable } from '../models/usageStop.js';
 import { requestSettings } from '../selections/question.js';
 import { parseAnalysisSnapshot, parseQuestionSnapshot, type SelectionSnapshot } from '../snapshot.js';
 import { changesOf, combinationOf, fromFindingsOf } from '../../shared/madeFrom.js';
@@ -32,11 +31,23 @@ import { analysisSteps, numbered, ticksOf } from './labels.js';
 import { costFor, jevCosts, plus, tokenCost } from './prices.js';
 import { questionCost } from './questionAgain.js';
 import { about, assumedOf, FROM } from './recordedOr.js';
-import { digestAsked, ofOtherSource, questionAsked, recordedIds } from './sources.js';
+import { digestAsked, ofOtherSource, questionAsked, recordedIds, unusable } from './sources.js';
 import { newStep, type StepSpec, type StoredStep } from './types.js';
 import { collectionSteps } from './walks.js';
 
-export type Planned = { ok: true; projectId: Id; preview: RefreshPreview; steps: StoredStep[]; of: RefreshOf } | { ok: false; error: string; status: number };
+interface Plan {
+  ok: true;
+  projectId: Id;
+  preview: RefreshPreview;
+  steps: StoredStep[];
+  of: RefreshOf;
+}
+interface NoPlan {
+  ok: false;
+  error: string;
+  status: number;
+}
+export type Planned = Plan | NoPlan;
 
 const nameOf = ({ name, createdAt }: RefreshOf) => name ?? `Selection of ${createdAt.slice(0, 10)}`;
 
@@ -102,22 +113,19 @@ export async function planRefresh(collectionId: Id, choice: RefreshChoice): Prom
   if (!other.ok) return other;
   const [asCurrent, asOriginal] = original ? [other, planned] : [planned, other];
   const sources: RefreshSources = {
-    current: { source: onClaude() ? 'claude' : 'openrouter', total: asCurrent.preview.total, otherReader: asCurrent.otherReader },
-    original: { models: [...new Set(planned.recorded.map(modelName))], total: asOriginal.preview.total, why: await subscriptionUnusable(planned.recorded) },
+    current: { total: asCurrent.preview.total, otherReader: asCurrent.otherReader },
+    original: { models: [...new Set(planned.recorded.map(modelName))], total: asOriginal.preview.total, why: await unusable(planned.recorded) },
   };
   return { ...planned, preview: { ...planned.preview, sources } };
 }
 
 /** `recorded` are the models that the results of the plan recorded; `otherReader` says that a question gets another one. */
-async function planWith(collectionId: Id, choice: RefreshChoice): Promise<Planned & { recorded: string[]; otherReader: boolean }> {
-  const recorded: string[] = [];
-  let otherReader = false;
-  const no = (error: string, status: number) => ({ ok: false as const, error, status, recorded, otherReader });
+async function planWith(collectionId: Id, choice: RefreshChoice): Promise<(Plan & { recorded: string[]; otherReader: boolean }) | NoPlan> {
   const row = collectionRow(collectionId);
-  if (!row) return no('Collection not found.', 404);
-  if (row.status === 'being_made') return no('This collection is still being made. Refresh it when it is done.', 400);
+  if (!row) return { ok: false, error: 'Collection not found.', status: 404 };
+  if (row.status === 'being_made') return { ok: false, error: 'This collection is still being made. Refresh it when it is done.', status: 400 };
   const project = db.getProject(row.projectId);
-  if (!project) return no('Project not found.', 404);
+  if (!project) return { ok: false, error: 'Project not found.', status: 404 };
   const now = Date.now();
   const jevCost = jevCosts();
   const { steps, lines, assumed, missing, byWalk: walked, ...built } = await collectionSteps(row, project, choice, now, jevCost);
@@ -144,6 +152,8 @@ async function planWith(collectionId: Id, choice: RefreshChoice): Promise<Planne
   });
   const stepOf = analysisSteps(old.map(({ label, analyses }) => ({ label, analyses: analyses.map((a) => a.planned) })));
   let judged = false;
+  const recorded: string[] = [];
+  let otherReader = false;
   for (const { id, label, analyses } of old) {
     const snapshot = db.selectionSnapshot(id);
     const source = selectionAsOf(id)!;
@@ -230,6 +240,7 @@ async function planWith(collectionId: Id, choice: RefreshChoice): Promise<Planne
     steps,
     preview: {
       choice,
+      source: onClaude() ? 'claude' : 'openrouter',
       selections,
       lines,
       total: { most: sum((c) => c.most), expected: sum((c) => c.expected), ...tokenCost(tokens((c) => c.mostTokens), tokens((c) => c.expectedTokens)), seconds: lines.reduce((n, l) => n + (l.seconds ?? 0), 0), untimed: lines.filter((l) => l.seconds === null).length },

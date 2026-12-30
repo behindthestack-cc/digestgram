@@ -14,7 +14,7 @@ import { collectionRow } from '../combine/read.js';
 import { runJob } from '../runs.js';
 import { commentsAsked } from '../questions/commentsAsked.js';
 import { costWithKnown, pricesOf } from '../questions/estimate.js';
-import { postsAskedFor, read, startable, startAnswerJob, write } from '../questions/job.js';
+import { postsAskedFor, read, startable, startAnswerJob, toWriteAsBegun, write } from '../questions/job.js';
 import { startReadJob } from '../questions/missing.js';
 import { amongAsked, chosenPosts, keptPosts } from '../questions/posts.js';
 import { originsToRecord } from '../questions/origins.js';
@@ -106,7 +106,7 @@ function goOnWith(analysisId: Id): Begun | null {
   if (reading.ok) return { run: reading.runId };
   // An answer from a part of the posts would be written, and paid for, again once the rest is read.
   if (reading.held) return { error: reading.error };
-  const answering = startAnswerJob(analysisId);
+  const answering = startAnswerJob(analysisId, toWriteAsBegun);
   return answering.ok ? { run: answering.runId } : { error: view.postsRead < view.posts ? reading.error : answering.error };
 }
 

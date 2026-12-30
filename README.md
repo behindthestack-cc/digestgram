@@ -392,10 +392,10 @@ price first. The old collection stays as it was.
 
 Where a result was made with the other model source (the Claude subscription or OpenRouter) than the
 switch in Settings names now, you choose once for the whole refresh: **today's models**, which is
-preselected, or **the original models**. Both show what they cost. Another reader model reads every post
-of a question again, so some differences come from the model. The original can't be chosen while its
-source can't be asked, such as past the usage stop. The missing parts of a question are always read by
-the models it began with, at their source.
+preselected, or **the original models**. Both show what they cost. The other results keep their models
+either way. Another reader model reads every post of a question again, so some differences come from the
+model. The original can't be chosen while its source can't be asked, such as past the usage stop. The
+missing parts of a question are always read by the models it began with, at their source.
 
 What is already known isn't paid for again: Jev is asked about new and edited posts, and a question reads
 only those, taking over the findings of unchanged posts. Its written answer is made anew, and a digest is

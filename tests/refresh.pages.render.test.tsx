@@ -16,6 +16,7 @@ const nothing = () => {};
 
 const preview: RefreshPreview = {
   choice: { channels: 'again', window: 'same' },
+  source: 'openrouter',
   selections: [
     {
       id: 'sel_1',
@@ -106,7 +107,7 @@ describe('the page before a refresh', () => {
 
 describe('the choice of models before a refresh (#182)', () => {
   const sources: NonNullable<RefreshPreview['sources']> = {
-    current: { source: 'openrouter', total: { most: 0.33, expected: 0.08 }, otherReader: true },
+    current: { total: { most: 0.33, expected: 0.08 }, otherReader: true },
     original: { models: ['Claude Haiku 5.5 on your Claude subscription'], total: { most: 0.2, expected: 0.05, mostTokens: 200_000, expectedTokens: 50_000 }, why: null },
   };
   const radios = (html: string) => [...html.matchAll(/<input type="radio"([^>]*name="models"[^>]*)>/g)].map((m) => [m[1]!.includes('checked'), m[1]!.includes('disabled')]);
@@ -121,7 +122,7 @@ describe('the choice of models before a refresh (#182)', () => {
 
   it('shows the original that can’t be had, with why, and doesn’t let it be chosen', () => {
     const why = 'Claude Haiku 5.5 can’t be asked now. Nobody is logged in.';
-    const html = plan({ sources: { current: { ...sources.current, source: 'claude', otherReader: false }, original: { ...sources.original, why } } });
+    const html = plan({ source: 'claude', sources: { current: { ...sources.current, otherReader: false }, original: { ...sources.original, why } } });
     expect(radios(html)).toEqual([[true, false], [false, true]]);
     expect(text(html)).toContain(`Today’s models, on your Claude subscription In all`);
     expect(text(html)).toContain(`Can’t be chosen now: ${why}`);

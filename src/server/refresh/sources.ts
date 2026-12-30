@@ -4,10 +4,13 @@
 
 import { getConfig } from '../config.js';
 import { modelOf, onClaude } from '../models/roles.js';
+import { subscriptionUnusable } from '../models/usageStop.js';
 import { recordedModels } from '../pipeline/digestAgain.js';
 import { digestModels, type DigestModels } from '../pipeline/digestLimits.js';
+import { NO_KEY } from '../questions/job.js';
 import { READER_TEMPERATURE } from '../questions/prompt.js';
 import { RECONCILER_TEMPERATURE } from '../reconciler/prompt.js';
+import { openRouterKey } from '../secrets.js';
 import { recorded, temperatureSent, type AnalysisSnapshot, type QuestionSnapshot } from '../snapshot.js';
 import type { RefreshModels } from '../../shared/refresh.js';
 import { valueOf } from '../../shared/snapshotValue.js';
@@ -22,6 +25,12 @@ export function recordedIds(snapshot: QuestionSnapshot | AnalysisSnapshot | null
 
 /** Whether any of these models is of another source than today's. */
 export const ofOtherSource = (ids: string[]): boolean => ids.some((id) => (onSubscription(id) !== null) !== onClaude());
+
+/** Why these models can't be asked now, each at its source, and what to do; null when they can. */
+export async function unusable(ids: string[]): Promise<string | null> {
+  if (!openRouterKey() && ids.some((id) => onSubscription(id) === null)) return NO_KEY;
+  return subscriptionUnusable(ids);
+}
 
 /** Whether the choice puts today's models in the place of the recorded ones of this result. */
 const replaced = (snapshot: QuestionSnapshot | AnalysisSnapshot, choice: RefreshModels = 'current') => choice === 'current' && ofOtherSource(recordedIds(snapshot));

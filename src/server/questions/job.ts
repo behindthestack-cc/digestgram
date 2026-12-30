@@ -295,29 +295,38 @@ export async function write(ledger: RunLedger, analysisId: Id, origins?: OriginM
   ledger.done(ledger.stats.reading ? partsRead(ledger.stats) : 'The answer is written');
 }
 
-/** The snapshot and the run's numbers for asking the reconciler about an analysis, with its settings of now. */
-export function toWriteWith(analysisId: Id): { snapshot: QuestionSnapshot; stats: RunStats } {
-  const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
-  // The user's own instructions stay, and their own model; otherwise the model is the one set now.
-  const now = reconcilerNow(valueOf(snapshot.reconciler.ownModel) ? valueOf(snapshot.models.reconciler) : undefined);
+/** The run's numbers for asking the reconciler alone. */
+function writingStats(snapshot: QuestionSnapshot): RunStats {
   const stats = db.emptyStats();
   stats.appVersion = appVersion();
-  stats.models = { planner: '', filter: '', writer: '', jev: '', reconciler: valueOf(now.model) };
+  stats.models = { planner: '', filter: '', writer: '', jev: '', reconciler: valueOf(snapshot.models.reconciler) };
   stats.writingOnly = true;
-  return {
-    snapshot: {
-      ...snapshot,
-      models: { ...snapshot.models, reconciler: now.model },
-      reconciler: { instructions: snapshot.reconciler.instructions, ownModel: onClaude() ? recorded(false) : snapshot.reconciler.ownModel, ...now.settings },
-    },
-    stats,
+  return stats;
+}
+
+/** The snapshot and the run's numbers for asking the reconciler about an analysis, with its settings of now. */
+export function toWriteWith(analysisId: Id): { snapshot: QuestionSnapshot; stats: RunStats } {
+  const old = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
+  // The user's own instructions stay, and their own model; otherwise the model is the one set now.
+  const now = reconcilerNow(valueOf(old.reconciler.ownModel) ? valueOf(old.models.reconciler) : undefined);
+  const snapshot = {
+    ...old,
+    models: { ...old.models, reconciler: now.model },
+    reconciler: { instructions: old.reconciler.instructions, ownModel: onClaude() ? recorded(false) : old.reconciler.ownModel, ...now.settings },
   };
+  return { snapshot, stats: writingStats(snapshot) };
+}
+
+/** The same with the settings it was begun with, whatever is set now: for a refresh, whose models were chosen when it was planned. */
+export function toWriteAsBegun(analysisId: Id): ReturnType<typeof toWriteWith> {
+  const snapshot = parseQuestionSnapshot(analysisSnapshotJson(analysisId));
+  return { snapshot, stats: writingStats(snapshot) };
 }
 
 export type StartAnswerResult = { ok: true; runId: Id } | { ok: false; error: string; status: number };
 
 /** Asks the reconciler alone for an analysis whose answer is missing. The readers aren't asked again. */
-export function startAnswerJob(analysisId: Id): StartAnswerResult {
+export function startAnswerJob(analysisId: Id, toWrite = toWriteWith): StartAnswerResult {
   const refuse = (error: string, status = 400): StartAnswerResult => ({ ok: false, error, status });
   const view = storedAnalysis(analysisId);
   if (!view) return refuse('Analysis not found.', 404);
@@ -330,7 +339,7 @@ export function startAnswerJob(analysisId: Id): StartAnswerResult {
   if (!project) return refuse('Project not found.', 404);
   if (evidenceOf(analysisId).length > 0 && !openRouterKey()) return refuse(NO_KEY);
 
-  const { snapshot: changed, stats } = toWriteWith(analysisId);
+  const { snapshot: changed, stats } = toWrite(analysisId);
   const held = evidenceOf(analysisId).length > 0 ? refusedStart(valueOf(changed.models.reconciler)) : null;
   if (held) return refuse(held);
   const runId = createAnswerRun(analysisId, stats, changed);

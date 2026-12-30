@@ -12,7 +12,7 @@ import { formatNumber } from '../../shared/format';
 import { countWords } from '../../shared/words';
 import { NoticeBox } from '../warnings/NoticeBox';
 import { incompleteOld } from '../../shared/combineWarnings';
-import type { RefreshChoice, RefreshModels, RefreshPreview, RefreshSources } from '../../shared/refresh';
+import type { ModelSource, RefreshChoice, RefreshModels, RefreshPreview, RefreshSources } from '../../shared/refresh';
 
 /** So many settings are listed at once; more are folded. */
 const FEW = 6;
@@ -43,7 +43,7 @@ export function RefreshPlanPage({ id }: { id: string }) {
     setBusy(true);
     setError(null);
     try {
-      const { refreshId } = await refreshApi.start(id, choice);
+      const { refreshId } = await refreshApi.start(id, choice, preview.source);
       navigate(`refresh/${refreshId}`);
     } catch (err) {
       setError((err as Error).message);
@@ -150,7 +150,7 @@ export function RefreshPlan({ id, preview, choice, onChoice, busy, error, onStar
           ))}
         </Callout>
       ) : null}
-      {preview.sources ? <ModelChoice sources={preview.sources} value={choice.models ?? 'current'} onChange={(models) => onChoice({ ...choice, models })} /> : null}
+      {preview.sources ? <ModelChoice source={preview.source} sources={preview.sources} value={choice.models ?? 'current'} onChange={(models) => onChoice({ ...choice, models })} /> : null}
       {preview.blocked ? <Callout tone="warn">{preview.blocked}</Callout> : null}
       {error ? <Callout tone="bad">{error}</Callout> : null}
       <Button variant="primary" loading={busy || (stale && !error)} onClick={onStart}>
@@ -231,8 +231,8 @@ export function RefreshPlan({ id, preview, choice, onChoice, busy, error, onStar
 }
 
 /** One choice for the whole refresh, where the results are of another model source than today's (#182). */
-function ModelChoice({ sources: { current, original }, value, onChange }: { sources: RefreshSources; value: RefreshModels; onChange: (value: RefreshModels) => void }) {
-  const from = current.source === 'claude' ? 'on your Claude subscription' : 'from OpenRouter';
+function ModelChoice({ source, sources: { current, original }, value, onChange }: { source: ModelSource; sources: RefreshSources; value: RefreshModels; onChange: (value: RefreshModels) => void }) {
+  const from = source === 'claude' ? 'on your Claude subscription' : 'from OpenRouter';
   const amount = (total: RefreshSources['current']['total']) => `In all ${costWords(total)}.`;
   const other = current.otherReader ? ' Another reader model reads every post of a question again, so some differences come from the model.' : '';
   const why = original.why === null ? '' : ` Can’t be chosen now: ${original.why.replace(/\.?$/, '.')}`;
@@ -266,10 +266,10 @@ function Radios<T extends string>({ name, title, value, options, onChange, unava
     <fieldset>
       <legend className="font-semibold text-ink">{title}</legend>
       {options.map(([key, label, note]) => (
-        <label key={key} className="mt-1.5 flex cursor-pointer items-start gap-2.5">
+        <label key={key} className={`mt-1.5 flex items-start gap-2.5 ${key === unavailable ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
           <input type="radio" name={name} className="mt-1 h-4 w-4 shrink-0 accent-(--color-accent)" checked={value === key} disabled={key === unavailable} onChange={() => onChange(key)} />
           <span className="min-w-0">
-            <span className="text-ink">{label}</span>
+            <span className={key === unavailable ? 'text-muted' : 'text-ink'}>{label}</span>
             <span className="block text-[12.5px] text-muted">{note}</span>
           </span>
         </label>
