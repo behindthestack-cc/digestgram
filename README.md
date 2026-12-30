@@ -1061,7 +1061,6 @@ A test run that stays green doesn't say what it would miss. So a tool, Stryker, 
 npm run mistakes -- run <module> [source files]   # on GitHub, for example `run comments`; saves a result
 npm run mistakes -- list <result>                 # what no test noticed, and which tests notice the same
 npm run mistakes -- compare <first> <second>      # red when a mistake noticed before isn't noticed any more
-npm run mistakes -- new-tests <commit>            # on this machine, for the reviewer of a ticket: see below
 ```
 
 **A run** of a whole module took 20 to 40 minutes, on at most 12 machines. Only one goes at a time, the next one waits. It needs `gh` and a clean working tree. It pushes your last commit as a tag `mistakes/<module>/…`, **which makes the commit public**, and removes the tag again. The result lies under your temporary folder, or under `--out <folder>`. Ctrl-C also cancels the run on GitHub, or says how to when it can't; when the command fails by itself, the run goes on and it says how to cancel it. A run ends at the first part that fails, and says what was red with a link to the log.
@@ -1075,20 +1074,6 @@ npm run mistakes -- new-tests <commit>            # on this machine, for the rev
 - A test that fails now and then can make a mistake look noticed once. The result names the tests that were red once without any mistake.
 - `compare` can't match every mistake after the code changed. Its last line says how many are left to check by hand, also when it is green.
 - To check a mistake by hand, make the change in the source file, run `npx vitest run <test file>` a few times with the test that noticed it, and take the change back with `git checkout <source file>`.
-
-### New tests that add nothing
-
-For the reviewer of a ticket with more than 30 new tests. `npm run mistakes -- new-tests <commit>`, with the commit the ticket started from, lists the new tests whose mistakes are all noticed by another test too, beside those others. With 30 new tests or fewer (a row of a table counts as one) it says so and ends; `--all` runs it all the same.
-
-**Reading the list.** It names tests to read, not to delete: which tests stay is decided by `docs/coding-standards.md`. In a trial only about 3 of 34 could go, so keep a test unless it checks the same as those named with it.
-
-**How it runs.** On this machine, in one of the places for test runs. It changes no file and needs no `gh`. It puts one mistake into each changed line of `src` and runs the test files that the ticket added or changed.
-
-**Time.** After 5 minutes, or `--minutes <n>`, it lists what it has and names the changed places it didn't try. In trials that was enough for a ticket with 60 new tests, but not for one with 41 whose changed lines run in long loops, nor for one with 104.
-
-**What it can't judge** is listed too: tests that no mistake reached or that noticed none, tests that a timeout or a broken setup may hide, and changed lines without a mistake. It compares only the ticket's own test files, and doesn't see a test that only starts the app as a process of its own.
-
-**Exit.** 0, whatever it finds. 2 when it couldn't judge anything, such as when a test of the ticket is red, or when the first run of the tests already took longer than the time it has: then give it longer or read the tests by hand.
 
 ## Live smoke probe
 

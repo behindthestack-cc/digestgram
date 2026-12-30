@@ -11,7 +11,6 @@ A test stays only if it can fail for a realistic bug that a user or a caller wou
 - **Helper tests:** write as many as you need while building. Before handing off, delete those that don't meet the rule above.
 - **The last test of a real rule stays.** If you are unsure, keep it.
 - **A test names the routes it asks.** The whole app is for rules about every route.
-- **More than 30 new tests in a ticket:** the reviewer runs `npm run mistakes -- new-tests <commit>` (the commit the ticket started from) and reads each test it lists beside the tests named with it. The list names candidates to read, and most of them stay. With 30 new tests or fewer it ends at once.
 
 ## Code
 
